@@ -78,6 +78,9 @@ test('Assistant edits do not pull a hidden attack into a trimmed MIDI clip or cr
     assert.ok(notes[0].start < 4)
     if (prompt.startsWith('quantize')) assert.deepEqual(notes[0], { ...tail, start: 3.75 })
   }
+  const reversed = change('quantize this to 1/16 then reverse this').tracks[0].clips[0]
+  assert.deepEqual(reversed.notes, [{ ...tail, start: 0, duration: 0.25 }, hidden])
+  assert.equal(clip.notes[0].duration, 1.25, 'original remains available for Undo')
   clip.notes = [hidden]
   for (const prompt of ['quantize this', 'reverse this'])
     assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined)
