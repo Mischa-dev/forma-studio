@@ -1,8 +1,8 @@
 import { useMemo, useRef, type PointerEvent } from 'react'
-import { FlipHorizontal, ScanLine, RotateCcw, Slice, Play } from 'lucide-react'
+import { FlipHorizontal, ScanLine, RotateCcw, Slice, Play, ListMusic } from 'lucide-react'
 import { type S, Btn } from './ui'
 import { type SampleSettings, clamp, noteName } from './model'
-import { boundaries, defaultMap, detectCuts, equalCuts } from './samplerVoice'
+import { boundaries, defaultMap, detectCuts, equalCuts, slicePhrase } from './samplerVoice'
 import { Waveform } from './Arrangement'
 import { drag } from './utils'
 import './sampler.css'
@@ -58,6 +58,30 @@ export default function Sampler({ s }: S) {
     }
     change({ cuts })
   }
+  function sequence() {
+    if (s.grid) return s.tell('Switch to Arrange to place these slices on the timeline.')
+    if (s.recording || s.playing || s.countIn)
+      return s.tell('Stop playback or recording before placing slices.')
+    const song = s.current.current
+    const active = song.tracks.find((x) => x.id === t.id)
+    if (!active || active.sampler !== source || active.mapping !== t.mapping)
+      return s.tell('The sample changed. Check the cuts and try again.')
+    try {
+      const next = slicePhrase(song, active, s.beat())
+      if (!s.modTrack(active, { clips: [...active.clips, next] })) return
+      s.choose(active, next)
+      s.openPanel('Piano Roll')
+      s.tell(
+        'Placed ' +
+          next.notes.length +
+          ' slice ' +
+          (next.notes.length === 1 ? 'trigger' : 'triggers') +
+          ' at the playhead.',
+      )
+    } catch (e) {
+      s.tell(e instanceof Error ? e.message : 'Could not place these slices.')
+    }
+  }
   function strike(e: PointerEvent, n: number) {
     e.currentTarget.setPointerCapture(e.pointerId)
     s.note(n, 0.87)
@@ -65,13 +89,26 @@ export default function Sampler({ s }: S) {
   return (
     <div className="sampler-rack">
       <div className="sm-controls">
-        <strong title={source.name}>{source.name}</strong>
+        <div className="sm-row">
+          <strong title={source.name}>{source.name}</strong>
+          {slice && (
+            <Btn
+              cls="sm-sequence"
+              icon={ListMusic}
+              size={14}
+              label="Create MIDI from slices at playhead"
+              onClick={sequence}
+            >
+              Slices to MIDI
+            </Btn>
+          )}
+        </div>
         <div className="sm-modes">
           {modes.map(([value, label, tip]) => (
             <button
               title={tip}
               key={value}
-              className={m.mode === value ? 'picked' : ''}
+              aria-pressed={m.mode === value}
               onClick={() =>
                 change({
                   mode: value,

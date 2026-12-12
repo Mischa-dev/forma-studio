@@ -18,6 +18,11 @@
   justify-content: space-between;
   font-size: 12px;
 }
+.sm-row button.sm-sequence {
+  flex: none;
+  color: var(--color);
+  background: color-mix(in srgb, var(--color) 13%, #17191c);
+}
 .sm-controls strong {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -52,8 +57,8 @@
   line-height: 1.5;
   color: #a0a2a8;
 }
-.sm-modes .picked,
-.sm-pads .lit {
+.sampler-rack .sm-modes button[aria-pressed='true'],
+.sampler-rack .sm-pads button.lit {
   background: var(--color);
   color: #151518;
 }
