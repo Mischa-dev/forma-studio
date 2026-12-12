@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useFramePack } from '../suite/FramePack'
 import { frameScale } from '../suite/framing'
+import { monitorTime } from './timeline'
 import { projects } from '../suite/links'
 import { Download, HardDrive, ArrowUpRight, Music, Clapperboard, Image, PanelsTopLeft } from 'lucide-react'
 import { type DeskProps } from './TimelineView'
@@ -46,6 +47,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
       ? (48000 * (b - a) * 2 * Number(bits)) / 8
       : 0
   const name = safeFilename(d.name)
+  const at = monitorTime(desk.time, getTime(d))
   const isEmpty = getTime(d) <= 0
   async function process(out: 'download' | 'shelf' | 'sound' | 'photo' | 'board' | 'score') {
     const target: Workspace | undefined =
@@ -70,10 +72,10 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
           file = await masterWav(buffer, { bits: Number(bits) as 16 | 24 | 32 })
           filename = name + '.wav'
         } else if (type === 'Frame') {
-          const c = await (await import('./encode')).still(w.media, d, desk.time)
+          const c = await (await import('./encode')).still(w.media, d, at)
           file = await encode(c)
           thumb = mini(c, c.width, c.height)
-          filename = name + ' ' + timecode(desk.time, d.fps).replaceAll(':', '-') + '.png'
+          filename = name + ' ' + timecode(at, d.fps).replaceAll(':', '-') + '.png'
         } else if (type === 'SRT') {
           const srt = subtitles(d, subFormat)
           if (!srt) throw Error('Add captions to export a subtitle file.')
@@ -143,7 +145,6 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
   }
   const pack = useFramePack(w)
   if (pack.view) return pack.view
-  const at = Math.max(0, Math.min(desk.time, getTime(d) - 1 / d.fps))
   if (isEmpty) return <Help>Add a clip to the timeline to export a movie.</Help>
   const clipRange = (
     <>
@@ -248,7 +249,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
           )}
           {format === 'Frame' && (
             <Help>
-              PNG still at {timecode(desk.time, d.fps)} · {d.width} × {d.height} pixels.
+              PNG still at {timecode(at, d.fps)} · {d.width} × {d.height} pixels.
             </Help>
           )}
           {format === 'SRT' && (

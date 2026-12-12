@@ -13,6 +13,9 @@ import {
 } from '../suite/model'
 import { trimLyrics } from '../suite/karaoke'
 import { trimWindows } from '../suite/windows'
+// A last shot may be shorter than a frame. Use the monitor's tiny
+// end margin, not a whole frame, for both display and still exports.
+export const monitorTime = (at: number, duration: number) => clamp(at, 0, Math.max(0, duration - 0.00001))
 export const frame = (n: number, fps: number) => round(Math.round(n * fps) / fps, 7)
 export const end = (i: Item) => i.start + i.duration
 export const active = (i: Item, t: number) => t >= i.start - 1e-7 && t < end(i) - 1e-7

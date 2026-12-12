@@ -29,13 +29,14 @@ async function verify(kind: 'photo' | 'video') {
       w: 44,
       h: 80,
       color: '#f33057',
-      start: movie ? 1 : 0,
-      duration: 1,
+      // The last partial frame is shorter than the 30 fps frame grid.
+      start: movie ? 2 : 0,
+      duration: movie ? 0.02 : 1,
     }),
   ]
   if (movie)
     d.items.push(
-      item('shape', 'First frame', { lane, x: 60, y: 180, w: 48, h: 67, color: '#03c7ff', duration: 1 }),
+      item('shape', 'First frame', { lane, x: 60, y: 180, w: 48, h: 67, color: '#03c7ff', duration: 2 }),
     )
   await page.setViewportSize({ width: 1280, height: 820 })
   await page.goto(url + '/?' + kind + '&new')
@@ -138,13 +139,11 @@ async function portrait() {
   const d = blank('photo', 1440, 2560)
   d.name = 'Tall sample'
   d.items = [item('shape', 'Sky', { x: 720, y: 440, w: 470, h: 380, color: '#4565ff' })]
-  await page
-    .locator('.suite>input[type=file]')
-    .setInputFiles({
-      name: 'Tall.forma.zip',
-      mimeType: 'application/zip',
-      buffer: Buffer.from(zipSync({ 'project.json': strToU8(JSON.stringify(d)) })),
-    })
+  await page.locator('.suite>input[type=file]').setInputFiles({
+    name: 'Tall.forma.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zipSync({ 'project.json': strToU8(JSON.stringify(d)) })),
+  })
   await page.locator('.s-title').filter({ hasText: d.name }).waitFor({ state: 'attached' })
   await click('Export')
   await click('Frame pack · 4 PNG crops')

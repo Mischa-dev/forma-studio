@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { crops, formats, frameScale } from '../src/suite/framing'
+import { monitorTime } from '../src/video/timeline'
+test('A still keeps the playhead inside a partial closing frame', () => {
+  assert.equal(monitorTime(2, 2.02), 2)
+  assert.equal(monitorTime(2.017, 2.02), 2.017)
+  const last = monitorTime(2.02, 2.02)
+  assert.ok(last > 2 && last < 2.02)
+  assert.equal(monitorTime(-1, 2.02), 0)
+  assert.equal(monitorTime(0, 0), 0)
+})
 test('Crop a single subject into exact aspect ratios, including odd frames and corners', () => {
   for (const [width, height] of [
     [1920, 1080],
