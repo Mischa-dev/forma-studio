@@ -196,6 +196,13 @@ function applySustain(part: Tone.Track) {
   }
 }
 
+// Static volume/pan and program changes occur even on empty tracks. A
+// pitch wheel or expression performance, on the other hand, is real content
+// even before a player records notes. Use the same rule in both directions.
+function hasPerformance(part: Tone.Track) {
+  return !!(part.notes.length || part.pitchBends.length || part.controlChanges[11]?.length)
+}
+
 export async function importMidi(
   file: Blob,
 ): Promise<{
@@ -265,8 +272,8 @@ export async function importMidi(
       return [{ id: uid(), beat: m.ticks / ppq, duration, ...symbol }]
     })
     .slice(0, maxChords)
-  const parts = midi.tracks.filter((t) => t.notes.length)
-  if (!parts.length) throw new Error('No playable notes found in this MIDI file.')
+  const parts = midi.tracks.filter(hasPerformance)
+  if (!parts.length) throw new Error('No playable notes, pitch bends or expression found in this MIDI file.')
   if (parts.length > 128 || parts.reduce((count, t) => count + t.notes.length, 0) > 250000) {
     throw new Error('Too many tracks or notes. Try a smaller MIDI file.')
   }
@@ -287,7 +294,9 @@ export async function importMidi(
         beat: pb.ticks / ppq,
         value: clamp((1 + pb.value) / 2, 0, 1),
       }))
-      if (bend[0].beat > 0) bend.unshift({ beat: 0, value: 0.5 })
+      // Before the first point Forma holds its value. A late lane that
+      // already starts neutral needs no extra event (or spare point slot).
+      if (bend[0].beat > 0 && bend[0].value !== 0.5) bend.unshift({ beat: 0, value: 0.5 })
       if (bend.length > 16384 || bend.at(-1)!.beat > 32768)
         throw Error('Too many MIDI pitch events. Try a shorter section.')
       track.curves = { bend }
@@ -295,12 +304,13 @@ export async function importMidi(
     const expression = part.controlChanges[11]
     if (expression?.length) {
       const points = expression.map((cc) => ({ beat: cc.ticks / ppq, value: clamp(cc.value, 0, 1) }))
-      if (points[0].beat > 0) points.unshift({ beat: 0, value: 1 })
+      if (points[0].beat > 0 && points[0].value !== 1) points.unshift({ beat: 0, value: 1 })
       if (points.length > 16384 || points.at(-1)!.beat > 32768) {
         throw new Error('Too many MIDI expression events. Try a shorter section.')
       }
       track.automation = points
     }
+    if (!part.notes.length) return track
     // Keep leading rests, without creating a clip spanning all the empty bars.
     const start = grid.floor(part.notes[0].ticks / ppq)
     const notes = part.notes.map((n) => ({
@@ -431,9 +441,10 @@ export function exportMidi(project: Project): Blob {
         })
       }
     }
-    if (!part.notes.length) midi.tracks.pop()
+    if (!hasPerformance(part)) midi.tracks.pop()
   }
-  if (!midi.tracks.length) throw new Error('Add MIDI notes before exporting a MIDI file.')
+  if (!midi.tracks.length)
+    throw new Error('Add MIDI notes, pitch bends or expression before exporting a MIDI file.')
   return new Blob([new Uint8Array(midi.toArray())], { type: 'audio/midi' })
 }
 

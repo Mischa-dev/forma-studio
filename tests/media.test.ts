@@ -82,6 +82,86 @@ test('MIDI take recovery keeps a captured bend even past the project automation 
   assert.equal(t.clips.length, 2)
 })
 
+test('Bend and expression tracks survive MIDI without dummy notes or clips', async () => {
+  const { Midi } = (Reflect.get(Tone, 'default') as typeof Tone | undefined) ?? Tone
+  const song = blank()
+  const t = song.tracks[0]
+  t.curves = {
+    bend: [
+      { beat: 0, value: 0.5 },
+      { beat: 1, value: 0.875 },
+      { beat: 2, value: 0.25 },
+    ],
+  }
+  const pedal = makeTrack('piano')
+  pedal.automation = [
+    { beat: 0, value: 1 },
+    { beat: 72, value: 50 / 127 },
+  ]
+  song.tracks.push(pedal, makeTrack('bass'))
+  const data = exportMidi(song)
+  const midi = new Midi(await data.arrayBuffer())
+  assert.deepEqual(
+    midi.tracks.map((t) => t.notes.length),
+    [0, 0],
+  )
+  assert.deepEqual(
+    midi.tracks[0].pitchBends.map((p) => p.ticks),
+    [0, 480, 960],
+  )
+  assert.deepEqual(
+    midi.tracks[1].controlChanges[11].map((p) => p.ticks),
+    [0, 34560],
+  )
+  const { tracks } = await importMidi(data)
+  assert.deepEqual(
+    tracks.map((t) => t.clips),
+    [[], []],
+  )
+  assert.deepEqual(tracks[0].curves, t.curves)
+  assert.deepEqual(tracks[1].automation, pedal.automation)
+  validateProject({ ...song, tracks })
+  song.tracks.push(projectWithNotes().tracks[0])
+  const mixed = await importMidi(exportMidi(song))
+  assert.deepEqual(
+    mixed.tracks.map((t) => t.clips.length),
+    [0, 0, 1],
+  )
+  assert.deepEqual(mixed.tracks[0].curves, t.curves)
+  assert.deepEqual(mixed.tracks[1].automation, pedal.automation)
+  validateProject({ ...song, tracks: mixed.tracks })
+})
+
+test('Full lanes that start neutral can round-trip even after an initial rest', async () => {
+  const song = blank()
+  const t = song.tracks[0]
+  const lane = (neutral: number) =>
+    Array.from({ length: 16384 }, (_, i) => ({ beat: 1 + i / 16, value: i % 2 ? 0 : neutral }))
+  t.curves = { bend: lane(0.5) }
+  t.automation = lane(1)
+  validateProject(song)
+  const { tracks } = await importMidi(exportMidi(song))
+  assert.deepEqual(tracks[0].curves, t.curves)
+  assert.deepEqual(tracks[0].automation, t.automation)
+  validateProject({ ...song, tracks })
+})
+
+test('Metadata, static mixer CC and unsupported controls alone are not playable parts', async () => {
+  const { Midi } = (Reflect.get(Tone, 'default') as typeof Tone | undefined) ?? Tone
+  const midi = new Midi()
+  const part = midi.addTrack()
+  part.addCC({ ticks: 0, number: 7, value: 0.8 })
+  part.addCC({ ticks: 0, number: 10, value: 0.5 })
+  part.addCC({ ticks: 480, number: 1, value: 0.9 })
+  await assert.rejects(importMidi(new Blob([new Uint8Array(midi.toArray())])), /No playable/)
+  const song = blank()
+  const track = projectWithNotes().tracks[0]
+  track.automation = undefined
+  for (const clip of track.clips) clip.muted = true
+  song.tracks.push(track)
+  assert.throws(() => exportMidi(song), /Add MIDI notes/)
+})
+
 test('MIDI round-trip preserves instruments, tempo, meter, timing, trim and velocity', async () => {
   const project = projectWithNotes()
   const blob = exportMidi(project)

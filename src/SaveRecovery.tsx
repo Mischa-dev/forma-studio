@@ -43,7 +43,7 @@ export function TakeRecovery({ s }: S) {
       <Help>
         {audio
           ? 'Keep the original microphone recording, before trims or effects.'
-          : 'Keep this take’s notes and timing in a separate MIDI file.'}{' '}
+          : 'The MIDI copy includes only recorded notes, pitch bends and expression.'}{' '}
         The copy is only available in this tab.
       </Help>
       <button className="s-action" type="button" onClick={save}>

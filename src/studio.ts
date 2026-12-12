@@ -1052,8 +1052,19 @@ export function useStudio() {
     if (r.mic) setBusy('Finishing microphone take…')
     try {
       if (!r.mic && !r.notes.length) {
-        if (r.moves.size && p.tracks.some((q) => q.id === t.id) && duration > 0.001) {
-          modTrack(t, recorded(t, r.moves, r.from, r.from + duration))
+        if (r.moves.size && duration > 0.001) {
+          const end = r.from + duration
+          // A wheel or expression pass is also a take. If the splice fails,
+          // keep just its captured events. Other mapped knobs have no MIDI
+          // representation in our exporter, so don't offer an empty file.
+          const recoverable = (['bend', 'volume'] as const).some((key) =>
+            r.moves.get(key)?.some(({ beat }) => beat >= r.from - 0.001 && beat < end),
+          )
+          if (recoverable) midiTake = { id: uid(), name: 'Controller pass', start: r.from, duration, notes: [] }
+          if (!p.tracks.some((q) => q.id === t.id)) throw Error('The recording track is no longer available.')
+          const next = recorded(t, r.moves, r.from, end)
+          if (next === t) return tell('No controller moves inside the recording range.')
+          if (!modTrack(t, next)) throw Error('The controller pass no longer fits in this song.')
           tell('Recorded MIDI automation on ' + t.name + '.')
         } else tell('No notes recorded. Play your MIDI or computer keyboard during recording.')
         return
@@ -1377,7 +1388,14 @@ export function useStudio() {
             Infinity,
           )
         }
-        const empty = p.tracks.every((t) => !t.clips.length)
+        // A recorded controller pass is an edit, even before the first clip.
+        // Keep the instrument and its lanes when adding MIDI or a score.
+        const empty = p.tracks.every(
+          (t) =>
+            !t.clips.length &&
+            !t.automation?.length &&
+            !Object.values(t.curves ?? {}).some((row) => row?.length),
+        )
         if (empty) {
           const imported = {
             ...(score ? { name: score.name || p.name, key: score.key || p.key } : {}),
@@ -1402,9 +1420,14 @@ export function useStudio() {
               'Added tracks at this project’s timing. Import into an empty song to keep the original tempo and meter map.',
             )
         }
-        choose(tracks[0], tracks[0].clips[0])
-        openPanel(notation ? 'Score' : 'Piano Roll')
-        scrollTrack(tracks[0].id)
+        const first = tracks.find((t) => t.clips.length) ?? tracks[0]
+        choose(first, first.clips[0])
+        if (!notation && !first.clips.length) {
+          setLane(first.curves?.bend?.length ? 'bend' : 'volume')
+          setTool('Automate')
+          openPanel('Instrument')
+        } else openPanel(notation ? 'Score' : 'Piano Roll')
+        scrollTrack(first.id)
       } else {
         const c = await importAudio(file, file.name, p, clock.value)
         if (history.current !== song) throw Error('The song changed during import. Please try again.')
