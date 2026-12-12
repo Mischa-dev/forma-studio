@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { joinStudio } from '../server/members'
+import { joinStudio, localCount } from '../server/members'
 
 test('Home members join once, without claiming existing or reserved names', () => {
   const db = new DatabaseSync(':memory:')
@@ -18,5 +18,6 @@ test('Home members join once, without claiming existing or reserved names', () =
   assert.notEqual(member('four', 'member3'), 'member3')
   assert.equal(db.prepare("SELECT salt FROM users WHERE name='taken'").get()?.salt, 'old')
   assert.equal(db.prepare('SELECT count(*) AS n FROM users').get()?.n, 5)
+  assert.equal(db.prepare(`SELECT ${localCount} AS n`).get()?.n,1)
   db.close()
 })

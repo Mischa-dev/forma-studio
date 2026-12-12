@@ -1,4 +1,4 @@
-import { joinStudio } from './members'
+import { joinStudio, localCount, memberTable } from './members'
 import { homeLogin } from './oidc'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -28,6 +28,7 @@ function database(folder: string) {
  CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY,name TEXT,updated INTEGER,base TEXT);
  CREATE TABLE IF NOT EXISTS edits(seq INTEGER PRIMARY KEY,song TEXT,change TEXT);
  CREATE INDEX IF NOT EXISTS changes ON edits(song,seq);`)
+  memberTable(db)
   // Existing installations have no reliable ownership records. Retain their
   // collaborative library, without assigning ownership to the last editor.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('folders') WHERE name='owner'").get()) {
@@ -157,7 +158,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     const user = identity(req)
     if (req.method !== 'GET' && (req.method !== 'POST' || req.headers['x-forma'] !== 'studio'))
       return reply({}, 403)
-    const canJoin = () => !!code && Number(db?.prepare('SELECT count(*) AS n FROM users').get()?.n) < 2
+    const canJoin = () => !!code && Number(db?.prepare(`SELECT ${localCount} AS n`).get()?.n) < 2
     if (path === '/api/home')
       return reply({
         hosted: !!db,
@@ -219,7 +220,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
       )
       if (joining) {
         const added = db
-          .prepare('INSERT OR IGNORE INTO users SELECT ?,?,? WHERE (SELECT count(*) FROM users)<2')
+          .prepare(`INSERT OR IGNORE INTO users SELECT ?,?,? WHERE ${localCount}<2`)
           .run(name, salt, hash)
         if (!added.changes) return reply({ error: 'Name taken or studio full. Try signing in.' }, 409)
       } else if (!row || !timingSafeEqual(hash, row.hash as Uint8Array))

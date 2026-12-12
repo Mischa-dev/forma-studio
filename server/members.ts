@@ -1,6 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
+export const localCount = '(SELECT count(*) FROM users WHERE NOT EXISTS (SELECT 1 FROM studio_members m WHERE m.name=users.name))'
+export function memberTable(db: DatabaseSync) {
+  db.exec(`CREATE TABLE IF NOT EXISTS studio_members(
+      issuer TEXT NOT NULL, subject TEXT NOT NULL, name TEXT NOT NULL UNIQUE,
+      PRIMARY KEY(issuer,subject))`)
+}
+
 // Enable only with a private issuer whose members may all join this studio.
 // ID tokens suggest a display name. Only an issuer and subject establish ownership.
 export function joinStudio(
@@ -12,9 +19,7 @@ export function joinStudio(
 ) {
   db.exec('BEGIN IMMEDIATE')
   try {
-    db.exec(`CREATE TABLE IF NOT EXISTS studio_members(
-      issuer TEXT NOT NULL, subject TEXT NOT NULL, name TEXT NOT NULL UNIQUE,
-      PRIMARY KEY(issuer,subject))`)
+    memberTable(db)
     const row = db
       .prepare('SELECT name FROM studio_members WHERE issuer=? AND subject=?')
       .get(issuer, subject)
