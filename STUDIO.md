@@ -32,6 +32,8 @@ Select audio and choose **Audio → Sampler**, right-click the region and choose
 
 Drag the two lime handles to trim. In Slice mode, choose even divisions or **Detect hits** for a transient-based starting point. Click the waveform to add a cut, drag a line to adjust it, or right-click to remove it. Up to 64 slices fit on successive keys from the root. Try the pads, a MIDI controller, or the computer keyboard starting with A at C4. The Instrument tab changes the envelope and filter. Recorded notes and sample mappings save together.
 
+To turn your cuts into a playable phrase, stop in an empty part of the sampler track and click **Slices to MIDI**. The piano roll opens with one note per slice, timed to the sample even across tempo changes. Move or repeat the notes to remix it. The notes play the current mapping, so changing the cuts later changes what you hear. Undo removes the phrase without touching the original recording.
+
 ## Record and edit
 
 1. Click the tempo readout and tap along to set the pace. Shift-drag on the ruler for a recording range. Choose a track and click its arm switch.

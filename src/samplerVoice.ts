@@ -1,6 +1,15 @@
+import { timing } from './conductor'
 import { linkBend } from './bend'
 import { sourceMap } from './tempoEdits'
-import { clamp, type Clip, type Project, type SampleSettings, type SampleSource, type Track } from './model'
+import {
+  clamp,
+  uid,
+  type Clip,
+  type Project,
+  type SampleSettings,
+  type SampleSource,
+  type Track,
+} from './model'
 import { sourceBuffer } from './audioBuffers'
 import { makeTrack } from './music'
 
@@ -104,6 +113,34 @@ export function detectCuts(peaks: number[], seconds: number, max = 16) {
 export function equalCuts(count: number, from = 0, to = 1) {
   return Array.from({ length: count - 1 }, (_, i) => from + ((i + 1) / count) * (to - from))
 }
+function sampleSpeed(track: Track, m: SampleSettings, pitch: number) {
+  return 2 ** (((m.mode === 'slice' ? 0 : pitch - m.root) + track.detune / 100) / 12)
+}
+
+// Each key in Slice mode plays its whole window, not just the MIDI gate.
+// Place the next key when that window ends in real time, including across
+// tempo changes. Reversing a sample already mirrors its displayed cuts.
+export function slicePhrase(song: Project, track: Track, start: number): Clip {
+  const m = track.mapping,
+    source = track.sampler
+  if (!source || m?.mode !== 'slice') throw Error('Choose Slice on a sampler track first.')
+  const marks = boundaries(m)
+  if (m.root + marks.length - 2 > 127) throw Error('Lower the sampler root so every slice has a key.')
+  const map = timing(song)
+  const seconds = source.length / sampleSpeed(track, m, m.root)
+  const starts = marks.map((x, i) => (i ? map.advance(start, (x - m.from) * seconds) - start : 0))
+  const duration = starts.at(-1)!
+  if (start < 0 || start + duration > 32768) throw Error('Move the playhead earlier to fit these slices.')
+  if (track.clips.some((c) => c.start < start + duration - 1e-9 && c.start + c.duration > start + 1e-9))
+    throw Error('Move the playhead to an empty part of this track. No clips were changed.')
+  const notes = starts.slice(0, -1).map((at, i) => {
+    const length = starts[i + 1] - at
+    if (!(length > 0)) throw Error('Separate the overlapping slice markers first.')
+    return { id: uid(), pitch: m.root + i, start: at, duration: length, velocity: 0.87 }
+  })
+  return { id: uid(), name: source.name.slice(0, 246) + ' · Slices', start, duration, notes }
+}
+
 export function sampleVoice(
   out: AudioNode,
   track: Track,
@@ -141,7 +178,7 @@ export function sampleVoice(
       from = cuts[i]
       to = cuts[i + 1]
     }
-    const speed = 2 ** (((m.mode === 'slice' ? 0 : pitch - m.root) + track.detune / 100) / 12)
+    const speed = sampleSpeed(track, m, pitch)
     const length = (to - from) * buffer.duration
     if (length <= 0 || (!loop && elapsed * speed >= length)) return
     const offset = from * buffer.duration + ((elapsed * speed) % length)
