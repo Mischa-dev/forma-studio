@@ -12,6 +12,7 @@ import {
   ChevronUp,
   Focus,
   Grid2X2,
+  Layers2,
   Magnet,
   Minus,
   Plus,
@@ -21,6 +22,7 @@ import { clamp, noteName, uid, type Clip, type Note } from './model'
 import { meter } from './conductor'
 import { quantizedStart } from './regions'
 import { BarGrid } from './BarGrid'
+import OctaveDialog from './OctaveDialog'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
 import { drag } from './utils'
@@ -66,6 +68,8 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const [box, setBox] = useState<SelectionBox>()
   const [ghost, setGhost] = useState<{ start: number; pitch: number }>()
   const [center, setCenter] = useState(0)
+  const [layering, setLayering] = useState(false)
+  const fitOnce = useRef<Note[] | undefined>(undefined)
   const chosen = new Set(selected)
   const notes = (preview ? apply(clip.notes, preview) : clip.notes).filter((n) => n.start < clip.duration)
   const group = notes.filter((n) => chosen.has(n.id))
@@ -105,7 +109,8 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const span = useRef({ min: 0, max: 0 })
   useLayoutEffect(() => {
     const view = viewport.current!
-    const focus = primary ? group : notes
+    const focus = fitOnce.current || (primary ? group : notes)
+    fitOnce.current = undefined
     const middle = isDrum ? 42 : 64
     span.current = {
       min: focus.length ? low(focus) : middle - 5,
@@ -331,6 +336,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     select(ids)
   }
   function shortcut(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest('dialog')) return
     if (e.target instanceof HTMLInputElement && e.key.startsWith('Arrow')) return
     if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'q') {
       // Do not let a piano-roll edit fall through to the arrangement shortcut.
@@ -397,6 +403,17 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         >
           <span>Quantize</span>
         </Btn>
+        {!isDrum && track.mapping?.mode !== 'slice' && (
+          <Btn
+            icon={Layers2}
+            label="Octave layer"
+            disabled={!notes.length || s.recording || !!s.busy || !!preview}
+            onClick={() => setLayering(true)}
+            size={14}
+          >
+            <span>Layer</span>
+          </Btn>
+        )}
         <i />
         <Btn
           label="Transpose down a semitone"
@@ -639,6 +656,25 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
           )}
         </div>
       </div>
+      {layering && (
+        <OctaveDialog
+          s={s}
+          clip={clip}
+          selected={group}
+          step={step}
+          division={divisions.find(([value]) => value === step)![1]}
+          close={(applied) => {
+            setLayering(false)
+            if (applied) {
+              // Show both octaves, but keep just the source selected for the next edit.
+              fitOnce.current = applied
+              select(targets.map((n) => n.id))
+              setCenter((v) => v + 1)
+            }
+            requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }))
+          }}
+        />
+      )}
     </div>
   )
 }
