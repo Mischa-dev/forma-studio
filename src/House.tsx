@@ -14,7 +14,7 @@ export function SignIn() {
           set('Connecting…')
           try {
             await request(joining ? 'signup' : 'login', Object.fromEntries(new FormData(e.currentTarget)))
-            location.replace('/?studio' + location.hash)
+            location.replace('/' + location.hash)
           } catch (e) {
             set((e as Error).message)
           }

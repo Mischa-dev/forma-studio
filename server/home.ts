@@ -16,6 +16,11 @@ function database(folder: string) {
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(join(folder, 'forma.sqlite'))
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=4000;
+ CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT UNIQUE COLLATE NOCASE);
+ CREATE TABLE IF NOT EXISTS details(song TEXT PRIMARY KEY,folder INTEGER DEFAULT 0,editor TEXT,bpm INTEGER,scale TEXT,tracks INTEGER);
+ CREATE TABLE IF NOT EXISTS notes(seq INTEGER PRIMARY KEY,song TEXT,author TEXT,message TEXT,created INTEGER);
+ CREATE INDEX IF NOT EXISTS notes_by_song ON notes(song,seq);
+ CREATE TABLE IF NOT EXISTS pins(owner TEXT,song TEXT,PRIMARY KEY(owner,song));
  CREATE TABLE IF NOT EXISTS failed_codes(at INTEGER);
  CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,salt TEXT,hash BLOB);
  CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY,name TEXT,updated INTEGER,base TEXT);
@@ -43,7 +48,7 @@ export function restore(id: string) {
     p = applyDelta(p, decodePacket(String(event.change)))
   return p
 }
-export function save(id: string, p: Project, delta?: Delta) {
+export function save(id: string, p: Project, editor: string, delta?: Delta, folder?: number) {
   if (!db) return
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -54,6 +59,16 @@ export function save(id: string, p: Project, delta?: Delta) {
       db.prepare('INSERT OR REPLACE INTO songs VALUES(?,?,?,?)').run(id, p.name, Date.now(), encodePacket(p))
       db.prepare('DELETE FROM edits WHERE song=?').run(id)
     }
+    db.prepare(
+      `INSERT INTO details(song,editor,bpm,scale,tracks) VALUES(?,?,?,?,?)
+      ON CONFLICT(song) DO UPDATE SET editor=excluded.editor,bpm=excluded.bpm,scale=excluded.scale,tracks=excluded.tracks`,
+    ).run(id, editor, p.bpm, p.key, p.tracks.length)
+    if (!delta && folder && Number.isSafeInteger(folder))
+      db.prepare('UPDATE details SET folder=? WHERE song=? AND EXISTS(SELECT 1 FROM folders WHERE id=?)').run(
+        folder,
+        id,
+        folder,
+      )
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')
@@ -166,6 +181,62 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     if (path === '/api/logout' && req.method === 'POST') {
       sessions.delete(sid(req))
       return reply({})
+    }
+    if (path === '/api/library') {
+      if (req.method === 'POST') {
+        const { action, id, folder, text } = await body(req)
+        const title = typeof text === 'string' ? text.trim() : ''
+        const invalid = () => reply({ error: 'Check the folder or project and try again.' }, 400)
+        if (action === 'create' || action === 'rename') {
+          if (!title || title.length > 56) return invalid()
+          const result =
+            action === 'create'
+              ? db.prepare('INSERT OR IGNORE INTO folders(title) VALUES(?)').run(title)
+              : db.prepare('UPDATE OR IGNORE folders SET title=? WHERE id=?').run(title, folder)
+          if (!result.changes) return reply({ error: 'Choose a different folder name.' }, 409)
+        } else if (action === 'remove') {
+          if (
+            !db
+              .prepare('DELETE FROM folders WHERE id=? AND NOT EXISTS (SELECT 1 FROM details WHERE folder=?)')
+              .run(folder, folder).changes
+          )
+            return reply({ error: 'Move the songs out before removing this folder.' }, 409)
+        } else {
+          if (typeof id !== 'string' || !db.prepare('SELECT 1 FROM songs WHERE id=?').get(id))
+            return invalid()
+          if (action === 'move') {
+            if (folder !== 0 && !db.prepare('SELECT 1 FROM folders WHERE id=?').get(folder)) return invalid()
+            db.prepare(
+              'INSERT INTO details(song,folder) VALUES(?,?) ON CONFLICT(song) DO UPDATE SET folder=excluded.folder',
+            ).run(id, folder)
+          } else if (action === 'note') {
+            if (!title || title.length > 500) return invalid()
+            db.prepare('INSERT INTO notes(song,author,message,created) VALUES(?,?,?,?)').run(
+              id,
+              user,
+              title,
+              Date.now(),
+            )
+          } else if (action === 'pin') db.prepare('INSERT OR IGNORE INTO pins VALUES(?,?)').run(user, id)
+          else if (action === 'unpin') db.prepare('DELETE FROM pins WHERE owner=? AND song=?').run(user, id)
+          else return invalid()
+        }
+      }
+      return reply({
+        folders: db.prepare('SELECT * FROM folders ORDER BY title').all(),
+        songs: db
+          .prepare(
+            `SELECT s.id,s.name,s.updated,coalesce(d.folder,0) AS folder,d.editor,d.bpm,d.scale,d.tracks,
+        EXISTS(SELECT 1 FROM pins WHERE owner=? AND song=s.id) AS pinned,
+        (SELECT count(*) FROM notes WHERE song=s.id) AS comments
+        FROM songs s LEFT JOIN details d ON d.song=s.id ORDER BY s.updated DESC`,
+          )
+          .all(user),
+      })
+    }
+    if (path === '/api/notes' && req.method === 'POST') {
+      const { id } = await body(req)
+      return reply(db.prepare('SELECT * FROM notes WHERE song=? ORDER BY seq DESC LIMIT 100').all(id))
     }
     if (path === '/api/projects')
       return reply(db.prepare('SELECT id,name,updated FROM songs ORDER BY updated DESC').all())

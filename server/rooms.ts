@@ -157,7 +157,7 @@ export function attachRooms(server: Server) {
             if (!rooms.has(id)) {
               if (rooms.size >= 16) return ws.close(4008, 'Server full')
               const project = checkProject(msg.project)
-              save(id, project)
+              save(id, project, name, undefined, msg.folder)
               rooms.set(id, { project, peers: new Map(), seen: new Set() })
             }
           } else throw new Error()
@@ -214,7 +214,7 @@ export function attachRooms(server: Server) {
             const next = checkProject(applyDelta(room.project, msg.delta), room.project)
             const delta = projectDelta(room.project, next)
             if (delta) {
-              save(id, next, delta)
+              save(id, next, name, delta)
               room.project = next
               publish(room, ws, { type: 'edit', delta })
             }

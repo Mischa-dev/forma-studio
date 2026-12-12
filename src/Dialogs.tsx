@@ -1,3 +1,4 @@
+import { ProjectNotes } from './Library'
 import { House } from './House'
 import { home } from './home'
 import { startSong, starters } from './templates'
@@ -57,7 +58,7 @@ function Share({ s }: S) {
   const [hosts, setHosts] = useState<string[]>([])
   const [host, setHost] = useState('')
   useEffect(() => {
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return
+    if (home.hosted || !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return
     fetch('/api/lan')
       .then((response) => response.json())
       .then((data) => {
@@ -124,8 +125,9 @@ function Share({ s }: S) {
       ) : (
         <>
           <p>
-            Keep the invite private. Anyone who can open it can edit the song. Save a project copy before you
-            finish.
+            {home.hosted
+              ? 'Both studio accounts can reopen this song from Studio home. Changes save automatically while Live.'
+              : 'Keep the invite private. Anyone who can open it can edit the song. Save a project copy before you finish.'}
           </p>
           {hosts.length > 0 && (
             <label>
@@ -191,6 +193,12 @@ function Share({ s }: S) {
             ))}
           </p>
         </>
+      )}
+      {home.hosted && !expired && (
+        <details>
+          <summary>Project notes</summary>
+          <ProjectNotes id={s.room} />
+        </details>
       )}
       <div className="actions">
         <button

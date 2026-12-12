@@ -1,0 +1,343 @@
+.shell {
+  min-height: 0;
+}
+.shell .brand {
+  font-weight: 690;
+}
+.head-right {
+  flex: 0 0 auto;
+}
+.head-left {
+  flex: 1 1 0;
+}
+header .head-right {
+  justify-content: flex-end;
+}
+header .head-right .btn,
+.toolbar .tracks-title,
+.tools > *,
+.tabs > button,
+.dialog > * {
+  flex-shrink: 0;
+}
+.shell .transport {
+  flex-shrink: 0;
+}
+.shell .tools,
+.shell .tabs,
+.shell .rack {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.shell .tabs .expand + .btn {
+  margin-left: 0;
+}
+.shell .dock .tabs {
+  gap: clamp(7px, 1.4cqw, 20px);
+}
+.shell .mixer .chan-controls {
+  min-height: 68px;
+}
+.shell .mixer .channel {
+  min-height: 196px;
+}
+.shell .rack .bank {
+  min-width: max-content;
+}
+.shell .rack .oscillator {
+  flex-shrink: 0;
+}
+.shell .instrument .rack {
+  overflow-y: hidden;
+  min-height: 126px;
+}
+.compact-panel {
+  display: none;
+}
+.dialog .hbox,
+.dialog .actions,
+.dialog .swatches,
+.dialog .session-status {
+  flex-wrap: wrap;
+}
+.dialog .hbox label {
+  min-width: min(122px, 100%);
+}
+.dialog .option {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.dialog :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.dialog .options {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dialog .option span,
+.dialog .option b {
+  min-width: 0;
+  white-space: normal;
+}
+.menu {
+  max-width: calc(100vw - 12px);
+}
+.menu button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width:665px) {
+  .shell .tabs .compact-panel {
+    display: block;
+    background: #303238;
+    color: var(--lime);
+    border: 0;
+    min-width: 0;
+    width: 145px;
+    padding: 6px;
+    border-radius: 6px;
+    font-weight: 550;
+  }
+  .shell .dock .tabs .compact-panel ~ button[aria-label]:not(.midi, .expand, :last-of-type) {
+    display: none;
+  }
+  .shell .dock .tabs .grow {
+    display: block;
+  }
+  .shell .dock .tabs .midi {
+    font-size: 11px;
+    margin: 0;
+  }
+  .shell .dock .tabs .expand {
+    display: flex;
+  }
+  .shell .dock .tabs .btn.midi svg {
+    display: block;
+  }
+}
+@media (max-width: 1150px) {
+  .shell .head-right .btn span,
+  .shell .head-left .saved {
+    display: none;
+  }
+  .shell .head-right {
+    gap: 4px;
+  }
+  .shell .head-right .btn {
+    padding-inline: 6px;
+  }
+  .shell .head-left {
+    gap: 5px;
+  }
+}
+@media (min-width: 781px) and (max-width: 950px) {
+  .shell .brand {
+    gap: 0;
+  }
+  .shell .transport .signature {
+    display: none;
+  }
+  .shell .head-right .btn {
+    padding-inline: 4px;
+  }
+  .shell .transport .display button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 780px) {
+  .shell .head-left,
+  .shell .head-right {
+    flex-basis: auto;
+  }
+  .shell .head-left {
+    flex: 1 1 0;
+  }
+  .shell .head-right {
+    flex: 0 0 auto;
+  }
+  .shell .head-left .saved,
+  .shell .head-left i {
+    display: none;
+  }
+  .shell .transport {
+    flex: 0 0 100%;
+  }
+  .shell .tools,
+  .shell .tabs,
+  .shell .rack {
+    scrollbar-width: none;
+  }
+  .shell .tools {
+    justify-content: flex-start;
+  }
+  .shell .tools .zoom,
+  .shell .tools .undo button + button,
+  .shell .tracks-title .btn:not(.plus) {
+    display: flex;
+  }
+  .shell .tracks-title {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .shell .tracks-title strong {
+    font-size: 12px;
+  }
+  .shell .tools .snap {
+    margin-right: 5px;
+  }
+  .shell .dock .tabs {
+    padding: 0 9px;
+  }
+  .shell .dock .instrument .rack .bank {
+    min-width: max-content;
+    padding: 0 11px;
+  }
+  .shell .dock .instrument .rack .bank > div {
+    gap: 6px;
+  }
+}
+@media (max-width: 600px) {
+  .shell .head-left:before {
+    display: none;
+  }
+  .shell .head-left .brand {
+    display: flex;
+    font-size: 0;
+    gap: 0;
+    width: 25px;
+    flex: none;
+  }
+  .shell .head-left .brand span {
+    width: 23px;
+  }
+  .shell header {
+    padding-inline: 8px;
+  }
+  .shell .head-right .btn {
+    padding: 0 5px;
+    min-width: 28px;
+  }
+  .shell .head-left .project-name {
+    gap: 2px;
+  }
+  .shell .head-left .project-name b {
+    font-size: 12px;
+  }
+  .shell .tracks-title {
+    width: var(--side);
+    justify-content: space-around;
+  }
+  .shell .toolbar .tools {
+    gap: 6px;
+  }
+  .shell .track-head .track-controls .btn {
+    min-width: 19px;
+    width: 19px;
+    height: 22px;
+  }
+  .shell .track-head .track-controls {
+    gap: 3px;
+  }
+  .shell .track-head .track-controls input {
+    min-width: 0;
+  }
+  .shell .track-head {
+    padding-right: 5px;
+  }
+  .shell .transport .display .counter {
+    font-size: 12px;
+  }
+  .shell .transport .display button {
+    padding: 0 4px;
+  }
+  .shell .transport .display small {
+    display: none;
+  }
+  .shell .transport .btn:not(.play) {
+    width: 27px;
+    min-width: 27px;
+  }
+  .dialog {
+    gap: 13px;
+  }
+  .dialog .actions button {
+    flex: 1;
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 499px) {
+  .shell .workspace:has(.dock:not(.folded)) .arrangement {
+    display: none;
+  }
+  .shell .workspace .dock:not(.folded) {
+    flex: 1;
+    min-height: 0;
+    height: auto !important;
+    max-height: none;
+  }
+  .shell .workspace .dock .resizer {
+    display: none;
+  }
+  .shell .dock.folded {
+    height: 37px !important;
+  }
+  .shell header {
+    height: 49px;
+  }
+  .shell .dock .tabs {
+    height: 36px;
+  }
+  .dialog {
+    max-height: 94dvh;
+  }
+}
+@media (max-height: 499px) and (max-width: 780px) {
+  .shell header {
+    height: 79px;
+    padding-block: 2px;
+  }
+  .shell .display {
+    height: 30px;
+  }
+  .shell .toolbar {
+    height: 34px;
+  }
+}
+.dialog .clip-action {
+  flex-wrap: wrap;
+}
+.dialog .clip-action .btn {
+  min-width: 64px;
+}
+.shell .dial small {
+  white-space: nowrap;
+}
+@container (max-width:680px) {
+  .shell .mixer .channel.master {
+    position: static;
+  }
+  .shell .mixer {
+    scroll-snap-type: x proximity;
+  }
+  .shell .mixer .channel {
+    min-width: max(109px, 33.33%);
+    scroll-snap-align: start;
+  }
+  .shell .mixer .channel strong {
+    max-width: 94px;
+  }
+}
+@media (min-width: 1250px) {
+  .shell header .head-right,
+  .shell header .head-left {
+    flex: 1 1 0;
+  }
+}
+@media (max-height: 499px) {
+  .shell .dock .rack .oscillator {
+    min-height: 98px;
+  }
+}

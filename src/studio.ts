@@ -90,7 +90,7 @@ export function useStudio() {
     [saved, setSaved] = useState('Loading')
   const [panel, setPanel] = useState<Panel>('Instrument'),
     [height, setHeight] = useState(0)
-  const [folded, setFolded] = useState(false)
+  const [folded, setFolded] = useState(window.innerHeight < 500)
   const [ai, showAssistant] = useState(false)
   const [sounds, setSounds] = useState<{ tab: LibraryPage; search: string } | null>(
     window.innerWidth >= 980 ? { tab: 'All', search: '' } : null,
@@ -766,48 +766,55 @@ export function useStudio() {
     socket.current?.close()
     setRoom(id)
     setStatus('Connecting')
-    window.history.replaceState(null, '', '#room=' + id)
-    socket.current = connect(id, name, initial, {
-      onProject: (p) => {
-        if (!initial) {
-          resetHistory()
-          choose(p.tracks[0], p.tracks[0].clips[0])
-          stop(true)
-          initial = p
-        } else if (current.current !== p) {
-          // Preserve independent collaborator edits across local undo/redo.
-          const delta = projectDelta(current.current, p)
-          if (delta) {
-            const h = history.current
-            function rebase(items: Project[]) {
-              return items.map((item) => applyDelta(item, delta)).filter((item) => item.tracks.length > 0)
+    const folder = Number(new URLSearchParams(location.search).get('folder'))
+    window.history.replaceState(null, '', '/?studio#room=' + id)
+    socket.current = connect(
+      id,
+      name,
+      initial,
+      {
+        onProject: (p) => {
+          if (!initial) {
+            resetHistory()
+            choose(p.tracks[0], p.tracks[0].clips[0])
+            stop(true)
+            initial = p
+          } else if (current.current !== p) {
+            // Preserve independent collaborator edits across local undo/redo.
+            const delta = projectDelta(current.current, p)
+            if (delta) {
+              const h = history.current
+              function rebase(items: Project[]) {
+                return items.map((item) => applyDelta(item, delta)).filter((item) => item.tracks.length > 0)
+              }
+              h.past = rebase(h.past)
+              h.next = rebase(h.next)
+              h.last = undefined
             }
-            h.past = rebase(h.past)
-            h.next = rebase(h.next)
-            h.last = undefined
           }
-        }
-        apply(p, false)
+          apply(p, false)
+        },
+        onPeers: setPeers,
+        onStatus: (s) => {
+          setStatus(s)
+          if (s === 'Room not found' || s === 'Sync error' || s === 'Room full') show('share')
+        },
+        onTransport: (playing, beat, cycle, elapsed) => {
+          if (inGrid.current || !following.current || recordingRef.current) return
+          if (playing) play(beat, { at: performance.now() - elapsed * 1000, cycle })
+          else {
+            stop(false, false)
+            clock.change(beat)
+          }
+        },
+        onNote: (id, pitch, v) => {
+          const t = current.current.tracks.find((x) => x.id === id)
+          if (!v) engine.noteOff(id, pitch)
+          else if (t) engine.noteOn(t, pitch, v)
+        },
       },
-      onPeers: setPeers,
-      onStatus: (s) => {
-        setStatus(s)
-        if (s === 'Room not found' || s === 'Sync error' || s === 'Room full') show('share')
-      },
-      onTransport: (playing, beat, cycle, elapsed) => {
-        if (inGrid.current || !following.current || recordingRef.current) return
-        if (playing) play(beat, { at: performance.now() - elapsed * 1000, cycle })
-        else {
-          stop(false, false)
-          clock.change(beat)
-        }
-      },
-      onNote: (id, pitch, v) => {
-        const t = current.current.tracks.find((x) => x.id === id)
-        if (!v) engine.noteOff(id, pitch)
-        else if (t) engine.noteOn(t, pitch, v)
-      },
-    })
+      { folder },
+    )
   }
   function leave(returnHome = true) {
     const restore = guest.current && returnHome
@@ -1035,7 +1042,14 @@ export function useStudio() {
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
-    if (home.hosted && !room) show('house')
+    const compact = window.matchMedia('(max-width: 979px)')
+    const adapt = () => {
+      if (compact.matches) {
+        setSounds(null)
+        setAi(false)
+      }
+    }
+    compact.addEventListener('change', adapt)
     if (room) {
       session(room, null)
       setReady(true)
@@ -1050,8 +1064,16 @@ export function useStudio() {
           }
         })
         .catch(() => tell('Local storage unavailable. Export a project copy to save.'))
-        .finally(() => setReady(true))
+        .finally(() => {
+          setReady(true)
+          if (home.hosted) {
+            const params = new URLSearchParams(location.search)
+            if (params.has('new')) show('new')
+            if (params.has('demo')) show('demo')
+          }
+        })
     return () => {
+      compact.removeEventListener('change', adapt)
       socket.current?.close()
       midiDetach.current?.()
       window.removeEventListener('keydown', down)

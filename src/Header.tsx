@@ -52,14 +52,21 @@ function Readout({ s }: { s: S['s'] }) {
   )
 }
 export default function Header({ s }: S) {
+  function goHome() {
+    if (s.recording || (s.room && s.status !== 'Live') || (!s.room && s.saved === 'Saving')) {
+      s.tell('Finish recording and wait for saves to complete before leaving.')
+      return
+    }
+    location.assign('/')
+  }
   const p = s.project
   return (
     <header>
       <div className="head-left">
-        <div className="brand">
+        <button className="brand" aria-label="Forma home" onClick={goHome}>
           <span className="logomark" />
           Forma
-        </div>
+        </button>
         <i />
         <Menu
           cls="project-name"
@@ -72,6 +79,10 @@ export default function Header({ s }: S) {
           }
         >
           <Palette />
+          <button onClick={goHome}>
+            <LayoutGrid />
+            Studio home
+          </button>
           <button onClick={() => s.show('project')}>
             <PenLine />
             Rename project

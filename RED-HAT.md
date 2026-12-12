@@ -27,11 +27,20 @@ Before publishing, confirm that `curl -fsS http://127.0.0.1:3000/api/home` retur
 
 Test /api/home over the public HTTPS address. In a private browser window the projects endpoint should return HTTP 401 until sign-in. Verify live edits from two separate networks and check that the song persists after a service restart. Avoid restarting during a recording.
 
+## Studio home
+
+After sign-in, **Studio home** lists shared projects by last edit, with search and a per-account favorites list. Click the Forma logo in the editor to return. **Local draft** opens the browser draft on this device. Use the cloud button to save that draft to the server.
+
+- Click the folder-plus icon, name a folder, then select it before choosing **New shared song**. Move existing projects with the folder picker on each row. Use the link icon beside the folder name to copy its address. Only empty folders can be removed.
+- All folders and songs belong to the same studio. Both accounts can edit everything, including unfiled songs. A folder link opens the same view after sign-in. It grants no additional permissions.
+- Click the speech bubble next to a project or open **Share → Project notes** in the editor. Post a note for the next session. The latest 100 notes are shown with timestamps and authors. The project list refreshes on focus and every 12 seconds while visible.
+- Existing songs appear under **Unfiled** on upgrade. Tempo, key, track count and last editor appear after the next edit. Back up the database with the service stopped before upgrading. Install the new package with the same user and data directory. Existing accounts, settings and songs are retained.
+
 ## Make a song together
 
 1. Open the same HTTPS website on both computers and sign in separately. Choose **New shared song** or **Save to server** for the current draft.
 2. The other player can reopen **Server projects** from the cloud icon and choose the song, or use the Share link. A login is required even with the link. Use different tracks and **Follow playback** to listen together. Internet latency still affects live playing.
-3. Wait for **Live** before leaving. A shared song saves on creation and on each acknowledged edit. The server records small changes and periodically folds them into snapshots. It keeps recordings when users disconnect. Use **Export → Forma project** for a portable backup. Closing the library without choosing a song keeps a browser draft. Local versions and favorites stay on that device. Opening a .forma file or creating a project in hosted mode starts a shared song.
+3. Wait for **Live** before leaving. A shared song saves on creation and on each acknowledged edit. The server records small changes and periodically folds them into snapshots. It keeps recordings when users disconnect. Use **Export → Forma project** for a portable backup. Closing the library without choosing a song keeps a browser draft. Local versions and sound favorites stay on that device. Opening a .forma file or creating a project in hosted mode starts a shared song.
 4. Sign out through **Server projects**. Sessions expire after 24 hours or a server restart. If disconnected, export unsent edits before reloading.
 
 The current shared limits are eight players per song, 16 rooms in memory, 32 MiB of distinct encoded audio and 15 MiB of metadata per song. Recording uploads happen after takes finish. Long recordings can exceed the limit. Export a copy before importing large audio. Saved songs do not expire automatically. Monitor disk space and back up `~/.local/share/forma/db` with the service stopped. The database contains songs, recordings and salted password hashes. Protect backups and the separate settings file.

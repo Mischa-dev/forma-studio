@@ -1,3 +1,4 @@
+import Library from './Library'
 import { home, request } from './home'
 import { Landing } from './Landing'
 import { lazy, Suspense } from 'react'
@@ -12,6 +13,7 @@ import Assistant from './AssistantPanel'
 import './app.css'
 import './dock.css'
 import './landing.css'
+import './compact.css'
 
 const Dialogs = lazy(() => import('./Dialogs'))
 const SoundBrowser = lazy(() => import('./SoundBrowser'))
@@ -79,7 +81,9 @@ request('home')
   .then((value) => {
     Object.assign(home, value)
     const direct = new URLSearchParams(location.search).has('studio') || location.hash.includes('room=')
-    root.render(direct && (!home.hosted || home.user) ? <App /> : <Landing />)
+    root.render(
+      direct && (!home.hosted || home.user) ? <App /> : home.hosted && home.user ? <Library /> : <Landing />,
+    )
   })
   .catch(() =>
     root.render(

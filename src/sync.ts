@@ -16,6 +16,7 @@ interface Callbacks {
   onTransport?: (playing: boolean, beat: number, loop: boolean, elapsedSeconds: number) => void
 }
 interface Options {
+  folder?: number
   url?: string
   WebSocket?: typeof WebSocket
 }
@@ -103,7 +104,7 @@ export function connect(
       const packet = decodePacket(String(data))
       switch (packet.type) {
         case 'seed':
-          if (committed) write({ type: 'seed', project: committed })
+          if (committed) write({ type: 'seed', project: committed, folder: options.folder })
           break
         case 'ready':
           committed = packet.project
@@ -151,7 +152,8 @@ export function connect(
       releaseNotes()
       callbacks.onPeers([])
       if (event.code >= 4000 || event.code === 1009) {
-        const status = event.code === 4004 ? 'Room not found' : event.code === 4008 ? 'Room full' : 'Sync error'
+        const status =
+          event.code === 4004 ? 'Room not found' : event.code === 4008 ? 'Room full' : 'Sync error'
         close(status)
         callbacks.onStatus(status)
         return
