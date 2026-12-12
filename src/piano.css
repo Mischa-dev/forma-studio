@@ -371,10 +371,34 @@
   z-index: 2;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 3px;
+  border-radius: 0;
   background: #232427;
   border-right: 1px solid #090909;
   font: 10px var(--mono);
   color: #aaa;
+}
+.pr-lane-label:hover:not(:disabled),
+.pr-lane-label:focus-visible {
+  color: var(--lime);
+  background: #303234;
+}
+.pr-lane-label:focus-visible {
+  outline-offset: -3px;
+}
+.pr-shapes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.pr-shapes .s-secondary {
+  padding-inline: 3px;
+  gap: 5px;
+}
+.pr-shapes .s-secondary[aria-pressed='true'] {
+  color: var(--lime);
+  border-color: currentColor;
 }
 .pr-levels {
   flex: 1;
