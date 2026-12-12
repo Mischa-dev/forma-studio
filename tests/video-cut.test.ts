@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { blank, item, nano, type Doc, type Source, type Item, docSchema } from '../src/suite/model'
 import { editRange, freeze, insertTime, roll, rollPair } from '../src/video/edits'
-import { atValue, end, sourceTime, tween } from '../src/video/timeline'
+import { atValue, end, keyAt, setKey, sourceTime, tween } from '../src/video/timeline'
 function s() {
   const d = blank('video')
   const src: Source = {
@@ -43,6 +43,22 @@ function s() {
   docSchema.parse(d)
   return { d, src, shot, song, title, locked }
 }
+test('Exact keyframe seeks retain subframe times without changing frame snapping', () => {
+  const { shot } = s()
+  const key = { id: nano(), at: 0.5, ease: 'linear' as const, values: { x: 4 } }
+  const next = { ...key, id: nano(), at: 0.52 }
+  shot.keys = [key]
+  assert.equal(keyAt(shot, shot.start + 0.5, 25), key)
+  const edited = setKey(shot, shot.start + 0.5, 25, { x: 5 })
+  assert.deepEqual(
+    edited.keys?.map(({ id, at, values }) => [id, at, values.x]),
+    [[key.id, 0.5, 5]],
+  )
+  shot.keys = [key, next]
+  assert.equal(keyAt(shot, shot.start + 0.5, 25), key)
+  assert.equal(keyAt(shot, shot.start + 0.515, 25), next)
+})
+
 function clips(d: Doc, i: Item) {
   docSchema.parse(d)
   return d.items.filter((v) => v.name === i.name).sort((a, b) => a.start - b.start)

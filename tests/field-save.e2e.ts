@@ -92,6 +92,28 @@ try {
   await save(field('Track name'))
   await page.getByRole('button', { name: 'Select track Lead sequence' }).waitFor()
 
+  // The demo runs at 24 fps: 0.5625 s is exactly halfway between frames.
+  // Saving must not remount the field and redirect Delete to the selected clip.
+  async function keyTime() {
+    await page.locator('.vt-clip').filter({ hasText: 'Drift 01' }).first().click()
+    await page.locator('.vi .s-section-tabs').getByText('Motion', { exact: true }).click()
+    await page.locator('.vi-keyline button').first().click()
+    return field('Key time')
+  }
+  const key = await keyTime()
+  await key.fill('0.5625')
+  await key.press('Control+s')
+  await saved.waitFor()
+  const retained = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Delete')
+  assert.equal(await page.locator('.vt-clip').count(), count, 'Delete after a subframe save removed a clip')
+  assert.equal(retained, 'Key time')
+  assert.equal(await key.inputValue(), '.56')
+  await key.press('Escape')
+  await page.reload()
+  assert.equal(await (await keyTime()).inputValue(), '0.56')
+
   await page.goto(url + '/?board')
   await layer.dblclick()
   await field('Layer name').fill(' ')

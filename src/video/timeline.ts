@@ -57,6 +57,11 @@ export function tween(i: Item, t: number) {
   return o
 }
 export function keyAt(i: Item, t: number, fps: number) {
+  // The time inspector seeks to an exact offset, including halfway between
+  // frames. Prefer that key before falling back to the usual snapped lookup.
+  const offset = local(i, t)
+  const exact = i.keys?.find((k) => Math.abs(k.at - offset) < 1e-7)
+  if (exact) return exact
   const at = clamp(frame(t - i.start, fps), 0, i.duration)
   return i.keys?.find((k) => Math.abs(k.at - at) < 0.49 / fps)
 }
