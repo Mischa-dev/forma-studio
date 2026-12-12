@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { useFramePack } from './FramePack'
+import { frameScale } from './framing'
 import {
   ArrowUpRight,
   ArrowDownToLine,
@@ -146,6 +148,8 @@ export function ImageOutput({
       w.close()
     })
   }
+  const pack = useFramePack(w)
+  if (pack.view) return pack.view
   const targets = (
     [
       ['photo', 'Open in Photo', Image],
@@ -256,6 +260,13 @@ export function ImageOutput({
               <ArrowDownToLine size={16} /> Export {format}
             </button>
           </div>
+          {d.kind === 'photo' &&
+            !render &&
+            pack.button(name, 'Artwork', async () => {
+              await w.media.ready(d)
+              const k = frameScale(d.width, d.height)
+              return w.paint.render(d, { width: Math.max(1, d.width * k), height: Math.max(1, d.height * k) })
+            })}
         </>
       )}
     </>

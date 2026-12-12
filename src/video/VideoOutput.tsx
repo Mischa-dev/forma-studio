@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useFramePack } from '../suite/FramePack'
+import { frameScale } from '../suite/framing'
 import { projects } from '../suite/links'
 import { Download, HardDrive, ArrowUpRight, Music, Clapperboard, Image, PanelsTopLeft } from 'lucide-react'
 import { type DeskProps } from './TimelineView'
@@ -139,6 +141,9 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
       w.s.tell(out === 'shelf' ? 'Added to the media shelf' : 'Rendered ' + type)
     }
   }
+  const pack = useFramePack(w)
+  if (pack.view) return pack.view
+  const at = Math.max(0, Math.min(desk.time, getTime(d) - 1 / d.fps))
   if (isEmpty) return <Help>Add a clip to the timeline to export a movie.</Help>
   const clipRange = (
     <>
@@ -290,6 +295,14 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
               Export {format === 'SRT' ? subFormat : format}
             </button>
           </div>
+          {pack.button(
+            name + ' ' + timecode(at, d.fps).replaceAll(':', '-'),
+            'Frame ' + timecode(at, d.fps),
+            async () => {
+              p.pause()
+              return (await import('./encode')).still(w.media, d, at, frameScale(d.width, d.height))
+            },
+          )}
         </>
       )}
       {error && <p role="alert">{error}</p>}
