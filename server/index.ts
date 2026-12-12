@@ -102,6 +102,8 @@ server.on('request', (req, res) => {
   }
   if (
     [
+      '/auth/oidc/start',
+      '/auth/oidc/callback',
       '/api/library',
       '/api/notes',
       '/api/home',

@@ -1,4 +1,4 @@
-import Library from './Library'
+import Library from './StudioLibrary'
 import { home, request } from './home'
 import { Landing } from './Landing'
 import { lazy, Suspense } from 'react'
@@ -80,6 +80,18 @@ const root = createRoot(document.getElementById('root')!)
 request('home')
   .then((value) => {
     Object.assign(home, value)
+    if (home.user && new URLSearchParams(location.search).has('fromHome')) {
+      let fragment = ''
+      try {
+        fragment = sessionStorage.getItem('studio-return') || ''
+        sessionStorage.removeItem('studio-return')
+      } catch {}
+      const target = /^#(room|folder)=[a-z0-9_-]+$/i.test(fragment) ? fragment : ''
+      const next = target.startsWith('#room=') ? '/?studio' + target : '/' + target
+      // The studio reads its initial room when its module loads.
+      if (target) return location.replace(next)
+      history.replaceState(null, '', '/')
+    }
     const direct = new URLSearchParams(location.search).has('studio') || location.hash.includes('room=')
     root.render(
       direct && (!home.hosted || home.user) ? <App /> : home.hosted && home.user ? <Library /> : <Landing />,

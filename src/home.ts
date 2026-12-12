@@ -1,4 +1,11 @@
-export const home = { hosted: false, gated: false, signup: false, user: '', models: [] as string[] }
+export const home = {
+  hosted: false,
+  homeSignIn: false,
+  gated: false,
+  signup: false,
+  user: '',
+  models: [] as string[],
+}
 export const localKey = () => (home.hosted ? 'local-' + home.user : 'local')
 export async function request(path: string, data?: object) {
   const res = await fetch(

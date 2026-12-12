@@ -82,3 +82,11 @@ HOST=127.0.0.1 node studio.mjs
 ```
 
 Repeat the account step for the second user. Without FORMA_DATA the original temporary room mode is active, without a login or the paid model endpoints. The Mac and Windows launchers use that temporary mode by default.
+
+## Optional Home sign-in
+
+Use a confidential OpenID Connect client with an exact HTTPS redirect URI at `/auth/oidc/callback` on this app's origin. Enable authorization code and S256 PKCE. Set `FORMA_HOME_CONFIG` to the path of a private JSON file readable only by the app service, outside of all served folders. With that variable unset the regular login screen stays unchanged.
+
+The file needs `issuer` (the exact HTTPS issuer URL), `origin` (this app's HTTPS origin without a trailing slash), `clientId`, `clientSecret`, and `accounts` (an object mapping each approved issuer subject to the exact, existing studio username). Keep one subject per account. Require separate confirmation of ownership before adding any mapping. Protect the file as a secret and never commit it.
+
+Restart after changing mappings. By default an unknown subject cannot create or claim an account. On a private issuer, set the boolean `allowMembers` to true to let every member create a separate local identity on first use, independent of the two invite-code slots. Anyone admitted to that issuer can join the studio, including access to legacy shared projects. Never enable this with a public issuer. Matching names never grant an existing account. New projects remain private until shared. Existing passwords still work. Remove the setting and restart to turn off Home login. Existing sessions follow the app's usual lifetime, so revoke them separately when removing access.

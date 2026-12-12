@@ -1,5 +1,5 @@
 import { Access, Destination } from './Access'
-import { ProjectNotes } from './Library'
+import { ProjectNotes } from './StudioLibrary'
 import { House } from './House'
 import { home } from './home'
 import { startSong, starters } from './templates'
