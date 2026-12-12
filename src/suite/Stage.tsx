@@ -41,7 +41,9 @@ export type StagePoint = Point & { screen: Point; event: PointerEvent; z: number
 export type Gesture = { move?: (p: StagePoint) => void; end?: (p: StagePoint, cancelled: boolean) => void }
 export function useViewport(width: number, height: number, pad = 44) {
   const [size, setSize] = useState({ width: 1, height: 1 })
-  const [custom, camera] = useState<View>()
+  // A fit remembers the world bounds, not their old pixel coordinates.
+  // With a manual view keep the same world point under the viewport centre.
+  const [custom, setCustom] = useState<{ box: Box } | { offset: View }>()
   const [snap, magnet] = useState(true),
     [grid, lines] = useState(false),
     [safe, safety] = useState(false)
@@ -49,12 +51,22 @@ export function useViewport(width: number, height: number, pad = 44) {
   const base = { x: 0, y: 0, w: width, h: height }
   const fit = (b?: Box) =>
     fitBox(b || base, size.width, size.height, Math.min(pad, size.width * 0.085, size.height * 0.09))
-  const view = custom || fit()
+  const view =
+    custom && 'offset' in custom
+      ? {
+          zoom: custom.offset.zoom,
+          x: custom.offset.x + size.width / 2,
+          y: custom.offset.y + size.height / 2,
+        }
+      : fit(custom?.box)
+  function camera(next: View) {
+    setCustom({ offset: { zoom: next.zoom, x: next.x - size.width / 2, y: next.y - size.height / 2 } })
+  }
   function zoom(to: number, p: Point = { x: size.width / 2, y: size.height / 2 }) {
     camera(zoomAt(view, p, to))
   }
   function show(b?: Box) {
-    camera(b ? fit(b) : undefined)
+    setCustom(b && { box: b })
   }
   return {
     base,
