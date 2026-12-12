@@ -74,6 +74,8 @@ export type LocalEntry = {
   width?: number
   height?: number
   updated: number
+  // Device-only write identity. Older entries have only a time and title.
+  stamp?: string
 }
 export async function localList() {
   await migrateDraft()
@@ -152,7 +154,10 @@ export class DeviceSong {
           const id = same ? this.id : nano()
           const revision = same ? this.revision + 1 : 1
           docs.put({ music, revision }, id)
-          tx.objectStore('index').put({ id, name: music.name, kind: 'studio', updated: Date.now() }, id)
+          tx.objectStore('index').put(
+            { id, name: music.name, kind: 'studio', updated: Date.now(), stamp: nano() },
+            id,
+          )
           done({ revision, id })
         }
       })
@@ -167,13 +172,32 @@ export class DeviceSong {
 }
 export const savePreview = (id: string, file: Blob) => put('files', id + ':cover', file)
 export const localPreview = (id: string) => read<Blob | undefined>('files', id + ':cover')
-export async function localDelete(id: string) {
-  return useDB<void>(['docs', 'versions', 'index', 'files'], true, (tx, done) => {
-    if (!validID(id)) throw Error('This project id is incomplete.')
-    tx.objectStore('files').delete(IDBKeyRange.bound(id + ':', id + ':\uffff'))
-    for (const key of ['docs', 'versions', 'index']) tx.objectStore(key).delete(id)
-    done()
-  })
+export async function localDelete(expected: LocalEntry) {
+  const { id } = expected
+  if (!validID(id)) throw Error('This project id is incomplete.')
+  return useDB<'deleted' | 'changed' | 'missing'>(
+    ['docs', 'versions', 'index', 'files'],
+    true,
+    (tx, done) => {
+      // The library may have been open for hours. Recheck the exact entry the
+      // user confirmed in the same write transaction that removes its files.
+      const check = tx.objectStore('index').get(id)
+      check.onsuccess = () => {
+        const row = check.result as LocalEntry | undefined
+        if (!row) return done('missing')
+        if (
+          row.stamp !== expected.stamp ||
+          row.updated !== expected.updated ||
+          row.name !== expected.name ||
+          row.kind !== expected.kind
+        )
+          return done('changed')
+        tx.objectStore('files').delete(IDBKeyRange.bound(id + ':', id + ':\uffff'))
+        for (const key of ['docs', 'versions', 'index']) tx.objectStore(key).delete(id)
+        done('deleted')
+      }
+    },
+  )
 }
 export async function toShelf(blob: Blob, name: string, app: Workspace, bpm?: number, thumb?: string) {
   const id = nano()
@@ -281,26 +305,64 @@ export async function save(
       const updated = Date.now()
       const { width, height, name, kind } = doc
       store.put({ doc, id, revision: revision + 1, updated }, id)
-      tx.objectStore('index').put({ id, updated, kind, name, width, height }, id)
+      tx.objectStore('index').put({ id, updated, kind, name, width, height, stamp: nano() }, id)
       done({ revision: revision + 1 })
     }
   })
 }
+type LocalVersion = Version & { doc: Doc }
+
+// Older versions used a wall-clock timestamp as their restore key. Resolve
+// collisions consistently on read as well as on the next write.
+function distinctVersions(list: LocalVersion[] = []) {
+  let latest = 0
+  for (let i = list.length - 1; i >= 0; i--) {
+    const v = list[i]
+    latest = Math.max(v.seq, latest + 1)
+    v.seq = latest
+  }
+  return list
+}
+
+async function localVersions(id: string) {
+  return distinctVersions(await read<LocalVersion[]>('versions', id))
+}
+
+async function snapshot(id: string, title: string) {
+  // Serialize concurrent saves from other tabs and never recreate orphan
+  // versions after deletion. IDB completes these requests in queue order.
+  const list = await useDB<LocalVersion[] | null>(['versions', 'docs', 'index'], true, (tx, done) => {
+    const versions = tx.objectStore('versions')
+    const index = tx.objectStore('index')
+    const project = tx.objectStore('docs').get(id)
+    const entry = index.get(id)
+    const history = versions.get(id)
+    history.onsuccess = () => {
+      const doc = (project.result as Saved | undefined)?.doc
+      if (!doc || !entry.result) return done(null)
+      const rows = distinctVersions(history.result)
+      const created = Date.now()
+      const seq = Math.max(created, (rows[0]?.seq ?? 0) + 1)
+      rows.unshift({ seq, author: 'Local', title, created, doc })
+      rows.splice(20)
+      versions.put(rows, id)
+      // Do not advance the linked media revision: the render has not changed.
+      index.put({ ...entry.result, stamp: nano() }, id)
+      done(rows)
+    }
+  })
+  if (!list) throw Error('Save the project first.')
+  return list
+}
+
 export async function versions(id: string, title?: string): Promise<Version[]> {
   if (home.hosted) return api({ action: title ? 'snapshot' : 'versions', id, title })
-  const list = (await read<(Version & { doc: Doc })[]>('versions', id)) || []
-  if (title) {
-    const { doc } = await load(id)
-    if (!doc) throw Error('Save the project first.')
-    list.unshift({ seq: Date.now(), author: 'Local', title, created: Date.now(), doc })
-    list.splice(20)
-    await put('versions', id, list)
-  }
+  const list = title ? await snapshot(id, title) : await localVersions(id)
   return list.map(({ doc, ...v }) => v)
 }
 export async function readVersion(id: string, seq: number): Promise<Doc> {
   if (home.hosted) return api({ id, seq, action: 'readVersion' })
-  const row = (await read<(Version & { doc: Doc })[]>('versions', id))?.find((v) => v.seq === seq)
+  const row = (await localVersions(id)).find((v) => v.seq === seq)
   if (!row) throw Error('This version is no longer available.')
   return row.doc
 }

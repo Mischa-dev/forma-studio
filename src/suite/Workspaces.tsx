@@ -192,7 +192,7 @@ function Thumb({ row }: { row: LocalEntry }) {
       live = false
       if (src) URL.revokeObjectURL(src)
     }
-  }, [row.id, row.updated])
+  }, [row.id, row.updated, row.stamp])
   return (
     <img
       className={img ? 's-thumb' : 's-thumb is-empty'}
@@ -222,10 +222,36 @@ export function LocalProjects() {
   const filtered = list.filter(
     (a) => (!filter || a.kind === filter) && a.name.toLowerCase().includes(search.trim().toLowerCase()),
   )
+  const refreshId = useRef(0)
+  const [loading, setLoading] = useState(true)
+  const [notice, report] = useState('')
+  async function refresh() {
+    const id = ++refreshId.current
+    try {
+      const fresh = await localList()
+      if (id !== refreshId.current) return
+      show(fresh)
+      warn('')
+    } catch (e) {
+      if (id === refreshId.current) warn((e as Error).message)
+    } finally {
+      if (id === refreshId.current) setLoading(false)
+    }
+  }
   useEffect(() => {
-    localList()
-      .then(show)
-      .catch((e) => warn(e.message))
+    const resume = () => {
+      if (!document.hidden) void refresh()
+    }
+    void refresh()
+    window.addEventListener('focus', resume)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      refreshId.current++
+      window.removeEventListener('focus', resume)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
   }, [])
   async function remove(a: LocalEntry) {
     if (
@@ -237,8 +263,15 @@ export function LocalProjects() {
     )
       return
     try {
-      await localDelete(a.id)
-      show(await localList())
+      const result = await localDelete(a)
+      report(
+        result === 'changed'
+          ? 'This project changed in another tab. Nothing was deleted. Check the latest copy first.'
+          : result === 'missing'
+            ? 'This project was already removed in another tab.'
+            : '',
+      )
+      await refresh()
     } catch (e) {
       warn((e as Error).message)
     }
@@ -263,7 +296,8 @@ export function LocalProjects() {
           <Agenda index={list} close={() => openPlan(false)} />
         </Suspense>
       )}
-      {error && <p>{error}</p>}
+      {error && <p role="alert">Could not update the local library. {error}</p>}
+      {notice && <p role="alert">{notice}</p>}
       {(list.length > 4 || filter || search) && (
         <div className="s-local-tools">
           <select
@@ -288,7 +322,12 @@ export function LocalProjects() {
         </div>
       )}
       <div className="s-device-list">
-        {!filtered.length && (
+        {loading && (
+          <div className="s-local-empty" role="status">
+            Loading local projects…
+          </div>
+        )}
+        {!loading && !error && !filtered.length && (
           <div className="s-local-empty">
             {!list.length
               ? 'Your recent projects will appear here. Choose a workspace above to begin.'
