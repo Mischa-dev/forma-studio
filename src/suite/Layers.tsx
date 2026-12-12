@@ -34,7 +34,7 @@ import {
 } from 'lucide-react'
 import { type Item } from './model'
 import { type WorkProps, editCommands } from './workbench'
-import { IconButton, Popup, Help, cx, type Command } from './widgets'
+import { InlineName, IconButton, Popup, Help, cx, type Command } from './widgets'
 import { Compositing } from './Inspector'
 
 export function ItemIcon({ item: i, size = 15 }: { item: Item; size?: number }) {
@@ -138,24 +138,12 @@ export function Layers({
         />
         {hide ? <Folder size={14} /> : <FolderOpen size={14} />}
         {editing ? (
-          <input
-            autoFocus
-            aria-label="Group name"
-            onFocus={(e) => e.target.select()}
-            defaultValue={text}
+          <InlineName
+            label="Group name"
+            value={text}
             maxLength={160}
-            onBlur={(e) => {
-              const name = e.target.value.trim()
-              rename('')
-              if (name && name !== text) patch({ groupName: name }, 'Rename group')
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') {
-                e.currentTarget.value = text
-                e.currentTarget.blur()
-              }
-            }}
+            close={() => rename('')}
+            set={(groupName) => patch({ groupName }, 'Rename group')}
           />
         ) : (
           <button
@@ -290,21 +278,12 @@ export function Layers({
                     {q.clipBelow && <CornerDownRight size={12} />}
                     <Thumb w={w} i={q} />
                     {edit === q.id ? (
-                      <input
-                        aria-label="Layer name"
-                        defaultValue={q.name}
+                      <InlineName
+                        label="Layer name"
+                        value={q.name}
                         maxLength={180}
-                        autoFocus
-                        onFocus={(e) => e.target.select()}
-                        onBlur={(e) => {
-                          rename('')
-                          const name = e.target.value.trim()
-                          if (name && name !== q.name) s.patch(q.id, { name }, 'Rename layer')
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.currentTarget.blur()
-                          if (e.key === 'Escape') rename('')
-                        }}
+                        close={() => rename('')}
+                        set={(name) => s.patch(q.id, { name }, 'Rename layer')}
                       />
                     ) : (
                       <button

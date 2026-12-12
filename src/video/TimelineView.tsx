@@ -51,7 +51,7 @@ import { usePlayer } from './Player'
 import { roll, rollPair } from './edits'
 import { frame, sorted, end, trim, slip, available, snapTime, unlocked } from './timeline'
 import { replaceItems, copyItems } from '../suite/geometry'
-import { type Command, IconButton, Popup, trackPointer, cx } from '../suite/widgets'
+import { type Command, InlineName, IconButton, Popup, trackPointer, cx } from '../suite/widgets'
 
 export type DeskProps = { desk: Desk }
 export const mimeDrag = 'application/x-forma-source'
@@ -164,18 +164,12 @@ function TrackHeader({ desk, lane: l, index }: { lane: Lane; index: number } & D
     >
       <Icon size={15} />
       {renaming ? (
-        <input
-          aria-label="Track name"
+        <InlineName
+          label="Track name"
+          value={l.name}
           maxLength={80}
-          defaultValue={l.name}
-          autoFocus
-          onBlur={(e) => {
-            if (e.target.value.trim()) desk.trackProp({ name: e.target.value.trim() }, l)
-            rename(false)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur()
-          }}
+          close={() => rename(false)}
+          set={(name) => desk.trackProp({ name }, l)}
         />
       ) : (
         <button
