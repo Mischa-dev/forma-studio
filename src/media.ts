@@ -5,6 +5,7 @@ import { parseChord, chordName, type Chord, maxChords } from './chords'
 import type { BeatUnit, TempoPoint, MeterPoint, Marker } from './model'
 import * as Tone from '@tonejs/midi'
 import { parseMidi, writeMidi } from 'midi-file'
+import { orderedPoints } from './automation'
 import { clamp, uid, type Clip, type Instrument, type Project, type Track } from './model'
 import { makeTrack } from './music'
 import { LOCAL_LIMIT, validateProject } from './validate'
@@ -215,15 +216,21 @@ function controllerRoutes(midi: Tone.Midi, bytes: ArrayBuffer) {
   for (const events of parseMidi(new Uint8Array(bytes)).tracks) {
     if (!events.length) continue
     const program = new Uint8Array(16)
-    const voices = new Set<number>()
-    const port = events.find((e) => e.type === 'portPrefix')?.port ?? 0
+    const voices = new Map<number, number>()
+    let port = 0
     for (const e of events) {
+      if (e.type === 'portPrefix') port = e.port
       if (!('channel' in e)) continue
       if (e.type === 'programChange') program[e.channel] = e.programNumber
-      voices.add(program[e.channel] * 16 + e.channel)
+      const voice = program[e.channel] * 16 + e.channel
+      // A single Tone part cannot switch devices mid-stream. Do not
+      // silently attach later controls to the first port's instrument.
+      if (voices.has(voice) && voices.get(voice) !== port)
+        throw Error('A MIDI part switches ports. Put each port on a separate track and try again.')
+      voices.set(voice, port)
     }
-    if (!voices.size) voices.add(0) // metadata only
-    for (const voice of voices) {
+    if (!voices.size) voices.set(0, 0) // metadata only
+    for (const [voice, port] of voices) {
       const t = midi.tracks[offset++]
       const channel = voice % 16
       if (!t || (t.notes.length && t.channel !== channel)) throw Error('MIDI part order changed.')
@@ -328,8 +335,8 @@ export async function importMidi(
     const lanes = parts.filter(
       (t) => t === part || (detached.includes(t) && routes.get(t) === routes.get(part)),
     )
-    const bends = lanes.flatMap((t) => t.pitchBends).sort((a, b) => a.ticks - b.ticks)
-    const expression = lanes.flatMap((t) => t.controlChanges[11] ?? []).sort((a, b) => a.ticks - b.ticks)
+    const bends = lanes.flatMap((t) => t.pitchBends)
+    const expression = lanes.flatMap((t) => t.controlChanges[11] ?? [])
     applySustain(part)
     if (part.notes.length > 32768 || part.durationTicks / ppq > 32768) {
       throw new Error('This MIDI part is too long. Split it into smaller sections.')
@@ -337,15 +344,19 @@ export async function importMidi(
     const track = makeTrack(instrumentFor(part), index)
     if (!part.instrument.percussion) track.program = part.instrument.number
     track.name = part.name.trim().slice(0, 128) || track.name
-    const volume = part.controlChanges[7]?.[0]
-    const pan = part.controlChanges[10]?.[0]
-    if (volume?.ticks === 0) track.volume = clamp(volume.value, 0, 1)
-    if (pan?.ticks === 0) track.pan = clamp((pan.value * 127 - 64) / 63, -1, 1)
+    const initialCC = (number: number) =>
+      lanes.flatMap((t) => t.controlChanges[number] ?? []).findLast((cc) => !cc.ticks)
+    const volume = initialCC(7)
+    const pan = initialCC(10)
+    if (volume) track.volume = clamp(volume.value, 0, 1)
+    if (pan) track.pan = clamp((pan.value * 127 - 64) / 63, -1, 1)
     if (bends.length) {
-      const bend = bends.map((pb) => ({
-        beat: pb.ticks / ppq,
-        value: clamp((1 + pb.value) / 2, 0, 1),
-      }))
+      const bend = orderedPoints(
+        bends.map((pb) => ({
+          beat: pb.ticks / ppq,
+          value: clamp((1 + pb.value) / 2, 0, 1),
+        })),
+      )
       // Before the first point Forma holds its value. A late lane that
       // already starts neutral needs no extra event (or spare point slot).
       if (bend[0].beat > 0 && bend[0].value !== 0.5) bend.unshift({ beat: 0, value: 0.5 })
@@ -354,7 +365,9 @@ export async function importMidi(
       track.curves = { bend }
     }
     if (expression.length) {
-      const points = expression.map((cc) => ({ beat: cc.ticks / ppq, value: clamp(cc.value, 0, 1) }))
+      const points = orderedPoints(
+        expression.map((cc) => ({ beat: cc.ticks / ppq, value: clamp(cc.value, 0, 1) })),
+      )
       if (points[0].beat > 0 && points[0].value !== 1) points.unshift({ beat: 0, value: 1 })
       if (points.length > 16384 || points.at(-1)!.beat > 32768) {
         throw new Error('Too many MIDI expression events. Try a shorter section.')

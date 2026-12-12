@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import * as Tone from '@tonejs/midi'
+import { parseMidi, writeMidi } from 'midi-file'
 import { valueAt } from '../src/automation'
 import { recorded, type Performance } from '../src/controller'
 import { connectMidi, exportMidi, exportMidiTake, importMidi, readProject, writeProject } from '../src/media'
@@ -176,6 +177,43 @@ test('Format 1 can carry controllers beside the tempo on the first track', async
   assert.equal(again.tracks[0].instrument, 'drums')
   assert.deepEqual(again.tracks[1].automation, piano.automation)
   assert.deepEqual(again.tracks[1].curves, piano.curves)
+})
+
+function sharedChannel(steps = 1) {
+  const { Midi } = (Reflect.get(Tone, 'default') as typeof Tone | undefined) ?? Tone
+  const midi = new Midi()
+  const controls = midi.addTrack()
+  controls.addCC({ number: 7, ticks: 0, value: 31 / 127 })
+  controls.addCC({ number: 10, ticks: 0, value: 1 / 127 })
+  for (let i = 0; i < steps; i++) controls.addCC({ number: 11, ticks: i * 4, value: (i % 2 ? 52 : 82) / 127 })
+  const melody = midi.addTrack()
+  melody.addNote({ ticks: 0, durationTicks: 360, midi: 65, velocity: 1 })
+  melody.addCC({ number: 11, ticks: 0, value: 74 / 127 })
+  return new Uint8Array(midi.toArray())
+}
+
+test('Joining MIDI chunks keeps the initial mixer position', async () => {
+  const { tracks } = await importMidi(new Blob([sharedChannel()]))
+  assert.equal(tracks.length, 1)
+  assert.equal(tracks[0].volume, 31 / 127)
+  assert.equal(tracks[0].pan, -1)
+  assert.deepEqual(tracks[0].automation, [{ beat: 0, value: 74 / 127 }])
+})
+
+test('Duplicate controller ticks across MIDI chunks use the same rule as playback', async () => {
+  const { tracks } = await importMidi(new Blob([sharedChannel(16384)]))
+  assert.equal(tracks[0].automation?.length, 16384)
+  assert.equal(tracks[0].automation?.[0].value, 74 / 127)
+  await assert.rejects(importMidi(new Blob([sharedChannel(16385)])), /Too many MIDI expression/)
+})
+
+test('Mid-part port switches are not silently applied to another instrument', async () => {
+  const file = parseMidi(sharedChannel(2))
+  const t = file.tracks[1]
+  const i = t.findLastIndex((e) => e.type === 'controller' && e.controllerType === 11)
+  assert.ok(i > 0)
+  t.splice(i, 0, { type: 'portPrefix', meta: true, port: 1, deltaTime: 0 })
+  await assert.rejects(importMidi(new Blob([Uint8Array.from(writeMidi(file))])), /separate track/)
 })
 
 test('A detached drum pass must stay independent from other kits when exported', async () => {
