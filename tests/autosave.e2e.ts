@@ -12,6 +12,53 @@ p.setDefaultTimeout(9000)
 const btn = (name: string) => p.getByRole('button', { name, exact: true }).first()
 const saved = () => p.locator('.saved[title^=Autosaved]').waitFor({ state: 'attached' })
 const name = 'Edited without storage'
+// Start in Video with no Music drafts. Fail the first Music write when
+// importing its soundtrack, decline replacement, then retry the same transfer.
+async function cancelTransfer() {
+  const handoff = await browser.newPage()
+  handoff.on('pageerror', (e) => errors.push(e.message))
+  handoff.setDefaultTimeout(15000)
+  await handoff.addInitScript(() => {
+    if (new URLSearchParams(location.search).has('transfer')) {
+      const put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function (...args) {
+        const result = put.apply(this, args)
+        if (this.name === 'index' && this.transaction.objectStoreNames.contains('docs')) {
+          this.transaction.abort()
+          IDBObjectStore.prototype.put = put
+        }
+        return result
+      }
+    }
+  })
+  await handoff.goto(url + '/?video')
+  await handoff.locator('.vt-clip').first().waitFor()
+  const click = (name: string) => handoff.getByRole('button', { name, exact: true }).click()
+  await click('Send to workspace')
+  await click('Open soundtrack in Music')
+  const createSong = handoff.getByRole('button', { name: 'Create new song', exact: true })
+  await createSong.waitFor({ timeout: 60000 })
+  await handoff.locator('[role=alert]').filter({ hasText: 'Autosave failed' }).waitFor({ state: 'attached' })
+  const transfer = handoff.url()
+  assert.match(transfer, /transfer=/)
+  const request = handoff.waitForEvent('dialog')
+  const create = createSong.click()
+  const confirm = await request
+  assert.equal(confirm.type(), 'confirm')
+  await confirm.dismiss()
+  await create
+  await createSong.waitFor()
+  assert.equal(handoff.url(), transfer)
+  assert.equal(await handoff.locator('.pic-view').count(), 0)
+  const retry = handoff.waitForEvent('dialog')
+  const retried = createSong.click()
+  await (await retry).accept()
+  await retried
+  await handoff.locator('.saved[title^=Autosaved]').waitFor({ state: 'attached' })
+  assert.doesNotMatch(handoff.url(), /transfer=/)
+  assert.equal(await handoff.locator('.region').count(), 1)
+  assert.deepEqual(errors, [])
+}
 try {
   await p.goto(url + '/?studio')
   await saved()
@@ -53,6 +100,7 @@ try {
   assert.equal(confirm.type(), 'confirm')
   await confirm.dismiss()
   await create
+  assert.equal(await p.getByLabel('Name', { exact: true }).inputValue(), 'Replacement')
   await p.keyboard.press('Escape')
   assert.ok((await p.title()).startsWith(name))
   await p.setViewportSize({ width: 320, height: 568 })
@@ -79,7 +127,8 @@ try {
   assert.deepEqual(dialogs, [], 'Saved projects should not prompt on reload')
   assert.ok((await p.title()).startsWith(name))
   assert.deepEqual(errors, [])
-  console.log('PASS · Failed Music write, leave guard, compact recovery copy, retry and clean reload.')
+  await cancelTransfer()
+  console.log('PASS · Failed write, reload guard, recovery, retry and cancelable Video-to-Music transfer.')
 } finally {
   await browser.close()
 }

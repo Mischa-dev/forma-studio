@@ -166,6 +166,9 @@ export function useStudio() {
   const [ready, setReady] = useState(false),
     [saved, setSaved] = useState('Loading'),
     [retry, setRetry] = useState(0)
+  // Loads can finish in a later render, after an import or transfer decodes.
+  const latestSave = useRef(saved)
+  latestSave.current = saved
   const [mixTarget, targetMix] = useState('')
   const [panel, setPanel] = useState<Panel>('Instrument'),
     [height, setHeight] = useState(0)
@@ -1254,14 +1257,14 @@ export function useStudio() {
   function load(p: Project, folder = 0, versionSaved = false) {
     if (recordingRef.current) {
       tell('Finish recording before opening a different project.')
-      return
+      return false
     }
     if (
       !room &&
-      saved === 'Save failed' &&
+      latestSave.current === 'Save failed' &&
       !window.confirm('This song has unsaved changes. Open a different project without saving them?')
     )
-      return
+      return false
     if (room) leave(false)
     else if (!versionSaved && current.current.tracks.some((t) => t.clips.length))
       saveVersion(current.current, 'Autosave').catch(() =>
@@ -1291,6 +1294,7 @@ export function useStudio() {
     choose(p.tracks[0], p.tracks[0].clips[0])
     show('')
     openPanel('Instrument')
+    return true
   }
   async function importFile(file: File) {
     if (busy) return tell('Wait for the current operation before importing another file.')

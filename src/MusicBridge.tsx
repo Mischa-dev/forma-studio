@@ -226,7 +226,7 @@ async function attach(s: S['s'], data: Transfer, mode: 'new' | 'add', name = dat
     if (!s.room && before.tracks.some((t) => t.clips.length))
       await saveVersion(before, 'Before ' + project.name)
     if (s.current.current !== before) throw Error('The project changed during import. Try again.')
-    s.load(project, 0, true)
+    if (!s.load(project, 0, true)) return false
   } else s.edit(project)
   if (video) {
     s.showPicture(true)
@@ -241,6 +241,7 @@ async function attach(s: S['s'], data: Transfer, mode: 'new' | 'add', name = dat
     s.scrollTrack(t.id)
     s.openPanel('Audio')
   }
+  return true
 }
 function TransferPrompt({ s, close }: S & Done) {
   const [data, show] = useState<Transfer>(),
@@ -269,8 +270,7 @@ function TransferPrompt({ s, close }: S & Done) {
     working(true)
     warn('')
     try {
-      await attach(s, data, kind, name)
-      close()
+      if (await attach(s, data, kind, name)) close()
     } catch (e) {
       warn(errorText(e))
     } finally {
@@ -522,13 +522,13 @@ export default function MusicBridge({ s }: S) {
         app="studio"
         beforeSwitch={async () => s.allowNavigation()}
         close={close}
-        bring={(file, entry) =>
-          attach(
+        bring={async (file, entry) => {
+          await attach(
             s,
             { files: [file], ids: [entry.id], name: entry.name.replace(/\.[^.]*$/, ''), bpm: entry.bpm },
             'add',
           )
-        }
+        }}
       />
     </Modal>
   )
