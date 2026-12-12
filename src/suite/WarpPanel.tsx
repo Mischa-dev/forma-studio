@@ -69,7 +69,7 @@ function Edit({ w, i }: WorkProps & { i: Item }) {
   const [draft, set] = useState(() => fromLayer(i))
   const ref = useRef(draft)
   const { warp, mesh } = draft
-  const stack = useRef<{ past: Draft[]; next: Draft[]; group?: string; at: number }>({
+  const stack = useRef<{ past: Draft[]; next: Draft[]; group?: string | symbol; at: number }>({
     past: [],
     next: [],
     at: 0,
@@ -105,10 +105,12 @@ function Edit({ w, i }: WorkProps & { i: Item }) {
     ref.current = next
     set(next)
   }
-  function record(next: Draft, group?: string) {
+  function record(next: Draft, group?: string | symbol) {
     const h = stack.current,
       now = performance.now()
-    if (!group || group !== h.group || now - h.at > 600) {
+    // Small keyboard and numeric edits coalesce briefly. A drag stays one
+    // undo step even when the user pauses or the next frame is delayed.
+    if (!group || group !== h.group || (typeof group === 'string' && now - h.at > 600)) {
       h.past.push(ref.current)
       if (h.past.length > 40) h.past.shift()
     }
@@ -129,10 +131,10 @@ function Edit({ w, i }: WorkProps & { i: Item }) {
       if (pinning) show(value.warp.rectify ? 'Straighten' : 'Pin')
     }
   }
-  function patch(p: Partial<Warp>, key?: string) {
+  function patch(p: Partial<Warp>, key?: string | symbol) {
     record({ ...ref.current, warp: { ...ref.current.warp, ...p } }, key)
   }
-  function corner(n: number, q: UV, key?: string) {
+  function corner(n: number, q: UV, key?: string | symbol) {
     const list = pin(ref.current).slice() as Quad
     list[n] = q
     if (convex(list)) patch({ corners: list }, key)
@@ -235,7 +237,7 @@ function Edit({ w, i }: WorkProps & { i: Item }) {
       clamp((p.clientX - box.left) / box.width, 0, 1),
       clamp((p.clientY - box.top) / box.height, 0, 1),
     ]
-    const group = 'stroke' + e.timeStamp
+    const group = Symbol('stroke')
     let last = pos(e.nativeEvent)
     if (pinning) {
       const distance = points.map(([x, y]) => Math.hypot((x - last[0]) * width, (y - last[1]) * height))

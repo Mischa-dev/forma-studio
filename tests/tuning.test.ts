@@ -177,8 +177,7 @@ test(
       const live = new OfflineAudioContext(1, rate, rate)
       const { default: urlWorklet } = await import('/src/pitch.worklet.ts?worker&url')
       await live.audioWorklet.addModule(urlWorklet)
-      const processor = new AudioWorkletNode(live, 'forma-pitch')
-      processor.port.postMessage(settings)
+      const processor = new AudioWorkletNode(live, 'forma-pitch', { processorOptions: settings })
       const oscillator = live.createOscillator()
       oscillator.frequency.value = toneHz
       oscillator.connect(processor).connect(live.destination)

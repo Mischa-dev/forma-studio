@@ -89,7 +89,10 @@ try {
   const r = (await el.boundingBox())!
   await page.mouse.move(r.x + r.width * 0.39, r.y + r.height * 0.51)
   await page.mouse.down()
-  await page.mouse.move(r.x + r.width * 0.54, r.y + r.height * 0.46, { steps: 15 })
+  await page.mouse.move(r.x + r.width * 0.45, r.y + r.height * 0.48, { steps: 6 })
+  // Pausing longer than the keyboard coalescing window must not split a stroke.
+  await page.waitForTimeout(750)
+  await page.mouse.move(r.x + r.width * 0.54, r.y + r.height * 0.46, { steps: 9 })
   await page.mouse.up()
   await click('Undo warp edit')
   assert.ok(await btn('Reset brush strokes').isDisabled())

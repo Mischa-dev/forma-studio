@@ -35,15 +35,19 @@ export async function startMonitor(
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [1],
+      processorOptions: { ...settings, overrides: undefined },
     }))
     effect.port.onmessage = (event) => onPitch(event.data)
     const gain = ctx.createGain()
     gain.gain.value = 0
-    function update(next: Tuning, volume: number) {
-      effect.port.postMessage({ ...next, overrides: undefined })
+    function setLevel(volume: number) {
       gain.gain.setTargetAtTime(Math.max(0, Math.min(0.5, volume)), ctx.currentTime, 0.01)
     }
-    update(settings, level)
+    function update(next: Tuning, volume: number) {
+      effect.port.postMessage({ ...next, overrides: undefined })
+      setLevel(volume)
+    }
+    setLevel(level)
     input.connect(effect).connect(gain).connect(ctx.destination)
     for (const track of stream.getTracks()) track.onended = disconnected
     effect.onprocessorerror = disconnected

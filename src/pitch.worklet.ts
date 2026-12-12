@@ -29,8 +29,10 @@ class PitchMonitor extends AudioWorkletProcessor {
   private increment = 0
   private phase = 0
 
-  constructor() {
+  constructor(options?: { processorOptions?: Tuning }) {
     super()
+    // The first audio block may arrive before the port dispatches a message.
+    this.settings = options?.processorOptions
     this.port.onmessage = ({ data }) => {
       this.settings = data
     }
