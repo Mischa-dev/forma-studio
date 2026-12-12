@@ -1,3 +1,4 @@
+import { forceModel } from './assistantSyntax'
 import { octaveRequest, selectNotes } from './phraseRequest'
 import { home, request } from './home'
 import { memo, useState, useRef, useEffect } from 'react'
@@ -89,7 +90,7 @@ export default function Assistant({ s }: S) {
     try {
       const command = prompt.toLowerCase().replace(/[.!?]+$/, '')
       // Resolve synchronously, while the piano roll still owns this selection.
-      const layer = !model && octaveRequest(prompt)
+      const layer = !model && !forceModel.test(prompt) && octaveRequest(prompt)
       if (layer) {
         const answer = typeof layer === 'string' ? layer : (s.previewOctave.current?.(layer) ?? selectNotes)
         set([...entries, { ...entry, answer, source: 'Local' }])

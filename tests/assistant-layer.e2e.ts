@@ -26,7 +26,25 @@ try {
   assert.equal(await one.getByLabel('Octave direction').inputValue(), '-12')
   await button(one, 'Cancel').click()
 
+  // Explicit model routing remains opt-in. Substitute a local stub for the
+  // host's Ollama endpoint and assert the prefixed request reaches it once.
+  const sent: string[] = []
+  await one.route('**/api/assistant', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { enabled: true } })
+    sent.push(route.request().postDataJSON().prompt)
+    return route.fulfill({ json: { answer: 'Routed request ' + sent.length } })
+  })
+  for (const [i, prefix] of ['/ai ', 'AI: '].entries()) {
+    await ask(prefix + 'Double these notes an octave down')
+    await one.getByText('Routed request ' + (i + 1)).waitFor()
+    assert.equal(await modal.count(), 0)
+  }
+  assert.deepEqual(sent, Array(2).fill('Double these notes an octave down'))
+  await one.unroute('**/api/assistant')
+
   for (const prompt of [
+    'Copy this down an octave on another beat',
+    'Move them down an octave, then double them',
     'Add a marker called Chorus then add one octave below',
     'Copy this onto a new track and double it an octave down',
   ]) {

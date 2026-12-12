@@ -23,7 +23,7 @@ const transfer = /^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate
 export function clipDestination(s: string) {
   if (!transfer.test(s)) return null
   return s.match(
-    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?!\s+(?:(?:lower|higher)\s+)?octaves?\b)(?: track)?|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
+    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another track|another(?=\s*(?:,|$))|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
   )
 }
 
@@ -33,7 +33,7 @@ const octave = /\boctaves?\b/
 // Inspect just the editing language, not names or an explicit clip transfer.
 // Keep any further instruction, including conjunctions like "and double it"
 // that aren't command boundaries in the general-purpose interpreter.
-function editWords(raw: string) {
+function editWords(raw: string, index: number, commands: string[]) {
   const text = normalize(raw).replace(/\boctave[ -]fuzz\b/g, 'fuzz')
   if (
     /^(?:(?:please|can you|could you) )*(?:add|set|create|put|insert|mark|place)\b.*\bmarker\b/.test(text)
@@ -44,7 +44,13 @@ function editWords(raw: string) {
       .slice(1)
       .join(' ')
   }
-  if (clipDestination(text) && !/\b(notes?|selection)\b/.test(text)) return text.replace(transfer, '')
+  if (!/\b(notes?|selection|phrase)\b/.test(text)) {
+    if (clipDestination(text)) return text.replace(transfer, '')
+    // A clip copy selects the copy for a separate, explicit transpose.
+    // "Copy to bar 5 then transpose down an octave" is not a layer.
+    if (!octave.test(text) && /^transpose\b/i.test(commands[index + 1] ?? ''))
+      return text.replace(/^(?:(?:please|can you|could you)\s+)*(copy|duplicate|clone|double)\b/, '')
+  }
   return text
 }
 
@@ -70,6 +76,23 @@ export function octaveRequest(prompt: string): OctaveRequest | string | undefine
   // Only offer a preview for a target we can bind to the current selection.
   const words = s.split(' ')
   if (!words.every((w) => allowed.has(w))) return hint
+  // A pitch move applies to a copy only when the copy comes first.
+  // A leading timing move ("move these onto the beat") is different.
+  const moves = [...s.matchAll(/\b(move|put|shift)\b/g)]
+  if (moves.length > 1) return hint
+  if (moves.length) {
+    const start = moves[0].index
+    const move = s.slice(start)
+    const copiesFirst = copyVerb.test(s.slice(0, start))
+    if (!(
+      (copiesFirst &&
+        /^(?:move|shift|put) (?:it|them|the copy) (?:up|down) (?:an |1 )?octave\b/.test(move)) ||
+      /^(?:move|shift|put) (?:(?:this|these|those|them|it|the|my|selected|notes?|selection|phrase|midi) )*(?:on|onto|to) (?:(?:the|a) )?(?:nearest )?(?:beats?|grid|1\/\d+)\b/.test(
+        move,
+      )
+    ))
+      return hint
+  }
   const grids = words.filter((w) => w.startsWith('1/'))
   const beat = /\bbeats?\b/.test(s)
   if (grids.length > 1 || (beat && grids.length)) return hint
@@ -87,11 +110,6 @@ export function octaveRequest(prompt: string): OctaveRequest | string | undefine
     return { interval: up ? 12 : -12, timing: 'beat' }
   }
   if (/\b(grid|quanti[sz]e|snap|align)\b/.test(s)) return { interval: up ? 12 : -12, timing: 'grid' }
-  if (
-    /\b(move|put|shift)\b/.test(s) &&
-    !/\b(?:move|shift|put) (?:it|them|the copy) (?:up|down) (?:an |1 )?octave\b/.test(s)
-  )
-    return hint
   return { interval: up ? 12 : -12, timing: 'played' }
 }
 

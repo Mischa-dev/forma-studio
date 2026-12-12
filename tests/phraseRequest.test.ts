@@ -161,6 +161,31 @@ test('Octave copy intent spans clauses, but marker titles, effect names and trac
   assert.deepEqual(fx?.tracks[0].clips, track.clips)
 })
 
+test('Only explicit track destinations transfer a clip. Explicit clip commands still chain in order.', () => {
+  for (const prompt of [
+    'Copy this down an octave on another beat',
+    'Copy this up an octave to another bar',
+    'Move them down an octave, then double them',
+    'Shift it up an octave then double it on the beat',
+  ]) {
+    assert.equal(typeof octaveRequest(prompt), 'string', prompt)
+    assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined)
+  }
+  for (const prompt of [
+    'Copy this to bar 5 then transpose down one octave',
+    'Duplicate this clip to bar five and transpose down an octave',
+  ]) {
+    assert.equal(octaveRequest(prompt), undefined, prompt)
+    const clips = localCommand(prompt, project, selection, 0)?.project?.tracks[0].clips
+    assert.deepEqual(clips?.[0], clip)
+    assert.equal(clips?.[1].start, 16)
+    assert.deepEqual(
+      clips?.[1].notes.map((n) => n.pitch),
+      [48, 49, 50],
+    )
+  }
+})
+
 test('A beat request follows the meter, not the visible roll setting', () => {
   const beat = { timing: 'beat', interval: -12 } as const
   for (const unit of [2, 4, 8, 16] as const) {

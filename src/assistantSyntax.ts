@@ -1,5 +1,6 @@
 // Keep the lightweight piano-roll preview and the lazily loaded interpreter
 // in agreement about number words and command boundaries.
+export const forceModel = /^\s*(?:\/ai\s+|ai:\s*)/i
 const words =
   'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split(
     ' ',

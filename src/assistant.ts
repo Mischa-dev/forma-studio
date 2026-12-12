@@ -1,4 +1,4 @@
-import { normalize, splitCommands } from './assistantSyntax'
+import { forceModel, normalize, splitCommands } from './assistantSyntax'
 import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
 import { harmonyCommand } from './harmony'
 import { shiftChord } from './chords'
@@ -1442,7 +1442,6 @@ export async function ask(
   selection: Selection,
   beat: number,
 ): Promise<AssistantReply> {
-  const forceModel = /^\s*(?:\/ai\s+|ai:\s*)/i
   const local = forceModel.test(prompt) ? undefined : localCommand(prompt, project, selection, beat)
   if (local) return { ...local, source: 'Local' }
   const fallback = { message: 'I couldn’t match that request. ' + guide, source: 'Local' }
