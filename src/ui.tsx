@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { useEffect, useRef, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AudioLines,
@@ -15,6 +15,7 @@ import {
 import type { Track, Instrument } from './model'
 import type { Studio } from './studio'
 import { engine } from './audio'
+import { useButtonPanel } from './suite/useButtonPanel'
 export type S = { s: Studio }
 export const instruments: Record<Instrument, [string, LucideIcon, string]> = {
   lead: ['Synth Lead', KeyboardMusic, 'Bright, wide electronic melodies'],
@@ -93,46 +94,21 @@ export function Menu({
   cls?: string
   align?: 'left' | 'right'
 }) {
-  const [open, setOpen] = useState(false)
-  const target = useRef<HTMLButtonElement>(null)
-  const pop = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const outside = (e: Event) => {
-      if (!pop.current?.contains(e.target as Node) && !target.current?.contains(e.target as Node))
-        setOpen(false)
-    }
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('pointerdown', outside)
-    window.addEventListener('keydown', close)
-    return () => {
-      window.removeEventListener('pointerdown', outside)
-      window.removeEventListener('keydown', close)
-    }
-  }, [open])
+  const { open, close, button: target, triggerProps, panelProps } = useButtonPanel(label)
   const rect = target.current?.getBoundingClientRect()
   return (
     <>
-      <button
-        className={cls + ' menu-opener'}
-        ref={target}
-        title={label}
-        aria-label={label}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
+      <button className={cls + ' menu-opener'} title={label} {...triggerProps}>
         {button}
       </button>
       {open &&
         rect &&
         createPortal(
           <div
-            ref={pop}
+            {...panelProps}
             className="menu"
             onClick={(e) => {
-              if ((e.target as Element).closest('button')) setOpen(false)
+              if ((e.target as Element).closest('button')) close()
             }}
             style={{
               ...(align === 'right'

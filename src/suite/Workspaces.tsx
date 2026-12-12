@@ -16,6 +16,7 @@ import {
 import { type Workspace, names, accents, kinds, projectURL } from './model'
 import { type LocalEntry, localDelete, localList, localPreview, deviceURL } from './storage'
 import { home } from '../home'
+import { useButtonPanel } from './useButtonPanel'
 import './workspaces.css'
 
 export const appIcons = { studio: AudioLines, photo: Image, video: Clapperboard, board: PanelsTopLeft }
@@ -100,45 +101,23 @@ export function Tiles({
   )
 }
 export function Switcher({ app, navigate }: { app: Workspace; navigate: (url: string) => void }) {
-  const [open, toggle] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) toggle(false)
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') toggle(false)
-    }
-    document.addEventListener('pointerdown', close)
-    document.addEventListener('keydown', key, true)
-    return () => {
-      document.removeEventListener('pointerdown', close)
-      document.removeEventListener('keydown', key, true)
-    }
-  }, [open])
+  const { open, close, triggerProps, panelProps } = useButtonPanel('Switch workspace')
   const go = (url: string) => {
-    toggle(false)
+    close()
     navigate(url)
   }
   return (
-    <div className="switcher" ref={ref}>
+    <div className="switcher">
       <button className="switch-home" aria-label="Forma home" title="Studio home" onClick={() => go('/')}>
         <span className="logomark" />
       </button>
-      <button
-        className="suite-brand"
-        aria-label="Switch workspace"
-        title="Switch workspace"
-        aria-expanded={open}
-        onClick={() => toggle(!open)}
-      >
+      <button className="suite-brand" title="Switch workspace" {...triggerProps}>
         <b>Forma</b>
         <span>{names[app]}</span>
         <ChevronDown size={13} />
       </button>
       {open && (
-        <div className="switch-pop">
+        <div className="switch-pop" {...panelProps}>
           <button onClick={() => go('/')}>
             <House size={17} />
             Studio home <ChevronRight size={14} />
