@@ -93,13 +93,14 @@ async function recordOverBudget(full = false) {
   }
   await p.keyboard.press('a', { delay: 100 })
   await p.keyboard.press('d', { delay: 100 })
-  let confirmation = ''
-  p.once('dialog', async (d) => {
-    confirmation = d.message()
-    await d.accept()
-  })
-  const [file] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Space')])
-  assert.match(confirmation, /250,000 notes/)
+  await p.keyboard.press('Space')
+  const panel = p.getByRole('dialog', { name: 'Save this take' })
+  await panel.getByText(/250,000 notes/).waitFor()
+  const [file] = await Promise.all([
+    p.waitForEvent('download'),
+    panel.getByRole('button', { name: 'Download MIDI' }).click(),
+  ])
+  await panel.getByRole('button', { name: 'Done' }).click()
   const data = new Midi(await readFile(await file.path()))
   assert.equal(data.tracks.length, 1)
   const played = data.tracks[0].notes

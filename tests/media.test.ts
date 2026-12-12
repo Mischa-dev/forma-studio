@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { connectMidi, exportMidi, importMidi, readProject, writeProject } from '../src/media'
+import * as Tone from '@tonejs/midi'
+import { recorded, type Performance } from '../src/controller'
+import { connectMidi, exportMidi, exportMidiTake, importMidi, readProject, writeProject } from '../src/media'
 import { demo, makeTrack, blank } from '../src/music'
 import { validateProject } from '../src/validate'
 import type { Clip, Project } from '../src/model'
@@ -30,6 +32,36 @@ function projectWithNotes(): Project {
   })
   return { ...blank(), tracks, bpm: 133, beats: 3 }
 }
+
+test('MIDI take recovery keeps a captured bend even past the project automation limit', async () => {
+  const { Midi } = (Reflect.get(Tone, 'default') as typeof Tone | undefined) ?? Tone
+  const project = projectWithNotes()
+  const t = project.tracks[0]
+  t.curves = { bend: [{ beat: 1, value: 0.25 }] }
+  const clip = { ...t.clips[0], start: 32767, duration: 4, notes: t.clips[0].notes.slice(0, 2) }
+  const moves: Performance = new Map([
+    ['bend', [{ beat: 32767.5, value: 0.875 }]],
+    ['volume', [{ beat: 32767.75, value: 0.75 }]],
+  ])
+  assert.throws(() => recorded(t, moves, clip.start, clip.start + clip.duration), /automation limit/)
+  const data = new Midi(await exportMidiTake(project, t, clip, moves).arrayBuffer())
+  const [part] = data.tracks
+  const ppq = data.header.ppq
+  assert.equal(data.tracks.length, 1)
+  assert.deepEqual(
+    part.notes.map((n) => n.ticks / ppq),
+    [32767, 32769.25],
+  )
+  assert.deepEqual(
+    part.pitchBends.map((q) => q.ticks / ppq),
+    [32767.5],
+  )
+  assert.deepEqual(
+    part.controlChanges[11].map((q) => q.ticks / ppq),
+    [32767.75],
+  )
+  assert.equal(t.clips.length, 2)
+})
 
 test('MIDI round-trip preserves instruments, tempo, meter, timing, trim and velocity', async () => {
   const project = projectWithNotes()

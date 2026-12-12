@@ -81,6 +81,7 @@ import {
   readProject,
   startMic,
   exportMidi,
+  exportMidiTake,
   writeProject,
 } from './media'
 import { connect, validRoom, roomId } from './sync'
@@ -400,6 +401,21 @@ export function useStudio() {
   const [held, setHeld] = useState<number[]>([])
   const active = useRef(new Map<number, Track>())
   const [recording, setRecording] = useState(false)
+  const [unplaced, setUnplaced] = useState<
+    ({ reason: string } & ({ audio: Blob } | { midi: () => Blob })) | null
+  >(null)
+  // A take is still in memory until it has reached the song or the user
+  // has finished with its recovery copy, even if the project says Saved.
+  const finishing = useRef(false)
+  useEffect(() => {
+    if (!recording && !finishing.current && !unplaced) return
+    function guard(e: BeforeUnloadEvent) {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [recording, unplaced, busy])
   const [countIn, setCountIn] = useState(0)
   const preparing = useRef(false)
   const [arm, setArm] = useState('')
@@ -948,7 +964,7 @@ export function useStudio() {
   }
   async function record(mic: boolean, bars = 0, punch = false) {
     if (inGrid.current) setGrid(false)
-    if (recordingRef.current || preparing.current) return
+    if (recordingRef.current || preparing.current || finishing.current || unplaced || busy) return
     preparing.current = true
     show('')
     if (running.current) stop()
@@ -1002,6 +1018,7 @@ export function useStudio() {
     choose(next, c)
     scrollTrack(t.id)
     openPanel(c.audio ? 'Audio' : 'Piano Roll')
+    return true
   }
   async function finishRecording() {
     const r = recordingRef.current
@@ -1019,6 +1036,8 @@ export function useStudio() {
     r.down.forEach((n) => (n.duration = Math.max(0.06, duration - n.start)))
     const t = p.tracks.find((x) => x.id === r.track.id) || r.track
     const song = history.current
+    let captured: Blob | undefined, midiTake: Clip | undefined
+    finishing.current = true
     if (r.mic) setBusy('Finishing microphone take…')
     try {
       if (!r.mic && !r.notes.length) {
@@ -1028,8 +1047,9 @@ export function useStudio() {
         } else tell('No notes recorded. Play your MIDI or computer keyboard during recording.')
         return
       }
-      let c: Clip = r.mic
-        ? await importAudio(await r.mic.stop(), 'Mic take ' + (t.clips.length + 1), p, r.from)
+      if (r.mic) captured = await r.mic.stop()
+      let c: Clip = captured
+        ? await importAudio(captured, 'Mic take ' + (t.clips.length + 1), p, r.from)
         : {
             name: 'Take ' + (t.clips.length + 1),
             id: uid(),
@@ -1038,33 +1058,26 @@ export function useStudio() {
             notes: r.notes,
           }
       if (r.to !== undefined && c.duration > r.to - r.from) c = sliceClip(c, 0, r.to - r.from, p.bpm)
+      if (!captured) midiTake = c
       if (history.current !== song) throw Error('The song changed while finishing this take.')
-      // Even if there was room at record start, a long take or a second
-      // musician can fill the song. Offer the entire take, never a partial one.
       const limit = !r.mic && takeSizeError(p.tracks, c.notes.length)
-      if (limit) {
-        if (
-          window.confirm(
-            limit + ' Download its notes and timing as a separate MIDI file? Cancel discards this take.',
-          )
-        ) {
-          const part = recorded(
-            { ...r.track, clips: [c], automation: undefined, curves: undefined },
-            r.moves,
-            c.start,
-            lastBeat(c),
-          )
-          download(
-            exportMidi({ ...p, name: c.name, tracks: [part], markers: [], chords: [] }),
-            c.name + '.mid',
-          )
-        }
-        return
-      }
-      placeTake(r.track, c, r.moves)
+      if (limit) throw Error(limit)
+      if (!r.mic && lastBeat(c) > 32768) throw Error('This take extends past the end of the timeline.')
+      if (!placeTake(r.track, c, r.moves)) throw Error('The take no longer fits in this song.')
     } catch (e) {
-      tell(errorText(e))
+      // A recorded file may be perfectly usable elsewhere even when this
+      // browser cannot decode it. Keep the original bytes, not a new render.
+      const reason = errorText(e)
+      const clip = midiTake
+      if (captured) setUnplaced({ reason, audio: captured })
+      else if (clip)
+        setUnplaced({
+          reason,
+          midi: () => exportMidiTake(p, r.track, clip, r.moves),
+        })
+      else tell(reason)
     } finally {
+      finishing.current = false
       if (r.mic) setBusy('')
     }
   }
@@ -1096,7 +1109,7 @@ export function useStudio() {
         captureControl(r.moves, 'bend', engine.position(), value)
       return
     }
-    if (!mapping || busy || !ready) return
+    if (!mapping || busy || unplaced || !ready) return
     const { target } = mapping
     const action = resolveControl(mapping, p, t)
     if (action.current == null) return
@@ -1278,7 +1291,7 @@ export function useStudio() {
     }
   }
   async function load(p: Project, folder = 0, prepare?: () => Promise<void>) {
-    if (recordingRef.current) {
+    if (recordingRef.current || finishing.current || unplaced) {
       tell('Finish recording before opening a different project.')
       return false
     }
@@ -1329,7 +1342,8 @@ export function useStudio() {
   }
   async function importFile(file: File) {
     if (busy) return tell('Wait for the current operation before importing another file.')
-    if (recordingRef.current || preparing.current) return tell('Finish recording before importing a file.')
+    if (recordingRef.current || preparing.current || finishing.current || unplaced)
+      return tell('Finish recording before importing a file.')
     const song = history.current
     show('')
     setBusy('Importing ' + file.name)
@@ -1704,7 +1718,7 @@ export function useStudio() {
     return detach
   }, [ready, project, room, loadError, retry])
   function allowNavigation() {
-    if (recordingRef.current || preparing.current)
+    if (recordingRef.current || preparing.current || finishing.current || unplaced)
       throw Error('Finish recording before switching workspaces.')
     if (room && status !== 'Live') throw Error('Wait for this session to reconnect and save first.')
     if (!room && saved === 'Save failed')
@@ -1806,6 +1820,8 @@ export function useStudio() {
     toggleMidi,
     record,
     recording,
+    unplaced,
+    clearTake: () => setUnplaced(null),
     countIn,
     arm,
     setArm,

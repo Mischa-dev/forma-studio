@@ -3,7 +3,7 @@ import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
 import Header from './Header'
-import SaveRecovery from './SaveRecovery'
+import SaveRecovery, { TakeRecovery } from './SaveRecovery'
 import Arrangement from './Arrangement'
 import Dock from './Dock'
 import Assistant from './AssistantPanel'
@@ -145,6 +145,7 @@ export default function Music() {
           )}
         </Suspense>
       )}
+      {s.unplaced && <TakeRecovery s={s} />}
       {s.toast && (
         <div className="toast" role="status">
           {s.toast}
