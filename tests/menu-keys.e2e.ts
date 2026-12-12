@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { chromium, type Locator } from 'playwright-core'
+import { readFile } from 'node:fs/promises'
+import { readProject } from '../src/media'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:3000'
@@ -73,11 +75,37 @@ try {
     await check('Switch workspace', items)
     await check(app === 'studio' ? 'Project menu' : 'File menu', items)
     if (app === 'studio') {
+      const project = button('Project menu')
+      await project.press('ArrowDown')
+      await press('ArrowDown')
+      await press('Enter')
+      assert.equal(await p.evaluate(() => localStorage.getItem('forma-accent')), 'Sky')
+      assert.ok(await focused(project))
+      await press('Tab')
+      assert.ok(await focused(button('Return to start (Home)')))
+      for (const shortcut of ['Control+s', 'Meta+s']) {
+        await project.press('ArrowDown')
+        const [file] = await Promise.all([p.waitForEvent('download'), press(shortcut)])
+        assert.equal(readProject(await readFile(await file.path(), 'utf8')).name, 'Neon Drift')
+        assert.equal(await project.getAttribute('aria-expanded'), 'false')
+        assert.ok(await focused(project))
+      }
       // React portals still bubble to the piano roll's own editing shortcuts.
       await items.filter({ hasText: 'Glass Hook' }).first().dblclick()
       const notes = p.locator('.pr-note')
       await notes.first().click()
       await check('Piano roll grid', notes)
+    } else {
+      const file = button('File menu')
+      await file.press('ArrowDown')
+      await press('Control+s')
+      await p.getByText('Saved on this device', { exact: true }).first().waitFor()
+      assert.equal(await file.getAttribute('aria-expanded'), 'false')
+      await file.press('ArrowDown')
+      await press('Control+k')
+      await p.getByRole('dialog').getByRole('textbox', { name: 'Find a command' }).waitFor()
+      await press('Escape')
+      await p.getByRole('dialog').waitFor({ state: 'detached' })
     }
     await p.setViewportSize({ width: 320, height: 650 })
     const sw = button('Switch workspace')

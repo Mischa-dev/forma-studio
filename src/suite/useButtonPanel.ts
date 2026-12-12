@@ -1,5 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 
+// Save, find a command and project notes are shared across all workspaces.
+// Let the existing handlers run them, but keep editing keys in the panel.
+export function projectShortcut(e: KeyboardEvent) {
+  if (e.isComposing || e.shiftKey || !(e.metaKey || e.ctrlKey)) return false
+  const k = e.key.toLowerCase()
+  return e.altKey ? k === 'm' : k === 's' || k === 'k'
+}
+
 // The workspace switcher is inline, but the other two panels use portals.
 // Keep their buttons in the same keyboard order, right after the trigger.
 export function useButtonPanel(label: string) {
@@ -8,7 +16,11 @@ export function useButtonPanel(label: string) {
   const panel = useRef<HTMLDivElement>(null)
   const [open, show] = useState(false)
   const edge = useRef<'first' | 'last' | null>(null)
-  const close = () => show(false)
+  function close() {
+    if (panel.current?.contains(document.activeElement) || document.activeElement === document.body)
+      button.current?.focus({ preventScroll: true })
+    show(false)
+  }
   const buttons = () =>
     Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? []).filter(
       (node) => node.getClientRects().length,
@@ -21,7 +33,8 @@ export function useButtonPanel(label: string) {
         ?.focus()
     edge.current = null
     const outside = (e: Event) => {
-      if (!button.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node)) close()
+      if (!button.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node))
+        show(false)
     }
     document.addEventListener('keydown', keys, true)
     document.addEventListener('pointerdown', outside, true)
@@ -52,13 +65,13 @@ export function useButtonPanel(label: string) {
       !button.current?.contains(e.target as Node)
     )
       return
+    if (projectShortcut(e)) return close()
     e.stopPropagation()
     if (e.key === 'Backspace' || e.key === 'Delete') e.preventDefault()
     const arrow = e.key === 'ArrowDown' || e.key === 'ArrowUp'
     if (e.key === 'Escape') {
       e.preventDefault()
       close()
-      button.current?.focus({ preventScroll: true })
       return
     }
     if (!arrow && e.key !== 'Home' && e.key !== 'End' && e.key !== 'Tab') return

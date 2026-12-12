@@ -11,7 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
 import { clamp, round } from './model'
-import { useButtonPanel } from './useButtonPanel'
+import { projectShortcut, useButtonPanel } from './useButtonPanel'
 export type Command = {
   id?: string
   name: string
@@ -511,7 +511,8 @@ export function isTyping(e: KeyboardEvent) {
   const t = e.target
   return (
     e.defaultPrevented ||
-    document.querySelector('dialog[open],.s-menu') ||
+    document.querySelector('dialog[open]') ||
+    (!projectShortcut(e) && document.querySelector('.s-menu')) ||
     (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)))
   )
 }
