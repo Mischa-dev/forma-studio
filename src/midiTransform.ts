@@ -312,8 +312,15 @@ export function transform(clip: Clip, bpm: number, s: Settings): Note[] {
 
 /** Keep the clip identity for an in-place edit, or find a later open slot. */
 export function writeDraft(track: Track, clip: Clip, draft: Note[], copy: boolean, label: string): Clip {
+  // A trim hides later notes rather than deleting them. The audition only
+  // covers the visible region; replacing it must not erase hidden material.
+  const hidden = copy ? [] : clip.notes.filter((n) => n.start >= clip.duration)
+  if (draft.length + hidden.length > 32768)
+    throw Error(
+      'This clip would exceed 32,768 notes including trimmed notes. Try a slower rate or save a copy.',
+    )
   const notes = draft.map((n) => ({ ...n, id: uid() }))
-  if (!copy) return { ...clip, notes }
+  if (!copy) return { ...clip, notes: notes.concat(hidden) }
   let start = clip.start + clip.duration
   for (const region of [...track.clips].sort((a, b) => a.start - b.start)) {
     if (region.start >= start + clip.duration) break

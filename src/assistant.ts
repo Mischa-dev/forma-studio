@@ -2,6 +2,7 @@ import { harmonyCommand } from './harmony'
 import { shiftChord } from './chords'
 import { conduct, mixCommand } from './musicCommands'
 import { meter, timing } from './conductor'
+import { quantizedStart } from './regions'
 import { clamp, noteName, uid } from './model'
 import type { Clip, Instrument, Project, Selection, Track } from './model'
 import { makePattern, makeTrack } from './music'
@@ -763,6 +764,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       ? undefined
       : selectClip(t, selection)
   const clips = c ? [c] : t.clips
+  const visibleMidi = (clip: Clip) => clip.notes.some((n) => n.start < clip.duration)
   const label = c?.name || t.name
   const done = (message: string, next: Selection = selectionOf(t, c)) => ({
     message,
@@ -1232,9 +1234,14 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
   }
   if (/\b(reverse|backward|backwards)\b/.test(s)) {
     if (!clips.length) return noClip()
+    if (!clips.some((clip) => clip.audio || visibleMidi(clip))) return noMidi()
     for (const clip of clips) {
       if (clip.audio) clip.reverse = !clip.reverse
-      else for (const n of clip.notes) n.start = Math.max(0, clip.duration - n.start - n.duration)
+      else {
+        for (const n of clip.notes) {
+          if (n.start < clip.duration) n.start = Math.max(0, clip.duration - n.start - n.duration)
+        }
+      }
     }
     return done('Reversed ' + label + '.')
   }
@@ -1339,20 +1346,22 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     ) &&
     !/\b(add|create|generate|write)\b.*\b(beat|melody|drums?|riff|chords?)\b/.test(s)
   ) {
-    if (!clips.some((clip) => clip.notes.length)) return noMidi()
+    if (!clips.some(visibleMidi)) return noMidi()
     const grid = 4 / Number(s.match(/1\/(32|16|8|4)\b/)?.[1] || 16)
     const human = /human|natural|organic|looser/.test(s)
     const swing = /swing|groove/.test(s)
     for (const clip of clips)
       for (const n of clip.notes) {
-        const shift = swing ? (Math.round(n.start / grid) % 2 === 1 ? grid * 0.28 : 0) : 0
-        n.start = clamp(
-          human ? n.start + (Math.random() - 0.5) * 0.05 : Math.round(n.start / grid) * grid + shift,
-          0,
-          Math.max(0, clip.duration - Math.min(grid, n.duration)),
-        )
-        if (human) n.velocity = clamp(n.velocity + (Math.random() - 0.5) * 0.14, 0.06, 1)
-        n.duration = Math.min(n.duration, clip.duration - n.start)
+        if (n.start >= clip.duration) continue
+        if (human) {
+          const at = n.start + (Math.random() - 0.5) * 0.05
+          if (at < clip.duration) n.start = Math.max(0, at)
+          n.velocity = clamp(n.velocity + (Math.random() - 0.5) * 0.14, 0.06, 1)
+        } else {
+          const at = quantizedStart(n.start, clip.duration, grid)
+          const offbeat = swing && Math.round(at / grid) % 2 === 1
+          n.start = offbeat && at + grid * 0.28 < clip.duration ? at + grid * 0.28 : at
+        }
       }
     return done(
       human

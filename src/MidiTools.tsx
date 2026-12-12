@@ -371,7 +371,7 @@ function Edit({ s, clip }: S & { clip: Clip }) {
     if (copy && (track.clips.length >= 2048 || clips.length >= 16384))
       return s.tell('This project has reached its clip limit.')
     const count = clips.reduce((n, c) => n + c.notes.length, 0)
-    if (count + notes.length - (copy ? 0 : clip.notes.length) > 250000)
+    if (count + notes.length - (copy ? 0 : original.length) > 250000)
       return s.tell('This would exceed 250,000 notes. Try a slower rate.')
     try {
       const written = writeDraft(track, clip, notes, copy, label)

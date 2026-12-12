@@ -100,6 +100,20 @@ test('repeats stay inside the clip and ratchet hits follow the original note len
   assert.ok(roll.every((n) => Math.abs(n.duration - 0.075) < 1e-6))
 })
 
+test('Applying FX preserves hidden notes and counts them against the clip limit', () => {
+  const track = makeTrack('piano')
+  const hidden = [tone(65, 4), tone(68, 4.25)]
+  const c = clip(tone(60, 0), ...hidden)
+  track.clips = [c]
+  const draft = transform(c, 120, defaults('C major'))
+  const edited = writeDraft(track, c, draft, false, 'Arpeggiator')
+  assert.deepEqual(edited.notes.slice(draft.length), hidden)
+  const copy = writeDraft(track, c, draft, true, 'Arpeggiator')
+  assert.ok(sameNotes(copy.notes, draft))
+  assert.deepEqual(c.notes.slice(1), hidden)
+  assert.throws(() => writeDraft(track, c, new Array(32767).fill(draft[0]), false, 'Arpeggiator'), /32,768/)
+})
+
 test('writing in place preserves clip identity and metadata, while a copy skips occupied space', () => {
   const t = makeTrack('piano')
   const c = { ...triad, gain: 0.7 }
