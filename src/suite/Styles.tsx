@@ -5,7 +5,7 @@ import { roles, roleNames, swatches, chooseStyle, kits, restyle, type ApplyStyle
 import { projects, type Available } from './links'
 import { load } from './storage'
 import type { WorkProps, Workbench } from './workbench'
-import { canvas, draw } from './media'
+import { draw } from './media'
 import { inkRatio, sampledColors } from './palette'
 import { Color, Help, Select, Slider, Tabs } from './widgets'
 import './styles.css'
@@ -24,11 +24,8 @@ async function capture(w: Workbench) {
         ).still(w.media, d, at, Math.min(1, 160 / Math.max(d.width, d.height)))
       : await w.tools?.cover?.()
   if (!image) throw Error('Open a composition before sampling.')
-  const scale = Math.min(1, 160 / Math.max(image.width, image.height))
-  const target = canvas(image.width * scale, image.height * scale),
-    ctx = draw(target)
-  ctx.drawImage(image, 0, 0, target.width, target.height)
-  return sampledColors(ctx.getImageData(0, 0, target.width, target.height).data)
+  // The artwork and board covers are already bounded. Don't shrink fine strokes twice.
+  return sampledColors(draw(image).getImageData(0, 0, image.width, image.height).data)
 }
 
 export function StyleControls({

@@ -22,7 +22,12 @@ test('Monochrome, near-neutral, and low contrast frames keep four editable roles
       assert.ok(inkRatio(palette.ink, palette.paper) >= 4.5)
     }
   }
-  assert.throws(() => sampledColors(new Uint8ClampedArray(8)), /opacity/)
+  assert.throws(() => sampledColors(new Uint8ClampedArray(8)), /no visible colors/)
+})
+test('Anti-aliased color weighs by coverage without changing Board swatches', () => {
+  const data = new Uint8ClampedArray([255, 0, 0, 100, 0, 0, 255, 10, 0, 0, 255, 10, 0, 0, 255, 10])
+  assert.equal(sampledColors(data).paper, '#ff0000')
+  assert.deepEqual(reduceColors(data, 4), ['#ffffff'])
 })
 test('Board swatches still sort dark to light and keep the transparent fallback', () => {
   assert.deepEqual(reduceColors(pixels('#ffffff', '#ffffff', '#ffffff', '#222222', '#5b5b5b'), 4), [

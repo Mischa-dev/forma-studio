@@ -1,19 +1,21 @@
 import { colorHex, rgb } from './media'
 import { shade } from './identity'
-function clusters(data: Uint8ClampedArray, n: number) {
+function clusters(data: Uint8ClampedArray, n: number, coverage = false) {
   // Group nearby colors, seed far apart and fit weighted centroids.
   const map = new Map<number, { r: number; g: number; b: number; n: number }>()
   for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 128) continue
+    const alpha = data[i + 3]
+    if (coverage ? alpha === 0 : alpha < 128) continue
+    const weight = coverage ? alpha / 255 : 1
     const r = data[i],
       g = data[i + 1],
       b = data[i + 2]
     const key = (r >> 4) * 256 + (g >> 4) * 16 + (b >> 4)
     const cell = map.get(key) || { r: 0, g: 0, b: 0, n: 0 }
-    cell.r += r
-    cell.g += g
-    cell.b += b
-    cell.n++
+    cell.r += r * weight
+    cell.g += g * weight
+    cell.b += b * weight
+    cell.n += weight
     map.set(key, cell)
   }
   const points = [...map.values()]
@@ -84,8 +86,8 @@ export function inkRatio(ink: string, paper: string) {
 // Prefer a real light/dark pair from the image. If it has no readable
 // pair, mix in black or white for the text, retaining the sampled canvas.
 export function sampledColors(data: Uint8ClampedArray) {
-  const colors = clusters(data, 7)
-  if (!colors.length) throw Error('Include an area with at least 50% opacity to sample colors.')
+  const colors = clusters(data, 7, true)
+  if (!colors.length) throw Error('There are no visible colors to sample.')
   const [paper, ...rest] = [...new Set(colors.sort((a, b) => b.n - a.n).map((c) => colorHex(c.r, c.g, c.b)))]
   const contrast = (c: string) => inkRatio(c, paper)
   const ink =
