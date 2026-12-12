@@ -26,6 +26,25 @@ try {
   assert.equal(await one.getByLabel('Octave direction').inputValue(), '-12')
   await button(one, 'Cancel').click()
 
+  for (const prompt of [
+    'Add a marker called Chorus then add one octave below',
+    'Copy this onto a new track and double it an octave down',
+  ]) {
+    await ask(prompt)
+    await one
+      .locator('.messages .entry')
+      .last()
+      .getByText(/Ask for other edits separately/)
+      .waitFor()
+    const unchanged = await save(one)
+    assert.deepEqual(unchanged.tracks, [lead, drums])
+    assert.equal(unchanged.markers?.length ?? 0, 0)
+  }
+  await ask('Copy this to another octave below')
+  await modal.getByText(/2 copies/).waitFor()
+  await button(one, 'Cancel').click()
+  assert.deepEqual((await save(one)).tracks, [lead, drums])
+
   const request = 'Move these notes onto the beat and layer a copy one octave lower'
   await ask(request)
   await modal.or(one.getByText('Undo edit')).first().waitFor()

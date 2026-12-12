@@ -94,6 +94,44 @@ test('A timing offset is not a request to snap, and clip transfers and marker na
   }
 })
 
+test('A marker or track copy cannot swallow part of a selected-note request', () => {
+  const prefix = ['Add a marker called Chorus', 'Copy this onto a new track']
+  const layers = [
+    'double these notes an octave down',
+    'double it an octave down',
+    'add one octave below',
+    'add 1 octave below',
+    'add a higher octave',
+    'layer a copy one octave lower',
+    'copy the selection one octave up',
+  ]
+  const partial: string[] = []
+  for (const start of prefix)
+    for (const join of [' and ', ' then ', '; ', ', ', '\n'])
+      for (const layer of layers) {
+        const prompt = start + join + layer
+        assert.equal(typeof octaveRequest(prompt), 'string', prompt)
+        if (localCommand(prompt, project, selection, 0)?.project) partial.push(prompt)
+      }
+  assert.deepEqual(partial, [])
+  // These are independent commands. Neither asks for an octave layer.
+  const separate = 'Copy this onto a new track then transpose down one octave'
+  assert.equal(octaveRequest(separate), undefined)
+  const duplicate = localCommand(separate, project, selection, 0)?.project
+  assert.deepEqual(duplicate?.tracks[0], track)
+  assert.deepEqual(
+    duplicate?.tracks[1].clips[0].notes.map((n) => n.pitch),
+    [48, 49, 50],
+  )
+  assert.equal(octaveRequest('Copy this an octave down onto track two'), undefined)
+  assert.equal(octaveRequest('Add a marker called Octave Layer and Bass'), undefined)
+  assert.equal(octaveRequest('Add a delay then transpose up one octave'), undefined)
+  const request = 'Copy this to another octave below'
+  assert.deepEqual(octaveRequest(request), { timing: 'played', interval: -12 })
+  assert.equal(localCommand(request, project, selection, 0)?.project, undefined)
+  assert.equal(localCommand('Copy this to another track', project, selection, 0)?.project?.tracks.length, 2)
+})
+
 test('A beat request follows the meter, not the visible roll setting', () => {
   const beat = { timing: 'beat', interval: -12 } as const
   for (const unit of [2, 4, 8, 16] as const) {

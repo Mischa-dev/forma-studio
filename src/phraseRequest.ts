@@ -1,3 +1,4 @@
+import { normalize, splitCommands } from './assistantSyntax'
 import type { Clip, Project } from './model'
 import { meter } from './conductor'
 import type { LayerOptions } from './octave'
@@ -7,7 +8,7 @@ export const selectNotes = 'Select notes in the piano roll on a melodic clip, th
 const hint = 'Try “Double the selected notes one octave below”. Ask for other edits separately.'
 const allowed = new Set(
   [
-    'can could would you please the my this these those them it a an one 1 and then with of on to onto by over',
+    'can could would you please the my this these those them it a an another one 1 and then with of on to onto by over',
     'midi phrase selected selection note notes octave up down lower higher above below',
     'layer double copy duplicate add make create quantize quantise snap align move put shift nearest beat beats grid',
     '1/4 1/8 1/16 1/32',
@@ -21,27 +22,33 @@ const allowed = new Set(
 export function clipDestination(s: string) {
   if (!/^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate|layer|transfer)\b/.test(s)) return null
   return s.match(
-    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?: track)?|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
+    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?: track|$)|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
   )
 }
 
-// Catch a copy before the ordinary multi-edit parser can turn “octave” into
-// a transpose, “beat” into a drum target or a compound request into a partial edit.
+const copyVerb = /\b(layer|layers|layering|copy|copies|double|doubling|duplicate|clone|add)\b/
+
+function requestsLayer(text: string) {
+  if (!/\boctaves?\b/.test(text) || !copyVerb.test(text)) return false
+  // Preserve marker titles and explicit transfers of a whole clip. The
+  // interpreter doesn't split every conjunction: "and double it..." must
+  // not become part of a marker name or a transposition of the copied clip.
+  const marker =
+    /^(?:(?:please|can you|could you) )*(?:add|set|create|put|insert|mark|place)\b.*\bmarker\b/.test(text)
+  if (!marker && !clipDestination(text)) return true
+  if (!marker && /\b(notes?|selection|double|doubling|copies)\b/.test(text)) return true
+  return text
+    .split(/[,;:\n.!?]|\b(?:and|then)\b/)
+    .slice(1)
+    .some((part) => copyVerb.test(part))
+}
+
+// Examine each command for intent, then interpret the request as a whole.
+// Never run one part if a second part needs a selection or a preview.
 export function octaveRequest(prompt: string): OctaveRequest | string | undefined {
-  const s = prompt
-    .trim()
-    .toLowerCase()
-    .replace(/[.!?]+$/, '')
-    .replace(/[,\s]+/g, ' ')
-  if (!/\boctaves?\b/.test(s)) return
-  if (/^(?:(?:please|can you|could you) )*(?:add|set|create|put|insert|mark|place)\b.*\bmarker\b/.test(s))
+  if (!/\boctaves?\b/i.test(prompt) || !splitCommands(prompt).some((part) => requestsLayer(normalize(part))))
     return
-  if (clipDestination(s)) return /\b(?:notes?|selection)\b/.test(s) ? hint : undefined
-  if (
-    !/\b(layer|layers|layering|copy|copies|double|doubling|duplicate|clone)\b/.test(s) &&
-    !/\badd (?:an? |one |another )?(?:lower |higher )?octaves?\b/.test(s)
-  )
-    return
+  const s = normalize(prompt).replace(/[,\s]+/g, ' ')
 
   const up = /\b(up|above|higher)\b/.test(s)
   const down = /\b(down|below|lower)\b/.test(s)

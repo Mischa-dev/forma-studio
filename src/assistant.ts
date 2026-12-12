@@ -1,3 +1,4 @@
+import { normalize, splitCommands } from './assistantSyntax'
 import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
 import { harmonyCommand } from './harmony'
 import { shiftChord } from './chords'
@@ -22,21 +23,6 @@ export interface AssistantReply {
 
 const guide =
   'Select a clip or name a track. Try “transpose up 3 semitones”, “add a hyperpop beat”, “tune my vocals”, “show me synth presets”, or “add a compressor”. Combine edits with “then”.'
-const words =
-  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split(
-    ' ',
-  )
-const normalize = (s: string) =>
-  s
-    .trim()
-    .toLowerCase()
-    .replace(/♯/g, '#')
-    .replace(/♭/g, 'b')
-    .replace(/’/g, "'")
-    .replace(/\b[a-z]+\b/g, (word) => (words.includes(word) ? String(words.indexOf(word)) : word))
-    .replace(/(\d)-(?=bar|beat|semitone)/g, '$1 ')
-    .replace(/[.!?]+$/, '')
-    .trim()
 const instruments: [Instrument, RegExp][] = [
   ['drums', /\b(drums?|beats?|kick|snare|percussion|hats?|top loop)\b/],
   ['bass', /\b(bass(line)?s?|808s?|sub)\b/],
@@ -1413,14 +1399,7 @@ function commands(
   beat: number,
 ): AssistantReply | undefined {
   const parts = prompts
-    .flatMap((line) =>
-      line
-        .trim()
-        .split(
-          /\s*(?:[;\n]|,?\s+(?:and\s+)?then\s+|(?:,| and)\s+(?=add |apply |use |switch |insert |load |set |make |create |tune |auto[ -]?tune |compress |enable |bypass |remove |boost |cut |transpose |mute |unmute |solo |pan |turn |duplicate |harmoni[sz]e |quantiz|humani[sz]e ))\s*/i,
-        ),
-    )
-    .filter(Boolean)
+    .flatMap(splitCommands)
     .flatMap((raw) =>
       effectList(normalize(raw)).map((text) => ({ text, raw: raw.trim().replace(/[.!?]+$/, '') })),
     )
