@@ -6,6 +6,12 @@ Select a clip and open Assistant. The label above the prompt shows which clip is
 
 The studio also understands “Find 808 kick samples”, “Show me acoustic loops” and “Slice this into 8 pieces”. Search opens Sounds. Slicing an audio clip creates a keyboard sampler on a new track. These browser actions work locally. Play the pads in Sampler to audition the slices.
 
+### Layer selected notes
+
+In the piano roll, select notes on a melodic clip. Open the built-in Assistant and try **“Move these notes onto the beat and layer a copy one octave lower.”** Compare Original and Layered privately. **Apply layer** commits timing and copies as one edit. **Undo** restores the phrase. Without a note selection, the assistant asks you to select notes instead of guessing.
+
+For an upper octave with the original timing, try “Double these notes an octave above.” “Quantize to 1/16 and add a copy an octave below” uses the clip grid. “Onto the beat” follows the current meter and requires the clip to start on a beat without a meter change inside it. The other assistant commands still target clips or tracks, not individual notes.
+
 ## Start with a musical idea
 
 | What you want | Try typing |

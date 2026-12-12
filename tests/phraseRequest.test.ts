@@ -1,0 +1,81 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ask, localCommand } from '../src/assistant'
+import { octaveRequest, layerOptions } from '../src/phraseRequest'
+import { blank, makeTrack } from '../src/music'
+
+const project = blank(),
+  track = makeTrack('piano')
+const clip = {
+  id: 'lead',
+  name: 'Idea',
+  duration: 4,
+  start: 0,
+  notes: [0.33, 1.72, 2.8].map((start, i) => ({
+    id: 'n' + i,
+    pitch: 60 + i,
+    start,
+    duration: 0.2,
+    velocity: 0.8,
+  })),
+}
+track.clips = [clip]
+project.tracks = [track]
+const selection = { trackId: track.id, clipId: clip.id }
+
+test('A layer request never becomes a transpose or a partial edit outside the piano roll', async () => {
+  for (const [prompt, timing, interval] of [
+    ['Move these notes onto the beat and layer a copy one octave lower', 'beat', -12],
+    ['Could you double my selection one octave above?', 'played', 12],
+    ['Snap to the nearest beat and add a lower octave', 'beat', -12],
+    ['Layer an octave below', 'played', -12],
+    ['Double the selected notes an octave down', 'played', -12],
+    ['Quantize these notes and add a copy an octave below', 'grid', -12],
+    ['Quantize to 1/16, then double this an octave higher', 0.25, 12],
+  ] as const) {
+    assert.deepEqual(octaveRequest(prompt), { timing, interval })
+    const a = await ask(prompt, project, selection, 0)
+    assert.match(a.message, /select notes/i)
+    assert.equal(a.project, undefined)
+    assert.equal(a.source, 'Local')
+  }
+  for (const prompt of [
+    'Double the notes two octaves down',
+    'Add an octave',
+    'Please do not layer an octave down',
+    'Layer an octave above on track 3',
+    'Quantize to 1/7 and layer an octave below',
+    'Mute drums then double these an octave below',
+    'Double an octave up and down',
+  ]) {
+    assert.equal(typeof octaveRequest(prompt), 'string', prompt)
+    assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined)
+  }
+  const t = localCommand('Transpose down one octave', project, selection, 0)
+  assert.deepEqual(
+    t?.project?.tracks[0].clips[0].notes.map((n) => n.pitch),
+    [48, 49, 50],
+  )
+  assert.deepEqual(
+    clip.notes.map((n) => n.pitch),
+    [60, 61, 62],
+  )
+})
+
+test('A beat request follows the meter, not the visible roll setting', () => {
+  const beat = { timing: 'beat', interval: -12 } as const
+  for (const unit of [2, 4, 8, 16] as const) {
+    assert.deepEqual(layerOptions(beat, { ...project, beatUnit: unit }, clip, 0.25), {
+      interval: -12,
+      step: 4 / unit,
+      velocity: 70,
+      strength: 1,
+    })
+  }
+  assert.equal(typeof layerOptions({ ...beat, timing: 'grid' }, project, clip, 0.01), 'string')
+  assert.equal(typeof layerOptions(beat, project, { ...clip, start: 0.2 }, 0.25), 'string')
+  assert.equal(
+    typeof layerOptions(beat, { ...project, meters: [{ id: 'm', beat: 2, beats: 3, unit: 8 }] }, clip, 0.25),
+    'string',
+  )
+})

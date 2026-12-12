@@ -1,3 +1,4 @@
+import { octaveRequest, selectNotes } from './phraseRequest'
 import { home, request } from './home'
 import { memo, useState, useRef, useEffect } from 'react'
 import {
@@ -87,6 +88,13 @@ export default function Assistant({ s }: S) {
     set([...entries, entry])
     try {
       const command = prompt.toLowerCase().replace(/[.!?]+$/, '')
+      // Resolve synchronously, while the piano roll still owns this selection.
+      const layer = !model && octaveRequest(prompt)
+      if (layer) {
+        const answer = typeof layer === 'string' ? layer : (s.previewOctave.current?.(layer) ?? selectNotes)
+        set([...entries, { ...entry, answer, source: 'Local' }])
+        return
+      }
       const browse = command.match(
         /^(?:please )?(?:find|browse|look for|search(?: for)?|show)(?: me)?(?: some| a| an| the)?(?: (.+?))? (samples?|sounds?|one[ -]shots?|loops?|instruments?)(?: for (.+))?$/,
       )
@@ -260,6 +268,14 @@ export default function Assistant({ s }: S) {
       input.current?.blur()
     }
   }
+  const canLayer =
+    !model &&
+    c &&
+    !c.audio &&
+    s.panel === 'Piano Roll' &&
+    !s.folded &&
+    t.instrument !== 'drums' &&
+    t.mapping?.mode !== 'slice'
   const suggestions =
     !c && !t.clips.length
       ? ([
@@ -279,7 +295,9 @@ export default function Assistant({ s }: S) {
             [Music2, 'Transpose up 3 semitones'],
             [Layers2, 'Harmonize this melody'],
             [Drum, 'Add a hyperpop beat'],
-            [Sparkles, 'Make it dreamier'],
+            canLayer
+              ? ([Layers2, 'Layer an octave below'] as const)
+              : ([Sparkles, 'Make it dreamier'] as const),
           ] as const)
   return (
     <aside className={'assistant' + (!s.ai ? ' hidden' : '')}>

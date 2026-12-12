@@ -1,3 +1,4 @@
+import { octaveRequest, selectNotes } from './phraseRequest'
 import { harmonyCommand } from './harmony'
 import { shiftChord } from './chords'
 import { conduct, mixCommand } from './musicCommands'
@@ -1417,6 +1418,11 @@ function commands(
   selection: Selection,
   beat: number,
 ): AssistantReply | undefined {
+  // Outside the editor we don't have a trustworthy selection or an Apply step.
+  for (const line of prompts) {
+    const layer = octaveRequest(line)
+    if (layer) return { message: typeof layer === 'string' ? layer : selectNotes }
+  }
   const parts = prompts
     .flatMap((line) =>
       line

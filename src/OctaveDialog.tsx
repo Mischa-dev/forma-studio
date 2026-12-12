@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react'
 import { Modal } from './suite/widgets'
+import { layerOptions } from './phraseRequest'
 import { PhrasePreview } from './PhrasePreview'
 import { noteName, type Clip, type Note } from './model'
 import { octaveDraft, roomForLayer, samePhrase, type LayerOptions } from './octave'
 import type { S } from './ui'
 import './suite/workspace.css'
 
+export type LayerPreview = { clip: Clip; selected: Note[]; options: LayerOptions; onBeat?: boolean }
 type Props = S & {
   clip: Clip
-  selected: Note[]
-  step: number
+  initial: LayerPreview
   division: string
   close: (applied?: Note[]) => void
 }
@@ -48,21 +49,28 @@ function plot(before: Note[], after: Note[], added: Note[], duration: number) {
   }
 }
 
-export default function OctaveDialog({ s, clip, selected, step, division, close }: Props) {
+export default function OctaveDialog({ s, clip, initial, division, close }: Props) {
+  const { selected, options } = initial
   const { track, project } = s
   const [base] = useState(() => ({
-    clip,
+    clip: initial.clip,
     trackId: track.id,
     subset: selected.length > 0,
-    ids: new Set((selected.length ? selected : clip.notes).map((n) => n.id)),
+    ids: new Set((selected.length ? selected : initial.clip.notes).map((n) => n.id)),
   }))
-  const [q, set] = useState<LayerOptions>({ interval: -12, velocity: 70, step, strength: 0 })
+  const [q, set] = useState(options)
+  const beatsChanged = (p: typeof project) => {
+    if (!initial.onBeat || !q.strength) return false
+    const live = layerOptions({ interval: q.interval, timing: 'beat' }, p, base.clip, q.step)
+    return typeof live === 'string' || live.step !== q.step
+  }
   const draft = useMemo(() => octaveDraft(base.clip, base.ids, q), [base, q])
   const { before, phrase, layer, duplicates, outside } = draft
   const graph = useMemo(() => plot(before, phrase, layer, base.clip.duration), [draft, base])
   const changed =
     base.trackId !== track.id ||
     !samePhrase(base.clip, clip) ||
+    beatsChanged(project) ||
     track.instrument === 'drums' ||
     track.mapping?.mode === 'slice'
   const full = !roomForLayer(project, clip, layer.length)
@@ -83,6 +91,7 @@ export default function OctaveDialog({ s, clip, selected, step, division, close 
       !t ||
       !live ||
       !samePhrase(base.clip, live) ||
+      beatsChanged(p) ||
       t.instrument === 'audio' ||
       t.instrument === 'drums' ||
       t.mapping?.mode === 'slice'

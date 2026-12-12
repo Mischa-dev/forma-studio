@@ -53,6 +53,7 @@ import {
   type CaptureOptions,
 } from './scenes'
 import type { Scene } from './model'
+import type { OctaveRequest } from './phraseRequest'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   clamp,
@@ -178,6 +179,7 @@ export function useStudio() {
   const [monitor, displayPicture] = useState(false)
   const [relink, setRelink] = useState(0)
   const [ai, showAssistant] = useState(false)
+  const previewOctave = useRef<((request: OctaveRequest) => string) | null>(null)
   const [sounds, setSounds] = useState<{ tab: LibraryPage; search: string } | null>(
     window.innerWidth >= 980 ? { tab: 'All', search: '' } : null,
   )
@@ -1858,6 +1860,7 @@ export function useStudio() {
     relink,
     refreshPicture: () => setRelink((x) => x + 1),
     setAi,
+    previewOctave,
     sounds,
     setSounds,
     openSounds,
