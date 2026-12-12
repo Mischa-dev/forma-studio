@@ -101,7 +101,16 @@ server.on('request', (req, res) => {
     return
   }
   if (
-    ['/api/home', '/api/login', '/api/signup', '/api/logout', '/api/projects', '/api/compose'].includes(path)
+    [
+      '/auth/oidc/start',
+      '/auth/oidc/callback',
+      '/api/home',
+      '/api/login',
+      '/api/signup',
+      '/api/logout',
+      '/api/projects',
+      '/api/compose',
+    ].includes(path)
   )
     return void api(req, res, path)
   if (path.startsWith('/api/') && !identity(req)) return void res.writeHead(401).end()

@@ -19,6 +19,7 @@
     "@tonejs/midi": "^2.0.28",
     "fflate": "^0.8.4",
     "lucide-react": "^1.90.0",
+    "openid-client": "^6.9.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.15",

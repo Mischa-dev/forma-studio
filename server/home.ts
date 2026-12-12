@@ -1,3 +1,4 @@
+import { homeLogin } from './oidc'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { randomBytes, scryptSync, scrypt, timingSafeEqual } from 'node:crypto'
@@ -89,6 +90,19 @@ async function body(req: IncomingMessage) {
   }
   return JSON.parse(s)
 }
+const home = db && homeLogin(process.env.FORMA_HOME_CONFIG)
+function signIn(res: ServerResponse, name: string) {
+  const id = randomBytes(32).toString('hex')
+  sessions.set(id, { name, expires: Date.now() + 86400000 })
+  res.setHeader(
+    'Set-Cookie',
+    'forma=' +
+      id +
+      '; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400' +
+      (process.env.PUBLIC_ORIGIN?.startsWith('https://') ? '; Secure' : ''),
+  )
+}
+
 export async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   const reply = (v: unknown, status = 200) => {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -102,12 +116,25 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     if (path === '/api/home')
       return reply({
         hosted: !!db,
+        ...(home ? { homeSignIn: true } : {}),
         gated: !!code,
         signup: canJoin(),
         user,
         models: db && user ? models() : [],
       })
     if (!db) return reply({}, 404)
+    if (home && (path === '/auth/oidc/start' || path === '/auth/oidc/callback')) {
+      return home(
+        req,
+        res,
+        (name) => {
+          if (!db.prepare('SELECT 1 FROM users WHERE name=?').get(name)) return false
+          signIn(res, name)
+          return true
+        },
+        '/?studio',
+      )
+    }
     const joining = path === '/api/signup'
     if ((joining || path === '/api/login') && req.method === 'POST') {
       recent = recent.filter((t) => Date.now() - t < 60000)
@@ -151,15 +178,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         if (!added.changes) return reply({ error: 'Name taken or studio full. Try signing in.' }, 409)
       } else if (!row || !timingSafeEqual(hash, row.hash as Uint8Array))
         return reply({ error: 'Check the account name and password.' }, 401)
-      const id = randomBytes(32).toString('hex')
-      sessions.set(id, { name, expires: Date.now() + 86400000 })
-      res.setHeader(
-        'Set-Cookie',
-        'forma=' +
-          id +
-          '; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400' +
-          (process.env.PUBLIC_ORIGIN?.startsWith('https://') ? '; Secure' : ''),
-      )
+      signIn(res, name)
       return reply({ user: name })
     }
     if (!user) return reply({ error: 'Sign in again.' }, 401)
