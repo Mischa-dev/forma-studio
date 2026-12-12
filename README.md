@@ -60,6 +60,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, [444 original M
 | Undo or redo | Ctrl or Cmd + Z or Shift + Z |
 | Save a project file | Ctrl or Cmd + S |
 | Select multiple notes | Shift-click or Shift-drag in the piano roll |
+| Quantize notes | Q for the grid or Shift + Q for halfway. Focus the piano roll for selected notes (all visible notes if none are selected), or the arrangement for selected regions. |
 | Change a dial | Drag up or down, Shift for fine control, double-click to reset |
 | Volume automation | Select the line with points. Click to add, drag to adjust and right-click to remove |
 | In-app guide | ? |

@@ -128,6 +128,23 @@ test('Grouped MIDI edits respect kit mappings, clip boundaries and local note id
   assert.equal(cut.tracks[2].clips[1].fadeIn, 0)
   assert.equal(cut.tracks[2].clips[0].fadeOut, 0)
 })
+test('Quantize leaves trimmed notes and tails intact and skips redundant edits', () => {
+  const p = song()
+  const clip = p.tracks[0].clips[0]
+  clip.notes = [
+    { ...clip.notes[0], id: 'tail', start: 1.94, duration: 1 },
+    { ...clip.notes[0], id: 'hidden', start: 2.15 },
+  ]
+  const target = [regions(p)[0]]
+  const next = quantize(p, target, 0.25)
+  assert.deepEqual(next.tracks[0].clips[0].notes, [{ ...clip.notes[0], start: 1.75 }, clip.notes[1]])
+  assert.equal(quantize(next, target, 0.25), next)
+  assert.equal(quantize(p, target, 0.25, 0.5).tracks[0].clips[0].notes[0].start, 1.845)
+  assert.equal(quantize(p, target, 1 / 3).tracks[0].clips[0].notes[0].start, 5 * (1 / 3))
+  clip.duration = 0.12
+  clip.notes[0].start = 0.1
+  assert.equal(quantize(p, target, 0.25).tracks[0].clips[0].notes[0].start, 0)
+})
 test('Range edits split reversed audio, carry markers and interpolate every automation lane', () => {
   const p = song()
   const r = validateProject(editRange(p, 'duplicate'))
