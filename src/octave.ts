@@ -35,7 +35,7 @@ export function octaveDraft(clip: Clip, ids: ReadonlySet<string>, q: LayerOption
     phrase: Note[] = [],
     layer: Note[] = []
   const edited = clip.notes.map((n) => {
-    if (!ids.has(n.id) || n.start >= clip.duration || !n.velocity) return n
+    if (!ids.has(n.id) || n.start >= clip.duration || n.velocity <= 0) return n
     const start = q.strength ? quantizedStart(n.start, clip.duration, q.step, q.strength) : n.start
     const next = start === n.start ? n : { ...n, start }
     before.push(n)
@@ -50,7 +50,7 @@ export function octaveDraft(clip: Clip, ids: ReadonlySet<string>, q: LayerOption
   const occupied = new Map<number, number>()
   let collision = false
   edited.forEach((n, i) => {
-    if (n.start >= clip.duration) return
+    if (n.start >= clip.duration || n.velocity <= 0) return
     const slot = key(n)
     const from = key(clip.notes[i])
     if (occupied.has(slot) && occupied.get(slot) !== from) collision = true

@@ -63,6 +63,18 @@ test('Skip out-of-range, same-tick and repeated layers without manufacturing an 
   assert.equal(octaveDraft(high, new Set(), defaults).notes, high.notes)
 })
 
+test('Silent notes are preserved but do not occupy a sounding pitch or block alignment', () => {
+  const rest = { ...note('silent source', 60, 0.25), velocity: 0 }
+  const silentBass = { ...note('silent bass', 48, 0.25), velocity: 0 }
+  const clip = make(note('lead', 60), rest, silentBass)
+  const draft = octaveDraft(clip, new Set(['lead']), { ...defaults, strength: 1 })
+  assert.equal(draft.collision, false)
+  assert.equal(draft.duplicates, 0)
+  assert.equal(draft.layer.length, 1)
+  assert.equal(draft.layer[0].pitch, 48)
+  assert.deepEqual(draft.notes.slice(1, 3), [rest, silentBass])
+})
+
 test('Grid alignment cannot collapse distinct attacks on the same pitch', () => {
   const repeated = make(note('upbeat', 60, 0.23), note('downbeat', 60, 0.3))
   for (const ids of [new Set(['upbeat', 'downbeat']), new Set(['upbeat'])]) {
