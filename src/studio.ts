@@ -71,6 +71,7 @@ import { demo, blank, makeTrack, makePattern } from './music'
 import { applyDelta, projectDelta } from './delta'
 import { saveVersion } from './library'
 import { makeSampler } from './samplerVoice'
+import { takeDestination } from './takePlacement'
 import { engine } from './audio'
 import {
   connectMidi,
@@ -982,6 +983,21 @@ export function useStudio() {
       preparing.current = false
     }
   }
+  function placeTake(source: Track, c: Clip, moves?: MidiPerformance) {
+    // Nothing may yield between choosing a lane from the current song and committing it.
+    const p = current.current
+    let t = takeDestination(p, source, c, moves ? 'record' : 'import')
+    if (moves) t = recorded(t, moves, c.start, lastBeat(c))
+    const next = { ...t, clips: [...t.clips, c] }
+    if (p.tracks.some((x) => x.id === t.id)) modTrack(t, next)
+    else {
+      patch({ tracks: [...p.tracks, next] })
+      if (moves) setArm(t.id)
+    }
+    choose(next, c)
+    scrollTrack(t.id)
+    openPanel(c.audio ? 'Audio' : 'Piano Roll')
+  }
   async function finishRecording() {
     const r = recordingRef.current
     if (!r) return
@@ -996,7 +1012,9 @@ export function useStudio() {
     const duration = Math.min(clock.value, r.to ?? Infinity) - r.from,
       p = current.current
     r.down.forEach((n) => (n.duration = Math.max(0.06, duration - n.start)))
-    let t = p.tracks.find((x) => x.id === r.track.id) || r.track
+    const t = p.tracks.find((x) => x.id === r.track.id) || r.track
+    const song = history.current
+    if (r.mic) setBusy('Finishing microphone take…')
     try {
       if (!r.mic && !r.notes.length) {
         if (r.moves.size && p.tracks.some((q) => q.id === t.id) && duration > 0.001) {
@@ -1015,26 +1033,12 @@ export function useStudio() {
             notes: r.notes,
           }
       if (r.to !== undefined && c.duration > r.to - r.from) c = sliceClip(c, 0, r.to - r.from, p.bpm)
-      if (t.clips.some((x) => x.start < c.start + c.duration && x.start + x.duration > c.start)) {
-        t = {
-          ...t,
-          name: (t.name + ' take').slice(0, 128),
-          clips: [],
-          id: uid(),
-          automation: undefined,
-          curves: undefined,
-        }
-        setArm(t.id)
-      }
-      const live = current.current.tracks.find((x) => x.id === t.id)
-      t = recorded(live || t, r.moves, r.from, r.from + c.duration)
-      if (live) modTrack(live, { ...t, clips: [...live.clips, c] })
-      else patch({ tracks: [...current.current.tracks, { ...t, clips: [c] }] })
-      choose(t, c)
-      scrollTrack(t.id)
-      openPanel(r.mic ? 'Audio' : 'Piano Roll')
+      if (history.current !== song) throw Error('The song changed while finishing this take.')
+      placeTake(r.track, c, r.moves)
     } catch (e) {
       tell(errorText(e))
+    } finally {
+      if (r.mic) setBusy('')
     }
   }
   function resetWheel() {
@@ -1282,6 +1286,9 @@ export function useStudio() {
     openPanel('Instrument')
   }
   async function importFile(file: File) {
+    if (busy) return tell('Wait for the current operation before importing another file.')
+    if (recordingRef.current || preparing.current) return tell('Finish recording before importing a file.')
+    const song = history.current
     show('')
     setBusy('Importing ' + file.name)
     try {
@@ -1332,16 +1339,8 @@ export function useStudio() {
         scrollTrack(tracks[0].id)
       } else {
         const c = await importAudio(file, file.name, p, clock.value)
-        const t =
-          track.instrument === 'audio' &&
-          !track.clips.some((x) => x.start < c.start + c.duration && x.start + x.duration > c.start)
-            ? track
-            : { ...makeTrack('audio', p.tracks.length), name: c.name.slice(0, 24) }
-        if (t === track) modTrack(t, { clips: [...t.clips, c] })
-        else patch({ tracks: [...current.current.tracks, { ...t, clips: [c] }] })
-        choose(t, c)
-        openPanel('Audio')
-        scrollTrack(t.id)
+        if (history.current !== song) throw Error('The song changed during import. Please try again.')
+        placeTake(track, c)
       }
     } catch (e) {
       tell(errorText(e))
