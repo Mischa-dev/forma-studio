@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Play, Square } from 'lucide-react'
-import { audition } from './midiPreview'
+import { audition, type PreviewGuide } from './midiPreview'
 import type { Clip, Note } from './model'
 import type { S } from './ui'
 import './octave.css'
@@ -15,6 +15,7 @@ type Props = S & {
   comparison: string
   legend: [string, string]
   report: (message: string) => void
+  guide?: PreviewGuide
   children: ReactNode
 }
 
@@ -32,6 +33,7 @@ export function PhrasePreview({
   legend,
   report,
   children,
+  guide,
 }: Props) {
   const [playing, play] = useState('')
   const cancel = useRef<(() => void) | null>(null)
@@ -48,7 +50,7 @@ export function PhrasePreview({
   }, [s.playing, unavailable])
   useLayoutEffect(() => {
     stop()
-  }, [before, after])
+  }, [before, after, guide])
   function listen(side: string) {
     stop()
     report('')
@@ -70,6 +72,7 @@ export function PhrasePreview({
           stop()
           if (error) report('Could not play this preview. Check your audio output.')
         },
+        guide,
       )
     } catch {
       stop()

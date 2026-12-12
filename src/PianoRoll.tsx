@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
   Focus,
+  AudioLines,
   Grid2X2,
   Layers2,
   Magnet,
@@ -25,6 +26,7 @@ import { quantizedStart } from './regions'
 import { BarGrid } from './BarGrid'
 import OctaveDialog, { type LayerPreview } from './OctaveDialog'
 import { layerOptions, selectNotes } from './phraseRequest'
+import GrooveDialog from './GrooveDialog'
 import VelocityDialog from './VelocityDialog'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
@@ -72,6 +74,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const [ghost, setGhost] = useState<{ start: number; pitch: number }>()
   const [center, setCenter] = useState(0)
   const [layering, setLayering] = useState<LayerPreview>()
+  const [following, setFollowing] = useState(false)
   const [shaping, setShaping] = useState(false)
   const fitOnce = useRef<Note[] | undefined>(undefined)
   const chosen = new Set(selected)
@@ -110,7 +113,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         project !== s.current.current
       )
         return selectNotes
-      if (s.recording || s.busy || preview || layering || shaping)
+      if (s.recording || s.busy || preview || layering || shaping || following)
         return 'Finish the current edit or recording before previewing a layer.'
       const options = layerOptions(request, project, clip, step)
       if (typeof options === 'string') return options
@@ -444,6 +447,15 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         >
           <span>Quantize</span>
         </Btn>
+        <Btn
+          icon={AudioLines}
+          label="Follow groove"
+          size={14}
+          disabled={!notes.length || s.recording || !!s.busy || !!preview || selected.length !== group.length}
+          onClick={() => setFollowing(true)}
+        >
+          <span>Groove</span>
+        </Btn>
         {!isDrum && track.mapping?.mode !== 'slice' && (
           <Btn
             icon={Layers2}
@@ -712,6 +724,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
           )}
         </div>
       </div>
+      {following && <GrooveDialog s={s} clip={clip} selected={group} close={() => setFollowing(false)} />}
       {shaping && <VelocityDialog s={s} clip={clip} selected={group} close={() => setShaping(false)} />}
       {layering && (
         <OctaveDialog

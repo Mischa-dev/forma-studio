@@ -12,7 +12,7 @@ export async function save(p: Page) {
   return readProject(await readFile(await file.path(), 'utf8'))
 }
 
-export async function openPhrase(browser: Browser) {
+export async function openPhrase(browser: Browser, hits: number[] = []) {
   const errors: string[] = []
   const song = blank()
   const lead = makeTrack('piano'),
@@ -33,7 +33,21 @@ export async function openPhrase(browser: Browser) {
       ],
     },
   ]
-  drums.clips = [{ name: 'Backbeat', id: 'rhythm', start: 0, duration: 4, notes: [] }]
+  drums.clips = [
+    {
+      name: 'Backbeat',
+      id: 'rhythm',
+      start: 0,
+      duration: 4,
+      notes: hits.map((start, index) => ({
+        id: 'beat' + index,
+        start,
+        duration: 0.12,
+        pitch: 42,
+        velocity: 0.8,
+      })),
+    },
+  ]
   song.tracks = [lead, drums]
 
   const one = await browser.newPage({ hasTouch: true }),
