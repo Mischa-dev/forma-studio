@@ -43,7 +43,7 @@ test('A layer request never becomes a transpose or a partial edit outside the pi
     'Double the notes two octaves down',
     'Add an octave',
     'Please do not layer an octave down',
-    'Layer an octave above on track 3',
+    'Layer the selected notes an octave above on track 3',
     'Quantize to 1/7 and layer an octave below',
     'Mute drums then double these an octave below',
     'Double an octave up and down',
@@ -60,6 +60,38 @@ test('A layer request never becomes a transpose or a partial edit outside the pi
     clip.notes.map((n) => n.pitch),
     [60, 61, 62],
   )
+})
+
+test('A timing offset is not a request to snap, and clip transfers and marker names still work', () => {
+  for (const prompt of [
+    'Move these notes by one beat and double them an octave down',
+    'Shift by 1/8 then layer an octave above',
+    'Move one beat and add an octave below',
+    'Move these notes a beat and layer a copy an octave lower',
+  ]) {
+    assert.equal(typeof octaveRequest(prompt), 'string', prompt)
+    assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined)
+  }
+  const copy = 'Copy this down an octave onto a new track'
+  assert.equal(octaveRequest(copy), undefined)
+  const copied = localCommand(copy, project, selection, 0)?.project
+  assert.equal(copied?.tracks.length, 2)
+  assert.deepEqual(copied?.tracks[0], track)
+  assert.deepEqual(
+    copied?.tracks[1].clips[0].notes.map((n) => n.pitch),
+    [48, 49, 50],
+  )
+  const marker = 'Add a marker called Octave Layer'
+  assert.equal(octaveRequest(marker), undefined)
+  const marked = localCommand(marker, project, selection, 0)?.project
+  assert.equal(marked?.markers?.[0].name, 'Octave layer')
+  assert.deepEqual(marked?.tracks, [track])
+  for (const cmd of [marker, copy]) {
+    assert.equal(
+      localCommand(cmd + ' then double this an octave down', project, selection, 0)?.project,
+      undefined,
+    )
+  }
 })
 
 test('A beat request follows the meter, not the visible roll setting', () => {

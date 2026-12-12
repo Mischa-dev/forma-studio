@@ -1,4 +1,4 @@
-import { octaveRequest, selectNotes } from './phraseRequest'
+import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
 import { harmonyCommand } from './harmony'
 import { shiftChord } from './chords'
 import { conduct, mixCommand } from './musicCommands'
@@ -701,14 +701,8 @@ function browse(s: string): string | undefined {
 function edit(s: string, p: Project, selection: Selection, beat: number): AssistantReply | undefined {
   const reply = (message: string) => ({ message })
   if (/\b(don't|dont|do not|never|without)\b/.test(s)) return undefined
-  // Resolve a destination independently from the selected source clip.
-  const destination = s.match(
-    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?: track)?|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
-  )
-  if (
-    destination &&
-    /^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate|layer|transfer)\b/.test(s)
-  ) {
+  const destination = clipDestination(s)
+  if (destination) {
     const source = p.tracks.find((t) => t.id === selection.trackId)
     const clip = source && selectClip(source, selection)
     if (!source || !clip) return reply('Select the clip you want to copy first.')
@@ -1418,11 +1412,6 @@ function commands(
   selection: Selection,
   beat: number,
 ): AssistantReply | undefined {
-  // Outside the editor we don't have a trustworthy selection or an Apply step.
-  for (const line of prompts) {
-    const layer = octaveRequest(line)
-    if (layer) return { message: typeof layer === 'string' ? layer : selectNotes }
-  }
   const parts = prompts
     .flatMap((line) =>
       line
@@ -1437,6 +1426,12 @@ function commands(
     )
   if (parts.length > 8) return { message: 'Try up to eight changes at once.' }
   if (!parts.length) return undefined
+  // Do this for every part before interpreting any of them. A marker name
+  // or explicit track destination must not mask a later phrase request.
+  for (const part of parts) {
+    const layer = octaveRequest(part.text)
+    if (layer) return { message: typeof layer === 'string' ? layer : selectNotes }
+  }
   // Reuse audio and peak buffers, which edits never mutate.
   let p: Project = {
     ...project,

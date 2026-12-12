@@ -16,6 +16,15 @@ const allowed = new Set(
     .split(' '),
 )
 
+// Clip transfers predate the note assistant. Use the same destination check
+// here and in the interpreter so an explicit copy to a track still works.
+export function clipDestination(s: string) {
+  if (!/^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate|layer|transfer)\b/.test(s)) return null
+  return s.match(
+    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?: track)?|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
+  )
+}
+
 // Catch a copy before the ordinary multi-edit parser can turn “octave” into
 // a transpose, “beat” into a drum target or a compound request into a partial edit.
 export function octaveRequest(prompt: string): OctaveRequest | string | undefined {
@@ -25,6 +34,9 @@ export function octaveRequest(prompt: string): OctaveRequest | string | undefine
     .replace(/[.!?]+$/, '')
     .replace(/[,\s]+/g, ' ')
   if (!/\boctaves?\b/.test(s)) return
+  if (/^(?:(?:please|can you|could you) )*(?:add|set|create|put|insert|mark|place)\b.*\bmarker\b/.test(s))
+    return
+  if (clipDestination(s)) return /\b(?:notes?|selection)\b/.test(s) ? hint : undefined
   if (
     !/\b(layer|layers|layering|copy|copies|double|doubling|duplicate|clone)\b/.test(s) &&
     !/\badd (?:an? |one |another )?(?:lower |higher )?octaves?\b/.test(s)
@@ -47,8 +59,19 @@ export function octaveRequest(prompt: string): OctaveRequest | string | undefine
   const grids = words.filter((w) => w.startsWith('1/'))
   const beat = /\bbeats?\b/.test(s)
   if (grids.length > 1 || (beat && grids.length)) return hint
-  if (grids.length) return { interval: up ? 12 : -12, timing: 4 / Number(grids[0].slice(2)) }
-  if (beat) return { interval: up ? 12 : -12, timing: 'beat' }
+  if (grids.length) {
+    if (!/\b(?:on|onto|to|at) (?:the )?1\/\d+|quanti[sz]e 1\/\d+/.test(s)) return hint
+    return { interval: up ? 12 : -12, timing: 4 / Number(grids[0].slice(2)) }
+  }
+  if (beat) {
+    // “By one beat” is a relative offset, not a request to quantize.
+    if (
+      !/\b(?:on|onto|to) (?:(?:the|a) )?(?:nearest )?beats?\b/.test(s) ||
+      s.match(/\bbeats?\b/g)?.length !== 1
+    )
+      return hint
+    return { interval: up ? 12 : -12, timing: 'beat' }
+  }
   if (/\b(grid|quanti[sz]e|snap|align)\b/.test(s)) return { interval: up ? 12 : -12, timing: 'grid' }
   if (/\b(move|put|shift)\b/.test(s)) return hint
   return { interval: up ? 12 : -12, timing: 'played' }
