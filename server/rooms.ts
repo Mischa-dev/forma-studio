@@ -1,4 +1,4 @@
-import { identity, restore, save } from './home'
+import { identity, restore, save, canOpen, exists, onAccessChange } from './home'
 import type { Server } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 import { applyDelta, projectDelta } from '../src/delta'
@@ -47,6 +47,12 @@ function presence(room: Room) {
 // Keep room IDs in WebSocket messages instead of URLs and server access logs.
 export function attachRooms(server: Server) {
   const rooms = new Map<string, Room>()
+  const identities = new WeakMap<WebSocket, () => string>()
+  onAccessChange(() => {
+    for (const [id, room] of rooms)
+      for (const ws of room.peers.keys())
+        if (!canOpen(id, identities.get(ws)?.() || '')) ws.close(4003, 'Access ended')
+  })
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES })
   // Measure both network legs with one monotonic clock on this server.
   // Keep timing per connection, never the playback state of the room.
@@ -91,6 +97,7 @@ export function attachRooms(server: Server) {
   })
 
   wss.on('connection', (ws, req) => {
+    identities.set(ws, () => identity(req))
     if (process.env.FORMA_DATA) {
       const check = setInterval(() => {
         if (!identity(req)) ws.close(4001, 'Sign in again')
@@ -133,10 +140,12 @@ export function attachRooms(server: Server) {
         last = now
         if (binary || budget < 0) throw new Error()
         const msg = decodePacket(data.toString())
+        if (!identity(req)) return ws.close(4001, 'Sign in again')
         if (!room) {
           if (!id && msg.type === 'join' && validRoom(msg.room) && typeof msg.name === 'string') {
             id = msg.room
             name = process.env.FORMA_DATA ? identity(req) : msg.name.trim().slice(0, 40) || 'Musician'
+            if (exists(id) && !canOpen(id, name)) return ws.close(4003, 'Unavailable')
             pending = msg.pending
             if (!rooms.has(id)) {
               if (rooms.size >= 16) {
@@ -161,6 +170,7 @@ export function attachRooms(server: Server) {
               rooms.set(id, { project, peers: new Map(), seen: new Set() })
             }
           } else throw new Error()
+          if (!canOpen(id, name)) return ws.close(4003, 'Unavailable')
           room = rooms.get(id)!
           if (room.peers.size >= 8) return ws.close(4008, 'Room full')
           clearTimeout(timeout)

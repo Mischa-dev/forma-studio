@@ -1,3 +1,4 @@
+import { Access, Destination } from './Access'
 import { ProjectNotes } from './Library'
 import { House } from './House'
 import { home } from './home'
@@ -124,9 +125,10 @@ function Share({ s }: S) {
         </p>
       ) : (
         <>
+          {home.hosted && <Access song={s.room} />}
           <p>
             {home.hosted
-              ? 'Both studio accounts can reopen this song from Studio home. Changes save automatically while Live.'
+              ? 'Changes save automatically while Live.'
               : 'Keep the invite private. Anyone who can open it can edit the song. Save a project copy before you finish.'}
           </p>
           {hosts.length > 0 && (
@@ -163,7 +165,7 @@ function Share({ s }: S) {
           </div>
           <div className="hint">
             {home.hosted
-              ? 'Send this link to another member of your studio. They need a local account.'
+              ? 'Copying a link does not change who has access.'
               : host
                 ? 'Use this address only on trusted Wi-Fi. HTTP is unencrypted. Device permissions on a second computer require HTTPS.'
                 : location.hostname === 'localhost' || location.hostname === '127.0.0.1'
@@ -357,7 +359,10 @@ export default function Dialogs({ s }: S) {
     const name = value('name')
     if (d === 'project' && name) s.patch({ name })
     if (d === 'new' && name)
-      s.load(starter ? startSong(starter, name === 'Untitled' ? starter : name) : { ...s.blank(), name })
+      s.load(
+        starter ? startSong(starter, name === 'Untitled' ? starter : name) : { ...s.blank(), name },
+        Number(value('folder')),
+      )
     if (d === 'demo') s.load(s.demo())
     if (d === 'track' && name) s.modTrack(t, { name, color })
     if (d === 'clip' && c && name) s.modClip(t, c, { name })
@@ -645,6 +650,7 @@ export default function Dialogs({ s }: S) {
         <>
           {replace}
           {name('Untitled')}
+          {home.hosted && <Destination />}
           <label>
             Start with
             <select

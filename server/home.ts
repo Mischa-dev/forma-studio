@@ -26,6 +26,22 @@ function database(folder: string) {
  CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY,name TEXT,updated INTEGER,base TEXT);
  CREATE TABLE IF NOT EXISTS edits(seq INTEGER PRIMARY KEY,song TEXT,change TEXT);
  CREATE INDEX IF NOT EXISTS changes ON edits(song,seq);`)
+  // Existing installations have no reliable ownership records. Retain their
+  // collaborative library, without assigning ownership to the last editor.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('folders') WHERE name='owner'").get()) {
+    db.exec(`BEGIN IMMEDIATE;
+      ALTER TABLE folders RENAME TO old_folders;
+      CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT COLLATE NOCASE,owner TEXT,guest TEXT, UNIQUE(owner,title));
+      INSERT INTO folders(id,title) SELECT id,title FROM old_folders;
+      DROP TABLE old_folders;
+      ALTER TABLE details ADD COLUMN owner TEXT;
+      ALTER TABLE details ADD COLUMN guest TEXT;
+      COMMIT;`)
+  }
+  db.exec(`CREATE TEMP VIEW access AS
+    SELECT s.id,s.name,s.updated,d.editor,d.bpm,d.scale,d.tracks,d.owner,d.guest,
+      f.id AS folder,f.owner AS folderOwner,f.guest AS folderGuest
+    FROM songs s LEFT JOIN details d ON d.song=s.id LEFT JOIN folders f ON f.id=d.folder`)
   return db
 }
 const db = dir ? database(dir) : null
@@ -40,6 +56,17 @@ if (process.argv[2] === 'account') {
   console.log('Saved local account', name)
   process.exit()
 }
+const visible = '(owner IS NULL OR owner=$user OR guest=$user OR folderOwner=$user OR folderGuest=$user)'
+export function canOpen(id: string, user: string) {
+  return !db || (!!user && !!db.prepare(`SELECT 1 FROM access WHERE id=$id AND ${visible}`).get({ id, user }))
+}
+export function exists(id: string) {
+  return !!db?.prepare('SELECT 1 FROM songs WHERE id=?').get(id)
+}
+let accessChanged = () => {}
+export function onAccessChange(fn: () => void) {
+  accessChanged = fn
+}
 export function restore(id: string) {
   const row = db?.prepare('SELECT base FROM songs WHERE id=?').get(id)
   if (!row || !db) return
@@ -52,6 +79,7 @@ export function save(id: string, p: Project, editor: string, delta?: Delta, fold
   if (!db) return
   db.exec('BEGIN IMMEDIATE')
   try {
+    if (!delta && exists(id)) throw Error('Project already exists')
     if (delta && Number(db.prepare('SELECT count(*) AS n FROM edits WHERE song=?').get(id)?.n) < 199) {
       db.prepare('INSERT INTO edits(song,change) VALUES(?,?)').run(id, encodePacket(delta))
       db.prepare('UPDATE songs SET name=?,updated=? WHERE id=?').run(p.name, Date.now(), id)
@@ -63,12 +91,13 @@ export function save(id: string, p: Project, editor: string, delta?: Delta, fold
       `INSERT INTO details(song,editor,bpm,scale,tracks) VALUES(?,?,?,?,?)
       ON CONFLICT(song) DO UPDATE SET editor=excluded.editor,bpm=excluded.bpm,scale=excluded.scale,tracks=excluded.tracks`,
     ).run(id, editor, p.bpm, p.key, p.tracks.length)
-    if (!delta && folder && Number.isSafeInteger(folder))
-      db.prepare('UPDATE details SET folder=? WHERE song=? AND EXISTS(SELECT 1 FROM folders WHERE id=?)').run(
-        folder,
-        id,
-        folder,
-      )
+    if (!delta) {
+      db.prepare('UPDATE details SET owner=? WHERE song=?').run(editor, id)
+      if (folder && Number.isSafeInteger(folder))
+        db.prepare(
+          'UPDATE details SET folder=? WHERE song=? AND EXISTS(SELECT 1 FROM folders WHERE id=? AND (owner=? OR guest=?))',
+        ).run(folder, id, folder, editor, editor)
+    }
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')
@@ -180,6 +209,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     if (!user) return reply({ error: 'Sign in again.' }, 401)
     if (path === '/api/logout' && req.method === 'POST') {
       sessions.delete(sid(req))
+      accessChanged()
       return reply({})
     }
     if (path === '/api/library') {
@@ -187,28 +217,72 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         const { action, id, folder, text } = await body(req)
         const title = typeof text === 'string' ? text.trim() : ''
         const invalid = () => reply({ error: 'Check the folder or project and try again.' }, 400)
+        const denied = () =>
+          reply({ error: 'This item is unavailable or only its owner can change it.' }, 403)
+        const target = Number.isSafeInteger(folder)
+          ? db.prepare('SELECT * FROM folders WHERE id=?').get(folder)
+          : undefined
         if (action === 'create' || action === 'rename') {
           if (!title || title.length > 56) return invalid()
+          if (action === 'rename' && target?.owner !== user) return denied()
           const result =
             action === 'create'
-              ? db.prepare('INSERT OR IGNORE INTO folders(title) VALUES(?)').run(title)
+              ? db.prepare('INSERT OR IGNORE INTO folders(title,owner) VALUES(?,?)').run(title, user)
               : db.prepare('UPDATE OR IGNORE folders SET title=? WHERE id=?').run(title, folder)
           if (!result.changes) return reply({ error: 'Choose a different folder name.' }, 409)
         } else if (action === 'remove') {
+          if (target?.owner !== user) return denied()
           if (
             !db
-              .prepare('DELETE FROM folders WHERE id=? AND NOT EXISTS (SELECT 1 FROM details WHERE folder=?)')
+              .prepare('DELETE FROM folders WHERE id=? AND NOT EXISTS(SELECT 1 FROM details WHERE folder=?)')
               .run(folder, folder).changes
           )
             return reply({ error: 'Move the songs out before removing this folder.' }, 409)
-        } else {
-          if (typeof id !== 'string' || !db.prepare('SELECT 1 FROM songs WHERE id=?').get(id))
+        } else if (action === 'shareFolder' || action === 'shareSong') {
+          if (
+            typeof text !== 'string' ||
+            (title && (title === user || !db.prepare('SELECT 1 FROM users WHERE name=?').get(title)))
+          )
             return invalid()
-          if (action === 'move') {
-            if (folder !== 0 && !db.prepare('SELECT 1 FROM folders WHERE id=?').get(folder)) return invalid()
-            db.prepare(
-              'INSERT INTO details(song,folder) VALUES(?,?) ON CONFLICT(song) DO UPDATE SET folder=excluded.folder',
-            ).run(id, folder)
+          if (action === 'shareFolder') {
+            if (target?.owner !== user) return denied()
+            // On revocation, return contributions to the departing creator.
+            db.exec('BEGIN IMMEDIATE')
+            try {
+              db.prepare('UPDATE details SET folder=0 WHERE folder=? AND owner<>? AND owner<>?').run(
+                folder,
+                user,
+                title,
+              )
+              db.prepare('UPDATE folders SET guest=? WHERE id=?').run(title || null, folder)
+              db.exec('COMMIT')
+            } catch (e) {
+              db.exec('ROLLBACK')
+              throw e
+            }
+          } else if (
+            typeof id !== 'string' ||
+            !db.prepare('UPDATE details SET guest=? WHERE song=? AND owner=?').run(title || null, id, user)
+              .changes
+          )
+            return denied()
+          accessChanged()
+        } else {
+          if (typeof id !== 'string' || !canOpen(id, user)) return denied()
+          if (action === 'copy') {
+            const original = restore(id)
+            if (!original) return invalid()
+            const copy = randomBytes(16).toString('hex')
+            save(copy, { ...original, name: original.name.slice(0, 236) + ' (private copy)' }, user)
+            return reply({ id: copy })
+          } else if (action === 'move') {
+            if (folder !== 0 && target?.owner !== user && target?.guest !== user) return denied()
+            if (
+              !db.prepare('UPDATE details SET folder=? WHERE song=? AND owner=?').run(folder, id, user)
+                .changes
+            )
+              return denied()
+            accessChanged()
           } else if (action === 'note') {
             if (!title || title.length > 500) return invalid()
             db.prepare('INSERT INTO notes(song,author,message,created) VALUES(?,?,?,?)').run(
@@ -223,23 +297,34 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         }
       }
       return reply({
-        folders: db.prepare('SELECT * FROM folders ORDER BY title').all(),
+        members: db
+          .prepare('SELECT name FROM users WHERE name<>? ORDER BY name')
+          .all(user)
+          .map((row) => row.name),
+        folders: db
+          .prepare('SELECT * FROM folders WHERE owner IS NULL OR owner=? OR guest=? ORDER BY title')
+          .all(user, user),
         songs: db
           .prepare(
-            `SELECT s.id,s.name,s.updated,coalesce(d.folder,0) AS folder,d.editor,d.bpm,d.scale,d.tracks,
-        EXISTS(SELECT 1 FROM pins WHERE owner=? AND song=s.id) AS pinned,
-        (SELECT count(*) FROM notes WHERE song=s.id) AS comments
-        FROM songs s LEFT JOIN details d ON d.song=s.id ORDER BY s.updated DESC`,
+            `SELECT id,name,updated,editor,bpm,scale,tracks,owner,
+          CASE WHEN owner=$user THEN guest END AS guest,
+          CASE WHEN folderOwner IS NULL OR folderOwner=$user OR folderGuest=$user THEN coalesce(folder,0) ELSE 0 END AS folder,
+          EXISTS(SELECT 1 FROM pins WHERE owner=$user AND song=a.id) AS pinned,
+          (SELECT count(*) FROM notes WHERE song=a.id) AS comments
+          FROM access a WHERE ${visible} ORDER BY updated DESC`,
           )
-          .all(user),
+          .all({ user }),
       })
     }
     if (path === '/api/notes' && req.method === 'POST') {
       const { id } = await body(req)
+      if (typeof id !== 'string' || !canOpen(id, user)) return reply({ error: 'Project unavailable.' }, 403)
       return reply(db.prepare('SELECT * FROM notes WHERE song=? ORDER BY seq DESC LIMIT 100').all(id))
     }
     if (path === '/api/projects')
-      return reply(db.prepare('SELECT id,name,updated FROM songs ORDER BY updated DESC').all())
+      return reply(
+        db.prepare(`SELECT id,name,updated FROM access WHERE ${visible} ORDER BY updated DESC`).all({ user }),
+      )
     if (path === '/api/compose' && req.method === 'POST') return reply(await generate(user, await body(req)))
     reply({}, 404)
   } catch {

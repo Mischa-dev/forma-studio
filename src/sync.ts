@@ -153,7 +153,13 @@ export function connect(
       callbacks.onPeers([])
       if (event.code >= 4000 || event.code === 1009) {
         const status =
-          event.code === 4004 ? 'Room not found' : event.code === 4008 ? 'Room full' : 'Sync error'
+          event.code === 4003
+            ? 'Access ended'
+            : event.code === 4004
+              ? 'Room not found'
+              : event.code === 4008
+                ? 'Room full'
+                : 'Sync error'
         close(status)
         callbacks.onStatus(status)
         return

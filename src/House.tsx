@@ -104,10 +104,10 @@ export function House({ s }: S) {
           <LogOut size={14} /> Sign out
         </button>
       </div>
-      <p>Everyone with an account can open and edit these songs. Changes save automatically while Live.</p>
+      <p>Only projects you own or can access appear here. Changes save automatically while Live.</p>
       <button type="button" className="primary" disabled={s.recording} onClick={() => s.show('new')}>
         <Plus size={16} />
-        New shared song
+        New project
       </button>
       {!s.room && (
         <button
@@ -119,7 +119,7 @@ export function House({ s }: S) {
             s.show('')
           }}
         >
-          Save “{s.project.name.slice(0, 28)}” to server
+          Save “{s.project.name.slice(0, 28)}” privately
         </button>
       )}
       {status && <p>{status}</p>}

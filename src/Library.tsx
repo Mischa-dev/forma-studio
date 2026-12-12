@@ -1,5 +1,7 @@
+import { Access, partner, type FolderInfo } from './Access'
 import { useEffect, useState, useRef } from 'react'
 import {
+  LockKeyhole,
   ArrowUpRight,
   ChevronRight,
   FolderPlus,
@@ -21,6 +23,8 @@ import { home, request } from './home'
 import { Palette } from './Landing'
 import './library.css'
 type Song = {
+  owner: string | null
+  guest: string | null
   id: string
   name: string
   updated: number
@@ -32,7 +36,7 @@ type Song = {
   pinned: number
   comments: number
 }
-type Data = { songs: Song[]; folders: { id: number; title: string }[] }
+type Data = { songs: Song[]; folders: FolderInfo[] }
 type Note = { seq: number; created: number; author: string; message: string }
 const date = (n: number) =>
   new Date(n).toLocaleString(undefined, {
@@ -73,10 +77,22 @@ export default function Library() {
   const [panel, show] = useState(''),
     [busy, lock] = useState(false),
     [copied, copy] = useState('')
+  const [ended, dismiss] = useState(location.search.includes('access-ended'))
+  useEffect(() => {
+    if (!ended) return
+    window.history.replaceState(null, '', '/')
+    const timer = setTimeout(() => dismiss(false), 7000)
+    return () => clearTimeout(timer)
+  }, [ended])
   const modal = useRef<HTMLDialogElement>(null)
   const seq = useRef(0)
   const selected = data.songs.find((x) => x.id === panel)
   const current = data.folders.find((x) => x.id === filter)
+  const accessSong = data.songs.find((x) => 'access-' + x.id === panel)
+  const managing = panel === 'folder-access' || panel.startsWith('access-')
+  function shared(x: Song) {
+    return x.owner !== home.user || x.guest || partner(data.folders.find((f) => f.id === x.folder))
+  }
   const first = data.songs[0]
   const visible = data.songs.filter(
     (x) =>
@@ -89,6 +105,12 @@ export default function Library() {
     if (n === seq.current) {
       set(result)
       loaded(true)
+      if (
+        panel &&
+        (selected || accessSong) &&
+        !result.songs.some((x) => x.id === (selected || accessSong)?.id)
+      )
+        show('')
       if (filter > 0 && !result.folders.some((x) => x.id === filter)) select(-1)
     }
   }
@@ -103,7 +125,7 @@ export default function Library() {
       clearInterval(timer)
       window.removeEventListener('focus', poll)
     }
-  }, [busy, filter])
+  }, [busy, filter, panel])
   useEffect(() => {
     if (panel) modal.current?.showModal()
     else modal.current?.close()
@@ -184,9 +206,10 @@ export default function Library() {
             onClick={() => location.assign('/?studio&new&folder=' + Math.max(0, filter))}
           >
             <Plus />
-            New shared song
+            New project
           </button>
         </section>
+        {ended && <p role="status">This project is no longer available to your account.</p>}
         {!panel && notice}
         {ready && (
           <section className="lib-hero">
@@ -196,7 +219,7 @@ export default function Library() {
               {first ? 'LAST EDITED' : 'YOUR FIRST SESSION'}
             </small>
             <h2>{first?.name || 'Start with a sound'}</h2>
-            <p>{first ? meta(first) : 'Explore the demo together. Changes save automatically.'}</p>
+            <p>{first ? meta(first) : 'Try a private demo. Your changes save automatically.'}</p>
             <button onClick={() => location.assign(first ? url(first.id) : '/?studio&demo')}>
               {first ? 'Resume project' : 'Try Neon Drift'}
               <ArrowUpRight />
@@ -207,12 +230,12 @@ export default function Library() {
           <section className="lib-folders">
             <h3>
               <Users />
-              Shared folders
+              Folders
               <button title="New folder" aria-label="New folder" onClick={() => open('create')}>
                 <FolderPlus />
               </button>
             </h3>
-            <p>Everyone in this studio can edit these songs.</p>
+            <p>New projects start private unless you choose a shared folder.</p>
             <div>
               {[
                 { id: -1, title: 'All projects' },
@@ -221,7 +244,17 @@ export default function Library() {
                 { id: 0, title: 'Unfiled' },
               ].map((f) => (
                 <button aria-pressed={filter === f.id} key={f.id} onClick={() => select(f.id)}>
-                  {f.id === -2 ? <Star /> : <Folder />}
+                  {f.id === -2 ? (
+                    <Star />
+                  ) : 'owner' in f ? (
+                    f.owner === home.user && !f.guest ? (
+                      <LockKeyhole />
+                    ) : (
+                      <Users />
+                    )
+                  ) : (
+                    <Folder />
+                  )}
                   <span>{f.title}</span>
                   <small>
                     {
@@ -241,21 +274,33 @@ export default function Library() {
               </h3>
               {current && (
                 <>
+                  <button
+                    title="Folder access"
+                    aria-label="Folder access"
+                    onClick={() => open('folder-access')}
+                  >
+                    {current.owner === home.user && !current.guest ? <LockKeyhole /> : <Users />}
+                    {current.owner === home.user && !current.guest ? 'Private' : 'Shared'}
+                  </button>
                   <button title="Copy folder link" aria-label="Copy folder link" onClick={shareFolder}>
                     {copied === 'folder' ? 'Copied' : <Link />}
                   </button>
-                  <button aria-label="Rename folder" title="Rename folder" onClick={() => open('rename')}>
-                    <Pencil />
-                  </button>
-                  {!data.songs.some((x) => x.folder === filter) && (
-                    <button
-                      title="Remove empty folder"
-                      aria-label="Remove empty folder"
-                      onClick={() => open('remove')}
-                    >
-                      <Trash2 />
-                    </button>
-                  )}
+                  {current.owner === home.user && (
+                    <>
+                      <button aria-label="Rename folder" title="Rename folder" onClick={() => open('rename')}>
+                        <Pencil />
+                      </button>
+                      {!data.songs.some((x) => x.folder === filter) && (
+                        <button
+                          title="Remove empty folder"
+                          aria-label="Remove empty folder"
+                          onClick={() => open('remove')}
+                        >
+                          <Trash2 />
+                        </button>
+                      )}
+                    </>
+                  )}{' '}
                 </>
               )}
               <label>
@@ -290,17 +335,38 @@ export default function Library() {
                 </button>
                 <select
                   aria-label={'Folder for ' + x.name}
-                  disabled={busy}
+                  disabled={busy || x.owner !== home.user}
                   value={x.folder}
-                  onChange={(e) => update('move', x.id, +e.target.value)}
+                  onChange={(e) => {
+                    const id = +e.target.value
+                    const guest = partner(data.folders.find((f) => f.id === id))
+                    if (
+                      !guest ||
+                      guest === x.guest ||
+                      window.confirm('Move this project and share its audio and notes with ' + guest + '?')
+                    )
+                      void update('move', x.id, id)
+                  }}
                 >
                   <option value={0}>Unfiled</option>
-                  {data.folders.map((f) => (
-                    <option value={f.id} key={f.id}>
-                      {f.title}
-                    </option>
-                  ))}
+                  {data.folders
+                    .filter((f) => f.owner || f.id === x.folder)
+                    .map((f) => (
+                      <option value={f.id} key={f.id}>
+                        {f.title}
+                        {partner(f) ? ' · Shared' : ''}
+                      </option>
+                    ))}
                 </select>
+                <button
+                  className={'access-button ' + (shared(x) ? 'shared' : '')}
+                  aria-label={'Access for ' + x.name}
+                  title={shared(x) ? 'Shared · Manage access' : 'Private · Manage access'}
+                  onClick={() => open('access-' + x.id)}
+                >
+                  {shared(x) ? <Users /> : <LockKeyhole />}
+                  <span>{shared(x) ? 'Shared' : 'Private'}</span>
+                </button>
                 <button title="Project notes" aria-label={'Notes for ' + x.name} onClick={() => open(x.id)}>
                   <MessageSquare />
                   {x.comments || ''}
@@ -350,15 +416,24 @@ export default function Library() {
             <X />
           </button>
           <h2>
-            {selected?.name ||
-              (panel === 'create'
-                ? 'New shared folder'
-                : panel === 'rename'
-                  ? 'Rename folder'
-                  : 'Remove empty folder?')}
+            {managing
+              ? accessSong?.name || current?.title || 'Access'
+              : selected?.name ||
+                (panel === 'create'
+                  ? 'New private folder'
+                  : panel === 'rename'
+                    ? 'Rename folder'
+                    : 'Remove empty folder?')}
           </h2>
           {notice}
-          {selected ? (
+          {managing ? (
+            <Access
+              key={panel}
+              song={accessSong?.id}
+              folder={panel === 'folder-access' ? filter : undefined}
+              changed={() => refresh().catch((e) => warn(e.message))}
+            />
+          ) : selected ? (
             <ProjectNotes id={panel} posted={() => refresh().catch((e) => warn(e.message))} />
           ) : (
             <form
@@ -437,7 +512,7 @@ export function ProjectNotes({ id, posted }: { id: string; posted?: () => void }
   }
   return (
     <div className="project-notes">
-      <p>Project notes · Shared with everyone in the studio</p>
+      <p>Project notes · Visible to project editors</p>
       <textarea
         maxLength={500}
         aria-label="Project note"

@@ -762,11 +762,10 @@ export function useStudio() {
       tell('Could not prepare audio. ' + errorText(e))
     }
   }
-  function session(id: string, initial: Project | null) {
+  function session(id: string, initial: Project | null, folder = 0) {
     socket.current?.close()
     setRoom(id)
     setStatus('Connecting')
-    const folder = Number(new URLSearchParams(location.search).get('folder'))
     window.history.replaceState(null, '', '/?studio#room=' + id)
     socket.current = connect(
       id,
@@ -796,6 +795,11 @@ export function useStudio() {
         },
         onPeers: setPeers,
         onStatus: (s) => {
+          if (s === 'Access ended') {
+            stop(true)
+            location.replace('/?access-ended')
+            return
+          }
           setStatus(s)
           if (s === 'Room not found' || s === 'Sync error' || s === 'Room full') show('share')
         },
@@ -841,7 +845,7 @@ export function useStudio() {
         .finally(() => setReady(true))
     }
   }
-  function load(p: Project) {
+  function load(p: Project, folder = 0) {
     if (recordingRef.current) {
       tell('Finish recording before opening a different project.')
       return
@@ -859,7 +863,7 @@ export function useStudio() {
     edit(p)
     if (home.hosted) {
       guest.current = true
-      session(roomId(), p)
+      session(roomId(), p, folder)
     }
     choose(p.tracks[0], p.tracks[0].clips[0])
     show('')
