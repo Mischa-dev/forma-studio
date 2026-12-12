@@ -1,3 +1,4 @@
+import { joinStudio } from './members'
 import { homeLogin } from './oidc'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -176,7 +177,8 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
           signIn(res, name)
           return true
         },
-        '/',
+        '/?fromHome',
+        (issuer, subject, name, reserved) => joinStudio(db, issuer, subject, name, reserved),
       )
     }
     const joining = path === '/api/signup'

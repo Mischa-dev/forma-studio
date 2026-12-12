@@ -22,7 +22,13 @@ export function SignIn() {
       >
         <h2>{joining ? 'Create your account' : 'Sign in to your studio'}</h2>
         {home.homeSignIn && !joining && (
-          <button type="button" onClick={() => location.assign('/auth/oidc/start')}>
+          <button type="button" onClick={() => {
+              // Keep private room and folder fragments in this tab during the round trip.
+              try {
+                sessionStorage.setItem('studio-return', location.hash)
+              } catch {}
+              location.assign('/auth/oidc/start')
+            }}>
             Continue with Home <ArrowRight size={16} />
           </button>
         )}

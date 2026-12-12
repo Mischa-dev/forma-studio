@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as client from 'openid-client'
 
-// Each subject is scoped to one issuer and explicitly paired with a local ID by the operator.
+// Explicit bindings can open existing accounts. Optional membership creates fresh accounts only.
 // A matching email or username confers no access.
 export function homeLogin(file: string | undefined) {
   if (!file) return
-  const { issuer, origin, clientId, clientSecret, accounts } = JSON.parse(readFileSync(file, 'utf8'))
+  const { issuer, origin, clientId, clientSecret, accounts, allowMembers } = JSON.parse(
+    readFileSync(file, 'utf8'),
+  )
   const url = new URL(issuer)
   if (
     url.protocol !== 'https:' ||
@@ -34,7 +36,9 @@ export function homeLogin(file: string | undefined) {
   let provider: client.Configuration | undefined
   async function config() {
     if (!provider) {
-      const c = await client.discovery(url, clientId, clientSecret, undefined, { timeout: 8 })
+      const c = await client.discovery(url, clientId, clientSecret, client.ClientSecretBasic(clientSecret), {
+        timeout: 8,
+      })
       client.enableNonRepudiationChecks(c)
       provider = c
     }
@@ -48,6 +52,7 @@ export function homeLogin(file: string | undefined) {
     res: ServerResponse,
     admit: (id: string) => boolean,
     destination: string,
+    join?: (iss: string, sub: string, suggested: unknown, reserved: Set<string>) => string,
   ) => {
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('Cache-Control', 'no-store')
@@ -61,14 +66,13 @@ export function homeLogin(file: string | undefined) {
       if (req.method !== 'GET') return fail()
       if (req.url === '/auth/oidc/start') {
         for (const [id, p] of pending) if (p.expires <= Date.now()) pending.delete(id)
-        if (pending.size >= 500) return fail()
         const c = await config()
         const id = client.randomState(),
           state = client.randomState()
         const nonce = client.randomNonce(),
           verifier = client.randomPKCECodeVerifier()
         const location = client.buildAuthorizationUrl(c, {
-          scope: 'openid',
+          scope: allowMembers === true ? 'openid profile' : 'openid',
           response_type: 'code',
           redirect_uri: callback,
           state,
@@ -76,8 +80,17 @@ export function homeLogin(file: string | undefined) {
           code_challenge_method: 'S256',
           code_challenge: await client.calculatePKCECodeChallenge(verifier),
         })
-        pending.set(id, { state, nonce, verifier, expires: Date.now() + 600000 })
-        res.writeHead(303, { Location: location.href, 'Set-Cookie': browserCookie(id, 600) })
+        if (pending.size >= 500) pending.delete(pending.keys().next().value!)
+        pending.set(id, {
+          state,
+          nonce,
+          verifier,
+          expires: Date.now() + 600000,
+        })
+        res.writeHead(303, {
+          Location: location.href,
+          'Set-Cookie': browserCookie(id, 600),
+        })
         return res.end()
       }
       const id = req.headers.cookie
@@ -94,7 +107,11 @@ export function homeLogin(file: string | undefined) {
         idTokenExpected: true,
       })
       const claims = tokens.claims()
-      const account = claims && claims.iss === issuer && bindings.get(claims.sub)
+      if (!claims?.sub || claims.iss !== issuer) return fail()
+      const account =
+        bindings.get(claims.sub) ??
+        (allowMembers === true &&
+          join?.(issuer, claims.sub, claims.preferred_username, new Set(bindings.values())))
       if (!account || !admit(account)) return fail()
       res.appendHeader('Set-Cookie', browserCookie('', 0))
       res.writeHead(303, { Location: destination })
