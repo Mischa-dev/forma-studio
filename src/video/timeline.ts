@@ -62,15 +62,18 @@ function exactKey(i: Item, offset: number) {
 export function keyAt(i: Item, t: number, fps: number) {
   // The time inspector seeks to an exact offset, including halfway between
   // frames. Prefer that key before falling back to the usual snapped lookup.
-  const exact = exactKey(i, local(i, t))
+  const offset = local(i, t)
+  const exact = exactKey(i, offset)
   if (exact) return exact
   const at = clamp(frame(t - i.start, fps), 0, i.duration)
   // A preset can sit on the frame beside an unrelated subframe key.
-  // Choose the closest match, not whichever channel was inserted first.
+  // Preserve frame eligibility but choose the closest key to the playhead,
+  // even when the clip starts between project frames.
   let match: Keyframe | undefined
-  let distance = 0.49 / fps
+  let distance = Infinity
   for (const key of i.keys ?? []) {
-    const delta = Math.abs(key.at - at)
+    if (Math.abs(key.at - at) >= 0.49 / fps) continue
+    const delta = Math.abs(key.at - offset)
     if (delta < distance) {
       match = key
       distance = delta
