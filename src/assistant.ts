@@ -688,6 +688,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
   const reply = (message: string) => ({ message })
   if (/\b(don't|dont|do not|never|without)\b/.test(s)) return undefined
   const destination = clipDestination(s)
+  if (typeof destination === 'string') return reply(destination)
   if (destination) {
     const source = p.tracks.find((t) => t.id === selection.trackId)
     const clip = source && selectClip(source, selection)

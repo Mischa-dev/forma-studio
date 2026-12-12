@@ -126,6 +126,7 @@ test('A marker or track copy cannot swallow part of a selected-note request', ()
   assert.equal(octaveRequest('Copy this an octave down onto track two'), undefined)
   assert.equal(octaveRequest('Add a marker called Octave Layer and Bass'), undefined)
   assert.equal(octaveRequest('Add a delay then transpose up one octave'), undefined)
+  assert.deepEqual(octaveRequest('Copy this to another lower octave'), { timing: 'played', interval: -12 })
   const request = 'Copy this to another octave below'
   assert.deepEqual(octaveRequest(request), { timing: 'played', interval: -12 })
   assert.equal(localCommand(request, project, selection, 0)?.project, undefined)
@@ -184,6 +185,63 @@ test('Only explicit track destinations transfer a clip. Explicit clip commands s
       [48, 49, 50],
     )
   }
+})
+
+test('Clip destinations preserve the source; plural note requests never execute against a whole clip', () => {
+  for (const target of [
+    'another, one octave down',
+    'another one octave down',
+    'another down an octave',
+    'another track one octave down',
+  ]) {
+    for (const verb of ['Transpose', 'Copy']) {
+      const prompt = verb + ' this onto ' + target
+      const copy = localCommand(prompt, project, selection, 0)?.project
+      assert.deepEqual(copy?.tracks[0], track, prompt)
+      assert.deepEqual(
+        copy?.tracks[1]?.clips[0].notes.map((n) => n.pitch),
+        [48, 49, 50],
+        prompt,
+      )
+    }
+  }
+  for (const source of ['this', 'this clip', 'this phrase', 'the selected clip']) {
+    const copy = localCommand(
+      'Copy ' + source + ' down an octave onto a new track',
+      project,
+      selection,
+      0,
+    )?.project
+    assert.deepEqual(copy?.tracks[0], track, source)
+    assert.deepEqual(
+      copy?.tracks[1]?.clips[0].notes.map((n) => n.pitch),
+      [48, 49, 50],
+      source,
+    )
+  }
+  for (const source of [
+    'these',
+    'them',
+    'those',
+    'the selected notes',
+    'my selection',
+    'the selected phrase',
+  ]) {
+    for (const prompt of [
+      'Double ' + source + ', then transpose down an octave',
+      'Copy ' + source + ' down an octave onto a new track',
+      'Transpose ' + source + ' down an octave onto a new track',
+    ]) {
+      assert.equal(typeof octaveRequest(prompt), 'string', prompt)
+      assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined, prompt)
+    }
+  }
+  for (const prompt of [
+    'Copy this down an octave onto another part',
+    'Transpose this on another beat down an octave',
+    'Copy this onto a new track then transpose these notes down an octave',
+  ])
+    assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined, prompt)
 })
 
 test('A beat request follows the meter, not the visible roll setting', () => {

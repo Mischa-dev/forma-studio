@@ -44,6 +44,8 @@ try {
 
   for (const prompt of [
     'Copy this down an octave on another beat',
+    'Double these, then transpose down an octave',
+    'Transpose these notes down an octave onto a new track',
     'Move them down an octave, then double them',
     'Add a marker called Chorus then add one octave below',
     'Copy this onto a new track and double it an octave down',

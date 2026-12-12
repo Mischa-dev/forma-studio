@@ -18,13 +18,25 @@ const allowed = new Set(
 )
 
 const transfer = /^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate|layer|transfer)\b/
-// Clip transfers predate the note assistant. "Onto another, one octave down"
-// names a destination, but "to another octave" describes a pitch.
+const noteTarget = /\b(notes?|selection|selected phrase|these|those|them)\b/
+// “Onto another [track], one octave down” names a destination. “On another
+// beat” does not. Never fall through to transposing the source on ambiguity.
 export function clipDestination(s: string) {
   if (!transfer.test(s)) return null
-  return s.match(
-    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another track|another(?=\s*(?:,|$))|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
+  const target = s.match(
+    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?: track)?|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
   )
+  if (target?.[1] === 'another') {
+    const rest = s.slice(target.index! + target[0].length).trimStart()
+    if (
+      rest &&
+      !/^(?:,|(?:up|down|transpose)\b|(?:by )?(?:an?|\d+) (?:octaves?|semitones?|half steps?|fifth|third)\b)/.test(
+        rest,
+      )
+    )
+      return 'Name a destination, e.g. “Copy this down an octave onto a new track”.'
+  }
+  return target
 }
 
 const copyVerb = /\b(layer|layers|layering|copy|copies|double|doubling|duplicate|clone)\b/
@@ -44,11 +56,14 @@ function editWords(raw: string, index: number, commands: string[]) {
       .slice(1)
       .join(' ')
   }
-  if (!/\b(notes?|selection|phrase)\b/.test(text)) {
-    if (clipDestination(text)) return text.replace(transfer, '')
+  const next = normalize(commands[index + 1] || '')
+  const transpose = /^transpose\b/.test(next)
+  if (!noteTarget.test(text) && !(transpose && noteTarget.test(next))) {
+    const target = clipDestination(text)
+    if (target && typeof target !== 'string') return text.replace(transfer, '')
     // A clip copy selects the copy for a separate, explicit transpose.
     // "Copy to bar 5 then transpose down an octave" is not a layer.
-    if (!octave.test(text) && /^transpose\b/i.test(commands[index + 1] ?? ''))
+    if (!octave.test(text) && transpose)
       return text.replace(/^(?:(?:please|can you|could you)\s+)*(copy|duplicate|clone|double)\b/, '')
   }
   return text
@@ -60,6 +75,7 @@ export function octaveRequest(prompt: string): OctaveRequest | string | undefine
   if (!/\boctaves?\b/i.test(prompt)) return
   const parts = splitCommands(prompt).map(editWords)
   if (!parts.some((part) => octave.test(part))) return
+  if (parts.some((part) => noteTarget.test(part) && clipDestination(part))) return hint
   if (!parts.some((part) => copyVerb.test(part) || (/\badd\b/.test(part) && octave.test(part)))) return
   const s = normalize(prompt).replace(/[,\s]+/g, ' ')
 
