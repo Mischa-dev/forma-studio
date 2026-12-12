@@ -1235,31 +1235,26 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
   if (/\b(reverse|backward|backwards)\b/.test(s)) {
     if (!clips.length) return noClip()
     if (!clips.some((clip) => clip.audio || visibleMidi(clip))) return noMidi()
-    let clipped = false
+    // A reversed overhang would begin before beat zero. MIDI notes cannot
+    // store negative starts; do not expose or discard a hidden tail instead.
+    for (const clip of clips) {
+      if (
+        !clip.audio &&
+        clip.notes.some((n) => n.start < clip.duration && n.start + n.duration > clip.duration + 1e-8)
+      )
+        return reply(
+          'A note extends past the clip end. Extend the clip or shorten the note before reversing.',
+        )
+    }
     for (const clip of clips) {
       if (clip.audio) clip.reverse = !clip.reverse
       else {
         for (const n of clip.notes) {
-          if (n.start >= clip.duration) continue
-          // Mirror only what played. A tail beyond the trim would otherwise
-          // sound at the start because a note cannot begin before beat zero.
-          const room = clip.duration - n.start
-          if (n.duration > room) {
-            if (n.duration - room > 1e-8) clipped = true
-            n.duration = room
-          }
-          n.start = room - n.duration
+          if (n.start < clip.duration) n.start = Math.max(0, clip.duration - n.start - n.duration)
         }
       }
     }
-    return done(
-      'Reversed ' +
-        label +
-        '.' +
-        (clipped
-          ? ' Only the audible part of notes crossing the clip end was reversed. Undo restores the full tails.'
-          : ''),
-    )
+    return done('Reversed ' + label + '.')
   }
   if (/\bfade\b/.test(s)) {
     if (!clips.length) return noClip()

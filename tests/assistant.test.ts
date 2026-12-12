@@ -72,15 +72,24 @@ test('Assistant edits do not pull a hidden attack into a trimmed MIDI clip or cr
   const tail = { id: 'tail', start: 3.63, pitch: 60, duration: 1.25, velocity: 0.85 }
   const hidden = { id: 'hidden', start: 4, pitch: 68, duration: 0.25, velocity: 0.7 }
   clip.notes = [tail, hidden]
-  for (const prompt of ['quantize this to 1/16', 'add swing', 'humanize this', 'reverse this']) {
+  for (const prompt of ['quantize this to 1/16', 'add swing', 'humanize this']) {
     const notes = change(prompt).tracks[0].clips[0].notes
     assert.deepEqual(notes[1], hidden, prompt)
     assert.ok(notes[0].start < 4)
     if (prompt.startsWith('quantize')) assert.deepEqual(notes[0], { ...tail, start: 3.75 })
   }
-  const reversed = change('quantize this to 1/16 then reverse this').tracks[0].clips[0]
-  assert.deepEqual(reversed.notes, [{ ...tail, start: 0, duration: 0.25 }, hidden])
-  assert.equal(clip.notes[0].duration, 1.25, 'original remains available for Undo')
+  for (const prompt of ['reverse this', 'quantize this to 1/16 then reverse this']) {
+    const refused = localCommand(prompt, project, selection, 0)
+    assert.equal(refused?.project, undefined)
+    assert.match(refused?.message ?? '', /extend the clip/i)
+    assert.deepEqual(clip.notes, [tail, hidden])
+  }
+  // Once the overhang is brought inside the window, reversing twice should
+  // restore the whole performance, even with a hidden attack on the boundary.
+  clip.notes = [{ ...tail, start: 2.75 }, hidden]
+  const reversed = change('reverse this').tracks[0].clips[0]
+  assert.deepEqual(reversed.notes, [{ ...tail, start: 0 }, hidden])
+  assert.deepEqual(change('reverse this then reverse this').tracks[0].clips[0].notes, clip.notes)
   clip.notes = [hidden]
   for (const prompt of ['quantize this', 'reverse this'])
     assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined)
