@@ -1,6 +1,7 @@
 import { chromium, type Page } from 'playwright-core'
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
+import * as Tone from '@tonejs/midi'
 import { readProject } from '../src/media'
 const env = process.env
 const browser = await chromium.launch({ executablePath: env.CHROMIUM_PATH || '/usr/bin/chromium' })
@@ -117,6 +118,122 @@ try {
   await btn('Remove CC 10').waitFor()
   await click('Remove CC 10')
   assert.equal(await btn('Remove CC 10').count(), 0)
+  await click('Close')
+
+  async function startProject(name: string) {
+    await click('Project menu')
+    await click('New project')
+    await label('Name').fill(name)
+    await click('Create project')
+    await page.locator('.region').first().waitFor({ state: 'detached' })
+  }
+  async function midiFile() {
+    await click('Export')
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('dialog').locator('button', { hasText: 'MIDI file' }).first().click(),
+    ])
+    return readFile(await file.path())
+  }
+  const input = page.locator('input[type=file][accept*=".forma"]')
+  const addMidi = (buffer: Buffer) =>
+    input.setInputFiles({ name: 'Keys.mid', mimeType: 'audio/midi', buffer })
+
+  // A controller pass can be a song's first edit, before any notes exist.
+  await startProject('Wheel pass')
+  await click('Connect MIDI')
+  await click('Enable MIDI input')
+  await text('Studio Keys').waitFor()
+  await label('Channel').selectOption('2')
+  await click('Close')
+  async function recordWheel() {
+    await click('Record (R)')
+    await page.getByLabel('Count-in').selectOption('0')
+    await page.getByLabel('Record range').selectOption('0')
+    await page.locator('.dialog .option').filter({ hasText: 'MIDI or computer' }).click()
+    await btn('Stop recording').waitFor()
+    await page.waitForTimeout(120)
+    await emit([0xe1, 0, 120])
+    await page.waitForTimeout(180)
+    await emit([0xe1, 0, 64])
+    await page.waitForTimeout(100)
+    await click('Stop recording')
+  }
+  await recordWheel()
+  const before = await song()
+  assert.equal(before.tracks[0].clips.length, 0)
+  const pressed = (t: (typeof before.tracks)[number]) => t.curves?.bend?.some((point) => point.value > 0.9)
+  assert.ok(pressed(before.tracks[0]))
+  const wheel = await midiFile()
+
+  const { Midi } = (Reflect.get(Tone, 'default') as typeof Tone | undefined) ?? Tone
+  const midi = new Midi()
+  const extra = midi.addTrack()
+  extra.name = 'New part'
+  extra.addNote({ midi: 60, ticks: 0, durationTicks: 480, velocity: 0.9 })
+  await addMidi(Buffer.from(midi.toArray()))
+  await region('New part').waitFor()
+  const mixed = await song()
+  assert.equal(mixed.tracks.length, 2)
+  assert.deepEqual(mixed.tracks[0], before.tracks[0])
+  const combined = await midiFile()
+  // A full automation lane must not turn a rejected pass into an empty
+  // export or leak the old points into the recovery file.
+  const full = structuredClone(before)
+  full.tracks[0].name = 'Full lane'
+  full.tracks[0].curves = {
+    bend: Array.from({ length: 16384 }, (_, i) => ({ beat: 12 + i / 100, value: 0.6 })),
+  }
+  await input.setInputFiles({
+    name: 'Full.forma',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(full)),
+  })
+  await btn('Mute Full lane').waitFor()
+  await recordWheel()
+  await page.getByRole('dialog', { name: 'Save this take' }).waitFor()
+  const [recovery] = await Promise.all([page.waitForEvent('download'), click('Download MIDI')])
+  const recovered = new Midi(await readFile(await recovery.path()))
+  assert.equal(recovered.tracks.length, 1)
+  assert.equal(recovered.tracks[0].notes.length, 0)
+  assert.ok(recovered.tracks[0].pitchBends.some((p) => p.value > 0.8))
+  assert.ok(recovered.tracks[0].pitchBends.every((p) => p.ticks < 12 * recovered.header.ppq))
+  await click('I saved this take')
+  assert.deepEqual((await song()).tracks[0].curves, full.tracks[0].curves)
+  await startProject('Wheel only')
+  await addMidi(wheel)
+  await label('Automation parameter').waitFor()
+  assert.equal(await label('Automation parameter').inputValue(), 'bend')
+  assert.ok(pressed((await song()).tracks[0]))
+  assert.equal(await page.locator('.region').count(), 0)
+  await startProject('Round trip')
+  await addMidi(combined)
+  await region('New part').waitFor()
+  await page.locator('.saved[title^=Autosaved]').waitFor({ state: 'attached' })
+  await page.reload()
+  await region('New part').waitFor()
+  const restored = await song()
+  assert.deepEqual(
+    restored.tracks.map((t) => t.clips.length),
+    [0, 1],
+  )
+  assert.ok(pressed(restored.tracks[0]))
+  assert.equal(restored.tracks[1].clips[0].notes[0].pitch, 60)
+  // A late expression-only event must still be inside the editable canvas.
+  await startProject('Expression')
+  await click('Live grid')
+  const expression = new Midi()
+  expression.addTrack().addCC({ number: 11, ticks: 72 * expression.header.ppq, value: 0.25 })
+  await addMidi(Buffer.from(expression.toArray()))
+  await label('Automation parameter').waitFor()
+  assert.equal(await label('Automation parameter').inputValue(), 'volume')
+  const last = page.locator('.automation b').last()
+  await last.waitFor()
+  const x = await last.evaluate((p) => parseFloat((p as HTMLElement).style.left))
+  assert.ok(x > 0 && x < 100)
+  console.log(
+    'PASS · Wheel alone, lane overflow recovery, first import, expression at beat 72, mixed MIDI and reload.',
+  )
   assert.deepEqual(errors, [])
   console.log(
     'PASS · simulated MIDI port, device filter, CC learn, track pan, hardware transport, recorded pitch + knobs, chord capture, device-local storage and phone layout.',

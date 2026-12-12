@@ -4,6 +4,8 @@ import { captureTiming } from './tempoEdits'
 import { parseChord, chordName, type Chord, maxChords } from './chords'
 import type { BeatUnit, TempoPoint, MeterPoint, Marker } from './model'
 import * as Tone from '@tonejs/midi'
+import { parseMidi, writeMidi } from 'midi-file'
+import { orderedPoints } from './automation'
 import { clamp, uid, type Clip, type Instrument, type Project, type Track } from './model'
 import { makeTrack } from './music'
 import { LOCAL_LIMIT, validateProject } from './validate'
@@ -196,6 +198,50 @@ function applySustain(part: Tone.Track) {
   }
 }
 
+// Static volume/pan and program changes occur even on empty tracks. A
+// pitch wheel or expression performance, on the other hand, is real content
+// even before a player records notes. Use the same rule in both directions.
+function hasPerformance(part: Tone.Track) {
+  return !!(part.notes.length || part.pitchBends.length || part.controlChanges[11]?.length)
+}
+
+// Tone derives a part's channel from note-ons, so a controller-only part
+// always looks like channel 0. Recover the actual address from the same
+// decoder, in Tone's chunk / first-seen (program, channel) order. Only
+// controller-only imports need a second pass.
+function controllerRoutes(midi: Tone.Midi, bytes: ArrayBuffer) {
+  const routes = new Map<Tone.Track, number>()
+  if (!midi.tracks.some((t) => !t.notes.length && hasPerformance(t))) return routes
+  let offset = 0
+  for (const events of parseMidi(new Uint8Array(bytes)).tracks) {
+    if (!events.length) continue
+    const program = new Uint8Array(16)
+    const voices = new Map<number, number>()
+    let port = 0
+    for (const e of events) {
+      if (e.type === 'portPrefix') port = e.port
+      if (!('channel' in e)) continue
+      if (e.type === 'programChange') program[e.channel] = e.programNumber
+      const voice = program[e.channel] * 16 + e.channel
+      // A single Tone part cannot switch devices mid-stream. Do not
+      // silently attach later controls to the first port's instrument.
+      if (voices.has(voice) && voices.get(voice) !== port)
+        throw Error('A MIDI part switches ports. Put each port on a separate track and try again.')
+      voices.set(voice, port)
+    }
+    if (!voices.size) voices.set(0, 0) // metadata only
+    for (const [voice, port] of voices) {
+      const t = midi.tracks[offset++]
+      const channel = voice % 16
+      if (!t || (t.notes.length && t.channel !== channel)) throw Error('MIDI part order changed.')
+      t.channel = channel
+      routes.set(t, port * 16 + channel)
+    }
+  }
+  if (midi.tracks.length !== offset) throw Error('MIDI part count changed.')
+  return routes
+}
+
 export async function importMidi(
   file: Blob,
 ): Promise<{
@@ -211,7 +257,16 @@ export async function importMidi(
   if (file.size > 4 * 1024 * 1024) throw new Error('Choose a MIDI file under 4 MB.')
   const bytes = await file.arrayBuffer()
   let midi: Tone.Midi
+  let concurrent: boolean
   try {
+    // Tone MIDI drops the first format-1 track if it contains no notes,
+    // even when it carries expression or pitch bends next to the tempo.
+    // In this decoder only, the format flag controls that pruning; track
+    // chunks are still split by channel and program. Keep all the chunks
+    // and filter metadata-only tracks below. bytes is a private Blob copy.
+    const header = new DataView(bytes)
+    concurrent = header.byteLength >= 14 && header.getUint32(0) === 0x4d546864 && header.getUint16(8) === 1
+    if (concurrent) header.setUint16(8, 0)
     midi = new Midi(bytes)
   } catch {
     throw new Error('Choose a valid MIDI file (.mid or .midi).')
@@ -265,12 +320,23 @@ export async function importMidi(
       return [{ id: uid(), beat: m.ticks / ppq, duration, ...symbol }]
     })
     .slice(0, maxChords)
-  const parts = midi.tracks.filter((t) => t.notes.length)
-  if (!parts.length) throw new Error('No playable notes found in this MIDI file.')
+  const parts = midi.tracks.filter(hasPerformance)
+  if (!parts.length) throw new Error('No playable notes, pitch bends or expression found in this MIDI file.')
   if (parts.length > 128 || parts.reduce((count, t) => count + t.notes.length, 0) > 250000) {
     throw new Error('Too many tracks or notes. Try a smaller MIDI file.')
   }
-  const tracks = parts.map((part, index) => {
+  // Simultaneous MIDI tracks may carry controls for a melody in a
+  // different chunk. Keep unmatched controls editable as standalone lanes.
+  const routes = controllerRoutes(midi, bytes)
+  const melodies = new Set(parts.filter((part) => part.notes.length).map((t) => routes.get(t)))
+  const detached = parts.filter((t) => concurrent && !t.notes.length && melodies.has(routes.get(t)))
+  const instruments = parts.filter((t) => !detached.includes(t))
+  const tracks = instruments.map((part, index) => {
+    const lanes = parts.filter(
+      (t) => t === part || (detached.includes(t) && routes.get(t) === routes.get(part)),
+    )
+    const bends = lanes.flatMap((t) => t.pitchBends)
+    const expression = lanes.flatMap((t) => t.controlChanges[11] ?? [])
     applySustain(part)
     if (part.notes.length > 32768 || part.durationTicks / ppq > 32768) {
       throw new Error('This MIDI part is too long. Split it into smaller sections.')
@@ -278,29 +344,37 @@ export async function importMidi(
     const track = makeTrack(instrumentFor(part), index)
     if (!part.instrument.percussion) track.program = part.instrument.number
     track.name = part.name.trim().slice(0, 128) || track.name
-    const volume = part.controlChanges[7]?.[0]
-    const pan = part.controlChanges[10]?.[0]
-    if (volume?.ticks === 0) track.volume = clamp(volume.value, 0, 1)
-    if (pan?.ticks === 0) track.pan = clamp((pan.value * 127 - 64) / 63, -1, 1)
-    if (part.pitchBends.length) {
-      const bend = part.pitchBends.map((pb) => ({
-        beat: pb.ticks / ppq,
-        value: clamp((1 + pb.value) / 2, 0, 1),
-      }))
-      if (bend[0].beat > 0) bend.unshift({ beat: 0, value: 0.5 })
+    const initialCC = (number: number) =>
+      lanes.flatMap((t) => t.controlChanges[number] ?? []).findLast((cc) => !cc.ticks)
+    const volume = initialCC(7)
+    const pan = initialCC(10)
+    if (volume) track.volume = clamp(volume.value, 0, 1)
+    if (pan) track.pan = clamp((pan.value * 127 - 64) / 63, -1, 1)
+    if (bends.length) {
+      const bend = orderedPoints(
+        bends.map((pb) => ({
+          beat: pb.ticks / ppq,
+          value: clamp((1 + pb.value) / 2, 0, 1),
+        })),
+      )
+      // Before the first point Forma holds its value. A late lane that
+      // already starts neutral needs no extra event (or spare point slot).
+      if (bend[0].beat > 0 && bend[0].value !== 0.5) bend.unshift({ beat: 0, value: 0.5 })
       if (bend.length > 16384 || bend.at(-1)!.beat > 32768)
         throw Error('Too many MIDI pitch events. Try a shorter section.')
       track.curves = { bend }
     }
-    const expression = part.controlChanges[11]
-    if (expression?.length) {
-      const points = expression.map((cc) => ({ beat: cc.ticks / ppq, value: clamp(cc.value, 0, 1) }))
-      if (points[0].beat > 0) points.unshift({ beat: 0, value: 1 })
+    if (expression.length) {
+      const points = orderedPoints(
+        expression.map((cc) => ({ beat: cc.ticks / ppq, value: clamp(cc.value, 0, 1) })),
+      )
+      if (points[0].beat > 0 && points[0].value !== 1) points.unshift({ beat: 0, value: 1 })
       if (points.length > 16384 || points.at(-1)!.beat > 32768) {
         throw new Error('Too many MIDI expression events. Try a shorter section.')
       }
       track.automation = points
     }
+    if (!part.notes.length) return track
     // Keep leading rests, without creating a clip spanning all the empty bars.
     const start = grid.floor(part.notes[0].ticks / ppq)
     const notes = part.notes.map((n) => ({
@@ -431,10 +505,24 @@ export function exportMidi(project: Project): Blob {
         })
       }
     }
-    if (!part.notes.length) midi.tracks.pop()
+    if (!hasPerformance(part)) midi.tracks.pop()
   }
-  if (!midi.tracks.length) throw new Error('Add MIDI notes before exporting a MIDI file.')
-  return new Blob([new Uint8Array(midi.toArray())], { type: 'audio/midi' })
+  if (!midi.tracks.length)
+    throw new Error('Add MIDI notes, pitch bends or expression before exporting a MIDI file.')
+  // Several kits share channel 10, and melodic channels wrap around.
+  // A standalone performance must not drive those other parts on reimport.
+  // Isolate just those collisions with the standard MIDI Port meta event.
+  const data = midi.toArray()
+  const played = new Set(midi.tracks.filter((t) => t.notes.length).map((t) => t.channel))
+  const isolated = midi.tracks.flatMap((t, i) => (!t.notes.length && played.has(t.channel) ? [i] : []))
+  if (isolated.length) {
+    const file = parseMidi(data)
+    // Tone's format-1 writer prepends the tempo track.
+    for (const i of isolated)
+      file.tracks[i + 1].unshift({ type: 'portPrefix', meta: true, port: 1, deltaTime: 0 })
+    return new Blob([Uint8Array.from(writeMidi(file))], { type: 'audio/midi' })
+  }
+  return new Blob([new Uint8Array(data)], { type: 'audio/midi' })
 }
 
 export async function connectMidi(

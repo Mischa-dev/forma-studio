@@ -1,3 +1,4 @@
+import { points } from './automation'
 import { chordName, songChords, chordEnd } from './chords'
 import { useRef, useEffect, useMemo, type PointerEvent } from 'react'
 import {
@@ -486,8 +487,18 @@ export default function Arrangement({ s }: S) {
   const grid = meter(p)
   const hasMap = !!(p.tempos?.length || p.meters?.length)
   const harmony = !!p.chords?.length
+  // Imported controller passes can start beyond the last region. Reveal
+  // the active lane without adding dummy regions or lengthening a mixdown.
+  const laneEnd = useMemo(() => {
+    let end = 0
+    if (s.tool === 'Automate') {
+      for (const track of p.tracks) for (const point of points(track, s.lane)) end = Math.max(end, point.beat)
+    }
+    return end
+  }, [s.tool, p.tracks, s.lane])
   const bars = Math.max(
     16,
+    grid.bar(laneEnd) + 1,
     ...(p.chords || []).map((c) => Math.ceil(grid.barsAt(chordEnd(c)))),
     Math.ceil(grid.barsAt(endBeat(p)) - 1e-8),
     ...[...(p.markers || []), ...(p.tempos || []), ...(p.meters || [])].map((m) => grid.bar(m.beat) + 1),
