@@ -1060,7 +1060,8 @@ export function useStudio() {
           const recoverable = (['bend', 'volume'] as const).some((key) =>
             r.moves.get(key)?.some(({ beat }) => beat >= r.from - 0.001 && beat < end),
           )
-          if (recoverable) midiTake = { id: uid(), name: 'Controller pass', start: r.from, duration, notes: [] }
+          if (recoverable)
+            midiTake = { id: uid(), name: 'Controller pass', start: r.from, duration, notes: [] }
           if (!p.tracks.some((q) => q.id === t.id)) throw Error('The recording track is no longer available.')
           const next = recorded(t, r.moves, r.from, end)
           if (next === t) return tell('No controller moves inside the recording range.')
@@ -1423,6 +1424,7 @@ export function useStudio() {
         const first = tracks.find((t) => t.clips.length) ?? tracks[0]
         choose(first, first.clips[0])
         if (!notation && !first.clips.length) {
+          setGrid(false)
           setLane(first.curves?.bend?.length ? 'bend' : 'volume')
           setTool('Automate')
           openPanel('Instrument')

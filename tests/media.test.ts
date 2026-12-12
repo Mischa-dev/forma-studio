@@ -132,6 +132,25 @@ test('Bend and expression tracks survive MIDI without dummy notes or clips', asy
   validateProject({ ...song, tracks: mixed.tracks })
 })
 
+test('Format 1 can carry controllers beside the tempo on the first track', async () => {
+  const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 1, 0xe0]
+  function track(...events: number[]) {
+    return [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, events.length + 4, ...events, 0, 0xff, 0x2f, 0]
+  }
+  const conductor = track(0, 0xff, 0x51, 3, 0x09, 0x27, 0xc0, 0, 0xb0, 11, 47, 0, 0xe0, 0, 96)
+  const keys = track(0, 0x91, 60, 100, 0x83, 0x60, 0x81, 60, 0)
+  const bytes = Uint8Array.from([...header, ...conductor, ...keys])
+  const source = new Blob([bytes])
+  const song = await importMidi(source)
+  assert.equal(song.tracks.length, 2)
+  assert.equal(song.bpm, 100)
+  assert.deepEqual(song.tracks[0].clips, [])
+  assert.deepEqual(song.tracks[0].automation, [{ beat: 0, value: 47 / 127 }])
+  assert.deepEqual(song.tracks[0].curves?.bend, [{ beat: 0, value: 0.75 }])
+  assert.equal(song.tracks[1].clips[0].notes[0].pitch, 60)
+  assert.deepEqual(new Uint8Array(await source.arrayBuffer()), bytes)
+})
+
 test('Full lanes that start neutral can round-trip even after an initial rest', async () => {
   const song = blank()
   const t = song.tracks[0]

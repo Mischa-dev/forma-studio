@@ -219,6 +219,14 @@ export async function importMidi(
   const bytes = await file.arrayBuffer()
   let midi: Tone.Midi
   try {
+    // Tone MIDI drops the first format-1 track if it contains no notes,
+    // even when it carries expression or pitch bends next to the tempo.
+    // In this decoder only, the format flag controls that pruning; track
+    // chunks are still split by channel and program. Keep all the chunks
+    // and filter metadata-only tracks below. bytes is a private Blob copy.
+    const header = new DataView(bytes)
+    if (header.byteLength >= 14 && header.getUint32(0) === 0x4d546864 && header.getUint16(8) === 1)
+      header.setUint16(8, 0)
     midi = new Midi(bytes)
   } catch {
     throw new Error('Choose a valid MIDI file (.mid or .midi).')
