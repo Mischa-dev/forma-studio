@@ -135,6 +135,48 @@ async function file(format: 'WAV' | 'WebM') {
   ])
   return await dl.path()
 }
+async function checkPresetTiming() {
+  // The midpoint of a nine-frame Pop in is between frames. An unrelated
+  // position key there should not pull the generated scale peak off the grid.
+  const doc = blank('video', 640, 360)
+  doc.fps = 24
+  const at = 4.5 / doc.fps
+  doc.items = ['Plain', 'Offset', 'Near'].map((name, index) =>
+    item('shape', name, {
+      lane: doc.lanes[0].id,
+      start: index,
+      duration: 9 / doc.fps,
+      keys: index ? [{ id: nano(), at: index === 1 ? at : 0.194, ease: 'linear', values: { x: 70 } }] : [],
+    }),
+  )
+  await page.locator('.suite>input[type=file]').setInputFiles({
+    name: 'Preset.forma.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zipSync({ 'project.json': strToU8(JSON.stringify(doc)) })),
+  })
+  for (const i of doc.items) {
+    await clip(i.name)
+    await page.locator('.vi .s-section-tabs').getByText('Motion', { exact: true }).click()
+    await click('Pop in')
+    await saved()
+  }
+  await page.locator('.vi-keyline button').nth(1).press('Enter')
+  assert.equal(await label('Key time').inputValue(), '0.19')
+  await click('Next keyframe')
+  assert.equal(await label('Key time').inputValue(), '0.21')
+  await click('Previous keyframe')
+  assert.equal(await label('Key time').inputValue(), '0.19')
+  const result = await archive()
+  assert.equal(result.items.length, 3)
+  for (const i of result.items) {
+    const peak = i.keys!.filter((k) => k.values.scale !== undefined)[1]
+    assert.ok(Math.abs(peak.at - 5 / doc.fps) < 1e-7, i.name + ' preset peak at ' + peak.at)
+    if (i.name !== 'Plain') {
+      const positionTime = i.name === 'Offset' ? at : 0.194
+      assert.deepEqual(i.keys?.find((k) => k.at === positionTime)?.values, { x: 70 })
+    }
+  }
+}
 async function probe(size: number) {
   await page.setViewportSize({ width: size, height: size <= 420 ? 765 : 850 })
   await page.waitForTimeout(100)
@@ -265,6 +307,7 @@ try {
     total > 46 && Math.abs(sum / total - x) < 2,
     'Unexpected box position ' + sum / total + ' from ' + x,
   )
+  await checkPresetTiming()
   assert.deepEqual(errors, [])
   console.log(
     'PASS · interactive handles, linked preview, key edits, responsive widths, undo and portable motion.',

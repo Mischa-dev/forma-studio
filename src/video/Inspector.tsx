@@ -159,9 +159,11 @@ function KeyTools({ desk, i }: { i: Item } & DeskProps) {
   const t = local(i, p.time)
   const keys = i.keys || [],
     sorted = keys.slice().sort((a, b) => a.at - b.at)
-  const previous = sorted.findLast((k) => k.at < t - 0.49 / d.fps),
-    next = sorted.find((k) => k.at > t + 0.49 / d.fps)
   const k = keyAt(i, p.time, d.fps)
+  // Two distinct subframe keys may sit less than half a frame apart.
+  const position = k?.at ?? t
+  const previous = sorted.findLast((q) => q.at < position - 1e-7),
+    next = sorted.find((q) => q.at > position + 1e-7)
   function setKeyAt(old: Keyframe, q: Partial<Keyframe>) {
     const changed = keys.map((a) => (a.id === old.id ? { ...a, ...q } : a)).sort((a, b) => a.at - b.at)
     s.patch(i.id, { keys: changed }, 'Edit keyframe')
@@ -200,10 +202,11 @@ function KeyTools({ desk, i }: { i: Item } & DeskProps) {
     entries.forEach((values, j) => {
       next = setKey(
         next,
-        i.start + (j / (entries.length - 1)) * length,
+        i.start + frame((j / (entries.length - 1)) * length, d.fps),
         d.fps,
         values,
         name === 'Rotate' ? 'linear' : 'smooth',
+        'frame',
       )
     })
     s.patch(i.id, { keys: next.keys }, 'Animation · ' + name)

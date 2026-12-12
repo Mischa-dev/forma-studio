@@ -56,18 +56,29 @@ export function tween(i: Item, t: number) {
   for (const ch of linearChannels) o[ch] = atValue(i, ch, local(i, t))
   return o
 }
+function exactKey(i: Item, offset: number) {
+  return i.keys?.find((k) => Math.abs(k.at - offset) < 1e-7)
+}
 export function keyAt(i: Item, t: number, fps: number) {
   // The time inspector seeks to an exact offset, including halfway between
   // frames. Prefer that key before falling back to the usual snapped lookup.
-  const offset = local(i, t)
-  const exact = i.keys?.find((k) => Math.abs(k.at - offset) < 1e-7)
+  const exact = exactKey(i, local(i, t))
   if (exact) return exact
   const at = clamp(frame(t - i.start, fps), 0, i.duration)
   return i.keys?.find((k) => Math.abs(k.at - at) < 0.49 / fps)
 }
-export function setKey(i: Item, t: number, fps: number, values: Keyframe['values'], mode?: Keyframe['ease']) {
+export function setKey(
+  i: Item,
+  t: number,
+  fps: number,
+  values: Keyframe['values'],
+  mode?: Keyframe['ease'],
+  target: 'playhead' | 'frame' = 'playhead',
+) {
   const at = clamp(frame(t - i.start, fps), 0, i.duration)
-  const old = keyAt(i, t, fps)
+  // Generated presets belong on the frame grid, not on a nearby position
+  // or audio key. Direct edits still follow an exact keyframe seek.
+  const old = target === 'frame' ? exactKey(i, at) : keyAt(i, t, fps)
   if (!old && (i.keys?.length || 0) >= 4096)
     throw Error('Split this clip before adding more than 4,096 keys.')
   const curves = { ...old?.curves }
