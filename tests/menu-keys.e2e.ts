@@ -107,6 +107,29 @@ try {
       await press('Escape')
       await p.getByRole('dialog').waitFor({ state: 'detached' })
     }
+    if (app === 'video') {
+      await button('Curve editor').click()
+      await button('Go to clip start').click()
+      await button('Key both ends').click()
+      const knots = p.locator('.mg-knot')
+      await knots.first().waitFor()
+      const initial = await knots.count()
+      const curve = button('Curve actions')
+      await curve.press('ArrowDown')
+      for (const key of ['Control+k', 'Meta+k', 'Control+s', 'Control+Alt+m', 'k']) {
+        await press(key)
+        assert.equal(await knots.count(), initial)
+        assert.equal(await curve.getAttribute('aria-expanded'), 'true')
+      }
+      await press('Escape')
+      assert.ok(await focused(curve))
+      await press('Control+k')
+      assert.equal(await knots.count(), initial)
+      await press('k')
+      assert.notEqual(await knots.count(), initial)
+      await press('Escape')
+      await p.getByRole('dialog').waitFor({ state: 'detached' })
+    }
     await p.setViewportSize({ width: 320, height: 650 })
     const sw = button('Switch workspace')
     await sw.tap()

@@ -65,7 +65,12 @@ export function useButtonPanel(label: string) {
       !button.current?.contains(e.target as Node)
     )
       return
-    if (projectShortcut(e)) return close()
+    if (projectShortcut(e)) {
+      // Global project commands are unavailable inside a modal. Dismissing
+      // its panel here would expose the shortcut to the dialog's editor.
+      if (!button.current?.closest('dialog[open]')) return close()
+      e.preventDefault()
+    }
     e.stopPropagation()
     if (e.key === 'Backspace' || e.key === 'Delete') e.preventDefault()
     const arrow = e.key === 'ArrowDown' || e.key === 'ArrowUp'
