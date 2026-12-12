@@ -11,6 +11,12 @@ Select a clip with notes in the arrangement, then open **MIDI FX** below it. The
 
 Preview plays just the selected clip using its instrument, track effects and project tempo. It pauses local arrangement playback. A preview stays on your device. Applying or saving the result shares the changed notes in an active collaboration session. Changes to the settings stop the preview. Click Preview again to hear the new settings.
 
+## Double a phrase in the piano roll
+
+Shift-click notes or Shift-drag around a phrase, then choose **Octave layer**. Without a selection it uses every visible note in the clip. Start with **Below** and 70% velocity for a quieter bass line, or choose **Above** for a higher voice. The layer is a set of editable notes on the same instrument.
+
+**As played** keeps your timing. Choose 50% or 100% to pull both voices toward the piano-roll grid. In Free mode only As played is available. Compare **Original** and **Layered** privately, then click **Apply layer** to share the edit. One Undo removes the layer and restores the original timing. If alignment would merge repeated attacks, choose As played or a finer grid. Existing pitches on the same MIDI tick and notes outside the MIDI range are skipped. Drum kits and sliced samplers use their own pitch mappings, so the tool is hidden there.
+
 ## Choose a tool
 
 | Tool | What it does | Try this |

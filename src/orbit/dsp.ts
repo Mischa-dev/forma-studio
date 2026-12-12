@@ -318,6 +318,9 @@ export class Synth {
     return this.voices.length
   }
   private play(n: Note, bpm: number) {
+    // Match MIDI export and the piano roll. A silent note must not claim a
+    // voice before the patch's velocity response is applied.
+    if (n.velocity <= 0) return
     const cap = this.program.config.orbit.poly
     let living = 0,
       old: Voice | undefined,

@@ -63,6 +63,32 @@ test('every factory patch produces finite, audible PCM with its own modulation a
   assert.equal(unique.size, factory.length)
   assert.ok(unique.size >= 24)
 })
+test('Silent attacks cannot trigger an Orbit layer or steal a voice, even at minimum velocity sensitivity', () => {
+  const t = track()
+  t.orbit = { ...t.orbit!, poly: 1, velocity: 0 }
+  const preset = program(t)
+  const tone = { pitch: 60, velocity: 0.8, at: 0, elapsed: 0, gate: 20000, id: 1 }
+  const silent = { ...tone, pitch: 48, velocity: 0, at: 1024, id: 2 }
+  function render(synth: Synth) {
+    const out = [new Float32Array(4096), new Float32Array(4096)]
+    synth.render(out, 0, params)
+    return out
+  }
+  const expected = render(new Synth(48000, preset, [{ ...tone }]))
+  assert.ok(power(expected[0]) > 0.002)
+  for (const offline of [false, true]) {
+    const notes = [{ ...tone }, { ...silent }]
+    const synth = new Synth(48000, preset, offline ? notes : [])
+    if (!offline) for (const n of notes) synth.note(n)
+    const actual = render(synth)
+    assert.ok(
+      actual.every((ch, i) => ch.every((sample, j) => sample === expected[i][j])),
+      offline ? 'offline' : 'live',
+    )
+    assert.equal(synth.playing, 1)
+  }
+})
+
 test('all notes release, pitch bend moves the oscillator, and voice stealing is bounded', () => {
   const t = track()
   t.orbit = { ...t.orbit!, poly: 4 }
