@@ -16,8 +16,15 @@ export function useButtonPanel(label: string) {
   const panel = useRef<HTMLDivElement>(null)
   const [open, show] = useState(false)
   const edge = useRef<'first' | 'last' | null>(null)
-  function close() {
-    if (panel.current?.contains(document.activeElement) || document.activeElement === document.body)
+  function close(click?: Pick<MouseEvent, 'detail'>) {
+    // A mouse choice returns to editing: Space should play, not reopen the
+    // popup. Keyboard/assistive activation, Escape and modal editors still
+    // return to the trigger so the next Tab continues through the toolbar.
+    const restore = !click?.detail || button.current?.closest('dialog[open]')
+    if (
+      restore &&
+      (panel.current?.contains(document.activeElement) || document.activeElement === document.body)
+    )
       button.current?.focus({ preventScroll: true })
     show(false)
   }

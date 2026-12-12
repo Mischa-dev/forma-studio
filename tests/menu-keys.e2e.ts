@@ -108,6 +108,23 @@ try {
       await p.getByRole('dialog').waitFor({ state: 'detached' })
     }
     if (app === 'video') {
+      const preview = button('Preview quality')
+      await preview.press('ArrowDown')
+      await press('End')
+      await press('Enter')
+      assert.ok(await focused(preview))
+      await press('Space')
+      await button('Full resolution').waitFor()
+      await button('Full resolution').click()
+      await press('Home')
+      await press('Space')
+      await p
+        .getByRole('button', { name: /^Pause +Space$/ })
+        .first()
+        .waitFor()
+      assert.equal(await preview.getAttribute('aria-expanded'), 'false')
+      await press('Space')
+      await press('Home')
       await button('Curve editor').click()
       await button('Go to clip start').click()
       await button('Key both ends').click()
