@@ -377,7 +377,7 @@ export function Modal({
     </dialog>
   )
 }
-export function commandList(commands: Command[], close: () => void, at = -1) {
+export function commandList(commands: Command[], close: (event: ReactMouseEvent) => void, at = -1) {
   return commands.map(({ name, run, keys, icon: Icon, active, disabled, group, hint, id }, i) => (
     <div key={id || name}>
       {group && (!i || group !== commands[i - 1].group) && <small className="s-command-group">{group}</small>}
@@ -386,8 +386,8 @@ export function commandList(commands: Command[], close: () => void, at = -1) {
         className={cx('s-command', at === i && 'focus')}
         type="button"
         disabled={disabled}
-        onClick={() => {
-          close()
+        onClick={(e) => {
+          close(e)
           run()
         }}
       >
@@ -406,12 +406,16 @@ export function Popup({
   label,
   commands,
   align = 'left',
+  resumePlaybackKeys = false,
   className = 's-btn',
   title,
 }: {
   children: ReactNode
   label: string
   commands: Command[]
+  // Only the player returns pointer choices to the transport. Everywhere
+  // else, including nested editors, keep navigation in the same toolbar.
+  resumePlaybackKeys?: boolean
   align?: 'left' | 'right'
   className?: string
   title?: string
@@ -450,7 +454,7 @@ export function Popup({
       {open &&
         createPortal(
           <div {...panelProps} className="s-menu">
-            {commandList(commands, close)}
+            {commandList(commands, (event) => close(!resumePlaybackKeys || event.detail === 0))}
           </div>,
           button.current?.closest('dialog') || button.current?.closest('.suite') || document.body,
         )}
@@ -501,7 +505,7 @@ export function SearchCommands({ commands, close }: { commands: Command[]; close
         <kbd>ESC</kbd>
       </div>
       <div ref={ref} className="s-results">
-        {commandList(match, close, at)}
+        {commandList(match, () => close(), at)}
         {!match.length && <Help>No matching commands.</Help>}
       </div>
     </Modal>

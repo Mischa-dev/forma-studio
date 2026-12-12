@@ -16,8 +16,11 @@ export function useButtonPanel(label: string) {
   const panel = useRef<HTMLDivElement>(null)
   const [open, show] = useState(false)
   const edge = useRef<'first' | 'last' | null>(null)
-  function close() {
-    if (panel.current?.contains(document.activeElement) || document.activeElement === document.body)
+  function close(restore = true) {
+    if (
+      restore &&
+      (panel.current?.contains(document.activeElement) || document.activeElement === document.body)
+    )
       button.current?.focus({ preventScroll: true })
     show(false)
   }

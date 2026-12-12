@@ -95,6 +95,19 @@ try {
       const notes = p.locator('.pr-note')
       await notes.first().click()
       await check('Piano roll grid', notes)
+
+      // A pointer choice in a nested editor must still protect its clip.
+      await button('Add track').click()
+      await p.getByText('Start with a four-bar MIDI pattern').click()
+      await p.locator('.options button').filter({ hasText: 'Drum Kit' }).click()
+      await p.locator('.pr-sequencer').waitFor()
+      const total = await items.count()
+      const resolution = button('Step resolution')
+      await resolution.click()
+      await p.getByRole('group', { name: 'Step resolution' }).locator('button').first().click()
+      assert.ok(await focused(resolution))
+      await press('Delete')
+      assert.equal(await items.count(), total)
     } else {
       const file = button('File menu')
       await file.press('ArrowDown')
@@ -108,6 +121,23 @@ try {
       await p.getByRole('dialog').waitFor({ state: 'detached' })
     }
     if (app === 'video') {
+      const preview = button('Preview quality')
+      await preview.press('ArrowDown')
+      await press('End')
+      await press('Enter')
+      assert.ok(await focused(preview))
+      await press('Space')
+      await button('Full resolution').waitFor()
+      await button('Full resolution').click()
+      await press('Home')
+      await press('Space')
+      await p
+        .getByRole('button', { name: /^Pause +Space$/ })
+        .first()
+        .waitFor()
+      assert.equal(await preview.getAttribute('aria-expanded'), 'false')
+      await press('Space')
+      await press('Home')
       await button('Curve editor').click()
       await button('Go to clip start').click()
       await button('Key both ends').click()
