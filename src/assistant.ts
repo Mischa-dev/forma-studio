@@ -1405,12 +1405,9 @@ function commands(
     )
   if (parts.length > 8) return { message: 'Try up to eight changes at once.' }
   if (!parts.length) return undefined
-  // Do this for every part before interpreting any of them. A marker name
-  // or explicit track destination must not mask a later phrase request.
-  for (const part of parts) {
-    const layer = octaveRequest(part.text)
-    if (layer) return { message: typeof layer === 'string' ? layer : selectNotes }
-  }
+  // Check the complete request, before applying even its first command.
+  const layer = octaveRequest(prompts.join('; '))
+  if (layer) return { message: typeof layer === 'string' ? layer : selectNotes }
   // Reuse audio and peak buffers, which edits never mutate.
   let p: Project = {
     ...project,

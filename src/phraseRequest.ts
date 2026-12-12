@@ -17,37 +17,44 @@ const allowed = new Set(
     .split(' '),
 )
 
-// Clip transfers predate the note assistant. Use the same destination check
-// here and in the interpreter so an explicit copy to a track still works.
+const transfer = /^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate|layer|transfer)\b/
+// Clip transfers predate the note assistant. "Onto another, one octave down"
+// names a destination, but "to another octave" describes a pitch.
 export function clipDestination(s: string) {
-  if (!/^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate|layer|transfer)\b/.test(s)) return null
+  if (!transfer.test(s)) return null
   return s.match(
-    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?: track|$)|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
+    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?!\s+(?:(?:lower|higher)\s+)?octaves?\b)(?: track)?|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
   )
 }
 
-const copyVerb = /\b(layer|layers|layering|copy|copies|double|doubling|duplicate|clone|add)\b/
+const copyVerb = /\b(layer|layers|layering|copy|copies|double|doubling|duplicate|clone)\b/
+const octave = /\boctaves?\b/
 
-function requestsLayer(text: string) {
-  if (!/\boctaves?\b/.test(text) || !copyVerb.test(text)) return false
-  // Preserve marker titles and explicit transfers of a whole clip. The
-  // interpreter doesn't split every conjunction: "and double it..." must
-  // not become part of a marker name or a transposition of the copied clip.
-  const marker =
+// Inspect just the editing language, not names or an explicit clip transfer.
+// Keep any further instruction, including conjunctions like "and double it"
+// that aren't command boundaries in the general-purpose interpreter.
+function editWords(raw: string) {
+  const text = normalize(raw).replace(/\boctave[ -]fuzz\b/g, 'fuzz')
+  if (
     /^(?:(?:please|can you|could you) )*(?:add|set|create|put|insert|mark|place)\b.*\bmarker\b/.test(text)
-  if (!marker && !clipDestination(text)) return true
-  if (!marker && /\b(notes?|selection|double|doubling|copies)\b/.test(text)) return true
+  ) {
+    return text
+      .replace(/"[^"]*"|“[^”]*”/g, '')
+      .split(/[,;:\n.!?]|\b(?:and|then)\b/)
+      .slice(1)
+      .join(' ')
+  }
+  if (clipDestination(text) && !/\b(notes?|selection)\b/.test(text)) return text.replace(transfer, '')
   return text
-    .split(/[,;:\n.!?]|\b(?:and|then)\b/)
-    .slice(1)
-    .some((part) => copyVerb.test(part))
 }
 
-// Examine each command for intent, then interpret the request as a whole.
-// Never run one part if a second part needs a selection or a preview.
+// "Double these notes, then move them down an octave" expresses the copy and
+// pitch in different commands. Detect both before either command can run.
 export function octaveRequest(prompt: string): OctaveRequest | string | undefined {
-  if (!/\boctaves?\b/i.test(prompt) || !splitCommands(prompt).some((part) => requestsLayer(normalize(part))))
-    return
+  if (!/\boctaves?\b/i.test(prompt)) return
+  const parts = splitCommands(prompt).map(editWords)
+  if (!parts.some((part) => octave.test(part))) return
+  if (!parts.some((part) => copyVerb.test(part) || (/\badd\b/.test(part) && octave.test(part)))) return
   const s = normalize(prompt).replace(/[,\s]+/g, ' ')
 
   const up = /\b(up|above|higher)\b/.test(s)
@@ -80,7 +87,11 @@ export function octaveRequest(prompt: string): OctaveRequest | string | undefine
     return { interval: up ? 12 : -12, timing: 'beat' }
   }
   if (/\b(grid|quanti[sz]e|snap|align)\b/.test(s)) return { interval: up ? 12 : -12, timing: 'grid' }
-  if (/\b(move|put|shift)\b/.test(s)) return hint
+  if (
+    /\b(move|put|shift)\b/.test(s) &&
+    !/\b(?:move|shift|put) (?:it|them|the copy) (?:up|down) (?:an |1 )?octave\b/.test(s)
+  )
+    return hint
   return { interval: up ? 12 : -12, timing: 'played' }
 }
 

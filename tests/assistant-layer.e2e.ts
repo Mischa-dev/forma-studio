@@ -40,10 +40,15 @@ try {
     assert.deepEqual(unchanged.tracks, [lead, drums])
     assert.equal(unchanged.markers?.length ?? 0, 0)
   }
-  await ask('Copy this to another octave below')
-  await modal.getByText(/2 copies/).waitFor()
-  await button(one, 'Cancel').click()
-  assert.deepEqual((await save(one)).tracks, [lead, drums])
+  for (const prompt of [
+    'Copy this to another octave below',
+    'Double the selected notes, then move them down an octave',
+  ]) {
+    await ask(prompt)
+    await modal.getByText(/2 copies/).waitFor()
+    await button(one, 'Cancel').click()
+    assert.deepEqual((await save(one)).tracks, [lead, drums])
+  }
 
   const request = 'Move these notes onto the beat and layer a copy one octave lower'
   await ask(request)

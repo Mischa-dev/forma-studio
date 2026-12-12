@@ -132,6 +132,35 @@ test('A marker or track copy cannot swallow part of a selected-note request', ()
   assert.equal(localCommand('Copy this to another track', project, selection, 0)?.project?.tracks.length, 2)
 })
 
+test('Octave copy intent spans clauses, but marker titles, effect names and track destinations are literal', () => {
+  const prompt = 'Double the selected notes, then move them down an octave'
+  assert.equal(localCommand(prompt, project, selection, 0)?.project, undefined)
+  assert.deepEqual(octaveRequest(prompt), { timing: 'played', interval: -12 })
+  const shifted = localCommand('Transpose this onto another, one octave down', project, selection, 0)?.project
+  assert.deepEqual(shifted?.tracks[0], track)
+  assert.deepEqual(
+    shifted?.tracks[1].clips[0].notes.map((n) => n.pitch),
+    [48, 49, 50],
+  )
+  for (const marker of ['"Octave: Double Time"', '“Octave: Double Time”', '"Octave Layer and Friends"']) {
+    const marked = localCommand('Add a marker called ' + marker, project, selection, 0)?.project
+    assert.equal(marked?.markers?.[0].name, marker.slice(1, -1).toLowerCase().replace(/^o/, 'O'))
+    assert.deepEqual(marked?.tracks, [track])
+    assert.equal(
+      localCommand(
+        'Add a marker called ' + marker + ' and double the selected notes an octave down',
+        project,
+        selection,
+        0,
+      )?.project,
+      undefined,
+    )
+  }
+  const fx = localCommand('Add the Octave Fuzz effect', project, selection, 0)?.project
+  assert.equal(fx?.tracks[0].fx?.[0]?.type, 'fuzz')
+  assert.deepEqual(fx?.tracks[0].clips, track.clips)
+})
+
 test('A beat request follows the meter, not the visible roll setting', () => {
   const beat = { timing: 'beat', interval: -12 } as const
   for (const unit of [2, 4, 8, 16] as const) {
