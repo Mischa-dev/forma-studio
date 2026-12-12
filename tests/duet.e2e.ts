@@ -61,6 +61,18 @@ try {
   await note.click()
   await button(one, 'Quantize selected notes').waitFor()
   const original = lead.clips[0].notes
+  // Undoing a note copy removes the selected ID. “All” must target the visible notes again.
+  await one.keyboard.press('Control+d')
+  await one.locator('.pr-note').nth(2).waitFor()
+  await one.keyboard.press('Control+z')
+  await button(one, 'Quantize all notes').waitFor()
+  await one.keyboard.press('q')
+  assert.deepEqual(
+    (await save(one)).tracks[0].clips[0].notes.map((n) => n.start),
+    [0.25, 1.5, 4.2],
+  )
+  await one.keyboard.press('Control+z')
+  await note.click()
   await button(one, 'Piano roll grid').click()
   await button(one, 'Free').click()
   await one.keyboard.press('q')

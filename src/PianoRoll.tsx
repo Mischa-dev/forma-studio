@@ -69,6 +69,11 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const chosen = new Set(selected)
   const notes = (preview ? apply(clip.notes, preview) : clip.notes).filter((n) => n.start < clip.duration)
   const group = notes.filter((n) => chosen.has(n.id))
+  // Undo, a trim or a peer edit can remove the selected IDs. Keep in-progress
+  // copies while dragging, but never let stale IDs outlive the visible selection.
+  useLayoutEffect(() => {
+    if (!preview && selected.length !== group.length) select(group.map((n) => n.id))
+  }, [preview, selected.length, group])
   const primary = group[0]
   const level = primary ? Math.round(primary.velocity * 127) : velocity
   const targets = primary ? group : notes
@@ -150,8 +155,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   }
   function quantize(strength = 1) {
     if (step === 0.01) return s.tell('Choose a piano roll grid to quantize notes.')
-    if (selected.length && !primary)
-      return s.tell('Select another phrase. These notes are no longer visible.')
+    if (preview) return
     const edits: Changes = new Map()
     for (const n of targets) {
       const start = quantizedStart(n.start, clip.duration, step, strength)
