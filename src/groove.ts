@@ -1,4 +1,6 @@
 import type { Clip, Note, Project, Track } from './model'
+import { silentPad } from './drumVoice'
+import { boundaries } from './samplerVoice'
 
 export type Guide = { track: Track; clip: Clip }
 
@@ -9,11 +11,26 @@ function localStart(part: Clip, clip: Clip, n: Note) {
   return Math.abs(t) < 1e-8 ? 0 : t
 }
 
+// A/B solos the guide track but it does not change pad mutes, pad solos,
+// zero clip gain, or keys outside the sampler's playable range.
+export function asGuide(track: Track, part: Clip): Clip {
+  if (part.gain === 0) return { ...part, notes: [] }
+  const m = track.mapping
+  if (track.sampler && m?.mode === 'slice') {
+    const limit = m.root + boundaries(m).length - 1
+    return { ...part, notes: part.notes.filter((n) => n.pitch >= m.root && n.pitch < limit) }
+  }
+  if (track.instrument === 'drums' && !track.sampler && track.pads?.length)
+    return { ...part, notes: part.notes.filter((n) => !silentPad(track, n.pitch)) }
+  return part
+}
+
 export function guides(p: Project, trackId: string, clip: Clip) {
   const choices: Guide[] = []
   for (const track of p.tracks) {
     if (track.id === trackId || track.instrument === 'audio') continue
-    for (const part of track.clips) {
+    for (const raw of track.clips) {
+      const part = asGuide(track, raw)
       if (part.audio || part.start >= clip.start + clip.duration || part.start + part.duration <= clip.start)
         continue
       if (
@@ -40,17 +57,50 @@ function align(part: Clip, clip: Clip) {
   for (const n of part.notes) {
     if (n.velocity <= 0 || n.start >= part.duration) continue
     const start = localStart(part, clip, n)
-    if (start < 0 || start >= clip.duration - 1e-8) continue
-    result.push({ ...n, start, duration: Math.min(n.duration, part.duration - n.start) })
+    const duration = Math.min(n.duration, part.duration - n.start)
+    if (start + duration <= 0 || start >= clip.duration - 1e-8) continue
+    result.push({ ...n, start, duration })
   }
   return result.sort((a, b) => a.start - b.start)
+}
+
+// Include notes already sounding at the preview edge. The player chases
+// the elapsed portion; a held note is not a new attack to match against.
+export function monitorWindow(guide: Note[], first: number, end: number) {
+  return guide.filter((n) => n.start + n.duration > first && n.start < end)
+}
+
+// Separate regions on the same track export to the same MIDI channel.
+// Recheck this at Apply so a new overlapping peer region is protected too.
+export function conflicts(track: Track, clip: Clip, changes: ReadonlyMap<string, number>) {
+  if (!changes.size) return false
+  const slots = new Set<number>()
+  for (const n of clip.notes) {
+    const start = changes.get(n.id)
+    if (start === undefined) continue
+    const tick = Math.round((start + clip.start) * 480)
+    if (tick !== Math.round((n.start + clip.start) * 480)) slots.add(tick * 128 + n.pitch)
+  }
+  return track.clips.some(
+    (c) =>
+      c.id !== clip.id &&
+      !c.muted &&
+      c.gain !== 0 &&
+      !c.audio &&
+      c.notes.some(
+        (n) =>
+          n.velocity > 0 &&
+          n.start < c.duration &&
+          slots.has(Math.round((n.start + c.start) * 480) * 128 + n.pitch),
+      ),
+  )
 }
 
 export function grooveDraft(clip: Clip, ids: ReadonlySet<string>, part: Clip | undefined, strength: number) {
   const before = clip.notes.filter((n) => n.velocity > 0 && n.start < clip.duration && ids.has(n.id))
   const times = [...new Set(before.map((n) => n.start))].sort((a, b) => a - b)
   const guide = part ? align(part, clip) : []
-  const hits = [...new Set(guide.map((n) => n.start))]
+  const hits = [...new Set(guide.filter((n) => n.start >= 0).map((n) => n.start))]
   const blocked = (reason: string) => ({
     reason,
     before,

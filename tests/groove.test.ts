@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Clip } from '../src/model'
-import { grooveDraft, guides } from '../src/groove'
+import { patchPad } from '../src/drumVoice'
+import { grooveDraft, guides, conflicts, asGuide, monitorWindow } from '../src/groove'
 import { blank, makeTrack } from '../src/music'
 
 function part(id: string, ticks: number[], start = 8): Clip {
@@ -81,6 +82,41 @@ test('Missing beats, near ties and ambiguous selections do not partially change 
   }
   assert.equal(grooveDraft(source, new Set(), part('kit', even), 1).changes.size, 0)
   assert.equal(grooveDraft(part('phrase', [1, 5]), ids, part('kit', even), 1).changes.size, 0)
+})
+test('Muted, soloed-out and zero-level drum hits do not steer the timing comparison', () => {
+  const kit = makeTrack('drums')
+  const beat = part('kit', even)
+  beat.notes.forEach((n, i) => (n.pitch = i % 2 ? 38 : 36))
+  const played = (values: Parameters<typeof patchPad>[2]) =>
+    asGuide({ ...kit, ...patchPad(kit, 36, values) }, beat)
+  for (const filtered of [played({ mute: true }), played({ level: 0 }), played({ solo: true })]) {
+    assert.equal(filtered.notes.length, 4)
+    assert.equal(grooveDraft(source, ids, filtered, 1).changes.size, 0)
+  }
+  assert.equal(asGuide(kit, { ...beat, gain: 0 }).notes.length, 0)
+  assert.equal(beat.notes.length, 8)
+})
+test('A timing change cannot double a note from a different region at the same export tick', () => {
+  const track = makeTrack('piano')
+  const later = part('overlap', [480.2], 7)
+  track.clips = [source, later]
+  const { changes } = grooveDraft(source, ids, part('guide', even), 1)
+  assert.equal(conflicts(track, source, changes), true)
+  later.muted = true
+  assert.equal(conflicts(track, source, changes), false)
+  later.muted = false
+  later.notes[0].pitch++
+  assert.equal(conflicts(track, source, changes), false)
+})
+test('A sustained guide note crosses the phrase edge without becoming a new guide hit', () => {
+  const guide = part('keys', [0, 480, 720], 7)
+  guide.notes[0].duration = 2
+  const { guide: notes, reason } = grooveDraft(source, new Set(['phrase0', 'phrase1']), guide, 1)
+  assert.equal(reason, '')
+  assert.deepEqual(
+    monitorWindow(notes, 0.3, 0.5).map((n) => n.start),
+    [-1],
+  )
 })
 test('Only other tracks with audible note starts in the same time range can guide the phrase', () => {
   const song = blank(),

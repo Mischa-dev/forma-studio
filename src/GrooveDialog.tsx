@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Clip, Note, Project } from './model'
-import { guides, grooveDraft } from './groove'
+import { guides, grooveDraft, asGuide, conflicts, monitorWindow } from './groove'
 import { samePhrase } from './octave'
 import { PhrasePreview } from './PhrasePreview'
 import { Modal } from './suite/widgets'
@@ -8,10 +8,16 @@ import type { S } from './ui'
 
 type Props = S & { clip: Clip; selected: Note[]; close: () => void }
 
-function part(p: Project, id: string, base: Clip) {
+function part(p: Project, id: string, base: Clip, guide = false) {
   const track = p.tracks.find((t) => t.id === id)
   const clip = track?.clips.find((c) => c.id === base.id)
-  if (track && track.instrument !== 'audio' && clip && !clip.audio && samePhrase(clip, base))
+  if (
+    track &&
+    track.instrument !== 'audio' &&
+    clip &&
+    !clip.audio &&
+    samePhrase(guide ? asGuide(track, clip) : clip, base)
+  )
     return { track, clip }
 }
 
@@ -52,21 +58,24 @@ export default function GrooveDialog({ s, clip, selected, close }: Props) {
     const monitor = choice
       ? {
           track: choice.track,
-          notes: result.guide.filter((n) => n.start >= first && n.start < end),
+          notes: monitorWindow(result.guide, first, end),
           gain: choice.clip.gain ?? 1,
         }
       : undefined
     return { ...result, monitor, first, end }
   }, [base, choice, strength, all])
   const { before, after, changes, monitor, first, end, reason } = draft
-  const guideOK = (p: Project) => !choice || !!part(p, choice.track.id, choice.clip)
+  const guideOK = (p: Project) => !choice || !!part(p, choice.track.id, choice.clip, true)
   const stale = 'The phrase or guide changed. Reopen Groove to compare the latest notes.'
   const changed = s.track.id !== base.track || !samePhrase(clip, base.clip) || !guideOK(s.project)
-  const unavailable = changed || s.recording || !!s.busy
+  const collision = 'That timing doubles a note in another region. Try another strength.'
+  const overlap = useMemo(() => conflicts(s.track, base.clip, changes), [s.track, base, changes])
+  const unavailable = changed || overlap || s.recording || !!s.busy
   function apply() {
     const p = s.current.current
     const target = part(p, base.track, base.clip)
     if (!target || !guideOK(p)) return report(stale)
+    if (conflicts(target.track, target.clip, changes)) return report(collision)
     if (unavailable || !changes.size) return
     const notes = target.clip.notes.map((n) => (changes.has(n.id) ? { ...n, start: changes.get(n.id)! } : n))
     if (!s.modClip(target.track, target.clip, { notes })) return
@@ -143,11 +152,13 @@ export default function GrooveDialog({ s, clip, selected, close }: Props) {
       <div className="oct-note" role="status">
         {changed
           ? stale
-          : message ||
-            reason ||
-            (!changes.size
-              ? 'Already on the guide hits.'
-              : 'Hear both takes with the guide in the middle row. Only the note starts will change.')}
+          : overlap
+            ? collision
+            : message ||
+              reason ||
+              (!changes.size
+                ? 'Already on the guide hits.'
+                : 'Hear both takes with the guide in the middle row. Only the note starts will change.')}
       </div>
       <div className="oct-actions">
         <button type="button" className="s-secondary" onClick={close}>

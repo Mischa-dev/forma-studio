@@ -47,12 +47,18 @@ function choke(out: AudioNode, group: number, at: number, volume: AudioParam) {
   groups.set(group, hits)
 }
 
+export function silentPad(track: Track, pitch: number) {
+  const row = kitRow(pitch)
+  const pad = track.pads?.find((p) => p.id === String(row))
+  return pad?.mute || pad?.level === 0 || (!pad?.solo && track.pads?.some((p) => p.solo))
+}
+
 /** A single hit gets its own pan, amplitude envelope and optional choke gate.
  * It uses the same track signal path for pads, MIDI, sequenced notes and stems. */
 export function padVoice(out: AudioNode, track: Track, pitch: number, at: number) {
   const row = kitRow(pitch)
   const pad = track.pads?.find((p) => p.id === String(row))
-  if (pad?.mute || pad?.level === 0 || (!pad?.solo && track.pads?.some((p) => p.solo))) return
+  if (silentPad(track, pitch)) return
   if (!pad) return { out, track }
   const ctx = out.context
   const level = ctx.createGain()
