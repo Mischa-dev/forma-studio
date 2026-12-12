@@ -1,10 +1,12 @@
+import { reduceColors } from '../suite/palette'
+export { reduceColors } from '../suite/palette'
 import { taskY } from './planner/jobs'
 export { taskY } from './planner/jobs'
 import { mediaCard, isClip, loadPosters } from './media'
 import { type Doc, type Item, type Point, round, fit } from '../suite/model'
 import { type Workbench } from '../suite/workbench'
 import { type Box, bounds, enclose, overlap } from '../suite/geometry'
-import { canvas, draw, colorHex, rgb, sourceItem, mini, encode, safeFilename } from '../suite/media'
+import { canvas, draw, rgb, sourceItem, mini, encode, safeFilename } from '../suite/media'
 import { type Ctx, type Painter, wrap } from '../suite/render'
 import { toShelf } from '../suite/storage'
 
@@ -13,67 +15,6 @@ export const fallback = ['#1b202a', '#7a8291', '#79d4f6', '#c1fc74', '#f6ad81']
 export function contrast(c: string) {
   const [r, g, b] = rgb(c)
   return 0.299 * r + 0.587 * g + 0.114 * b > 148 ? '#212027' : '#eef1f8'
-}
-export function reduceColors(data: Uint8ClampedArray, n: number) {
-  // Group nearby colors, seed far apart and fit weighted centroids.
-  const map = new Map<number, { r: number; g: number; b: number; n: number }>()
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 128) continue
-    const r = data[i],
-      g = data[i + 1],
-      b = data[i + 2]
-    const key = (r >> 4) * 256 + (g >> 4) * 16 + (b >> 4)
-    const cell = map.get(key) || { r: 0, g: 0, b: 0, n: 0 }
-    cell.r += r
-    cell.g += g
-    cell.b += b
-    cell.n++
-    map.set(key, cell)
-  }
-  const points = [...map.values()]
-    .sort((a, b) => b.n - a.n)
-    .map((c) => ({ r: c.r / c.n, g: c.g / c.n, b: c.b / c.n, n: c.n }))
-  if (!points.length) return ['#ffffff']
-  type C = (typeof points)[number]
-  const dist = (a: C, b: C) => 0.27 * (a.r - b.r) ** 2 + 0.56 * (a.g - b.g) ** 2 + 0.17 * (a.b - b.b) ** 2
-  const colors = [points[0]]
-  while (colors.length < Math.min(points.length, n)) {
-    let best = 0,
-      pick = points[0]
-    for (const p of points) {
-      const score = Math.min(...colors.map((c) => dist(c, p))) * Math.sqrt(p.n)
-      if (score > best) {
-        best = score
-        pick = p
-      }
-    }
-    colors.push(pick)
-  }
-  for (let iteration = 0; iteration < 12; iteration++) {
-    const sums = colors.map(() => ({ r: 0, g: 0, b: 0, n: 0 }))
-    for (const p of points) {
-      let closest = Infinity,
-        k = 0
-      for (let j = 0; j < colors.length; j++) {
-        const delta = dist(colors[j], p)
-        if (delta < closest) {
-          closest = delta
-          k = j
-        }
-      }
-      const c = sums[k]
-      c.r += p.r * p.n
-      c.g += p.g * p.n
-      c.b += p.b * p.n
-      c.n += p.n
-    }
-    sums.forEach((v, k) => {
-      if (v.n) colors[k] = { r: v.r / v.n, g: v.g / v.n, b: v.b / v.n, n: v.n }
-    })
-  }
-  return colors
-    .sort((a, b) => a.r * 0.3 + a.g * 0.6 + a.b * 0.1 - b.r * 0.3 - b.g * 0.6 - b.b * 0.1)
-    .map((c) => colorHex(c.r, c.g, c.b))
 }
 export async function extract(w: Workbench, i: Item, n = 5) {
   const src = w.d.sources.find((a) => a.id === i.source)
