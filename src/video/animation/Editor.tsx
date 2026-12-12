@@ -302,6 +302,7 @@ function Edit({ desk, i, close }: DeskProps & { i: Item; close: () => void }) {
         seek(duration)
         break
       case 'k':
+        if (mod || e.altKey) return
         toggle()
         break
       case 'delete':

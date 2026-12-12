@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
 import { clamp, round } from './model'
+import { projectShortcut, useButtonPanel } from './useButtonPanel'
 export type Command = {
   id?: string
   name: string
@@ -415,9 +416,7 @@ export function Popup({
   className?: string
   title?: string
 }) {
-  const [open, show] = useState(false)
-  const button = useRef<HTMLButtonElement>(null),
-    panel = useRef<HTMLDivElement>(null)
+  const { open, close, button, panel, triggerProps, panelProps } = useButtonPanel(label)
   useLayoutEffect(() => {
     if (!open) return
     const p = panel.current!,
@@ -433,49 +432,25 @@ export function Popup({
       p.style.top = clamp(r.bottom + 5, 6, Math.max(6, innerHeight - p.offsetHeight - 6)) + 'px'
     }
     position()
-    const outside = (e: PointerEvent) => {
-      if (!p.contains(e.target as Node) && !b.contains(e.target as Node)) show(false)
-    }
-    function keys(e: KeyboardEvent) {
-      const nodes = [...p.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
-      const index = nodes.indexOf(document.activeElement as HTMLButtonElement)
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        show(false)
-        b.focus()
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        nodes[(index + (e.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length]?.focus()
-      }
-    }
-    document.addEventListener('pointerdown', outside)
-    window.addEventListener('keydown', keys, true)
     window.addEventListener('resize', position)
     return () => {
-      document.removeEventListener('pointerdown', outside)
-      window.removeEventListener('keydown', keys, true)
       window.removeEventListener('resize', position)
     }
   }, [open, align])
   return (
     <>
       <button
-        ref={button}
         className={cx(className, open && 'is-active')}
-        aria-haspopup="menu"
         type="button"
         title={title || label}
-        aria-label={label}
-        aria-expanded={open}
-        onClick={() => show(!open)}
+        {...triggerProps}
       >
         {children}
       </button>
       {open &&
         createPortal(
-          <div ref={panel} className="s-menu" role="menu">
-            {commandList(commands, () => show(false))}
+          <div {...panelProps} className="s-menu">
+            {commandList(commands, close)}
           </div>,
           button.current?.closest('dialog') || button.current?.closest('.suite') || document.body,
         )}
@@ -536,7 +511,8 @@ export function isTyping(e: KeyboardEvent) {
   const t = e.target
   return (
     e.defaultPrevented ||
-    document.querySelector('dialog[open],.s-menu') ||
+    document.querySelector('dialog[open]') ||
+    (!projectShortcut(e) && document.querySelector('.s-menu')) ||
     (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)))
   )
 }
