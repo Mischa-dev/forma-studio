@@ -8,7 +8,8 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.shell .head-left > .switcher {
+/* A closed switcher must not intercept the overlaid Sounds or Assistant tabs. */
+.shell .head-left > .switcher:has(.switch-pop) {
   z-index: 128;
 }
 .shell .head-left .switch-pop {
