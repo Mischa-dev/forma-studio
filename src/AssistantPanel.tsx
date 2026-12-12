@@ -207,7 +207,13 @@ export default function Assistant({ s }: S) {
         return
       }
       if (result.project) {
-        s.edit(result.project)
+        if (!s.edit(result.project)) {
+          set([
+            ...entries,
+            { ...entry, answer: 'That would exceed the song or clip limit. Try a smaller edit.' },
+          ])
+          return
+        }
         if (result.selection) {
           const selection = result.selection
           const track = result.project.tracks.find((x) => x.id === selection.trackId)

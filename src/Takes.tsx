@@ -223,7 +223,7 @@ function TakeSession({ s, takes, base }: { takes: Take[]; base: Take } & S) {
       return s.tell('The arrangement changed. Review your swipes and try again.')
     try {
       const { project, track } = commitComp(s.project, lanes, sections, mute)
-      s.edit(project)
+      if (!s.edit(project)) return
       s.choose(track, track.clips[0])
       s.scrollTrack(track.id)
       s.openPanel('Audio')

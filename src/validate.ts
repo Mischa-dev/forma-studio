@@ -8,6 +8,7 @@ import { shapes, maxChords } from './chords'
 import { maxTempoPoints, maxMeters } from './conductor'
 import { bandTypes, targets, type Project } from './model'
 import { ROOM_AUDIO_LIMIT } from './syncPacket'
+import { songLimits } from './songLimits'
 
 export const LOCAL_LIMIT = 200 * 1024 * 1024
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
@@ -93,7 +94,7 @@ const clip = z.object({
   name,
   start: beat,
   duration: beat.positive(),
-  notes: z.array(note).max(32768).refine(uniqueIds),
+  notes: z.array(note).max(songLimits.notesPerClip).refine(uniqueIds),
   audio: z.string().optional(),
   offset: z.number().min(0).max(86400).optional(),
   origin,
@@ -166,7 +167,7 @@ const track = z.object({
   name,
   instrument: z.enum(['lead', 'bass', 'pad', 'pluck', 'drums', 'piano', 'guitar', 'audio']),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  clips: z.array(clip).max(2048).refine(uniqueIds),
+  clips: z.array(clip).max(songLimits.clipsPerTrack).refine(uniqueIds),
   volume: unit,
   pan: z.number().min(-1).max(1),
   mute: z.boolean(),
@@ -247,7 +248,7 @@ const project = z.object({
     .optional(),
   key: z.string().max(64),
   beats: z.int().min(1).max(16),
-  tracks: z.array(track).min(1).max(128).refine(uniqueIds),
+  tracks: z.array(track).min(1).max(songLimits.tracks).refine(uniqueIds),
   master: unit,
   fx,
   markers: z
@@ -308,6 +309,7 @@ export function validateProject(
       }
     }
   }
-  if (clips > 16384 || notes > 250000) throw new Error('Too many clips or notes in this project')
+  if (clips > songLimits.clips || notes > songLimits.notes)
+    throw new Error('Too many clips or notes in this project')
   return value
 }

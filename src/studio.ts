@@ -72,6 +72,7 @@ import { applyDelta, projectDelta } from './delta'
 import { saveVersion } from './library'
 import { makeSampler } from './samplerVoice'
 import { takeDestination } from './takePlacement'
+import { editSizeError, notesRemaining, songLimits } from './songLimits'
 import { engine } from './audio'
 import {
   connectMidi,
@@ -310,7 +311,7 @@ export function useStudio() {
       choose(next, clip)
       tell('Changed instrument to ' + t.name)
     } else {
-      patch({ tracks: [...p.tracks, t] })
+      if (!patch({ tracks: [...p.tracks, t] })) return
       choose(t, t.clips[0])
       scrollTrack(t.id)
       setArm('')
@@ -358,7 +359,7 @@ export function useStudio() {
       const tracks = p.tracks.flatMap((x) =>
         x.id === t.id ? [{ ...t, mute: true, solo: false }, next] : [x],
       )
-      patch({ tracks })
+      if (!patch({ tracks })) return
       choose(next, c)
       scrollTrack(next.id)
       openPanel('Audio')
@@ -501,11 +502,12 @@ export function useStudio() {
     if (running.current && !inGrid.current) engine.load(p).catch(() => tell('Unable to load a sample'))
   }
   function edit(p: Project, group?: string) {
-    if (current.current === p) return
+    if (current.current === p) return true
     const previous = current.current
-    if (p.tracks.length > 128) {
-      tell('A project can have up to 128 tracks.')
-      return
+    const reason = editSizeError(previous.tracks, p.tracks)
+    if (reason) {
+      tell(reason)
+      return false
     }
     // When a full-song loop grows, keep newly recorded or imported bars audible.
     if (p.tracks !== previous.tracks && p.loopStart === 0 && p.loopEnd === previous.loopEnd) {
@@ -524,6 +526,7 @@ export function useStudio() {
     h.time = Date.now()
     h.next = []
     apply(p)
+    return true
   }
   function undo(redo = false) {
     const h = history.current,
@@ -538,15 +541,15 @@ export function useStudio() {
     }
   }
   function patch(v: Partial<Project>, group?: string) {
-    edit({ ...current.current, ...v }, group)
+    return edit({ ...current.current, ...v }, group)
   }
   function modTrack(t: Track, v: Partial<Track>, group?: string) {
-    patch({ tracks: current.current.tracks.map((x) => (x.id === t.id ? { ...x, ...v } : x)) }, group)
+    return patch({ tracks: current.current.tracks.map((x) => (x.id === t.id ? { ...x, ...v } : x)) }, group)
   }
   function modClip(t: Track, c: Clip, v: Partial<Clip>, group?: string) {
     const target = current.current.tracks.find((x) => x.id === t.id)
-    if (target)
-      modTrack(target, { clips: target.clips.map((x) => (x.id === c.id ? { ...x, ...v } : x)) }, group)
+    if (!target || !target.clips.some((x) => x.id === c.id)) return false
+    return modTrack(target, { clips: target.clips.map((x) => (x.id === c.id ? { ...x, ...v } : x)) }, group)
   }
   function openRides() {
     if (recordingRef.current || preparing.current) {
@@ -594,7 +597,7 @@ export function useStudio() {
     const p = current.current,
       t = makeTrack(i, p.tracks.length)
     if (pattern && i !== 'audio') t.clips = [makePattern(t, p, meter(p).floor(clock.value), 4)]
-    patch({ tracks: [...p.tracks, t] })
+    if (!patch({ tracks: [...p.tracks, t] })) return
     choose(t, t.clips[0])
     openPanel(i === 'audio' ? 'Audio' : i === 'drums' ? (pattern ? 'Piano Roll' : 'Pads') : 'Instrument')
     show('')
@@ -627,7 +630,7 @@ export function useStudio() {
   }
   function duplicateTrack(t: Track) {
     const copy = { ...t, id: uid(), name: t.name + ' copy', clips: t.clips.map((c) => ({ ...c, id: uid() })) }
-    patch({ tracks: [...project.tracks, copy] })
+    if (!patch({ tracks: [...project.tracks, copy] })) return
     choose(copy, copy.clips[0])
     scrollTrack(copy.id)
     show('')
@@ -647,7 +650,7 @@ export function useStudio() {
     const c = pattern
       ? makePattern(t, project, start, bars)
       : { id: uid(), name: t.name, start, duration, notes: [] }
-    modTrack(t, { clips: [...t.clips, c] })
+    if (!modTrack(t, { clips: [...t.clips, c] })) return
     choose(t, c)
     openPanel('Piano Roll')
   }
@@ -680,7 +683,7 @@ export function useStudio() {
     )
   }
   function applyRegions(result: Edits, group?: string) {
-    edit(result.project, group)
+    if (!edit(result.project, group)) return
     setSel(selectionOf(result.selection, track.id))
   }
   function duplicate() {
@@ -769,10 +772,7 @@ export function useStudio() {
     }
     try {
       const next = editRange(current.current, op)
-      const total = next.tracks.reduce((a, t) => a + t.clips.length, 0)
-      const notes = next.tracks.reduce((a, t) => a + t.clips.reduce((n, c) => n + c.notes.length, 0), 0)
-      if (total > 16384 || notes > 250000) throw Error('This edit would exceed the project size limit.')
-      edit(next)
+      if (!edit(next)) return
       const rows = regions(next).filter(({ clip: c }) => c.start >= next.loopStart && c.start < next.loopEnd)
       markRegions(op === 'duplicate' || op === 'split' ? rows : [])
       setLoop(true)
@@ -936,6 +936,11 @@ export function useStudio() {
     if (r?.started && !r.mic) {
       const rel = Math.max(0, engine.position() - r.from)
       if (on) {
+        if (r.notes.length >= songLimits.notesPerClip) {
+          tell('Recording stopped at 32,768 notes. Continue in a new take.')
+          stop()
+          return
+        }
         const n = { id: uid(), pitch, velocity, start: rel, duration: 0.25 }
         r.down.set(pitch, n)
         r.notes.push(n)
@@ -957,6 +962,8 @@ export function useStudio() {
     if (mic ? t.instrument !== 'audio' : t.instrument === 'audio')
       t = makeTrack(mic ? 'audio' : 'piano', p.tracks.length)
     try {
+      if (!mic && !notesRemaining(p.tracks))
+        throw Error('This song already has 250,000 notes. Remove some notes before recording MIDI.')
       await engine.ready(p)
       const stream = mic ? await startMic() : undefined
       if (current.current !== p) {
@@ -993,9 +1000,10 @@ export function useStudio() {
     let t = takeDestination(p, source, c, moves ? 'record' : 'import')
     if (moves) t = recorded(t, moves, c.start, lastBeat(c))
     const next = { ...t, clips: [...t.clips, c] }
-    if (p.tracks.some((x) => x.id === t.id)) modTrack(t, next)
-    else {
-      patch({ tracks: [...p.tracks, next] })
+    if (p.tracks.some((x) => x.id === t.id)) {
+      if (!modTrack(t, next)) return
+    } else {
+      if (!patch({ tracks: [...p.tracks, next] })) return
       if (moves) setArm(t.id)
     }
     choose(next, c)
@@ -1038,6 +1046,27 @@ export function useStudio() {
           }
       if (r.to !== undefined && c.duration > r.to - r.from) c = sliceClip(c, 0, r.to - r.from, p.bpm)
       if (history.current !== song) throw Error('The song changed while finishing this take.')
+      // Even if there was room at record start, a long take or a second
+      // musician can fill the song. Offer the entire take, never a partial one.
+      if (!r.mic && c.notes.length > notesRemaining(p.tracks)) {
+        if (
+          window.confirm(
+            'This take would exceed 250,000 notes in the song. Download its notes and timing as a separate MIDI file? Cancel discards this take.',
+          )
+        ) {
+          const part = recorded(
+            { ...r.track, clips: [c], automation: undefined, curves: undefined },
+            r.moves,
+            c.start,
+            lastBeat(c),
+          )
+          download(
+            exportMidi({ ...p, name: c.name, tracks: [part], markers: [], chords: [] }),
+            c.name + '.mid',
+          )
+        }
+        return
+      }
       placeTake(r.track, c, r.moves)
     } catch (e) {
       tell(errorText(e))
@@ -1342,12 +1371,13 @@ export function useStudio() {
             chords: chords || p.chords,
             markers: markers || p.markers,
           }
-          patch({ ...imported, loopStart: 0, loopEnd: Math.min(32768, endBeat({ ...p, ...imported })) })
+          if (!patch({ ...imported, loopStart: 0, loopEnd: Math.min(32768, endBeat({ ...p, ...imported })) }))
+            return
         } else {
           if (tracks.length + p.tracks.length > 128)
             throw Error('Choose fewer parts or an empty song for this import.')
           if (current.current !== p) throw Error('The project changed during import. Please try again.')
-          patch({ tracks: [...p.tracks, ...tracks] })
+          if (!patch({ tracks: [...p.tracks, ...tracks] })) return
           if (tempos || meters || score)
             tell(
               'Added tracks at this project’s timing. Import into an empty song to keep the original tempo and meter map.',

@@ -282,7 +282,7 @@ export default function Harmony({ s }: S) {
           ),
         }
       }
-      s.edit(next)
+      if (!s.edit(next)) return
       close()
       if (part) {
         s.choose(part, part.clips[0])

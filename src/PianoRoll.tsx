@@ -152,7 +152,8 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   }
   function commit(edits: Changes, undoGroup?: string) {
     const live = s.current.current.tracks.find((t) => t.id === track.id)?.clips.find((c) => c.id === clip.id)
-    if (live && edits.size) s.modClip(track, live, { notes: apply(live.notes, edits) }, undoGroup)
+    if (!live || !edits.size) return false
+    return s.modClip(track, live, { notes: apply(live.notes, edits) }, undoGroup)
   }
   function remove(ids: Set<string>) {
     s.modClip(track, clip, { notes: clip.notes.filter((n) => !ids.has(n.id)) })
@@ -285,7 +286,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       () => {
         sound()
         setPreview(undefined)
-        commit(new Map([[n.id, n]]))
+        if (!commit(new Map([[n.id, n]]))) select(selected)
       },
     )
   }
@@ -321,7 +322,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       },
       () => {
         sound()
-        commit(edits)
+        if (!commit(edits) && copies && edits.size) select(selected)
         setPreview(undefined)
       },
     )
@@ -332,12 +333,15 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     const offset = Math.ceil((end - start) / step) * step
     if (end + offset > clip.duration) return s.tell('These notes need more room at the end of the clip.')
     const ids = group.map(() => uid())
-    commit(shift(group, offset, 0, ids))
-    select(ids)
+    if (commit(shift(group, offset, 0, ids))) select(ids)
   }
   function shortcut(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest('dialog')) return
-    if (e.target instanceof HTMLInputElement && e.key.startsWith('Arrow')) return
+    if (
+      e.target instanceof HTMLInputElement &&
+      (e.key.startsWith('Arrow') || e.key === 'Backspace' || e.key === 'Delete')
+    )
+      return
     if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'q') {
       // Do not let a piano-roll edit fall through to the arrangement shortcut.
       if (!e.repeat && !e.nativeEvent.isComposing && !s.busy && !s.dialog && !preview)

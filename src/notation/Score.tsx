@@ -397,7 +397,7 @@ function Editor({ s, clip }: S & { clip: Clip }) {
     const list = (
       fresh ? [...current.notes, note] : current.notes.map((q) => (q.id === n.id ? note : q))
     ).sort((a, b) => a.start - b.start || a.pitch - b.pitch)
-    s.modClip(t, current, { notes: list }, group)
+    if (!s.modClip(t, current, { notes: list }, group)) return
     select(note)
     if (!mute) hear(note)
   }

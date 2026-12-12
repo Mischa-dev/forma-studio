@@ -110,7 +110,7 @@ export function DrumGrid({ s, clip, toolbar }: Props) {
       s.tell('This region is full. Split it before adding more hits.')
       return
     }
-    s.modClip(track, clip, { notes }, gesture)
+    return s.modClip(track, clip, { notes }, gesture)
   }
   function updateStep(patch: Partial<Step>, gesture?: string) {
     const notes = clip.notes.filter((n) => !cell.includes(n))
@@ -143,7 +143,7 @@ export function DrumGrid({ s, clip, toolbar }: Props) {
     const replacements = next
       .filter((n) => n.start < end - start - 1e-8)
       .map((n) => ({ ...n, start: start + n.start, duration: Math.min(end - start - n.start, n.duration) }))
-    write([...clip.notes.filter((n) => !onPage(n)), ...replacements])
+    if (!write([...clip.notes.filter((n) => !onPage(n)), ...replacements])) return
     s.tell(style + ' · replaced bar ' + (page + 1) + '. Undo to restore it.')
   }
   function audition(row: number, level = velocity / 127) {
@@ -168,7 +168,7 @@ export function DrumGrid({ s, clip, toolbar }: Props) {
       s.tell('The next bar would exceed the region limit.')
       return
     }
-    write(notes)
+    if (!write(notes)) return
     jump(page + 1)
     s.tell('Copied to bar ' + (page + 2))
   }
@@ -200,8 +200,7 @@ export function DrumGrid({ s, clip, toolbar }: Props) {
         duration: Math.min(0.24, 1 / division, live.duration - at),
         velocity: level,
       }
-      if (live.notes.length >= 32768) return
-      s.modClip(track, live, { notes: [...live.notes, note] }, gesture)
+      if (!s.modClip(track, live, { notes: [...live.notes, note] }, gesture)) return
     }
     if (!s.playing) audition(row, level)
   }
