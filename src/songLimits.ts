@@ -24,6 +24,13 @@ export function notesRemaining(tracks: Track[]) {
   return Math.max(0, songLimits.notes - totals(tracks).notes)
 }
 
+// Decide after punch trims, not during performance. A pass with only
+// controller movement needs no note budget. Never drop the first excess note.
+export function takeSizeError(tracks: Track[], count: number) {
+  if (count > songLimits.notesPerClip) return 'This take would exceed 32,768 notes in one clip.'
+  if (count > notesRemaining(tracks)) return 'This take would exceed 250,000 notes in the song.'
+}
+
 // Validate before an edit enters history, device storage, or a room. Inspect
 // lengths, not the note data: this path also runs on every fader movement.
 // Older device drafts may be over budget; let users repair them in steps.

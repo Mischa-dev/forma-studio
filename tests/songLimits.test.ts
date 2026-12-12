@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Clip } from '../src/model'
 import { makeTrack } from '../src/music'
-import { editSizeError, notesRemaining } from '../src/songLimits'
+import { editSizeError, notesRemaining, takeSizeError } from '../src/songLimits'
 
 // Only array lengths are needed to budget a candidate edit.
 const row = makeTrack('piano')
@@ -41,6 +41,13 @@ test('Preflight checks local and total clip and note counts together, before sav
     )!,
     /128/,
   )
+})
+
+test('A take can exceed one clip before exhausting the available song budget', () => {
+  assert.equal(takeSizeError(empty, 32768), undefined)
+  assert.match(takeSizeError(empty, 32769)!, /32,768/)
+  assert.equal(takeSizeError(song(0), 0), undefined)
+  assert.match(takeSizeError(song(-1), 2)!, /250,000/)
 })
 
 test('A device draft above a limit can be repaired without growing any overflowing part', () => {

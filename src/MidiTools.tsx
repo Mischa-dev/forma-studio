@@ -376,7 +376,7 @@ function Edit({ s, clip }: S & { clip: Clip }) {
     try {
       const written = writeDraft(track, clip, notes, copy, label)
       if (copy) {
-        s.modTrack(track, { clips: [...track.clips, written] })
+        if (!s.modTrack(track, { clips: [...track.clips, written] })) return
         s.choose(track, written)
         s.tell(
           'Saved ' +
@@ -386,7 +386,7 @@ function Edit({ s, clip }: S & { clip: Clip }) {
             '.',
         )
       } else {
-        s.modClip(track, clip, { notes: written.notes })
+        if (!s.modClip(track, clip, { notes: written.notes })) return
         s.tell(label + ' applied. Undo to restore the original notes.')
       }
     } catch (error) {

@@ -319,7 +319,7 @@ function FlexEditor({ s, clip }: S & { clip: Clip }) {
       s.tell('Choose a shorter length.')
       return
     }
-    s.modTrack(s.track, { clips })
+    if (!s.modTrack(s.track, { clips })) return
     reset()
     s.tell(
       pins.length

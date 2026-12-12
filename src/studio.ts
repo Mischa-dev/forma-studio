@@ -72,7 +72,7 @@ import { applyDelta, projectDelta } from './delta'
 import { saveVersion } from './library'
 import { makeSampler } from './samplerVoice'
 import { takeDestination } from './takePlacement'
-import { editSizeError, notesRemaining, songLimits } from './songLimits'
+import { editSizeError, takeSizeError } from './songLimits'
 import { engine } from './audio'
 import {
   connectMidi,
@@ -936,11 +936,6 @@ export function useStudio() {
     if (r?.started && !r.mic) {
       const rel = Math.max(0, engine.position() - r.from)
       if (on) {
-        if (r.notes.length >= songLimits.notesPerClip) {
-          tell('Recording stopped at 32,768 notes. Continue in a new take.')
-          stop()
-          return
-        }
         const n = { id: uid(), pitch, velocity, start: rel, duration: 0.25 }
         r.down.set(pitch, n)
         r.notes.push(n)
@@ -962,8 +957,6 @@ export function useStudio() {
     if (mic ? t.instrument !== 'audio' : t.instrument === 'audio')
       t = makeTrack(mic ? 'audio' : 'piano', p.tracks.length)
     try {
-      if (!mic && !notesRemaining(p.tracks))
-        throw Error('This song already has 250,000 notes. Remove some notes before recording MIDI.')
       await engine.ready(p)
       const stream = mic ? await startMic() : undefined
       if (current.current !== p) {
@@ -1048,10 +1041,11 @@ export function useStudio() {
       if (history.current !== song) throw Error('The song changed while finishing this take.')
       // Even if there was room at record start, a long take or a second
       // musician can fill the song. Offer the entire take, never a partial one.
-      if (!r.mic && c.notes.length > notesRemaining(p.tracks)) {
+      const limit = !r.mic && takeSizeError(p.tracks, c.notes.length)
+      if (limit) {
         if (
           window.confirm(
-            'This take would exceed 250,000 notes in the song. Download its notes and timing as a separate MIDI file? Cancel discards this take.',
+            limit + ' Download its notes and timing as a separate MIDI file? Cancel discards this take.',
           )
         ) {
           const part = recorded(

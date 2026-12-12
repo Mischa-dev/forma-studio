@@ -17,8 +17,8 @@ async function save(p: Page) {
   return readProject(await readFile(await file.path(), 'utf8'))
 }
 
-async function recordOverBudget() {
-  // One space left in the entire song. The clip played here has two notes.
+async function recordOverBudget(full = false) {
+  // One space left for a two-note performance, or none for a controller-only pass.
   // Keep almost all events past the trim so the DOM and audio stay small.
   const dense = blank()
   dense.tracks = Array.from({ length: 8 }, (_, i) => {
@@ -29,7 +29,7 @@ async function recordOverBudget() {
         name: 'Bank ' + i,
         start: 0,
         duration: 4,
-        notes: Array.from({ length: 31250 - (i === 7 ? 1 : 0) }, (_, j) => ({
+        notes: Array.from({ length: 31250 - (!full && i === 7 ? 1 : 0) }, (_, j) => ({
           id: 'n' + j,
           start: j === 0 ? 1 : 10 + j / 4,
           duration: 0.25,
@@ -42,6 +42,16 @@ async function recordOverBudget() {
   })
   const p = await browser.newPage()
   p.setDefaultTimeout(50000)
+  if (full)
+    await p.addInitScript(() => {
+      Reflect.set(window, '__name', Object)
+      const port = Object.assign(new EventTarget(), { id: 'keys', name: 'Test Keyboard', state: 'connected' })
+      const hub = Object.assign(new EventTarget(), { inputs: new Map([['keys', port]]) })
+      Object.defineProperty(navigator, 'requestMIDIAccess', { value: async () => hub })
+      Reflect.set(window, 'testWheel', (v: number) =>
+        port.dispatchEvent(Object.assign(new Event('midimessage'), { data: new Uint8Array([0xe0, 0, v]) })),
+      )
+    })
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(url + '/?studio')
   await button(p, 'Share').waitFor()
@@ -52,12 +62,35 @@ async function recordOverBudget() {
   })
   await region(p, 'Bank 0').waitFor()
   await p.locator('.saved[title^=Autosaved]').waitFor({ state: 'attached' })
+  if (full) {
+    await button(p, 'Connect MIDI').click()
+    await button(p, 'Enable MIDI input').click()
+    await p.getByText('Test Keyboard', { exact: true }).first().waitFor()
+    await button(p, 'Close').click()
+  }
   await button(p, 'Record (R)').click()
   await p.getByLabel('Count-in').selectOption('0')
   await p.getByLabel('Record range').selectOption('0')
   await p.locator('.dialog .option').filter({ hasText: 'MIDI or computer' }).click()
   await button(p, 'Stop recording').waitFor()
   await p.waitForTimeout(120) // let the scheduled transport start
+  if (full) {
+    await p.evaluate(() => Reflect.get(window, 'testWheel')(120))
+    await p.waitForTimeout(200)
+    await p.evaluate(() => Reflect.get(window, 'testWheel')(64))
+    await button(p, 'Stop recording').click()
+    const automation = await save(p)
+    assert.ok(automation.tracks[0].curves?.bend?.some((k) => k.value > 0.9))
+    assert.equal(
+      automation.tracks.flatMap((t) => t.clips).reduce((n, c) => n + c.notes.length, 0),
+      250000,
+    )
+    assert.deepEqual(errors, [])
+    console.log('PASS · A full note budget still permits recording a pitch-bend-only pass.')
+    await p.close()
+
+    return
+  }
   await p.keyboard.press('a', { delay: 100 })
   await p.keyboard.press('d', { delay: 100 })
   let confirmation = ''
@@ -83,6 +116,7 @@ async function recordOverBudget() {
     249999,
   )
   assert.deepEqual(errors, [])
+  await p.close()
   console.log('PASS · A take that cannot fit remains available in full as a separate MIDI file.')
 }
 
@@ -166,6 +200,7 @@ try {
   )
   await p.close()
   await recordOverBudget()
+  await recordOverBudget(true)
 } finally {
   await browser.close()
 }
