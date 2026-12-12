@@ -99,7 +99,8 @@ export function Menu({
   useEffect(() => {
     if (!open) return
     const outside = (e: Event) => {
-      if (!pop.current?.contains(e.target as Node) && !target.current?.contains(e.target as Node)) setOpen(false)
+      if (!pop.current?.contains(e.target as Node) && !target.current?.contains(e.target as Node))
+        setOpen(false)
     }
     const close = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
@@ -135,9 +136,10 @@ export function Menu({
             }}
             style={{
               ...(align === 'right'
-                ? { right: window.innerWidth - rect.right }
+                ? { right: Math.max(6, Math.min(window.innerWidth - rect.right, window.innerWidth - 226)) }
                 : { left: Math.max(5, Math.min(rect.left, window.innerWidth - 226)) }),
-              ...(rect.y > window.innerHeight * 0.6
+              maxHeight: Math.max(80, Math.max(rect.top, window.innerHeight - rect.bottom) - 14),
+              ...(rect.top > window.innerHeight - rect.bottom
                 ? { bottom: window.innerHeight - rect.y + 6 }
                 : { top: rect.bottom + 6 }),
             }}

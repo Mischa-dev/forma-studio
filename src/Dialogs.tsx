@@ -1,3 +1,5 @@
+import { Access, Destination } from './Access'
+import { ProjectNotes } from './StudioLibrary'
 import { House } from './House'
 import { home } from './home'
 import { startSong, starters } from './templates'
@@ -57,7 +59,7 @@ function Share({ s }: S) {
   const [hosts, setHosts] = useState<string[]>([])
   const [host, setHost] = useState('')
   useEffect(() => {
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return
+    if (home.hosted || !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return
     fetch('/api/lan')
       .then((response) => response.json())
       .then((data) => {
@@ -123,9 +125,11 @@ function Share({ s }: S) {
         </p>
       ) : (
         <>
+          {home.hosted && <Access song={s.room} />}
           <p>
-            Keep the invite private. Anyone who can open it can edit the song. Save a project copy before you
-            finish.
+            {home.hosted
+              ? 'Changes save automatically while Live.'
+              : 'Keep the invite private. Anyone who can open it can edit the song. Save a project copy before you finish.'}
           </p>
           {hosts.length > 0 && (
             <label>
@@ -161,7 +165,7 @@ function Share({ s }: S) {
           </div>
           <div className="hint">
             {home.hosted
-              ? 'Send this link to another member of your studio. They need a local account.'
+              ? 'Copying a link does not change who has access.'
               : host
                 ? 'Use this address only on trusted Wi-Fi. HTTP is unencrypted. Device permissions on a second computer require HTTPS.'
                 : location.hostname === 'localhost' || location.hostname === '127.0.0.1'
@@ -191,6 +195,12 @@ function Share({ s }: S) {
             ))}
           </p>
         </>
+      )}
+      {home.hosted && !expired && (
+        <details>
+          <summary>Project notes</summary>
+          <ProjectNotes id={s.room} />
+        </details>
       )}
       <div className="actions">
         <button
@@ -349,7 +359,10 @@ export default function Dialogs({ s }: S) {
     const name = value('name')
     if (d === 'project' && name) s.patch({ name })
     if (d === 'new' && name)
-      s.load(starter ? startSong(starter, name === 'Untitled' ? starter : name) : { ...s.blank(), name })
+      s.load(
+        starter ? startSong(starter, name === 'Untitled' ? starter : name) : { ...s.blank(), name },
+        Number(value('folder')),
+      )
     if (d === 'demo') s.load(s.demo())
     if (d === 'track' && name) s.modTrack(t, { name, color })
     if (d === 'clip' && c && name) s.modClip(t, c, { name })
@@ -637,6 +650,7 @@ export default function Dialogs({ s }: S) {
         <>
           {replace}
           {name('Untitled')}
+          {home.hosted && <Destination />}
           <label>
             Start with
             <select

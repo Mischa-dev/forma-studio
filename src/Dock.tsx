@@ -520,6 +520,19 @@ export default function Dock({ s }: S) {
         onDoubleClick={() => s.setHeight(0)}
       />
       <div className="tabs">
+        <select
+          className="compact-panel"
+          aria-label="Editor panel"
+          value={s.folded ? '' : panel}
+          onChange={(e) => s.openPanel(e.target.value as Panel)}
+        >
+          <option disabled value="">
+            Open editor…
+          </option>
+          {tabs.map(([name]) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
         {tabs.map(([name, Icon]) => (
           <Btn
             key={name}

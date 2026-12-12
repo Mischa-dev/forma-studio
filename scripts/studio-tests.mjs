@@ -17,7 +17,7 @@ try {
         throw new Error('Studio did not start')
       }),
     ])
-  for (const suite of ['studio', 'library', 'recording']) {
+  for (const suite of ['studio', 'library', 'recording', 'compact']) {
     const test = spawn(process.execPath, ['--import', 'tsx', 'tests/' + suite + '.e2e.ts'], {
       stdio: 'inherit',
       env: { ...process.env, STUDIO_URL: url },
