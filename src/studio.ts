@@ -164,7 +164,11 @@ export function useStudio() {
   }))
   const [loadError, failBoot] = useState('')
   const [ready, setReady] = useState(false),
-    [saved, setSaved] = useState('Loading')
+    [saved, setSaved] = useState('Loading'),
+    [retry, setRetry] = useState(0)
+  // Loads can finish in a later render, after an import or transfer decodes.
+  const latestSave = useRef(saved)
+  latestSave.current = saved
   const [mixTarget, targetMix] = useState('')
   const [panel, setPanel] = useState<Panel>('Instrument'),
     [height, setHeight] = useState(0)
@@ -1250,15 +1254,29 @@ export function useStudio() {
         .finally(() => setReady(true))
     }
   }
-  function load(p: Project, folder = 0, versionSaved = false) {
+  async function load(p: Project, folder = 0, prepare?: () => Promise<void>) {
     if (recordingRef.current) {
       tell('Finish recording before opening a different project.')
-      return
+      return false
+    }
+    if (
+      !room &&
+      latestSave.current === 'Save failed' &&
+      !window.confirm('This song has unsaved changes. Open a different project without saving them?')
+    )
+      return false
+    // Only checkpoint the outgoing song after the user agrees to switch.
+    // Importing a transfer can involve another asynchronous write.
+    if (prepare) {
+      const before = current.current
+      await prepare()
+      if (current.current !== before || recordingRef.current)
+        throw Error('The project changed during import. Try again.')
     }
     if (room) leave(false)
-    else if (!versionSaved && current.current.tracks.some((t) => t.clips.length))
+    else if (!prepare && current.current.tracks.some((t) => t.clips.length))
       saveVersion(current.current, 'Autosave').catch(() =>
-        tell('Version storage full. Use Undo to recover the previous project.'),
+        tell('Could not save a version of the previous song. Check browser storage.'),
       )
     if (!home.hosted) {
       const old = device.current
@@ -1284,6 +1302,7 @@ export function useStudio() {
     choose(p.tracks[0], p.tracks[0].clips[0])
     show('')
     openPanel('Instrument')
+    return true
   }
   async function importFile(file: File) {
     if (busy) return tell('Wait for the current operation before importing another file.')
@@ -1293,7 +1312,7 @@ export function useStudio() {
     setBusy('Importing ' + file.name)
     try {
       if (/\.(json|forma)$/i.test(file.name)) {
-        load(readProject(await file.text()))
+        await load(readProject(await file.text()))
         return
       }
       const p = current.current
@@ -1610,11 +1629,14 @@ export function useStudio() {
       return
     }
     let valid = true
+    let writing = false
     const slot = device.current
-    const save = () =>
-      (home.hosted ? persist(localKey(), project) : (slot?.save(project) ?? Promise.reject()))
+    function save() {
+      if (writing || !valid || current.current !== project) return
+      writing = true
+      void (home.hosted ? persist(localKey(), project) : (slot?.save(project) ?? Promise.reject()))
         .then(() => {
-          if (!valid) return
+          if (!valid || current.current !== project) return
           if (!home.hosted && slot && slot === device.current) {
             const params = new URLSearchParams(location.search)
             // Preserve a pending cross-app transfer until it is accepted.
@@ -1624,25 +1646,45 @@ export function useStudio() {
               tell('Another tab changed this song. Your edits are in a new local copy.')
             }
           }
+          detach()
           setSaved('Saved')
         })
         .catch(() => {
-          if (valid) setSaved('Save failed')
+          writing = false
+          if (valid && current.current === project) setSaved('Save failed')
         })
-    const id = setTimeout(save, 230)
-    window.addEventListener('pagehide', save)
-    return () => {
-      valid = false
-      clearTimeout(id)
-      window.removeEventListener('pagehide', save)
     }
-  }, [ready, project, room, loadError])
+    function hidden() {
+      if (document.hidden) save()
+    }
+    function guard(e: BeforeUnloadEvent) {
+      save()
+      e.preventDefault()
+      e.returnValue = true
+    }
+    function detach() {
+      valid = false
+      window.clearTimeout(id)
+      window.removeEventListener('beforeunload', guard)
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+    // Waiting for pagehide is too late to start an IndexedDB read + write.
+    // Save discrete edits right away. Coalesce continuous gestures such as a
+    // fader drag, but flush on hide and guard reload until the write succeeds.
+    window.addEventListener('beforeunload', guard)
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', hidden)
+    const id = history.current.last ? window.setTimeout(save, 230) : undefined
+    if (id === undefined) save()
+    return detach
+  }, [ready, project, room, loadError, retry])
   function allowNavigation() {
     if (recordingRef.current || preparing.current)
       throw Error('Finish recording before switching workspaces.')
     if (room && status !== 'Live') throw Error('Wait for this session to reconnect and save first.')
     if (!room && saved === 'Save failed')
-      throw Error('Download this project before leaving. Local storage is full.')
+      throw Error('Autosave failed. Retry or download a copy before leaving.')
     if (!room && saved !== 'Saved') throw Error('Wait a moment for this project to save.')
   }
   function navigate(url: string) {
@@ -1715,6 +1757,10 @@ export function useStudio() {
     toast,
     tell,
     saved,
+    retrySave: () => {
+      setSaved('Saving')
+      setRetry((n) => n + 1)
+    },
     importFile,
     fileInput,
     saveFile,

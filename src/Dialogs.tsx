@@ -281,7 +281,7 @@ function Versions({ s }: S) {
                 type="button"
                 onClick={() =>
                   restoreVersion(row.id)
-                    .then((p) => (p ? s.load(p) : error()))
+                    .then(async (p) => (p ? s.load(p) : error()))
                     .catch(error)
                 }
               >
@@ -377,12 +377,17 @@ export default function Dialogs({ s }: S) {
     const value = (key: string) => String(form.get(key) || '').trim()
     const name = value('name')
     if (d === 'project' && name) s.patch({ name })
-    if (d === 'new' && name)
+    if (d === 'new' && name) {
       s.load(
         starter ? startSong(starter, name === 'Untitled' ? starter : name) : { ...s.blank(), name },
         Number(value('folder')),
       )
-    if (d === 'demo') s.load(s.demo())
+      return
+    }
+    if (d === 'demo') {
+      s.load(s.demo())
+      return
+    }
     if (d === 'track' && name) s.modTrack(t, { name, color })
     if (d === 'clip' && c && name) s.modClip(t, c, { name })
     if (d === 'marker' && name) {
