@@ -546,8 +546,17 @@ export function useStudio() {
   }
   function undo(redo = false) {
     const h = history.current,
-      p = (redo ? h.next : h.past).pop()
+      stack = redo ? h.next : h.past,
+      p = stack.at(-1)
     if (!p) return
+    // A collaborator may have filled the last slot since the original edit.
+    // Check the rebased project before consuming this Undo or Redo entry.
+    const reason = editSizeError(current.current.tracks, p.tracks)
+    if (reason) {
+      tell((redo ? 'Cannot redo. ' : 'Cannot undo. ') + reason)
+      return
+    }
+    stack.pop()
     ;(redo ? h.past : h.next).push(current.current)
     h.last = undefined
     apply(p)
