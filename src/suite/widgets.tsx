@@ -406,12 +406,16 @@ export function Popup({
   label,
   commands,
   align = 'left',
+  resumePlaybackKeys = false,
   className = 's-btn',
   title,
 }: {
   children: ReactNode
   label: string
   commands: Command[]
+  // Only the player returns pointer choices to the transport. Everywhere
+  // else, including nested editors, keep navigation in the same toolbar.
+  resumePlaybackKeys?: boolean
   align?: 'left' | 'right'
   className?: string
   title?: string
@@ -450,7 +454,7 @@ export function Popup({
       {open &&
         createPortal(
           <div {...panelProps} className="s-menu">
-            {commandList(commands, close)}
+            {commandList(commands, (event) => close(!resumePlaybackKeys || event.detail === 0))}
           </div>,
           button.current?.closest('dialog') || button.current?.closest('.suite') || document.body,
         )}

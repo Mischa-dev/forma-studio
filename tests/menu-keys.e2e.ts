@@ -95,6 +95,19 @@ try {
       const notes = p.locator('.pr-note')
       await notes.first().click()
       await check('Piano roll grid', notes)
+
+      // A pointer choice in a nested editor must still protect its clip.
+      await button('Add track').click()
+      await p.getByText('Start with a four-bar MIDI pattern').click()
+      await p.locator('.options button').filter({ hasText: 'Drum Kit' }).click()
+      await p.locator('.pr-sequencer').waitFor()
+      const total = await items.count()
+      const resolution = button('Step resolution')
+      await resolution.click()
+      await p.getByRole('group', { name: 'Step resolution' }).locator('button').first().click()
+      assert.ok(await focused(resolution))
+      await press('Delete')
+      assert.equal(await items.count(), total)
     } else {
       const file = button('File menu')
       await file.press('ArrowDown')

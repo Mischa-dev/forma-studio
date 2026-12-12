@@ -108,7 +108,7 @@ export function Menu({
             {...panelProps}
             className="menu"
             onClick={(e) => {
-              if ((e.target as Element).closest('button')) close(e)
+              if ((e.target as Element).closest('button')) close()
             }}
             style={{
               ...(align === 'right'

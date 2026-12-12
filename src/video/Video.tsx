@@ -278,6 +278,7 @@ function Header({ desk }: DeskProps) {
         )}
         <Popup
           label="Preview quality"
+          resumePlaybackKeys
           align="right"
           commands={[
             {
