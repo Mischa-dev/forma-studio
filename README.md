@@ -60,6 +60,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, [444 original M
 | Undo or redo | Ctrl or Cmd + Z or Shift + Z |
 | Save a project file | Ctrl or Cmd + S |
 | Select multiple notes | Shift-click or Shift-drag in the piano roll |
+| Follow a groove | Select a phrase in Piano Roll and open **Groove**. Pick a drum or instrument clip on another track at the same time. Listen to **Original** and **Matched** against that guide. Choose 50% to keep some of your timing or 100% to land on its hits. Apply is one undo. |
 | Shape velocities | Open **Velocity → Shape** in the piano roll. Compare the original phrase with Build, Fade or Swell. Apply once to the selected notes, or all visible notes if none are selected. |
 | Quantize notes | Q for the grid or Shift + Q for halfway. Focus the piano roll for selected notes (all visible notes if none are selected), or the arrangement for selected regions. |
 | Change a dial | Drag up or down, Shift for fine control, double-click to reset |
