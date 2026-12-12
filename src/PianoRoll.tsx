@@ -23,7 +23,8 @@ import { clamp, noteName, uid, type Clip, type Note } from './model'
 import { meter } from './conductor'
 import { quantizedStart } from './regions'
 import { BarGrid } from './BarGrid'
-import OctaveDialog from './OctaveDialog'
+import OctaveDialog, { type LayerPreview } from './OctaveDialog'
+import { layerOptions, selectNotes } from './phraseRequest'
 import VelocityDialog from './VelocityDialog'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
@@ -70,7 +71,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const [box, setBox] = useState<SelectionBox>()
   const [ghost, setGhost] = useState<{ start: number; pitch: number }>()
   const [center, setCenter] = useState(0)
-  const [layering, setLayering] = useState(false)
+  const [layering, setLayering] = useState<LayerPreview>()
   const [shaping, setShaping] = useState(false)
   const fitOnce = useRef<Note[] | undefined>(undefined)
   const chosen = new Set(selected)
@@ -99,6 +100,32 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const keyWidth = isDrum ? 92 : keyboard
   const keyName = (pitch: number) => (isDrum ? drumName(pitch) : noteName(pitch))
   const measure = meter(project)
+  useLayoutEffect(() => {
+    s.previewOctave.current = (request) => {
+      if (
+        isDrum ||
+        track.mapping?.mode === 'slice' ||
+        !primary ||
+        group.length !== selected.length ||
+        project !== s.current.current
+      )
+        return selectNotes
+      if (s.recording || s.busy || preview || layering || shaping)
+        return 'Finish the current edit or recording before previewing a layer.'
+      const options = layerOptions(request, project, clip, step)
+      if (typeof options === 'string') return options
+      setLayering({ clip, selected: group, options, onBeat: request.timing === 'beat' })
+      return (
+        'Opened an octave preview for ' +
+        group.length +
+        (group.length === 1 ? ' note.' : ' notes.') +
+        ' Nothing changes until you apply it.'
+      )
+    }
+    return () => {
+      s.previewOctave.current = null
+    }
+  })
   const firstBar = measure.bar(clip.start)
   const count = Math.ceil(measure.barsAt(clip.start + clip.duration) - firstBar - 1e-9)
   const variable =
@@ -422,7 +449,13 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
             icon={Layers2}
             label="Octave layer"
             disabled={!notes.length || s.recording || !!s.busy || !!preview}
-            onClick={() => setLayering(true)}
+            onClick={() =>
+              setLayering({
+                clip,
+                selected: group,
+                options: { interval: -12, velocity: 70, step, strength: 0 },
+              })
+            }
             size={14}
           >
             <span>Layer</span>
@@ -684,11 +717,10 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         <OctaveDialog
           s={s}
           clip={clip}
-          selected={group}
-          step={step}
-          division={divisions.find(([value]) => value === step)![1]}
+          initial={layering}
+          division={divisions.find(([value]) => value === layering.options.step)?.[1] ?? '1/2'}
           close={(applied) => {
-            setLayering(false)
+            setLayering(undefined)
             if (applied) {
               // Show both octaves, but keep just the source selected for the next edit.
               fitOnce.current = applied

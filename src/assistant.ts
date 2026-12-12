@@ -1,3 +1,5 @@
+import { forceModel, normalize, splitCommands } from './assistantSyntax'
+import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
 import { harmonyCommand } from './harmony'
 import { shiftChord } from './chords'
 import { conduct, mixCommand } from './musicCommands'
@@ -21,21 +23,6 @@ export interface AssistantReply {
 
 const guide =
   'Select a clip or name a track. Try “transpose up 3 semitones”, “add a hyperpop beat”, “tune my vocals”, “show me synth presets”, or “add a compressor”. Combine edits with “then”.'
-const words =
-  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split(
-    ' ',
-  )
-const normalize = (s: string) =>
-  s
-    .trim()
-    .toLowerCase()
-    .replace(/♯/g, '#')
-    .replace(/♭/g, 'b')
-    .replace(/’/g, "'")
-    .replace(/\b[a-z]+\b/g, (word) => (words.includes(word) ? String(words.indexOf(word)) : word))
-    .replace(/(\d)-(?=bar|beat|semitone)/g, '$1 ')
-    .replace(/[.!?]+$/, '')
-    .trim()
 const instruments: [Instrument, RegExp][] = [
   ['drums', /\b(drums?|beats?|kick|snare|percussion|hats?|top loop)\b/],
   ['bass', /\b(bass(line)?s?|808s?|sub)\b/],
@@ -700,14 +687,9 @@ function browse(s: string): string | undefined {
 function edit(s: string, p: Project, selection: Selection, beat: number): AssistantReply | undefined {
   const reply = (message: string) => ({ message })
   if (/\b(don't|dont|do not|never|without)\b/.test(s)) return undefined
-  // Resolve a destination independently from the selected source clip.
-  const destination = s.match(
-    /\b(?:onto|to|on|into)\s+(?:a |the )?(track\s*#?\d+|new track|another(?: track)?|different track|bass|lead|piano|guitar|pad|pluck|drums)\b/,
-  )
-  if (
-    destination &&
-    /^(?:(?:please|can you|could you)\s+)*(transpose|copy|duplicate|layer|transfer)\b/.test(s)
-  ) {
+  const destination = clipDestination(s)
+  if (typeof destination === 'string') return reply(destination)
+  if (destination) {
     const source = p.tracks.find((t) => t.id === selection.trackId)
     const clip = source && selectClip(source, selection)
     if (!source || !clip) return reply('Select the clip you want to copy first.')
@@ -1418,19 +1400,15 @@ function commands(
   beat: number,
 ): AssistantReply | undefined {
   const parts = prompts
-    .flatMap((line) =>
-      line
-        .trim()
-        .split(
-          /\s*(?:[;\n]|,?\s+(?:and\s+)?then\s+|(?:,| and)\s+(?=add |apply |use |switch |insert |load |set |make |create |tune |auto[ -]?tune |compress |enable |bypass |remove |boost |cut |transpose |mute |unmute |solo |pan |turn |duplicate |harmoni[sz]e |quantiz|humani[sz]e ))\s*/i,
-        ),
-    )
-    .filter(Boolean)
+    .flatMap(splitCommands)
     .flatMap((raw) =>
       effectList(normalize(raw)).map((text) => ({ text, raw: raw.trim().replace(/[.!?]+$/, '') })),
     )
   if (parts.length > 8) return { message: 'Try up to eight changes at once.' }
   if (!parts.length) return undefined
+  // Check the complete request, before applying even its first command.
+  const layer = octaveRequest(prompts.join('; '))
+  if (layer) return { message: typeof layer === 'string' ? layer : selectNotes }
   // Reuse audio and peak buffers, which edits never mutate.
   let p: Project = {
     ...project,
@@ -1465,7 +1443,6 @@ export async function ask(
   selection: Selection,
   beat: number,
 ): Promise<AssistantReply> {
-  const forceModel = /^\s*(?:\/ai\s+|ai:\s*)/i
   const local = forceModel.test(prompt) ? undefined : localCommand(prompt, project, selection, beat)
   if (local) return { ...local, source: 'Local' }
   const fallback = { message: 'I couldn’t match that request. ' + guide, source: 'Local' }
