@@ -149,6 +149,53 @@ test('Format 1 can carry controllers beside the tempo on the first track', async
   assert.deepEqual(song.tracks[0].curves?.bend, [{ beat: 0, value: 0.75 }])
   assert.equal(song.tracks[1].clips[0].notes[0].pitch, 60)
   assert.deepEqual(new Uint8Array(await source.arrayBuffer()), bytes)
+
+  // A controller track may instead target notes in a different chunk.
+  // Use nonzero channels: Tone defaults note-free tracks to channel zero.
+  const expression = track(0, 0xb5, 11, 39, 0x83, 0x60, 0xe5, 0, 96, 0, 0xb9, 11, 31)
+  const melody = track(0, 0x95, 64, 100, 0x81, 0x70, 0xb5, 11, 87, 0x81, 0x70, 0x85, 64, 0)
+  const grouped = await importMidi(new Blob([Uint8Array.from([...header, ...expression, ...melody])]))
+  assert.equal(grouped.tracks.length, 2)
+  const [kit, piano] = grouped.tracks
+  assert.equal(kit.instrument, 'drums')
+  assert.deepEqual(kit.automation, [
+    { beat: 0, value: 1 },
+    { beat: 1, value: 31 / 127 },
+  ])
+  assert.deepEqual(piano.automation, [
+    { beat: 0, value: 39 / 127 },
+    { beat: 0.5, value: 87 / 127 },
+  ])
+  assert.deepEqual(piano.curves?.bend, [
+    { beat: 0, value: 0.5 },
+    { beat: 1, value: 0.75 },
+  ])
+  assert.equal(piano.clips[0].notes[0].pitch, 64)
+  const again = await importMidi(exportMidi({ ...blank(), tracks: grouped.tracks }))
+  assert.equal(again.tracks.length, 2)
+  assert.equal(again.tracks[0].instrument, 'drums')
+  assert.deepEqual(again.tracks[1].automation, piano.automation)
+  assert.deepEqual(again.tracks[1].curves, piano.curves)
+})
+
+test('A detached drum pass must stay independent from other kits when exported', async () => {
+  const song = blank()
+  const kit = makeTrack('drums')
+  kit.automation = [{ beat: 0, value: 39 / 127 }]
+  const played = projectWithNotes().tracks[0]
+  played.instrument = 'drums'
+  played.automation = undefined
+  song.tracks = [kit, played]
+  const { tracks } = await importMidi(exportMidi(song))
+  assert.equal(tracks.length, 2)
+  assert.deepEqual(
+    tracks.map((t) => t.instrument),
+    ['drums', 'drums'],
+  )
+  assert.deepEqual(tracks[0].automation, kit.automation)
+  assert.equal(tracks[0].clips.length, 0)
+  assert.equal(tracks[1].automation, undefined)
+  assert.ok(tracks[1].clips.length)
 })
 
 test('Full lanes that start neutral can round-trip even after an initial rest', async () => {
