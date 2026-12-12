@@ -281,7 +281,7 @@ function Versions({ s }: S) {
                 type="button"
                 onClick={() =>
                   restoreVersion(row.id)
-                    .then((p) => (p ? s.load(p) : error()))
+                    .then(async (p) => (p ? s.load(p) : error()))
                     .catch(error)
                 }
               >

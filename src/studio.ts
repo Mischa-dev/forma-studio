@@ -1254,7 +1254,7 @@ export function useStudio() {
         .finally(() => setReady(true))
     }
   }
-  function load(p: Project, folder = 0, versionSaved = false) {
+  async function load(p: Project, folder = 0, prepare?: () => Promise<void>) {
     if (recordingRef.current) {
       tell('Finish recording before opening a different project.')
       return false
@@ -1265,10 +1265,18 @@ export function useStudio() {
       !window.confirm('This song has unsaved changes. Open a different project without saving them?')
     )
       return false
+    // Only checkpoint the outgoing song after the user agrees to switch.
+    // Importing a transfer can involve another asynchronous write.
+    if (prepare) {
+      const before = current.current
+      await prepare()
+      if (current.current !== before || recordingRef.current)
+        throw Error('The project changed during import. Try again.')
+    }
     if (room) leave(false)
-    else if (!versionSaved && current.current.tracks.some((t) => t.clips.length))
+    else if (!prepare && current.current.tracks.some((t) => t.clips.length))
       saveVersion(current.current, 'Autosave').catch(() =>
-        tell('Version storage full. Use Undo to recover the previous project.'),
+        tell('Could not save a version of the previous song. Check browser storage.'),
       )
     if (!home.hosted) {
       const old = device.current
@@ -1304,7 +1312,7 @@ export function useStudio() {
     setBusy('Importing ' + file.name)
     try {
       if (/\.(json|forma)$/i.test(file.name)) {
-        load(readProject(await file.text()))
+        await load(readProject(await file.text()))
         return
       }
       const p = current.current

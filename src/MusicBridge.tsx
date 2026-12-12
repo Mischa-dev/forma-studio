@@ -36,6 +36,7 @@ import { nano, sizeText, errorText, timecode } from './suite/model'
 import { safeFilename, when, openVideo, releaseMedia } from './suite/media'
 import { Modal, Select, Tabs, Help, SearchCommands, type Command } from './suite/widgets'
 import ScoreLink from './ScoreLink'
+import SaveRecovery from './SaveRecovery'
 import { Shelf } from './suite/Shelf'
 import './suite/workspace.css'
 import './musicBridge.css'
@@ -190,7 +191,6 @@ async function attach(s: S['s'], data: Transfer, mode: 'new' | 'add', name = dat
     if (existing && Math.abs(duration - existing.duration) > Math.max(0.5, 1 / existing.fps)) {
       throw Error('This movie has a different duration. Unlink the current picture first to replace it.')
     }
-    await linkPicture(id, data.ids[0])
     project.picture = existing || { id, fps: data.fps || 24, duration, start: 0, video: data.sourceVideo }
   } else {
     const source = await importAudio(file, file.name, data.bpm ? project.bpm : project, at)
@@ -223,11 +223,17 @@ async function attach(s: S['s'], data: Transfer, mode: 'new' | 'add', name = dat
   validateProject(project, home.hosted || s.room ? undefined : LOCAL_LIMIT, before)
   if (s.current.current !== before) throw Error('The arrangement changed during import. Please try again.')
   if (fresh) {
-    if (!s.room && before.tracks.some((t) => t.clips.length))
-      await saveVersion(before, 'Before ' + project.name)
-    if (s.current.current !== before) throw Error('The project changed during import. Try again.')
-    if (!s.load(project, 0, true)) return false
-  } else s.edit(project)
+    const loaded = await s.load(project, 0, async () => {
+      if (video && project.picture) await linkPicture(project.picture.id, data.ids[0])
+      if (!s.room && before.tracks.some((t) => t.clips.length))
+        await saveVersion(before, 'Before ' + project.name)
+    })
+    if (!loaded) return false
+  } else {
+    if (video && project.picture) await linkPicture(project.picture.id, data.ids[0])
+    if (s.current.current !== before) throw Error('The arrangement changed during import. Please try again.')
+    s.edit(project)
+  }
   if (video) {
     s.showPicture(true)
     s.refreshPicture()
@@ -285,6 +291,7 @@ function TransferPrompt({ s, close }: S & Done) {
       subtitle="FORMA  /  MUSIC"
       close={() => !busy && close()}
     >
+      <SaveRecovery s={s} disabled={busy} />
       {file && data ? (
         <>
           <div className="mb-file">

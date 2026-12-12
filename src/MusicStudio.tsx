@@ -3,6 +3,7 @@ import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
 import Header from './Header'
+import SaveRecovery from './SaveRecovery'
 import Arrangement from './Arrangement'
 import Dock from './Dock'
 import Assistant from './AssistantPanel'
@@ -75,17 +76,7 @@ export default function Music() {
       }}
     >
       <Header s={s} />
-      {!s.room && s.saved === 'Save failed' && (
-        <div className="save-recovery" role="alert">
-          <span>Autosave failed. Keep this tab open until you save a copy.</span>
-          <button type="button" onClick={s.retrySave}>
-            Retry save
-          </button>
-          <button type="button" onClick={() => s.saveFile('forma')}>
-            Download .forma
-          </button>
-        </div>
-      )}
+      {s.dialog !== 'transfer' && <SaveRecovery s={s} />}
       <main>
         <div className="workspace">
           <Arrangement s={s} />

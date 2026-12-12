@@ -21,11 +21,13 @@ async function cancelTransfer() {
   await handoff.addInitScript(() => {
     if (new URLSearchParams(location.search).has('transfer')) {
       const put = IDBObjectStore.prototype.put
+      let fail = true
       IDBObjectStore.prototype.put = function (...args) {
         const result = put.apply(this, args)
-        if (this.name === 'index' && this.transaction.objectStoreNames.contains('docs')) {
+        if (this.name === 'titles') performance.mark('checkpoint')
+        if (fail && this.name === 'index' && this.transaction.objectStoreNames.contains('docs')) {
+          fail = false
           this.transaction.abort()
-          IDBObjectStore.prototype.put = put
         }
         return result
       }
@@ -50,10 +52,20 @@ async function cancelTransfer() {
   await createSong.waitFor()
   assert.equal(handoff.url(), transfer)
   assert.equal(await handoff.locator('.pic-view').count(), 0)
-  const retry = handoff.waitForEvent('dialog')
-  const retried = createSong.click()
-  await (await retry).accept()
-  await retried
+  const checkpoints = () => handoff.evaluate(() => performance.getEntriesByName('checkpoint').length)
+  assert.equal(await checkpoints(), 0)
+  await handoff.setViewportSize({ width: 320, height: 568 })
+  const actions = handoff.getByRole('dialog').locator('.save-recovery')
+  assert.ok(await actions.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  const [copy] = await Promise.all([handoff.waitForEvent('download'), click('Download .forma')])
+  assert.ok(readProject(await readFile(await copy.path(), 'utf8')).tracks[0].clips.length > 0)
+  assert.equal(handoff.url(), transfer)
+  await click('Retry save')
+  await handoff.locator('.saved[title^=Autosaved]').waitFor({ state: 'attached' })
+  assert.equal(handoff.url(), transfer)
+  await createSong.click()
+  await createSong.waitFor({ state: 'detached' })
+  assert.equal(await checkpoints(), 1)
   await handoff.locator('.saved[title^=Autosaved]').waitFor({ state: 'attached' })
   assert.doesNotMatch(handoff.url(), /transfer=/)
   assert.equal(await handoff.locator('.region').count(), 1)
