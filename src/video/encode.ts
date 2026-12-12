@@ -13,13 +13,13 @@ import {
   type WrappedCanvas,
   type VideoCodec,
 } from 'mediabunny'
-import { type Doc, type Item, type Source, clamp, getTime } from '../suite/model'
+import { type Doc, type Item, type Source, getTime } from '../suite/model'
 import { type Resources, canvas, mini } from '../suite/media'
 import { type Image, Painter } from '../suite/render'
 import { spectrumAt } from '../suite/analysis'
 import { audioInRange, mix, mixRate } from './mix'
 import { movieFrame } from './composite'
-import { sourceTime, stack, active, end } from './timeline'
+import { sourceTime, stack, active, end, monitorTime } from './timeline'
 
 export type OutputConfig = {
   width: number
@@ -111,7 +111,7 @@ class Frames {
   }
 }
 export async function still(r: Resources, d: Doc, t: number, scale = 1) {
-  const time = clamp(t, 0, Math.max(0, getTime(d) - 1 / d.fps))
+  const time = monitorTime(t, getTime(d))
   const media = new Frames(r, d, time, d.fps, 1),
     painter = new Painter(r)
   try {

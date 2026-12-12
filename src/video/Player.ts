@@ -6,7 +6,7 @@ import { type Workbench } from '../suite/workbench'
 import { openVideo, when, releaseMedia, mini, getPeaks } from '../suite/media'
 import { type Image } from '../suite/render'
 import { type Spectrum, analyse, spectrumAt } from '../suite/analysis'
-import { canHear, active, frame, end, sourceTime, hasAudio, audible, enabled } from './timeline'
+import { canHear, active, frame, monitorTime, end, sourceTime, hasAudio, audible, enabled } from './timeline'
 import { clipGain, gainEnvelope, fitPan } from './mix'
 import { SoundRack } from './SoundRack'
 import { activeRepairs, keyOf } from '../repair/model'
@@ -521,7 +521,7 @@ export class Player {
       this.seek(b, true)
       return
     }
-    const display = clamp(t, 0, Math.max(0, this.duration - 0.00001))
+    const display = monitorTime(t, this.duration)
     const step = Math.floor(display * d.fps + 0.00001)
     if (step !== this.lastDraw || !this.running) {
       this.lastDraw = step

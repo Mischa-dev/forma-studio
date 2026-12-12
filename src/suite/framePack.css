@@ -1,0 +1,121 @@
+.fp-pack {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  text-align: center;
+}
+.fp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.fp-row strong {
+  font-size: 14px;
+  letter-spacing: -0.025em;
+}
+.fp-info,
+.fp-previews small,
+#fp-position {
+  color: var(--lighter);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#fp-position {
+  margin-top: -6px;
+}
+.fp-source {
+  position: relative;
+  justify-self: center;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  touch-action: none;
+  cursor: crosshair;
+  scroll-margin-top: 94px;
+}
+.fp-source span,
+.fp-source canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: inherit;
+}
+.fp-source canvas {
+  width: auto;
+  height: auto;
+  max-height: min(232px, 32dvh);
+}
+.fp-source i {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 50%;
+  height: 24px;
+  width: 24px;
+  box-shadow:
+    0 0 0 1px #000a,
+    inset 0 0 0 1px #000a,
+    0 1px 8px #0008;
+  border: 2px solid white;
+  pointer-events: none;
+}
+.fp-source i::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px #000a;
+}
+.fp-previews {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.fp-previews figure {
+  margin: 0;
+  background: var(--well);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 11px;
+}
+.fp-previews figure > div {
+  display: grid;
+  place-items: center;
+  height: 96px;
+  padding: 6px;
+}
+.fp-previews canvas {
+  display: block;
+  max-height: 84px;
+  max-width: 100%;
+}
+.fp-previews small {
+  display: block;
+  margin-top: 3px;
+  color: #b4b6be;
+}
+.fp-previews figcaption {
+  padding: 4px 1px 9px;
+}
+@media (max-width: 440px) {
+  .fp-previews {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fp-previews figure > div {
+    height: 72px;
+  }
+  .fp-previews canvas {
+    max-height: 60px;
+  }
+  .fp-row strong {
+    font-size: 12px;
+  }
+  .fp-pack .s-secondary {
+    padding-inline: 8px;
+  }
+}

@@ -23,6 +23,8 @@ Open **Release kit** from home or find it in Music with the command menu. Use th
 
 To score an existing cut, find **Link Video project to score** in Music. Work against picture, then send your mix back to Video. **Send to workspace** also moves selected material between editors. Save frequently when changing workspaces. Use the media shelf for assets you want to reuse.
 
+In Photo or Video, open **Export → Frame pack**. Tap a subject in the artwork or current video frame to see four crops together. Arrow keys move the focus 1% at a time (Shift: 10%). Download one ZIP with square, 4:5, 9:16 and 16:9 PNGs. Each crop uses the largest whole-pixel rectangle at that ratio, from a snapshot up to 2048 pixels on its long edge. The frame pack never changes the canvas or sequence.
+
 ## Plan and review in Boards
 
 Collect references, draw, pin colors and record a voice memo. Start from a storyboard template or draw frames around groups of references. Arrange the shots, set durations against a soundtrack, present the sequence and send it to Video as an animatic.
