@@ -209,6 +209,11 @@
 }
 .s-devices {
   min-width: 0;
+  scroll-margin-block: 18px;
+  outline-offset: 6px;
+}
+.s-start-actions .s-my-projects {
+  display: none;
 }
 .s-device-list {
   border-block: 1px solid #ffffff16;
@@ -532,8 +537,23 @@
   }
 }
 @media (max-width: 540px) {
-  .s-my-projects {
+  .front nav .s-my-projects {
     display: none;
+  }
+  .s-start-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 15px;
+  }
+  .s-start-actions .s-my-projects {
+    display: inline-flex;
+    padding: 0 14px;
+    min-height: 44px;
+    border: 1px solid #ffffff26;
+    border-radius: 9px;
+    font-size: 14px;
   }
   .creative .welcome-swatches {
     padding: 4px;
@@ -574,12 +594,6 @@
   .s-launchers .s-landing-tile button.s-tile-add {
     left: 11px;
     top: 40px;
-  }
-  .s-device-entry span:nth-of-type(2) {
-    display: none;
-  }
-  .s-device-entry button svg:last-child {
-    margin-left: auto;
   }
   .library nav.lib-kinds button {
     padding: 4px 6px;
@@ -672,8 +686,10 @@
     margin: 15px 0;
   }
   .creative.landing .launch {
-    height: 41px;
-    margin-top: 15px;
+    height: 44px;
+    padding-inline: 16px;
+    gap: 12px;
+    margin-top: 0;
   }
   .creative.landing .synth-wrap {
     width: min(87%, 35vh);
@@ -743,16 +759,47 @@
   font: 11px var(--mono);
 }
 @media (max-width: 630px) {
-  .s-device-entry em {
-    display: none;
+  .s-local-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(147px, 100%), 1fr));
+    gap: 8px;
   }
-  .s-device-entry .s-thumb {
-    width: 58px;
-    height: 42px;
+  .s-local-tools select,
+  .s-local-tools input {
+    min-height: 44px;
+    max-width: 100%;
   }
   .s-device-entry button:first-child {
-    padding-left: 0;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: max-content max-content minmax(0, 1fr);
+    text-align: left;
+    gap: 5px 8px;
+    padding: 9px 0;
+  }
+  .s-device-entry .s-thumb {
+    grid-row: 1 / 3;
+    width: clamp(44px, 14vw, 68px);
+    height: 44px;
+  }
+  .s-device-entry span:first-of-type {
+    grid-column: 2 / -1;
+    font-size: 14px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .s-device-entry span:nth-of-type(2) {
+    margin-left: 0;
+    font-size: 10px;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .s-device-entry button:first-child > svg {
+    display: none;
+  }
+  .s-device-entry button:last-child {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

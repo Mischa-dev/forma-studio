@@ -256,7 +256,7 @@ export function LocalProjects() {
     }
   }
   return (
-    <div id="recent" className="s-devices">
+    <div id="recent" className="s-devices" role="region" aria-label="On this device" tabIndex={-1}>
       <div className="s-home-line">
         <h2>On this device</h2>
         {list.some((i) => i.kind === 'board') ? (

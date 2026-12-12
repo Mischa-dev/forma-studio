@@ -75,7 +75,18 @@ function Synth() {
   }
   useEffect(() => {
     function down(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.repeat ||
+        (e.target instanceof HTMLElement &&
+          (e.target.isContentEditable || e.target.matches('input, select, textarea'))) ||
+        document.querySelector('dialog[open]')
+      )
+        return
       const n = keymap.indexOf(e.key.toLowerCase())
       if (n >= 0) hit(n)
     }
@@ -187,6 +198,18 @@ const Release = lazy(() => import('./release/Release'))
 export function Landing() {
   const [release, showRelease] = useState(false)
   const locked = home.hosted && !home.user
+  function jumpToProjects() {
+    const library = document.getElementById('recent')
+    library?.focus({ preventScroll: true })
+    library?.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+  const projects = (
+    <button className="s-my-projects" type="button" aria-controls="recent" onClick={jumpToProjects}>
+      My projects
+    </button>
+  )
   return (
     <div className={'landing creative' + (locked ? ' locked' : '')}>
       <div className="front">
@@ -196,14 +219,7 @@ export function Landing() {
             Forma
           </b>
           <span className="suite-edition">Creative suite</span>
-          {!locked && (
-            <button
-              className="s-my-projects"
-              onClick={() => document.getElementById('recent')?.scrollIntoView({ behavior: 'smooth' })}
-            >
-              My projects
-            </button>
-          )}
+          {!locked && projects}
           <Palette />
         </nav>
         <section className="lead">
@@ -224,12 +240,15 @@ export function Landing() {
                   Make the music, design the cover and cut the video. One shared studio, from the first idea
                   to the final mix.
                 </p>
-                <button
-                  className="primary launch"
-                  onClick={() => location.assign('/?studio' + location.hash)}
-                >
-                  Open studio <ArrowUpRight size={20} />
-                </button>
+                <div className="s-start-actions">
+                  <button
+                    className="primary launch"
+                    onClick={() => location.assign('/?studio' + location.hash)}
+                  >
+                    Open studio <ArrowUpRight size={20} />
+                  </button>
+                  {projects}
+                </div>
               </>
             )}
           </div>
