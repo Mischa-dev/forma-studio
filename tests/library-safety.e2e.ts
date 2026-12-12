@@ -168,6 +168,9 @@ try {
     .waitFor()
   assert.equal(await editor.locator('.s-title span').textContent(), 'Third cut')
   await unavailable.waitFor()
+  await clean.waitFor({ state: 'detached' })
+  await versions.filter({ hasText: 'Another save' }).waitFor()
+  assert.equal(await editor.getByRole('button', { name: 'Confirm restore', exact: true }).count(), 0)
   await btn(editor, 'Close').click()
   // Headless Chromium tabs can stay logically visible. Model a returning tab explicitly.
   await library.evaluate(() => window.dispatchEvent(new Event('focus')))

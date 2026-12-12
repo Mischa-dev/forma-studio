@@ -361,12 +361,11 @@ export async function versions(id: string, title?: string): Promise<Version[]> {
   const list = await localVersions(id, title)
   return list.map(({ doc, ...v }) => v)
 }
-export async function readVersion(id: string, { seq, checkpointId }: Version): Promise<Doc> {
+export async function readVersion(id: string, { seq, checkpointId }: Version): Promise<Doc | undefined> {
   if (home.hosted) return api({ id, seq, action: 'readVersion' })
   const history = await read<LocalVersion[]>('versions', id)
-  const row = checkpointId && history?.find((v) => v.checkpointId === checkpointId)
-  if (!row) throw Error('This version is no longer available. Reopen history to see current versions.')
-  return row.doc
+  if (!checkpointId) return
+  return history?.find((v) => v.checkpointId === checkpointId)?.doc
 }
 export async function upload(
   src: Pick<Source, 'id' | 'mime' | 'name'>,

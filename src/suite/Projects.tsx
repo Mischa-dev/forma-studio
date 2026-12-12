@@ -226,6 +226,12 @@ export function Versions({ w }: WorkProps) {
     warn('')
     try {
       const doc = await readVersion(s.id, v)
+      if (!doc) {
+        choose(undefined)
+        rows(await versions(s.id))
+        warn('This version is no longer available. Check the updated list and choose another.')
+        return
+      }
       s.edit(doc, 'Restore ' + v.title)
       s.select([])
       w.close()
