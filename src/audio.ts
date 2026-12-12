@@ -471,7 +471,12 @@ export class AudioEngine {
     options?.signal?.throwIfAborted()
     const { length, end, rate } = renderGeometry(project, options)
     if (length > 60 * 20 * rate) throw new Error('The mix exceeds the 20-minute browser export limit.')
-    const ctx = new OfflineAudioContext(2, length, rate)
+    // Studio mode sends every frame through the built-in compressor. Its
+    // fixed 6 ms lookahead shifts the whole file later than MIDI and stems,
+    // and cuts that much off a fixed-length loop. Render the extra frames
+    // and exclude only this delay, not the user's insert effects or silence.
+    const lookahead = options?.capture || project.masterMode === 'clean' ? 0 : Math.floor(rate * 0.006)
+    const ctx = new OfflineAudioContext(2, length + lookahead, rate)
     const [pool] = await Promise.all([
       loadClips(ctx, project),
       loadInstruments(ctx, project),
@@ -519,7 +524,15 @@ export class AudioEngine {
     const { masterWav } = await import('./mastering')
     const buffer = await rendered
     options?.signal?.throwIfAborted()
-    return masterWav(buffer, options)
+    return masterWav(
+      {
+        sampleRate: rate,
+        length,
+        numberOfChannels: buffer.numberOfChannels,
+        getChannelData: (channel) => buffer.getChannelData(channel).subarray(lookahead),
+      },
+      options,
+    )
   }
 }
 
