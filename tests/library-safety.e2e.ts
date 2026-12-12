@@ -29,6 +29,50 @@ async function rename(p: Page, name: string) {
   await btn(p, 'Rename').click()
   await saved(p)
 }
+async function legacyHistory(p: Page, evict = false) {
+  await p.evaluate(async (evict) => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('forma-suite-v1-local')
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const db = request.result
+        const tx = db.transaction(['versions', 'index'], 'readwrite')
+        const id = location.hash.split('=')[1]
+        const versions = tx.objectStore('versions')
+        const history = versions.get(id)
+        history.onsuccess = () => {
+          const rows = history.result
+          const [second, first] = rows.slice(-2)
+          // An older tab can commit the pre-upgrade list after the new tab
+          // opens its restore dialog. It does not know the new row identities.
+          delete second.checkpointId
+          second.seq = first.seq
+          if (evict) {
+            rows.pop()
+            rows.unshift({ ...second, title: 'Another save', seq: Date.now() })
+          } else {
+            delete first.checkpointId
+            if (rows.length > 2)
+              while (rows.length < 20)
+                rows.unshift({ ...second, title: 'Older tab ' + rows.length, seq: rows[0].seq + 1 })
+          }
+          versions.put(rows, id)
+        }
+        const entries = tx.objectStore('index')
+        const entry = entries.get(id)
+        entry.onsuccess = () => {
+          const { stamp, ...legacy } = entry.result
+          entries.put(legacy, id)
+        }
+        tx.oncomplete = () => {
+          db.close()
+          resolve()
+        }
+        tx.onabort = () => reject(tx.error)
+      }
+    })
+  }, evict)
+}
 try {
   const editor = await context.newPage(),
     library = await context.newPage()
@@ -54,35 +98,7 @@ try {
   assert.equal(await editor.locator('.s-title span').textContent(), 'First frame')
 
   // A legacy on-device library can have two existing rows with the same key.
-  await editor.evaluate(async () => {
-    await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('forma-suite-v1-local')
-      request.onerror = () => reject(request.error)
-      request.onsuccess = () => {
-        const db = request.result
-        const tx = db.transaction(['versions', 'index'], 'readwrite')
-        const id = location.hash.split('=')[1]
-        const versions = tx.objectStore('versions')
-        const history = versions.get(id)
-        history.onsuccess = () => {
-          const rows = history.result
-          rows[0].seq = rows[1].seq
-          versions.put(rows, id)
-        }
-        const entries = tx.objectStore('index')
-        const entry = entries.get(id)
-        entry.onsuccess = () => {
-          const { stamp, ...legacy } = entry.result
-          entries.put(legacy, id)
-        }
-        tx.oncomplete = () => {
-          db.close()
-          resolve()
-        }
-        tx.onabort = () => reject(tx.error)
-      }
-    })
-  })
+  await legacyHistory(editor)
   await restore(editor, 'Tint')
   assert.equal(await editor.locator('.s-title span').textContent(), 'Color pass')
   await restore(editor, 'Clean')
@@ -137,6 +153,22 @@ try {
   assert.equal(await versions.count(), 4)
   await btn(editor, 'Close').click()
   await rename(editor, 'Third cut')
+  // Losing an old row between listing and confirming must not restore
+  // a surviving row that happens to have the same historical timestamp.
+  await legacyHistory(editor)
+  await btn(editor, 'Version history').click()
+  const clean = editor.locator('.s-version', { hasText: 'Clean' })
+  await clean.getByRole('button', { name: 'Restore', exact: true }).click()
+  await legacyHistory(editor, true)
+  await clean.getByRole('button', { name: 'Confirm restore', exact: true }).click()
+  const unavailable = editor.getByRole('alert').filter({ hasText: /no longer available/ })
+  await unavailable
+    .or(editor.locator('.s-title span', { hasText: 'Color pass' }))
+    .first()
+    .waitFor()
+  assert.equal(await editor.locator('.s-title span').textContent(), 'Third cut')
+  await unavailable.waitFor()
+  await btn(editor, 'Close').click()
   // Headless Chromium tabs can stay logically visible. Model a returning tab explicitly.
   await library.evaluate(() => window.dispatchEvent(new Event('focus')))
   await btn(library, 'Delete Third cut').waitFor()

@@ -4,7 +4,7 @@ import { docSchema, validID, nano, type Doc, type Source, type Workspace, builti
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
 
 export type Saved = { revision: number; doc: Doc; id: string; updated: number }
-export type Version = { title: string; author: string; created: number; seq: number }
+export type Version = { title: string; author: string; created: number; seq: number; checkpointId?: string }
 export type ShelfItem = {
   id: string
   name: string
@@ -312,42 +312,43 @@ export async function save(
 }
 type LocalVersion = Version & { doc: Doc }
 
-// Older versions used a wall-clock timestamp as their restore key. Resolve
-// collisions consistently on read as well as on the next write.
-function distinctVersions(list: LocalVersion[] = []) {
-  let latest = 0
-  for (let i = list.length - 1; i >= 0; i--) {
-    const v = list[i]
-    latest = Math.max(v.seq, latest + 1)
-    v.seq = latest
-  }
-  return list
-}
-
-async function localVersions(id: string) {
-  return distinctVersions(await read<LocalVersion[]>('versions', id))
-}
-
-async function snapshot(id: string, title: string) {
-  // Serialize concurrent saves from other tabs and never recreate orphan
-  // versions after deletion. IDB completes these requests in queue order.
-  const list = await useDB<LocalVersion[] | null>(['versions', 'docs', 'index'], true, (tx, done) => {
+async function localVersions(id: string, title?: string) {
+  // Serialize concurrent snapshots. Browsing history only needs the versions
+  // store, but may have to give legacy checkpoints stable identities.
+  const stores = title ? ['versions', 'docs', 'index'] : ['versions']
+  const list = await useDB<LocalVersion[] | null>(stores, true, (tx, done) => {
     const versions = tx.objectStore('versions')
-    const index = tx.objectStore('index')
-    const project = tx.objectStore('docs').get(id)
-    const entry = index.get(id)
+    const project = title ? tx.objectStore('docs').get(id) : undefined
+    const entry = title ? tx.objectStore('index').get(id) : undefined
     const history = versions.get(id)
     history.onsuccess = () => {
-      const doc = (project.result as Saved | undefined)?.doc
-      if (!doc || !entry.result) return done(null)
-      const rows = distinctVersions(history.result)
-      const created = Date.now()
-      const seq = Math.max(created, (rows[0]?.seq ?? 0) + 1)
-      rows.unshift({ seq, author: 'Local', title, created, doc })
-      rows.splice(20)
-      versions.put(rows, id)
-      // Do not advance the linked media revision: the render has not changed.
-      index.put({ ...entry.result, stamp: nano() }, id)
+      const rows: LocalVersion[] = history.result ?? []
+      let changed = false
+      // Persist identities before displaying any rows. A pre-upgrade tab
+      // might later trim a row or write an old copy without these identities;
+      // a pending restore must then fail, never switch to the same timestamp.
+      let latest = 0
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const v = rows[i]
+        if (!v.checkpointId || v.seq <= latest) {
+          v.checkpointId ??= nano()
+          v.seq = Math.max(v.seq, latest + 1)
+          changed = true
+        }
+        latest = v.seq
+      }
+      if (title) {
+        const doc = (project?.result as Saved | undefined)?.doc
+        if (!doc || !entry?.result) return done(null)
+        const created = Date.now()
+        const seq = Math.max(created, latest + 1)
+        rows.unshift({ seq, checkpointId: nano(), author: 'Local', title, created, doc })
+        rows.splice(20)
+        // Do not advance the linked media revision: the render has not changed.
+        tx.objectStore('index').put({ ...entry.result, stamp: nano() }, id)
+        changed = true
+      }
+      if (changed) versions.put(rows, id)
       done(rows)
     }
   })
@@ -357,13 +358,14 @@ async function snapshot(id: string, title: string) {
 
 export async function versions(id: string, title?: string): Promise<Version[]> {
   if (home.hosted) return api({ action: title ? 'snapshot' : 'versions', id, title })
-  const list = title ? await snapshot(id, title) : await localVersions(id)
+  const list = await localVersions(id, title)
   return list.map(({ doc, ...v }) => v)
 }
-export async function readVersion(id: string, seq: number): Promise<Doc> {
+export async function readVersion(id: string, { seq, checkpointId }: Version): Promise<Doc> {
   if (home.hosted) return api({ id, seq, action: 'readVersion' })
-  const row = (await localVersions(id)).find((v) => v.seq === seq)
-  if (!row) throw Error('This version is no longer available.')
+  const history = await read<LocalVersion[]>('versions', id)
+  const row = checkpointId && history?.find((v) => v.checkpointId === checkpointId)
+  if (!row) throw Error('This version is no longer available. Reopen history to see current versions.')
   return row.doc
 }
 export async function upload(
