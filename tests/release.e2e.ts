@@ -105,8 +105,9 @@ try {
         await document.fonts.load(font)
         ctx.font = font
         ctx.letterSpacing = (i.tracking || 0) + 'px'
-        if (ctx.measureText(i.text).width > i.w + 0.5)
-          errors.push([doc.kind, doc.style?.name, i.name, i.text].join(' '))
+        const width = ctx.measureText(i.text).width
+        if (width > i.w + 0.5)
+          errors.push([doc.kind, doc.style?.name, i.name, width + 'px in ' + i.w + 'px', i.text].join(' '))
       }
     return errors
   }, rows)

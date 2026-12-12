@@ -30,14 +30,41 @@ export function fitText(
   tracking = 0,
 ) {
   if (!text) return size
-  if (typeof document === 'undefined') return Math.min(size, w / (text.length * 0.64))
+  const space = w - Math.max(0, tracking) * text.length
+  if (typeof document === 'undefined') return Math.max(1, Math.min(size, space / (text.length * 0.64)))
   const g = (calibration ??= draw(canvas(1, 1)))
-  g.font = fontFor(item('text', '', { font: face, weight, size: 100 }))
+  const style = item('text', '', { font: face, weight, size: 100 })
+  if ('letterSpacing' in g) g.letterSpacing = '0px'
+  g.font = fontFor(style)
   const width = g.measureText(text).width / 100
-  return Math.max(
-    1,
-    Math.min(size, ((w - Math.max(0, tracking) * text.length) * 0.956) / Math.max(0.05, width)),
-  )
+  const estimated = Math.max(1, Math.min(size, (space * 0.956) / Math.max(0.05, width)))
+  return fitRendered(g, style, text, estimated, w, tracking)
+}
+
+// Glyph advances can round at the final size. On long credit lines that
+// difference accumulates and can force the catalog number onto another line.
+function fitRendered(
+  g: CanvasRenderingContext2D,
+  style: Item,
+  text: string,
+  size: number,
+  width: number,
+  tracking: number,
+) {
+  if ('letterSpacing' in g) g.letterSpacing = tracking + 'px'
+  const fits = (px: number) => {
+    g.font = fontFor(style, px)
+    return g.measureText(text).width <= width
+  }
+  if (fits(size)) return size
+  let low = 1,
+    high = size
+  for (let i = 0; i < 12; i++) {
+    const mid = (low + high) / 2
+    if (fits(mid)) low = mid
+    else high = mid
+  }
+  return low
 }
 export const type =
   (b: Brief, large = false) =>
@@ -45,7 +72,10 @@ export const type =
     const font = props.font ?? (large ? b.style.display : b.style.detail)
     const weight = props.weight ?? (large ? b.style.weight : 500)
     const color = props.color || b.style.ink
-    const tracking = props.tracking ?? (large ? 0 : Math.min(size * 0.105, (w / (str.length + 1)) * 0.1))
+    // Leave the space to the letters instead of shrinking a long credit to
+    // compensate for the airy tracking designed for short artist names.
+    const spacing = props.tracking ?? (large ? 0 : Math.min(size * 0.105, (w / (str.length + 1)) * 0.1))
+    const tracking = Math.min(spacing, (w * 0.18) / Math.max(1, str.length))
     const final = fitText(str, w, size, font, weight, tracking)
     return item('text', name, {
       font,
@@ -237,5 +267,12 @@ export function coverArt(b: Brief, src: Source | undefined, size = 2048, fast = 
   }
   if (src && items.some((i) => i.source === src.id)) d.sources = [src]
   d.items = items.filter((i) => i.type !== 'text' || !!i.text)
-  return resizeDoc(d, size, size, 'scale')
+  const cover = resizeDoc(d, size, size, 'scale')
+  // The cover was designed on a 1000 px grid. Verify the exported size too.
+  if (calibration)
+    for (const layer of cover.items) {
+      if (layer.type === 'text' && layer.text && layer.size)
+        layer.size = fitRendered(calibration, layer, layer.text, layer.size, layer.w, layer.tracking ?? 0)
+    }
+  return cover
 }
