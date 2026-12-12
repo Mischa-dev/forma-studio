@@ -71,23 +71,24 @@ export function transpose(p: Project, rows: Region[], amount: number) {
         : { ...c, notes: c.notes.map((n) => ({ ...n, pitch: clamp(n.pitch + amount, 0, 127) })) },
   )
 }
+// Trimming can hide a note or part of its tail. Only move visible onsets;
+// playback and export already clip the sound at the region boundary.
+export function quantizedStart(start: number, duration: number, step: number, strength = 1) {
+  if (start >= duration) return start
+  const last = Math.max(0, Math.ceil(duration / step - 1e-9) - 1)
+  const target = Math.min(Math.round(start / step), last) * step
+  return Math.abs(start - target) < 1e-9 ? start : start + (target - start) * strength
+}
+
 export function quantize(p: Project, rows: Region[], snap: number, strength = 1) {
-  return updateRegions(p, rows, (c) =>
-    c.audio
-      ? c
-      : {
-          ...c,
-          notes: c.notes.map((n) => {
-            const pos = Math.round(n.start / snap) * snap
-            const start = clamp(
-              n.start + (pos - n.start) * strength,
-              0,
-              Math.max(0, c.duration - Math.min(n.duration, 1 / 64)),
-            )
-            return { ...n, start, duration: Math.min(n.duration, c.duration - start) }
-          }),
-        },
-  )
+  return updateRegions(p, rows, (c) => {
+    if (c.audio) return c
+    const notes = c.notes.map((n) => {
+      const start = quantizedStart(n.start, c.duration, snap, strength)
+      return start === n.start ? n : { ...n, start }
+    })
+    return notes.some((n, i) => n !== c.notes[i]) ? { ...c, notes } : c
+  })
 }
 export function mergeMidi(p: Project, rows: Region[]): Edits {
   if (rows.length < 2 || rows.some((x) => x.track.id !== rows[0].track.id || x.clip.audio))

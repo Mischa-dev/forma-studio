@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { clamp, noteName, uid, type Clip, type Note } from './model'
 import { meter } from './conductor'
+import { quantizedStart } from './regions'
 import { BarGrid } from './BarGrid'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
@@ -51,6 +52,7 @@ function Cursor({ clip }: { clip: Clip }) {
 
 function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const { track, project } = s
+  const editor = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState(1)
@@ -146,14 +148,20 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     s.modClip(track, clip, { notes: clip.notes.filter((n) => !ids.has(n.id)) })
     select(selected.filter((id) => !ids.has(id)))
   }
-  function quantize() {
+  function quantize(strength = 1) {
+    if (step === 0.01) return s.tell('Choose a piano roll grid to quantize notes.')
+    if (selected.length && !primary)
+      return s.tell('Select another phrase. These notes are no longer visible.')
     const edits: Changes = new Map()
     for (const n of targets) {
-      const start = Math.min(snap(n.start), Math.max(0, Math.floor((clip.duration - 1e-6) / step) * step))
-      edits.set(n.id, { start, duration: Math.min(n.duration, clip.duration - start) })
+      const start = quantizedStart(n.start, clip.duration, step, strength)
+      if (start !== n.start) edits.set(n.id, { start })
     }
+    if (!edits.size) return s.tell(targets.length ? 'Already on the grid.' : 'No notes to quantize.')
     commit(edits)
-    s.tell('Quantized ' + targets.length + (targets.length === 1 ? ' note' : ' notes'))
+    s.tell(
+      'Quantized ' + edits.size + (edits.size === 1 ? ' note' : ' notes') + (strength < 1 ? ' at 50%.' : '.'),
+    )
   }
   function shift(ns: Note[], dx: number, dy: number, copies?: string[]) {
     const a = Math.min(...ns.map((n) => n.start)),
@@ -320,7 +328,11 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   }
   function shortcut(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement && e.key.startsWith('Arrow')) return
-    if (e.key === 'Escape') select([])
+    if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'q') {
+      // Do not let a piano-roll edit fall through to the arrangement shortcut.
+      if (!e.repeat && !e.nativeEvent.isComposing && !s.busy && !s.dialog && !preview)
+        quantize(e.shiftKey ? 0.5 : 1)
+    } else if (e.key === 'Escape') select([])
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') select(notes.map((n) => n.id))
     else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (primary) remove(chosen)
@@ -335,8 +347,12 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   }
   return (
     <div
+      ref={editor}
       className="pr-editor"
-      tabIndex={-1}
+      role="group"
+      aria-label="Piano roll editor"
+      aria-keyshortcuts="Q Shift+Q Control+A Meta+A"
+      tabIndex={0}
       onKeyDown={shortcut}
       onPointerDownCapture={(e) => {
         if ((e.target as HTMLElement).closest('.pr-viewport')) e.currentTarget.focus({ preventScroll: true })
@@ -356,7 +372,14 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
           }
         >
           {divisions.map(([v, label]) => (
-            <button key={v} className={v === step ? 'picked' : ''} onClick={() => setStep(v)}>
+            <button
+              key={v}
+              className={v === step ? 'picked' : ''}
+              onClick={() => {
+                setStep(v)
+                editor.current?.focus({ preventScroll: true })
+              }}
+            >
               {label}
             </button>
           ))}
@@ -365,7 +388,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
           icon={Grid2X2}
           label={primary ? 'Quantize selected notes' : 'Quantize all notes'}
           disabled={!notes.length || step === 0.01}
-          onClick={quantize}
+          onClick={() => quantize()}
           size={14}
         >
           <span>Quantize</span>
@@ -553,6 +576,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
                 <div
                   role="button"
                   aria-label={keyName(n.pitch) + ' note'}
+                  aria-pressed={chosen.has(n.id)}
                   key={n.id}
                   title={
                     keyName(n.pitch) +

@@ -13,6 +13,10 @@
   outline: 0;
   container-type: inline-size;
 }
+.pr-editor:focus-visible {
+  outline: 2px solid var(--color, var(--lime));
+  outline-offset: -2px;
+}
 .pr-empty {
   align-items: center;
   justify-content: center;
