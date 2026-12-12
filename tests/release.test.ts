@@ -42,6 +42,28 @@ test('The layouts create layered, valid documents at every cover resolution and 
     }
   }
 })
+test('Visualizer credits retain long names without spending the line on letter spacing', () => {
+  const artist = 'The Once and Future Celestial Orchestra with Afterimage & Friends'
+  const catalog = 'FMA-0607-SIDE-A'
+  for (const ratio of ['1:1', '9:16', '16:9'] as const) {
+    const label = (artist + '    /    ' + catalog).toUpperCase()
+    const line = visualizer({ ...brief, artist, catalog }, afterglow(), undefined, 20, [], ratio).items.find(
+      (i) => i.name === 'Artist',
+    )!
+    assert.equal(line.text, label)
+    assert.ok(line.tracking! > 0 && line.tracking! * label.length <= line.w * 0.18 + 0.001)
+    const short = visualizer(
+      { ...brief, artist: 'A', catalog: '' },
+      afterglow(),
+      undefined,
+      20,
+      [],
+      ratio,
+    ).items.find((i) => i.name === 'Artist')!
+    assert.equal(short.tracking, 3.5)
+  }
+})
+
 test('Shot planning follows four musical sections and preserves the full span', () => {
   const marks = [0, 1.5, 5, 9].map((at, i) => ({
     id: nano(),
