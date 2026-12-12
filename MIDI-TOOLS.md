@@ -6,7 +6,7 @@ Select a clip with notes in the arrangement, then open **MIDI FX** below it. The
 
 1. Select **Glass Hook** on Glass Lead. Choose **Arpeggiator** with Auto, Up & down and 1/16. The preview turns 26 notes into 55.
 2. Click **Original**, then **Preview** to compare the two versions. The track color shows the source notes and lime shows the proposed notes. Click the grid to audition a particular passage. You can also focus the grid and use the arrow keys, Shift plus an arrow for whole bars, or Home to return to the start.
-3. Click **Apply** to update the notes in place, or **Save copy** to leave the original intact and place the variation in the next free space on the same track. Both actions take one Undo. The copy becomes the selected clip.
+3. Click **Apply** to update the notes in place, or **Save copy** to leave the original intact and place the variation in the next free space on the same track. Apply keeps notes hidden beyond a trimmed edge, so you can reveal them by extending the clip. Save copy contains only the variation you previewed. Both actions take one Undo. The copy becomes the selected clip.
 4. Open the **Piano Roll** to adjust individual pitches, velocities or lengths. You can also apply another MIDI effect to the result.
 
 Preview plays just the selected clip using its instrument, track effects and project tempo. It pauses local arrangement playback. A preview stays on your device. Applying or saving the result shares the changed notes in an active collaboration session. Changes to the settings stop the preview. Click Preview again to hear the new settings.
