@@ -65,7 +65,18 @@ export function keyAt(i: Item, t: number, fps: number) {
   const exact = exactKey(i, local(i, t))
   if (exact) return exact
   const at = clamp(frame(t - i.start, fps), 0, i.duration)
-  return i.keys?.find((k) => Math.abs(k.at - at) < 0.49 / fps)
+  // A preset can sit on the frame beside an unrelated subframe key.
+  // Choose the closest match, not whichever channel was inserted first.
+  let match: Keyframe | undefined
+  let distance = 0.49 / fps
+  for (const key of i.keys ?? []) {
+    const delta = Math.abs(key.at - at)
+    if (delta < distance) {
+      match = key
+      distance = delta
+    }
+  }
+  return match
 }
 export function setKey(
   i: Item,

@@ -160,10 +160,10 @@ function KeyTools({ desk, i }: { i: Item } & DeskProps) {
   const keys = i.keys || [],
     sorted = keys.slice().sort((a, b) => a.at - b.at)
   const k = keyAt(i, p.time, d.fps)
-  // Two distinct subframe keys may sit less than half a frame apart.
-  const position = k?.at ?? t
-  const previous = sorted.findLast((q) => q.at < position - 1e-7),
-    next = sorted.find((q) => q.at > position + 1e-7)
+  // The editing key can be near a snapped frame. Navigate from the actual
+  // playhead so arrows still move in the right direction between frames.
+  const previous = sorted.findLast((q) => q.at < t - 1e-7),
+    next = sorted.find((q) => q.at > t + 1e-7)
   function setKeyAt(old: Keyframe, q: Partial<Keyframe>) {
     const changed = keys.map((a) => (a.id === old.id ? { ...a, ...q } : a)).sort((a, b) => a.at - b.at)
     s.patch(i.id, { keys: changed }, 'Edit keyframe')

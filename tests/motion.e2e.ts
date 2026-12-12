@@ -149,6 +149,14 @@ async function checkPresetTiming() {
       keys: index ? [{ id: nano(), at: index === 1 ? at : 0.194, ease: 'linear', values: { x: 70 } }] : [],
     }),
   )
+  doc.items.unshift(
+    item('shape', 'Tail', {
+      lane: doc.lanes[0].id,
+      start: 3,
+      duration: 1.018,
+      keys: [{ id: nano(), at: 0.98, ease: 'linear', values: { x: 70 } }],
+    }),
+  )
   await page.locator('.suite>input[type=file]').setInputFiles({
     name: 'Preset.forma.zip',
     mimeType: 'application/zip',
@@ -159,6 +167,18 @@ async function checkPresetTiming() {
     await page.locator('.vi .s-section-tabs').getByText('Motion', { exact: true }).click()
     await click('Pop in')
     await saved()
+    if (i.name === 'Tail') {
+      // End is between frames, after both the position key and preset end.
+      await page.keyboard.press('End')
+      assert.ok(await btn('Next keyframe').isDisabled(), 'Next cannot seek backward at End')
+      assert.equal(await label('Key time').inputValue(), '1')
+      await click('Previous keyframe')
+      assert.equal(await label('Key time').inputValue(), '1')
+      await click('Previous keyframe')
+      assert.equal(await label('Key time').inputValue(), '0.98')
+      await click('Next keyframe')
+      assert.equal(await label('Key time').inputValue(), '1')
+    }
   }
   await page.locator('.vi-keyline button').nth(1).press('Enter')
   assert.equal(await label('Key time').inputValue(), '0.19')
@@ -167,8 +187,9 @@ async function checkPresetTiming() {
   await click('Previous keyframe')
   assert.equal(await label('Key time').inputValue(), '0.19')
   const result = await archive()
-  assert.equal(result.items.length, 3)
+  assert.equal(result.items.length, 4)
   for (const i of result.items) {
+    if (i.name === 'Tail') continue
     const peak = i.keys!.filter((k) => k.values.scale !== undefined)[1]
     assert.ok(Math.abs(peak.at - 5 / doc.fps) < 1e-7, i.name + ' preset peak at ' + peak.at)
     if (i.name !== 'Plain') {

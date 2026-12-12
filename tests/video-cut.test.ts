@@ -57,6 +57,13 @@ test('Exact keyframe seeks retain subframe times without changing frame snapping
   shot.keys = [key, next]
   assert.equal(keyAt(shot, shot.start + 0.5, 25), key)
   assert.equal(keyAt(shot, shot.start + 0.515, 25), next)
+
+  const neighbor = { ...key, at: 0.98 }
+  const onFrame = { ...next, at: 1, values: { scale: 1 } }
+  shot.keys = [neighbor, onFrame]
+  const endEdit = setKey(shot, shot.start + 1.018, 24, { scale: 2 })
+  assert.deepEqual(endEdit.keys, [neighbor, { ...onFrame, curves: undefined, values: { scale: 2 } }])
+  assert.equal(keyAt(shot, shot.start + 0.98, 24), neighbor)
 })
 
 function clips(d: Doc, i: Item) {
