@@ -54,7 +54,7 @@ import {
   span,
   automatic,
 } from './keys'
-import Graph from './Graph'
+import Graph from './CurveGraph'
 import Preview from './Preview'
 import { Presets } from './Presets'
 import './editor.css'

@@ -148,7 +148,10 @@ async function body(req: IncomingMessage) {
   }
   return JSON.parse(s)
 }
-const home = db && homeLogin(process.env.FORMA_HOME_CONFIG)
+const oidc = db && homeLogin(process.env.FORMA_OIDC_CONFIG ?? process.env.FORMA_HOME_CONFIG)
+const oidcOnly = process.env.FORMA_OIDC_ONLY === '1'
+if (oidcOnly && !oidc) throw Error('OIDC-only mode requires FORMA_DATA and FORMA_OIDC_CONFIG')
+const providerName = process.env.FORMA_OIDC_NAME?.trim().slice(0, 60) || 'single sign-on'
 function signIn(res: ServerResponse, name: string) {
   const id = randomBytes(32).toString('hex')
   sessions.set(id, { name, expires: Date.now() + 86400000 })
@@ -178,15 +181,15 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     if (path === '/api/home')
       return reply({
         hosted: !!db,
-        ...(home ? { homeSignIn: true } : {}),
+        ...(oidc ? { homeSignIn: true, providerName, oidcOnly } : {}),
         gated: !!code,
-        signup: canJoin(),
+        signup: !oidcOnly && canJoin(),
         user,
         models: db && user ? models() : [],
       })
     if (!db) return reply({}, 404)
-    if (home && (path === '/auth/oidc/start' || path === '/auth/oidc/callback')) {
-      return home(
+    if (oidc && (path === '/auth/oidc/start' || path === '/auth/oidc/callback')) {
+      return oidc(
         req,
         res,
         (name) => {
@@ -200,6 +203,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     }
     const joining = path === '/api/signup'
     if ((joining || path === '/api/login') && req.method === 'POST') {
+      if (oidcOnly) return reply({ error: 'Use single sign-on to open the studio.' }, 403)
       recent = recent.filter((t) => Date.now() - t < 60000)
       if (recent.length >= 15) return reply({ error: 'Try again in a minute.' }, 429)
       recent.push(Date.now())

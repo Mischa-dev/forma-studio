@@ -1,6 +1,8 @@
 export const home = {
   hosted: false,
   homeSignIn: false,
+  providerName: 'single sign-on',
+  oidcOnly: false,
   gated: false,
   signup: false,
   user: '',
