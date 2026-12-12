@@ -75,6 +75,17 @@ export default function Music() {
       }}
     >
       <Header s={s} />
+      {!s.room && s.saved === 'Save failed' && (
+        <div className="save-recovery" role="alert">
+          <span>Autosave failed. Keep this tab open until you save a copy.</span>
+          <button type="button" onClick={s.retrySave}>
+            Retry save
+          </button>
+          <button type="button" onClick={() => s.saveFile('forma')}>
+            Download .forma
+          </button>
+        </div>
+      )}
       <main>
         <div className="workspace">
           <Arrangement s={s} />

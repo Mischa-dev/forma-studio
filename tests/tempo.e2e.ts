@@ -87,8 +87,26 @@ try {
   await page.locator('.map-summary').waitFor({ state: 'detached' })
   await page.keyboard.press('Control+Shift+z')
   await page.locator('.map-summary').waitFor()
-  await page.reload()
+  // Start reloading immediately. Chromium may have committed the edit, or
+  // ask us to stay. Playwright would otherwise silently choose “Leave”.
+  let stayed = false
+  page.once('dialog', async (d) => {
+    stayed = d.type() === 'beforeunload'
+    await d.dismiss()
+  })
+  try {
+    await page.reload()
+  } catch (e) {
+    if (!stayed) throw e
+  }
+  if (stayed) {
+    await page.locator('.saved[title^="Autosaved"]').waitFor()
+    await page.reload()
+  }
   await page.locator('.map-summary').waitFor()
+  const reopened = await song()
+  assert.deepEqual(reopened.tempos, p.tempos)
+  assert.deepEqual(reopened.meters, p.meters)
   await page.setViewportSize({ width: 360, height: 740 })
   await click('Edit tempo and meter')
   await click('Next point')

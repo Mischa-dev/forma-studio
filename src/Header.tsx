@@ -13,8 +13,9 @@ import {
   History,
   Undo2,
   Redo2,
-  CloudCheck,
+  FileCheck2,
   CloudOff,
+  LoaderCircle,
   Download,
   UserRoundPlus,
   SkipBack,
@@ -195,7 +196,15 @@ export default function Header({ s }: S) {
           className={'saved ' + (s.room ? 'live' : '')}
           title={s.room ? s.status : s.saved === 'Saved' ? 'Autosaved on this device' : s.saved}
         >
-          {s.saved === 'Save failed' ? <CloudOff /> : s.room ? <Users /> : <CloudCheck />}
+          {s.room ? (
+            <Users />
+          ) : s.saved === 'Save failed' ? (
+            <CloudOff />
+          ) : s.saved === 'Saved' ? (
+            <FileCheck2 />
+          ) : (
+            <LoaderCircle />
+          )}
         </span>
       </div>
       <div className="transport">

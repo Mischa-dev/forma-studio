@@ -249,6 +249,25 @@ header {
 .saved svg {
   width: 17px;
 }
+.save-recovery {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 12px;
+  background: #382b22;
+  color: #ffdfb8;
+  font-size: 12px;
+}
+.save-recovery span {
+  margin-right: auto;
+}
+.save-recovery button {
+  min-height: 34px;
+  padding-inline: 10px;
+  background: #ffffff12;
+}
 .saved.live,
 .show-ai {
   color: var(--lime);
