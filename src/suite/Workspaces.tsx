@@ -43,7 +43,8 @@ export function Tiles({
 }) {
   function go(app: Workspace, fresh = false) {
     if (locked) {
-      document.querySelector<HTMLInputElement>('.welcome-entry input')?.focus()
+      const target = home.oidcOnly ? '.welcome-entry button' : '.welcome-entry input'
+      document.querySelector<HTMLElement>(target)?.focus()
       return
     }
     if (choose) {

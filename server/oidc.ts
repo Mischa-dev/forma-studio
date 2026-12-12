@@ -59,7 +59,7 @@ export function homeLogin(file: string | undefined) {
     const fail = () => {
       res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' })
       res.end(
-        '<title>Sign in</title><p>Home could not sign you in. Use your existing account or ask the owner to check your access.</p><a href="/">Back to sign in</a>',
+        '<title>Sign in</title><p>Single sign-on failed. Ask the studio owner to check your access.</p><a href="/">Back to sign in</a>',
       )
     }
     try {

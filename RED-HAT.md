@@ -23,7 +23,7 @@ The installer pulls Node 24, copies the prebuilt website and server, and starts 
 
 ## Upgrade an existing installation
 
-Use the same Linux account. Wait for all edits to save and ask everyone to close the app. Keep the previous installer. Stop the service and make a private backup of the **entire** data directory, including media, plus the separate settings. Save any external Home identity configuration and custom Quadlet settings separately.
+Use the same Linux account. Wait for all edits to save and ask everyone to close the app. Keep the previous installer. Stop the service and make a private backup of the **entire** data directory, including media, plus the separate settings. Save any external OpenID Connect configuration and custom Quadlet settings separately.
 
 ```bash
 umask 077
@@ -34,7 +34,7 @@ cp -a "$HOME/.config/forma/server.env" "$backup/"
 cp -a "$HOME/.config/containers/systemd/forma.container" "$backup/"
 ```
 
-Extract the new release in a fresh folder, then run `bash forma-host.sh install` from **Forma Studio**. This refreshes the app and Quadlet and reuses the existing data and server.env. Keep any custom volume mappings or service overrides in place, including access to a configured Home file. Avoid running **gate** again unless changing the origin or code. The first startup adds tables for the new workspaces. Confirm gated mode, sign in on each account, reopen a saved song, share a new folder and check both editing and revocation after a restart. For rollback, stop the service and restore the matched backup and old app together. Keep a separate copy of any newer edits first.
+Extract the new release in a fresh folder, then run `bash forma-host.sh install` from **Forma Studio**. This refreshes the app and Quadlet and reuses the existing data and server.env. Keep any custom volume mappings or service overrides in place, including access to a configured OpenID Connect file. Avoid running **gate** again unless changing the origin or code. The first startup adds tables for the new workspaces. Confirm gated mode, sign in on each account, reopen a saved song, share a new folder and check both editing and revocation after a restart. For rollback, stop the service and restore the matched backup and old app together. Keep a separate copy of any newer edits first.
 
 ## Get a browser link
 
@@ -104,10 +104,12 @@ HOST=127.0.0.1 node studio.mjs
 
 Repeat the account step for the second user. Without FORMA_DATA the original temporary room mode is active, without a login or the paid model endpoints. The Mac and Windows launchers use that temporary mode by default.
 
-## Optional Home sign-in
+## Optional OpenID Connect sign-in
 
-Use a confidential OpenID Connect client with an exact HTTPS redirect URI at `/auth/oidc/callback` on this app's origin. Enable authorization code and S256 PKCE. Set `FORMA_HOME_CONFIG` to the path of a private JSON file readable only by the app service, outside of all served folders. With that variable unset the regular login screen stays unchanged.
+Use a confidential OpenID Connect client with an exact HTTPS redirect URI at `/auth/oidc/callback` on this app's origin. Enable authorization code and S256 PKCE. Set `FORMA_OIDC_CONFIG` (previously `FORMA_HOME_CONFIG`) to the path of a private JSON file readable only by the app service, outside of all served folders. With that variable unset the regular login screen stays unchanged.
 
 The file needs `issuer` (the exact HTTPS issuer URL), `origin` (this app's HTTPS origin without a trailing slash), `clientId`, `clientSecret`, and `accounts` (an object mapping each approved issuer subject to the exact, existing studio username). Keep one subject per account. Require separate confirmation of ownership before adding any mapping. Protect the file as a secret and never commit it.
 
-Restart after changing mappings. By default an unknown subject cannot create or claim an account. On a private issuer, set the boolean `allowMembers` to true to let every member create a separate local identity on first use, independent of the two invite-code slots. Anyone admitted to that issuer can join the studio, including access to legacy shared projects. Never enable this with a public issuer. Matching names never grant an existing account. New projects remain private until shared. Existing passwords still work. Remove the setting and restart to turn off Home login. Existing sessions follow the app's usual lifetime, so revoke them separately when removing access.
+Restart after changing mappings. By default an unknown subject cannot create or claim an account. On a private issuer, set the boolean `allowMembers` to true to let every member create a separate local identity on first use, independent of the two invite-code slots. Anyone admitted to that issuer can join the studio, including access to legacy shared projects. Never enable this with a public issuer. Matching names never grant an existing account. New projects remain private until shared. Local sign-in stays available by default.
+
+Set `FORMA_OIDC_NAME` for the provider label. To require that provider, set `FORMA_OIDC_ONLY=1` after verifying account links. This disables both local login and code-based registration on the server, preserving stored accounts for rollback. Restart to apply changes. Unset the requirement before removing the provider. Existing sessions follow the app's usual lifetime, so revoke them separately when removing access.
