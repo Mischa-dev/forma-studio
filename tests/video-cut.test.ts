@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { blank, item, nano, type Doc, type Source, type Item, docSchema } from '../src/suite/model'
 import { editRange, freeze, insertTime, roll, rollPair } from '../src/video/edits'
-import { atValue, end, sourceTime, tween } from '../src/video/timeline'
+import { atValue, end, keyAt, modify, setKey, sourceTime, tween } from '../src/video/timeline'
 function s() {
   const d = blank('video')
   const src: Source = {
@@ -43,6 +43,48 @@ function s() {
   docSchema.parse(d)
   return { d, src, shot, song, title, locked }
 }
+test('Exact keyframe seeks retain subframe times without changing frame snapping', () => {
+  const { shot } = s()
+  const key = { id: nano(), at: 0.5, ease: 'linear' as const, values: { x: 4 } }
+  const next = { ...key, id: nano(), at: 0.52 }
+  shot.keys = [key]
+  assert.equal(keyAt(shot, shot.start + 0.5, 25), key)
+  const edited = setKey(shot, shot.start + 0.5, 25, { x: 5 })
+  assert.deepEqual(
+    edited.keys?.map(({ id, at, values }) => [id, at, values.x]),
+    [[key.id, 0.5, 5]],
+  )
+  shot.keys = [key, next]
+  assert.equal(keyAt(shot, shot.start + 0.5, 25), key)
+  assert.equal(keyAt(shot, shot.start + 0.515, 25), next)
+
+  const neighbor = { ...key, at: 0.98 }
+  const onFrame = { ...next, at: 1, values: { scale: 1 } }
+  shot.keys = [neighbor, onFrame]
+  const endEdit = setKey(shot, shot.start + 1.018, 24, { scale: 2 })
+  assert.deepEqual(endEdit.keys, [neighbor, { ...onFrame, curves: undefined, values: { scale: 2 } }])
+  assert.equal(keyAt(shot, shot.start + 0.98, 24), neighbor)
+})
+
+test('Editing between neighboring keys follows the playhead on an off-grid clip', () => {
+  const { shot } = s()
+  shot.start = 3.015
+  const hold = { id: nano(), at: 0.98, ease: 'hold' as const, values: { x: 70 } }
+  const scale = { id: nano(), at: 1, ease: 'linear' as const, values: { scale: 1 } }
+  shot.keys = [hold, scale]
+  // 4.000 on the project ruler is 0.985 in this clip. The pop-in key at
+  // 1.000 shares the frame but does not control the held position here.
+  const edited = modify(shot, { x: 90 }, 4, 24, false)
+  assert.equal(tween(edited, 4).x, 90)
+  assert.equal(edited.keys?.[0].values.x, 90)
+  assert.deepEqual(edited.keys?.[1], scale)
+  shot.start = 2.995
+  const later = modify(shot, { x: 92 }, 4, 24, false)
+  assert.equal(tween(later, 4).x, 92)
+  assert.deepEqual(later.keys?.[0], hold)
+  assert.deepEqual(later.keys?.[1].values, { scale: 1, x: 92 })
+})
+
 function clips(d: Doc, i: Item) {
   docSchema.parse(d)
   return d.items.filter((v) => v.name === i.name).sort((a, b) => a.start - b.start)

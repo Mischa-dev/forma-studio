@@ -47,7 +47,17 @@ import { Files, receive } from './storage'
 import { Session, useDoc } from './session'
 import { type WorkProps, Workbench, type DialogName } from './workbench'
 import { Switcher, route } from './Workspaces'
-import { type Command, Help, Popup, IconButton, Modal, SearchCommands, cx, useHotkeys } from './widgets'
+import {
+  type Command,
+  Help,
+  Popup,
+  IconButton,
+  Modal,
+  SearchCommands,
+  cx,
+  saveField,
+  useHotkeys,
+} from './widgets'
 import { Shelf } from './Shelf'
 import { Resize } from './ImageOutput'
 import { ProjectForm, Rename, Share, Versions, openArchive, saveArchive } from './Projects'
@@ -365,6 +375,24 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
     <div
       className={cx('suite', 'suite-' + kind, drag && 's-drag')}
       style={{ '--accent': accent } as CSSProperties}
+      onKeyDownCapture={(e) => {
+        // Validate before the field handles the key. An invalid draft must
+        // stay editable, not be cleared or reported as saved.
+        const field = saveField(e.nativeEvent)
+        if (!field) return
+        if (e.repeat || busy || dialog || document.querySelector('dialog[open]')) e.preventDefault()
+        else if (field.getAttribute('aria-invalid') === 'true' || (field.required && !field.value.trim())) {
+          e.preventDefault()
+          s.tell('Finish the value in this field before saving.')
+        }
+      }}
+      onKeyDown={(e) => {
+        // Flush only after numeric and inline-name fields commit, without
+        // blurring them: Delete must still edit text, not remove a layer.
+        if (!saveField(e.nativeEvent)) return
+        e.preventDefault()
+        saveNow()
+      }}
       onDragOver={(e) => {
         e.preventDefault()
         if (e.dataTransfer.types.includes('Files')) dragging(true)

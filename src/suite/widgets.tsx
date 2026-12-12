@@ -12,6 +12,62 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
 import { clamp, round } from './model'
 import { projectShortcut, useButtonPanel } from './useButtonPanel'
+
+/** Recognize a project save without taking over ordinary editing shortcuts.
+ * Num also appears in Music; its separate keyboard handler stays in charge there.
+ */
+export function saveField(e: KeyboardEvent) {
+  if (e.defaultPrevented || !projectShortcut(e) || e.key.toLowerCase() !== 's') return
+  const el = e.target
+  if (
+    (el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLSelectElement) &&
+    el.closest('.suite')
+  )
+    return el
+}
+
+export function InlineName({
+  label,
+  value,
+  maxLength,
+  set,
+  close,
+}: {
+  label: string
+  value: string
+  maxLength: number
+  set: (name: string) => void
+  close: () => void
+}) {
+  function commit(input: HTMLInputElement) {
+    const name = input.value.trim()
+    if (name && name !== value) set(name)
+  }
+  return (
+    <input
+      aria-label={label}
+      autoFocus
+      required
+      maxLength={maxLength}
+      onFocus={(e) => e.target.select()}
+      defaultValue={value}
+      onBlur={(e) => {
+        commit(e.currentTarget)
+        close()
+      }}
+      onKeyDown={(e) => {
+        if (saveField(e.nativeEvent)) commit(e.currentTarget)
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          e.currentTarget.value = value
+          e.currentTarget.blur()
+        }
+      }}
+    />
+  )
+}
 export type Command = {
   id?: string
   name: string
@@ -160,6 +216,7 @@ export function Color({
   compact?: boolean
 }) {
   const [input, change] = useState<string>()
+  const validHex = /^#?[\da-f]{6}$/i
   const picker = (
     <input
       title={label}
@@ -177,13 +234,14 @@ export function Color({
         {picker}
         <input
           className="s-hex"
+          aria-invalid={input !== undefined && !validHex.test(input)}
           value={input ?? value.toUpperCase()}
           maxLength={7}
           aria-label={label + ' hex'}
           onChange={(e) => {
             const v = e.target.value
             change(v)
-            if (/^#?[\da-f]{6}$/i.test(v)) set('#' + v.replace('#', ''))
+            if (validHex.test(v)) set('#' + v.replace('#', ''))
           }}
           onBlur={() => change(undefined)}
           onKeyDown={(e) => {
@@ -247,9 +305,10 @@ export function Num({
   caption,
 }: NumProps) {
   const [draft, write] = useState<string>()
+  const invalid = draft !== undefined && (!draft.trim() || !Number.isFinite(+draft))
   const valid = (v: number) => clamp(round(v, 5), min, max)
   function commit() {
-    if (draft !== undefined && draft.trim() && Number.isFinite(+draft)) set(valid(+draft))
+    if (draft !== undefined && !invalid) set(valid(+draft))
     write(undefined)
   }
   return (
@@ -269,11 +328,13 @@ export function Num({
         aria-label={label}
         type="text"
         inputMode="decimal"
+        aria-invalid={invalid}
         value={draft ?? String(round(value, step < 0.01 ? 4 : step < 1 ? 2 : 1))}
         onFocus={(e) => e.target.select()}
         onChange={(e) => write(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
+          if (saveField(e.nativeEvent)) commit()
           if (e.key === 'Enter') e.currentTarget.blur()
           if (e.key === 'Escape') {
             write(undefined)
