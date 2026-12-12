@@ -8,6 +8,7 @@ import {
 } from 'react'
 import {
   ChartNoAxesColumn,
+  ChartSpline,
   ChevronDown,
   ChevronUp,
   Focus,
@@ -23,6 +24,7 @@ import { meter } from './conductor'
 import { quantizedStart } from './regions'
 import { BarGrid } from './BarGrid'
 import OctaveDialog from './OctaveDialog'
+import VelocityDialog from './VelocityDialog'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
 import { drag } from './utils'
@@ -69,6 +71,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const [ghost, setGhost] = useState<{ start: number; pitch: number }>()
   const [center, setCenter] = useState(0)
   const [layering, setLayering] = useState(false)
+  const [shaping, setShaping] = useState(false)
   const fitOnce = useRef<Note[] | undefined>(undefined)
   const chosen = new Set(selected)
   const notes = (preview ? apply(clip.notes, preview) : clip.notes).filter((n) => n.start < clip.duration)
@@ -337,6 +340,13 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   }
   function shortcut(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest('dialog')) return
+    // Space activates a focused control, not the transport. Returning from
+    // a phrase preview must not leave Delete armed on the selected notes.
+    if (e.target instanceof HTMLButtonElement && [' ', 'Enter', 'Delete', 'Backspace'].includes(e.key)) {
+      if (e.key === 'Delete' || e.key === 'Backspace') e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     if (
       e.target instanceof HTMLInputElement &&
       (e.key.startsWith('Arrow') || e.key === 'Backspace' || e.key === 'Delete')
@@ -639,9 +649,18 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
           </div>
           {lane && (
             <div className="pr-lane" style={{ height: laneHeight }}>
-              <div className="pr-lane-label" title="Drag a velocity bar up or down">
-                VEL
-              </div>
+              <button
+                type="button"
+                aria-label="Shape velocities"
+                className="pr-lane-label"
+                aria-haspopup="dialog"
+                title="Shape velocities · drag individual bars up or down"
+                disabled={!notes.length || s.recording || !!s.busy || !!preview}
+                onClick={() => setShaping(true)}
+              >
+                <ChartSpline size={15} />
+                Shape
+              </button>
               <div className="pr-levels">
                 {bars}
                 {notes.map((n) => (
@@ -660,6 +679,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
           )}
         </div>
       </div>
+      {shaping && <VelocityDialog s={s} clip={clip} selected={group} close={() => setShaping(false)} />}
       {layering && (
         <OctaveDialog
           s={s}

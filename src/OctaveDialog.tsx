@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Play, Square } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Modal } from './suite/widgets'
-import { audition } from './midiPreview'
+import { PhrasePreview } from './PhrasePreview'
 import { noteName, type Clip, type Note } from './model'
 import { octaveDraft, roomForLayer, samePhrase, type LayerOptions } from './octave'
 import type { S } from './ui'
 import './suite/workspace.css'
-import './octave.css'
 
 type Props = S & {
   clip: Clip
@@ -68,56 +66,16 @@ export default function OctaveDialog({ s, clip, selected, step, division, close 
     track.instrument === 'drums' ||
     track.mapping?.mode === 'slice'
   const full = !roomForLayer(project, clip, layer.length)
-  const [playing, play] = useState<'' | 'Original' | 'Layered'>('')
   const [message, report] = useState('')
-  const cancel = useRef<(() => void) | null>(null)
-  const cursor = useRef<HTMLDivElement>(null)
   const unavailable = changed || s.recording || !!s.busy
   const none = !layer.length || draft.collision
-  function stop() {
-    cancel.current?.()
-    cancel.current = null
-    play('')
-    if (cursor.current) cursor.current.style.left = '0%'
-  }
-  useEffect(() => () => cancel.current?.(), [])
-  useEffect(() => {
-    if (s.playing || unavailable) stop()
-  }, [s.playing, unavailable])
+  const after = useMemo(() => (none ? [] : [...phrase, ...layer]), [none, phrase, layer])
   function update(patch: Partial<LayerOptions>) {
-    stop()
     report('')
     set({ ...q, ...patch })
   }
-  function listen(side: 'Original' | 'Layered') {
-    stop()
-    report('')
-    if (playing === side) return
-    if (s.playing) s.stop(false, false)
-    play(side)
-    try {
-      cancel.current = audition(
-        project,
-        track,
-        { ...base.clip, duration: graph.end },
-        side === 'Original' ? before : [...phrase, ...layer],
-        graph.first,
-        (beat) => {
-          if (cursor.current) cursor.current.style.left = (100 * (beat - graph.first)) / graph.span + '%'
-        },
-        (error) => {
-          stop()
-          if (error) report('Could not play this preview. Check your audio output.')
-        },
-      )
-    } catch {
-      stop()
-      report('Could not play this preview. Check your audio output.')
-    }
-  }
   const stale = 'This phrase changed. Reopen Octave layer to hear the latest notes.'
   function apply() {
-    stop()
     const p = s.current.current
     const t = p.tracks.find((x) => x.id === base.trackId)
     const live = t?.clips.find((x) => x.id === base.clip.id)
@@ -153,43 +111,31 @@ export default function OctaveDialog({ s, clip, selected, step, division, close 
       cls="oct-modal"
       close={() => close()}
     >
-      <div className="oct-preview">
-        <div className="oct-legend">
-          <span>{before.length === 1 ? noteName(before[0].pitch) : before.length + ' notes'}</span>
-          <span>{layer.length === 1 ? noteName(layer[0].pitch) : layer.length + ' copies'}</span>
-        </div>
-        <div className="oct-graph">
-          <svg
-            viewBox="0 0 1000 100"
-            role="img"
-            aria-label="Original pitches and proposed octave layer"
-            preserveAspectRatio="none"
-          >
-            <path strokeWidth={graph.height} d={graph.notes} stroke="var(--color)" />
-            <path strokeWidth={graph.height} d={graph.layer} stroke="var(--lime)" />
-          </svg>
-          <div ref={cursor} hidden={!playing} />
-        </div>
-        <div className="oct-listen">
-          {(['Original', 'Layered'] as const).map((side) => (
-            <button
-              className="s-secondary"
-              type="button"
-              key={side}
-              aria-pressed={playing === side}
-              disabled={unavailable || !before.length || (side === 'Layered' && none)}
-              onClick={() => listen(side)}
-            >
-              {playing === side ? (
-                <Square size={12} fill="currentColor" />
-              ) : (
-                <Play size={12} fill="currentColor" />
-              )}
-              {side}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PhrasePreview
+        s={s}
+        clip={base.clip}
+        before={before}
+        after={after}
+        first={graph.first}
+        end={graph.end}
+        unavailable={unavailable}
+        comparison="Layered"
+        report={report}
+        legend={[
+          before.length === 1 ? noteName(before[0].pitch) : before.length + ' notes',
+          layer.length === 1 ? '1 copy' : layer.length + ' copies',
+        ]}
+      >
+        <svg
+          viewBox="0 0 1000 100"
+          role="img"
+          aria-label="Original pitches and proposed octave layer"
+          preserveAspectRatio="none"
+        >
+          <path strokeWidth={graph.height} d={graph.notes} stroke="var(--color)" />
+          <path strokeWidth={graph.height} d={graph.layer} stroke="var(--lime)" />
+        </svg>
+      </PhrasePreview>
       <div className="oct-fields s-form">
         <label>
           Octave
