@@ -1,0 +1,653 @@
+import { z } from 'zod'
+
+import { developmentSchema } from '../photo/develop/profile'
+import { jobList, priority, due } from '../board/planner/schema'
+import { repairs } from '../repair/model'
+export const kinds = ['photo', 'video', 'board'] as const
+export type Kind = (typeof kinds)[number]
+export type Workspace = Kind | 'studio'
+export const names = { studio: 'Music', photo: 'Photo', video: 'Video', board: 'Boards' }
+export const accents = { studio: '#c0fa69', photo: '#ffac86', video: '#af9aff', board: '#79d4f6' }
+export const nano = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
+export const validID = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s)
+export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+export const round = (n: number, places = 3) => Number(n.toFixed(places))
+export const blends = [
+  'source-over',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+  'color-dodge',
+  'color-burn',
+  'hard-light',
+  'soft-light',
+  'difference',
+  'exclusion',
+  'hue',
+  'saturation',
+  'color',
+  'luminosity',
+  'lighter',
+] as const
+export const fonts = [
+  'Inter Variable',
+  'Space Grotesk Variable',
+  'Anton',
+  'Bodoni Moda Variable',
+  'IBM Plex Mono',
+  'Georgia',
+  'Arial',
+  'Impact',
+  'Times New Roman',
+  'Verdana',
+  'Courier New',
+  'serif',
+  'monospace',
+] as const
+export const motions = [
+  'spectrum',
+  'wave',
+  'pulse',
+  'orbit',
+  'ribbon',
+  'particles',
+  'bars',
+  'timecode',
+  'countdown',
+] as const
+export const transitions = ['none', 'fade', 'wipe', 'slide', 'rise', 'zoom', 'iris', 'blur'] as const
+export const builtins = {
+  afterglow: '/art/afterglow.png',
+  signal: '/art/signal.ogg',
+  drift: '/art/drift.webm',
+}
+const num = (a: number, b: number) => z.number().min(a).max(b)
+const seconds = num(0, 86400),
+  unit = num(0, 1)
+const coordinate = num(-1000000, 1000000)
+const length = num(0.001, 1000000)
+const hex = z.string().regex(/^#[a-fA-F0-9]{6}$/)
+const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
+const name = z.string().max(256)
+const point = z.object({ x: coordinate, y: coordinate, p: unit.optional() })
+const strokeSchema = z.object({
+  id,
+  color: hex,
+  size: num(0.05, 4000),
+  opacity: unit,
+  softness: unit,
+  mode: z.enum(['paint', 'erase', 'hide', 'show', 'clone']),
+  points: z.array(point).min(1).max(30000),
+  offsetX: coordinate.optional(),
+  offsetY: coordinate.optional(),
+})
+const ratio = num(-100, 100)
+const triple = z.tuple([ratio, ratio, ratio])
+export const cubeSize = 17
+export const toneBands = ['lowTone', 'midTone', 'highTone'] as const
+export const hueFamilies = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'violet', 'magenta'] as const
+export const gradeSchema = z
+  .object({
+    lowTone: triple,
+    midTone: triple,
+    highTone: triple,
+    hues: z.partialRecord(z.enum(hueFamilies), triple),
+    lut: z.object({
+      name: z.string().max(100),
+      rgb: z
+        .string()
+        .length(cubeSize ** 3 * 8)
+        .regex(/^[a-zA-Z0-9+/]+$/),
+    }),
+    lutMix: num(0, 100),
+    exposure: num(-4, 4),
+    brightness: num(-100, 100),
+    contrast: num(-100, 100),
+    saturation: num(-100, 150),
+    hue: num(-180, 180),
+    warmth: num(-100, 100),
+    tint: num(-100, 100),
+    highlights: num(-100, 100),
+    shadows: num(-100, 100),
+    blacks: num(-100, 100),
+    whites: num(-100, 100),
+    vibrance: num(-100, 100),
+    fade: num(0, 100),
+    grain: num(0, 100),
+    vignette: num(-100, 100),
+    blur: num(0, 80),
+    sharpen: num(0, 100),
+    split: num(-80, 80),
+    pixelate: num(0, 150),
+    posterize: num(0, 32),
+    solarize: num(0, 100),
+    sepia: num(0, 100),
+    invert: num(0, 100),
+    mono: num(0, 100),
+    // Curves are piecewise linear, in normalised input and output space.
+    curve: z.array(z.tuple([unit, unit])).max(32),
+    redCurve: z.array(z.tuple([unit, unit])).max(32),
+    greenCurve: z.array(z.tuple([unit, unit])).max(32),
+    blueCurve: z.array(z.tuple([unit, unit])).max(32),
+    key: hex,
+    tolerance: num(0, 100),
+    softness: num(0, 100),
+    spill: num(0, 100),
+  })
+  .partial()
+export const warpSize = 97
+const meshBytes = warpSize * warpSize * 4
+const uv = z.tuple([unit, unit])
+const warpSchema = z.object({
+  corners: z.tuple([uv, uv, uv, uv]).optional(),
+  rectify: z.boolean().optional(),
+  lens: num(-0.8, 0.8).optional(),
+  zoom: num(0.5, 2).optional(),
+  field: z
+    .string()
+    .length(4 * Math.ceil(meshBytes / 3))
+    .regex(/^[A-Za-z0-9+/]+==$/)
+    .optional(),
+})
+export type Warp = z.infer<typeof warpSchema>
+export const linearChannels = ['x', 'y', 'w', 'h', 'rotation', 'opacity', 'scale', 'volume'] as const
+export type Channel = (typeof linearChannels)[number]
+const simpleEase = z.enum(['linear', 'smooth', 'in', 'out', 'hold'])
+// Bezier handles are stored on an outgoing segment. Time is a fraction of
+// its duration. The value is an offset from that handle's endpoint.
+const handle = z.tuple([unit, num(-2000000, 2000000)])
+const curve = z.union([
+  z.object({ mode: simpleEase }),
+  z.object({ mode: z.literal('bezier'), a: handle, b: handle }).refine((v) => v.a[0] <= v.b[0]),
+])
+export type Curve = z.infer<typeof curve>
+const keys = z.object({
+  id,
+  at: seconds,
+  ease: simpleEase,
+  curves: z.partialRecord(z.enum(linearChannels), curve).optional(),
+  values: z
+    .object({
+      x: coordinate,
+      y: coordinate,
+      w: length,
+      h: length,
+      rotation: num(-36000, 36000),
+      opacity: unit,
+      scale: num(0.001, 100),
+      volume: num(0, 4),
+    })
+    .partial(),
+})
+export const mediaMimes = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'image/bmp',
+  'video/mp4',
+  'video/webm',
+  'video/ogg',
+  'video/quicktime',
+  'video/x-m4v',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/wav',
+  'audio/ogg',
+  'audio/webm',
+  'audio/aac',
+  'audio/flac',
+  'audio/x-m4a',
+])
+const projectRef = z.object({
+  id: z.string().regex(/^[a-f0-9]{32}$/),
+  kind: z.enum(['studio', ...kinds]),
+  version: z.int().nonnegative(),
+  mode: z.enum(['image', 'movie', 'frame', 'mix']),
+  at: seconds.optional(),
+  beats: z.tuple([num(0, 32768), num(0, 32768)]).optional(),
+})
+export type Reference = z.infer<typeof projectRef>
+const sourceSchema = z.object({
+  project: projectRef.optional(),
+  id: z.string().regex(/^[a-f0-9]{32}$/),
+  name,
+  mime: z.string().refine((m) => mediaMimes.has(m)),
+  bytes: z.int().min(0).max(2147483648),
+  width: z.int().min(0).max(65536),
+  height: z.int().min(0).max(65536),
+  duration: seconds,
+  builtin: z.enum(['afterglow', 'signal', 'drift']).optional(),
+  hasAudio: z.boolean().optional(),
+  peaks: z.array(unit).max(4096).optional(),
+})
+const soundSchema = z
+  .object({
+    bypass: z.boolean(),
+    highPass: num(0, 400),
+    low: num(-18, 18),
+    presence: num(-18, 18),
+    frequency: num(160, 9500),
+    air: num(-18, 18),
+    width: num(0, 2),
+    expander: num(-78, 0),
+    deEss: unit,
+    threshold: num(-60, 0),
+    ratio: num(1, 20),
+    attack: num(1, 120),
+    release: num(20, 900),
+    makeup: num(-18, 18),
+    duckBy: id,
+    duck: num(0, 42),
+    trigger: num(-64, -6),
+    recovery: num(25, 1800),
+    onset: num(2, 200),
+  })
+  .partial()
+export type SoundShape = z.infer<typeof soundSchema>
+const trackSchema = z.object({
+  sound: soundSchema.optional(),
+  id,
+  name,
+  type: z.enum(['audio', 'picture', 'title']),
+  locked: z.boolean(),
+  mute: z.boolean(),
+  solo: z.boolean(),
+  volume: num(0, 4),
+  pan: num(-1, 1),
+  color: hex,
+})
+export const framings = [
+  'Unspecified',
+  'Extreme wide',
+  'Wide',
+  'Full',
+  'Medium',
+  'Close-up',
+  'Extreme close-up',
+  'Over shoulder',
+  'POV',
+  'Detail',
+  'Top down',
+] as const
+export const movements = [
+  'Static',
+  'Push in',
+  'Pull out',
+  'Pan left',
+  'Pan right',
+  'Tilt up',
+  'Tilt down',
+  'Track',
+  'Handheld',
+  'Orbit',
+] as const
+export const shotStatus = ['Planned', 'Ready', 'Filmed', 'Approved', 'Reshoot'] as const
+const shotSchema = z
+  .object({
+    due,
+    priority,
+    framing: z.enum(framings),
+    movement: z.enum(movements),
+    status: z.enum(shotStatus),
+    direction: z.string().max(4000),
+    dialogue: z.string().max(2000),
+    location: z.string().max(120),
+    owner: z.string().max(100),
+    lens: z.string().max(60),
+    take: z.string().max(140),
+  })
+  .partial()
+export type Shot = z.infer<typeof shotSchema>
+export const windowShapes = ['Ellipse', 'Box', 'Polygon'] as const
+export const windowEffects = [
+  'Blur',
+  'Mosaic',
+  'Spotlight',
+  'Color',
+  'Light',
+  'Mono',
+  'Cutout',
+  'Track only',
+] as const
+const windowKey = z.object({
+  at: seconds,
+  x: num(-2, 3),
+  y: num(-2, 3),
+  w: num(0.001, 4),
+  h: num(0.001, 4),
+  angle: num(-36000, 36000),
+})
+const windowSchema = z.object({
+  id,
+  name,
+  shape: z.enum(windowShapes),
+  effect: z.enum(windowEffects),
+  strength: unit,
+  feather: unit,
+  invert: z.boolean().optional(),
+  disabled: z.boolean().optional(),
+  color: hex.optional(),
+  points: z.array(uv).min(3).max(48).optional(),
+  keys: z.array(windowKey).min(1).max(4096),
+})
+export type WindowKey = z.infer<typeof windowKey>
+export type MaskWindow = z.infer<typeof windowSchema>
+export const lyricModes = ['Plain', 'Word', 'Sweep', 'Trail', 'Reveal'] as const
+const lyricSchema = z.object({
+  mode: z.enum(lyricModes),
+  color: hex,
+  times: z.array(unit).max(4096).optional(),
+  span: z.tuple([unit, unit]).optional(),
+})
+export type Lyrics = z.infer<typeof lyricSchema>
+// Cubic anchors use the same unscaled, top-left coordinate system as paint.
+// Handles are absolute so arbitrary affine transforms preserve the curve.
+const anchor = z.object({
+  x: coordinate,
+  y: coordinate,
+  in: point.optional(),
+  out: point.optional(),
+  smooth: z.boolean().optional(),
+})
+const contour = z.object({ nodes: z.array(anchor).min(1).max(12000), closed: z.boolean() })
+const ink = z.object({
+  kind: z.enum(['Linear', 'Radial']),
+  a: point,
+  b: point,
+  stops: z
+    .array(z.object({ pos: unit, color: hex, alpha: unit }))
+    .min(2)
+    .max(32),
+})
+export type Anchor = z.infer<typeof anchor>
+export type Contour = z.infer<typeof contour>
+export type Ink = z.infer<typeof ink>
+export const itemSchema = z.object({
+  develop: developmentSchema.optional(),
+  contours: z
+    .array(contour)
+    .min(1)
+    .max(1200)
+    .refine((rows) => rows.reduce((n, p) => n + p.nodes.length, 0) <= 12000)
+    .optional(),
+  rule: z.enum(['nonzero', 'evenodd']).optional(),
+  join: z.enum(['round', 'bevel', 'miter']).optional(),
+  cap: z.enum(['round', 'butt', 'square']).optional(),
+  dash: z.array(num(0, 100000)).max(64).optional(),
+  dashOffset: coordinate.optional(),
+  ink: ink.optional(),
+  strokeInk: ink.optional(),
+  fillAlpha: unit.optional(),
+  strokeAlpha: unit.optional(),
+  lettering: z
+    .object({ offset: unit, rise: num(-32768, 32768), reverse: z.boolean(), fit: z.boolean() })
+    .optional(),
+  lyrics: lyricSchema.optional(),
+  repair: repairs.optional(),
+  id,
+  name,
+  type: z.enum([
+    'image',
+    'video',
+    'audio',
+    'text',
+    'shape',
+    'draw',
+    'path',
+    'adjust',
+    'motion',
+    'note',
+    'tasks',
+    'palette',
+    'link',
+    'frame',
+    'caption',
+  ]),
+  x: coordinate,
+  y: coordinate,
+  w: length,
+  h: length,
+  rotation: num(-36000, 36000),
+  scale: num(0.001, 100),
+  opacity: unit,
+  locked: z.boolean(),
+  hidden: z.boolean(),
+  blend: z.enum(blends),
+  flipX: z.boolean().optional(),
+  flipY: z.boolean().optional(),
+  color: hex,
+  strokeColor: hex.optional(),
+  fill: z.boolean().optional(),
+  outline: num(0, 1024).optional(),
+  radius: num(0, 10000).optional(),
+  shadow: num(0, 1000).optional(),
+  shadowColor: hex.optional(),
+  shadowX: coordinate.optional(),
+  shadowY: coordinate.optional(),
+  shape: z
+    .enum(['box', 'ellipse', 'star', 'triangle', 'line', 'arrow', 'diamond', 'polygon', 'gradient'])
+    .optional(),
+  text: z.string().max(32000).optional(),
+  font: z.enum(fonts).optional(),
+  size: num(1, 8192).optional(),
+  weight: num(100, 1000).optional(),
+  italic: z.boolean().optional(),
+  align: z.enum(['left', 'center', 'right']).optional(),
+  tracking: num(-1024, 1024).optional(),
+  leading: num(0.5, 4).optional(),
+  underline: z.boolean().optional(),
+  textBox: hex.optional(),
+  windows: z.array(windowSchema).max(12).optional(),
+  cutout: z
+    .object({
+      marks: z
+        .array(z.object({ keep: z.boolean(), radius: num(0.001, 0.2), path: z.array(uv).min(1).max(8000) }))
+        .max(512),
+      bias: ratio,
+      grow: num(-32, 32),
+      detail: num(0, 100),
+    })
+    .optional(),
+  maskSource: id.optional(),
+  maskFeather: num(0, 256).optional(),
+  maskDensity: unit.optional(),
+  strokes: z.array(strokeSchema).max(20000).optional(),
+  maskInverted: z.boolean().optional(),
+  maskDisabled: z.boolean().optional(),
+  path: z.array(point).max(12000).optional(),
+  closed: z.boolean().optional(),
+  smooth: z.boolean().optional(),
+  arrow: z.boolean().optional(),
+  source: id.optional(),
+  fit: z.enum(['contain', 'cover', 'stretch']).optional(),
+  sourceRect: z.tuple([unit, unit, unit, unit]).optional(),
+  warp: warpSchema.optional(),
+  grade: gradeSchema.optional(),
+  group: id.optional(),
+  groupName: name.optional(),
+  clipBelow: z.boolean().optional(),
+  gradientAngle: num(-360, 360).optional(),
+  start: seconds,
+  duration: num(0.001, 86400),
+  lane: id.optional(),
+  offset: seconds,
+  speed: num(0.05, 16),
+  volume: num(0, 4),
+  pan: num(-1, 1).optional(),
+  muted: z.boolean().optional(),
+  fadeIn: seconds.optional(),
+  fadeOut: seconds.optional(),
+  transitionIn: z.enum(transitions).optional(),
+  transitionOut: z.enum(transitions).optional(),
+  audioIn: seconds.optional(),
+  audioOut: seconds.optional(),
+  keys: z.array(keys).max(4096).optional(),
+  motion: z.enum(motions).optional(),
+  density: num(1, 512).optional(),
+  intensity: num(0, 10).optional(),
+  rate: num(-10, 10).optional(),
+  jobs: jobList.optional(),
+  colors: z.array(hex).max(64).optional(),
+  checks: z.array(z.boolean()).max(1000).optional(),
+  url: z.string().max(2048).optional(),
+  shotLabel: z
+    .object({ frame: id, field: z.enum(['time', 'title', 'camera', 'divider', 'shade']) })
+    .optional(),
+  poster: seconds.optional(),
+  shot: shotSchema.optional(),
+  carry: z.boolean().optional(),
+  from: id.optional(),
+  to: id.optional(),
+  order: z.int().min(0).max(100000).optional(),
+})
+const marker = z.object({ id, at: seconds, name, color: hex })
+function unique(items: { id: string }[]) {
+  return new Set(items.map((x) => x.id)).size === items.length
+}
+export const styleSchema = z.object({
+  name: name.min(1),
+  paper: hex,
+  ink: hex,
+  accent: hex,
+  secondary: hex,
+  display: z.enum(fonts),
+  detail: z.enum(fonts),
+  weight: z.int().min(100).max(1000),
+})
+export type Identity = z.infer<typeof styleSchema>
+export const docSchema = z
+  .object({
+    score: z.object({ item: id, repeat: z.boolean(), fade: num(0, 30) }).optional(),
+    style: styleSchema.optional(),
+    version: z.literal(1),
+    kind: z.enum(kinds),
+    name: name.min(1),
+    width: z.int().min(1).max(16384),
+    height: z.int().min(1).max(16384),
+    background: z.union([hex, z.literal('transparent')]),
+    fps: z.int().min(1).max(120),
+    bpm: num(20, 400),
+    master: num(0, 4),
+    ceiling: num(-18, 0).optional(),
+    items: z.array(itemSchema).max(3000).refine(unique),
+    sources: z.array(sourceSchema).max(500).refine(unique),
+    lanes: z.array(trackSchema).max(64).refine(unique),
+    markers: z.array(marker).max(2000).refine(unique),
+  })
+  .refine((d) => d.width * d.height <= 64 * 1024 * 1024, 'Canvas cannot exceed 64 megapixels')
+  .refine((d) => {
+    const files = new Set(d.sources.map((s) => s.id)),
+      lanes = new Set(d.lanes.map((l) => l.id))
+    const masks = new Set(d.sources.filter((s) => s.mime.startsWith('image/')).map((s) => s.id))
+    return d.items.every(
+      (i) =>
+        (!i.source || files.has(i.source)) &&
+        (!i.maskSource || masks.has(i.maskSource)) &&
+        (!i.develop || (i.type === 'image' && !!i.source && masks.has(i.develop.negative))) &&
+        (d.kind !== 'video' || (i.lane && lanes.has(i.lane))),
+    )
+  }, 'A layer is missing its media or track')
+export type Doc = z.infer<typeof docSchema>
+export type Source = z.infer<typeof sourceSchema>
+export type Item = z.infer<typeof itemSchema>
+export type Lane = z.infer<typeof trackSchema>
+export type Mark = z.infer<typeof marker>
+export type Grade = z.infer<typeof gradeSchema>
+export type Keyframe = z.infer<typeof keys>
+export type Stroke = z.infer<typeof strokeSchema>
+export type Point = z.infer<typeof point>
+export const item = (type: Item['type'], name: string, props: Partial<Item> = {}): Item => ({
+  id: nano(),
+  type,
+  name,
+  x: 0,
+  y: 0,
+  w: 400,
+  h: 300,
+  scale: 1,
+  rotation: 0,
+  opacity: 1,
+  hidden: false,
+  locked: false,
+  color: '#f3f4f6',
+  blend: 'source-over',
+  start: 0,
+  duration: 4,
+  offset: 0,
+  speed: 1,
+  volume: 1,
+  ...props,
+})
+export const lane = (type: Lane['type'], name: string, color?: string): Lane => ({
+  id: nano(),
+  type,
+  name,
+  color: color || { picture: '#a898ff', title: '#ffbb83', audio: '#70d7bc' }[type],
+  locked: false,
+  mute: false,
+  solo: false,
+  volume: 1,
+  pan: 0,
+})
+export function blank(
+  kind: Kind,
+  width = kind === 'video' ? 1920 : 1600,
+  height = kind === 'video' ? 1080 : kind === 'board' ? 1000 : 1600,
+): Doc {
+  return {
+    version: 1,
+    kind,
+    name: 'Untitled ' + { photo: 'image', video: 'movie', board: 'board' }[kind],
+    width,
+    height,
+    background: kind === 'photo' ? 'transparent' : kind === 'board' ? '#202226' : '#090a0d',
+    fps: 30,
+    bpm: 120,
+    master: 1,
+    items: [],
+    sources: [],
+    markers: [],
+    lanes:
+      kind === 'video'
+        ? [
+            lane('title', 'Graphics'),
+            lane('picture', 'Overlay', '#899ff9'),
+            lane('picture', 'Video'),
+            lane('audio', 'Audio'),
+          ]
+        : [],
+  }
+}
+export function fit(w: number, h: number, maxW: number, maxH: number, cover = false) {
+  const r = (cover ? Math.max : Math.min)(maxW / Math.max(1, w), maxH / Math.max(1, h))
+  return { w: Math.max(1, w * r), h: Math.max(1, h * r) }
+}
+export function changeItem(d: Doc, id: string, props: Partial<Item>) {
+  return { ...d, items: d.items.map((x) => (x.id === id ? { ...x, ...props } : x)) }
+}
+export function getTime(d: Doc) {
+  return Math.max(0, ...d.items.map((x) => x.start + x.duration))
+}
+export function timecode(t: number, fps = 30, frames = true) {
+  const n = Math.round(Math.max(0, t) * fps)
+  const two = (x: number) => String(Math.floor(x)).padStart(2, '0')
+  return (
+    (n >= 3600 * fps ? two(n / fps / 3600) + ':' : '') +
+    two((n / fps / 60) % 60) +
+    ':' +
+    two((n / fps) % 60) +
+    (frames ? ':' + two(n % fps) : '')
+  )
+}
+export const sizeText = (n: number) =>
+  n < 1024 ? 'under 1 KB' : n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'
+export function errorText(e: unknown) {
+  return e instanceof Error ? e.message : String(e)
+}
+export const projectURL = (kind: Workspace, id: string) =>
+  location.origin + '/' + (kind === 'studio' ? '?studio#room=' : '?' + kind + '#' + kind + '=') + id

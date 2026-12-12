@@ -1,4 +1,5 @@
 import { clamp, uid, type Instrument, type Note, type Clip, type Track, type Project } from './model'
+import { meter } from './conductor'
 import { loopPeaks } from './loopPeaks'
 
 const palette = ['#b09aff', '#67d2ee', '#ff976e', '#66dbad', '#f390c4', '#f4cb68', '#9dc2ff', '#d39b74']
@@ -48,7 +49,15 @@ const presets: Record<Instrument, Partial<Track>> = {
     delay: 0.09,
     volume: 0.64,
   },
-  pluck: { wave: 'triangle', decay: 0.25, sustain: 0.32, release: 0.42, cutoff: 6700, delay: 0.22, reverb: 0.29 },
+  pluck: {
+    wave: 'triangle',
+    decay: 0.25,
+    sustain: 0.32,
+    release: 0.42,
+    cutoff: 6700,
+    delay: 0.22,
+    reverb: 0.29,
+  },
   drums: { reverb: 0.06, volume: 0.66 },
   piano: { attack: 0.004, decay: 0.32, sustain: 0.73, release: 0.46, reverb: 0.27, volume: 0.68 },
   guitar: { attack: 0.003, decay: 0.22, sustain: 0.54, release: 0.23, reverb: 0.19, volume: 0.66 },
@@ -277,7 +286,11 @@ export function demo(): Project {
     volume: 0.46,
     pan: 0.1,
   }
-  vocal.clips = [loop('Vox A', 'voice-0', 3, 4), loop('Chops', 'voice-1', 9, 2), loop('Vox B', 'voice-2', 13, 4)]
+  vocal.clips = [
+    loop('Vox A', 'voice-0', 3, 4),
+    loop('Chops', 'voice-1', 9, 2),
+    loop('Vox B', 'voice-2', 13, 4),
+  ]
 
   const bass = makeTrack('bass', 2)
   bass.clips = [
@@ -323,7 +336,11 @@ export function demo(): Project {
   ]
 
   const hats = { ...makeTrack('audio', 5), name: 'Top Loop', pan: -0.12, volume: 0.63, reverb: 0.12 }
-  hats.clips = [loop('Shimmer', 'tops-0', 5, 4), loop('Hi Hats', 'tops-1', 9, 4), loop('Rolls', 'tops-2', 13, 4)]
+  hats.clips = [
+    loop('Shimmer', 'tops-0', 5, 4),
+    loop('Hi Hats', 'tops-1', 9, 4),
+    loop('Rolls', 'tops-2', 13, 4),
+  ]
 
   return {
     name: 'Neon Drift',
@@ -373,9 +390,10 @@ export function makePattern(track: Track, project: Project, start: number, bars:
   const simple = /minimal|simple|slow|ambient|sparse/.test(s)
   const swing = jazz ? 0.15 : soft || trap ? 0.06 : 0
   const instrument = track.instrument
-  const beats = project.beats
+  const grid = meter(project),
+    first = grid.barsAt(start)
   const count = clamp(Math.round(bars), 1, 128)
-  const duration = count * beats
+  const duration = grid.beatAt(first + count) - start
   const { minor, note } = keyScale(project.key)
   const changes = jazz ? [1, 4, 0, 5] : minor ? [0, 5, 2, 6] : [0, 4, 5, 3]
   const chords = /chords?|progression|strum|backing/.test(s)
@@ -384,16 +402,20 @@ export function makePattern(track: Track, project: Project, start: number, bars:
   const guitar = instrument === 'guitar'
   const notes: Note[] = []
   for (let bar = 0; bar < count; bar++) {
-    const step = (Math.floor(start / beats) + bar) % 4
+    const step = (Math.floor(first) + bar) % 4
+    const from = grid.beatAt(first + bar) - start,
+      stop = grid.beatAt(first + bar + 1) - start
+    const tick = grid.at(from + start).tick
+    const beats = (stop - from) / tick
     const root = changes[step]
     const add = (at: number, pitch: number, gate: number, vel: number) => {
-      const time = bar * beats + at + (at % 1 === 0.5 ? swing : 0)
-      if (time >= (bar + 1) * beats || time < 0) return
+      const time = from + (at + (at % 1 === 0.5 ? swing : 0)) * tick
+      if (time >= stop - 1e-8 || time < 0 || gate <= 0) return
       notes.push({
         id: uid(),
         pitch,
         start: time,
-        duration: Math.min((bar + 1) * beats - time, gate),
+        duration: Math.min(stop - time, gate * tick),
         velocity: clamp(vel * (soft ? 0.72 : 1), 0.05, 1),
       })
     }
@@ -489,7 +511,13 @@ export function makePattern(track: Track, project: Project, start: number, bars:
       }
     } else if (chords || (!melodic && (guitar || instrument === 'piano' || instrument === 'pad'))) {
       const accents =
-        instrument === 'pad' || simple ? [0] : guitar ? [0, 1, 1.5, 2.5, 3, 3.5] : jazz ? [0, 1.5, 3] : [0, 2.5]
+        instrument === 'pad' || simple
+          ? [0]
+          : guitar
+            ? [0, 1, 1.5, 2.5, 3, 3.5]
+            : jazz
+              ? [0, 1.5, 3]
+              : [0, 2.5]
       for (let i = 0; i < accents.length && accents[i] < beats; i++) {
         const at = accents[i],
           until = Math.min(beats, accents[i + 1] ?? beats)

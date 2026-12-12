@@ -1,3 +1,4 @@
+import { meter, clipPages, type MeterMap } from './conductor'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
   AudioLines,
@@ -145,7 +146,9 @@ function Controls({ params: q, change }: { params: Settings; change: (patch: Par
       return (
         <>
           {select('kind', 'Mode', ['Echo', 'Ratchet'])}
-          {q.kind === 'Echo' ? select('rate', 'Rate', Object.keys(rates)) : range('gate', 'Gate', 10, 100, '%')}
+          {q.kind === 'Echo'
+            ? select('rate', 'Rate', Object.keys(rates))
+            : range('gate', 'Gate', 10, 100, '%')}
           {range('copies', 'Repeats', 1, 8)}
           {range('feedback', 'Feedback', 10, 100, '%')}
           {range('shift', 'Pitch step', -12, 12, ' st')}
@@ -157,13 +160,13 @@ function Controls({ params: q, change }: { params: Settings; change: (patch: Par
 function Roll({
   clip,
   notes,
-  beats,
+  grid,
   cursor,
   onSeek,
 }: {
   clip: Clip
   notes: Note[]
-  beats: number
+  grid: MeterMap
   cursor: RefObject<HTMLDivElement | null>
   onSeek: (beat: number) => void
 }) {
@@ -196,8 +199,12 @@ function Roll({
         .join('')
     return { low, high, height, original: path(active), draft: path(notes) }
   }, [clip, notes])
-  const bars = clip.duration / beats
+  const { count: bars, offsetAt } = clipPages(grid, clip)
   const stride = Math.max(1, Math.ceil(bars / 12))
+  const dividers = Array.from(
+    { length: Math.ceil(bars / stride) },
+    (_, i) => (offsetAt(i * stride) / clip.duration) * 100 + '%',
+  )
   const [start, setStart] = useState(0)
   function seek(beat: number) {
     const next = clamp(beat, 0, clip.duration * 0.995)
@@ -227,7 +234,14 @@ function Roll({
           e.stopPropagation()
           if (e.key === 'Home') seek(0)
           else if (e.key === 'End') seek(clip.duration)
-          else seek(start + (e.shiftKey ? beats : 0.25) * (['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : -1))
+          else {
+            const direction = ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : -1
+            seek(
+              e.shiftKey
+                ? grid.beatAt(grid.barsAt(clip.start + start) + direction) - clip.start
+                : start + 0.25 * direction,
+            )
+          }
         }}
         onClick={(e) => {
           const bounds = e.currentTarget.getBoundingClientRect()
@@ -235,8 +249,8 @@ function Roll({
         }}
       >
         <div className="mt-bars">
-          {Array.from({ length: Math.ceil(bars / stride) }, (_, i) => (
-            <small key={i} style={{ left: ((i * stride) / bars) * 100 + '%' }}>
+          {dividers.map((left, i) => (
+            <small key={i} style={{ left }}>
               {1 + i * stride}
             </small>
           ))}
@@ -244,11 +258,16 @@ function Roll({
         <div
           className="mt-roll"
           style={css({
-            '--bar': (stride / bars) * 100 + '%',
             '--step': 100 / clip.duration + '%',
             '--row': 100 / (rows.high - rows.low + 2) + '%',
           })}
         >
+          {dividers.map((left) => (
+            <i
+              key={left}
+              style={{ position: 'absolute', top: 0, bottom: 0, left, borderLeft: '1px solid #ffffff14' }}
+            />
+          ))}
           <svg
             viewBox="0 0 1000 100"
             preserveAspectRatio="none"
@@ -360,7 +379,11 @@ function Edit({ s, clip }: S & { clip: Clip }) {
         s.modTrack(track, { clips: [...track.clips, written] })
         s.choose(track, written)
         s.tell(
-          'Saved ' + label + ' copy at bar ' + Number((1 + written.start / project.beats).toFixed(2)) + '.',
+          'Saved ' +
+            label +
+            ' copy at bar ' +
+            Number((1 + meter(project).barsAt(written.start)).toFixed(2)) +
+            '.',
         )
       } else {
         s.modClip(track, clip, { notes: written.notes })
@@ -440,7 +463,7 @@ function Edit({ s, clip }: S & { clip: Clip }) {
         <Roll
           clip={clip}
           notes={notes}
-          beats={project.beats}
+          grid={meter(project)}
           cursor={cursor}
           onSeek={(beat) => {
             marker.current = beat

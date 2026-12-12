@@ -1,0 +1,50 @@
+# A release in four workspaces
+
+Start in a recent desktop Chrome or Edge browser. Choose a workspace tile to explore a project or use its **+** for a blank one. The Forma logo returns home. The menu next to it switches tools. Press **Ctrl + K** (Cmd + K on Mac) and type part of a command if you lose track of a panel.
+
+## Start with a song
+
+1. In **Music**, try the Neon Drift arrangement or choose **New project** and start with Candy Circuit or Front Porch. Press Space to listen and B to browse instruments, samples and patterns. [The music guide](STUDIO.md) covers the first session.
+2. Open **MIDI** to select a device and learn controller assignments. For a laptop duet, arm an instrument and use the typing keyboard. Try the Orbit synthesizer, drum pads, live scenes and piano roll. Use the chord track to audition a progression or generate editable accompaniment.
+3. Click the tempo display to open the tempo map. Add a change at a section boundary and a ramp into the chorus. Import or export Standard MIDI to exchange musical parts. Use the score editor for staff notation, MusicXML or a printed part. The system print dialog can save a PDF.
+4. Review vocal takes, choose phrases, edit their pitch and timing and listen in context. Use spectral repair for localized noise, the mixer for routing and sends, and the automation recorder to ride controls. Save a version before committing a mix experiment.
+5. Export a WAV to share a listening copy. For synchronized stems choose dry sources, processed tracks or groups and returns. These are printed before master processing. Use the same start point in the next application. Choose **Forma project** to preserve the editable song.
+
+## Make the cover and video together
+
+Open **Release kit** from home or find it in Music with the command menu. Use the current mix or bring a song, artwork, title and artist name. Preview a layout and choose a style. Set the cover size and movie aspect ratio. Review the destination and choose **Create 3 projects** to generate an editable cover, visualizer and release plan. You can also select just the projects you need.
+
+- In **Photo**, unlock a layer in Layers. Double-click text to edit it, or place a new image. Use **Shift + D** for Develop, compare the original against your grade and add local brush or gradient masks. Keep the original and export a 16-bit PNG from Develop if you need the extra precision. The main compositing canvas works at display precision.
+- Use **Shift + M** for a guided cutout. Mark areas to keep and discard and check fine edges. Use selections, masks, clone and retouch tools for cleanup. Try the pen and path tools for a logo, or Warp for perspective and liquify edits. Check the scopes after grading. Export PNG, JPEG or WebP for delivery. Use a Forma archive for full fidelity. PSD interchange supports a subset of Photoshop features, so check fonts, effects and masks after transfer.
+- In **Video**, open **Project links** after you change the cover and choose **Refresh**. Check an existing cut before saving. A link keeps a rendered copy and updates on request. Access to that copy travels with the destination project. Access to the original is required for a refresh. **Unlink** keeps the embedded render.
+- Import footage to the bin, set in and out points and edit onto a lane. Drag edges to trim. Press **S** to cut and **Shift + Delete** for ripple delete. Use the rhythm tools to place markers or build an editable montage from selected media. **Shift + P** opens proxies for smoother previews. Keep the source files available for final export.
+- Add a title or select a visual clip. Use keyframes and **Shift + G** to adjust curves. Shape separate channels with handles or easing presets and play the transition back. Use **Shift + M** for tracked windows and masks. Inspect the track when the subject moves quickly or goes out of frame.
+- **Shift + X** opens the mixer. Balance the music against dialogue, duck the backing and check loudness. Use **Shift + C** to type, import, tap or transcribe captions, then check individual word timings. Review a short test export before rendering a full movie. MP4 and WebM availability depends on browser codecs and hardware.
+
+To score an existing cut, find **Link Video project to score** in Music. Work against picture, then send your mix back to Video. **Send to workspace** also moves selected material between editors. Save frequently when changing workspaces. Use the media shelf for assets you want to reuse.
+
+## Plan and review in Boards
+
+Collect references, draw, pin colors and record a voice memo. Start from a storyboard template or draw frames around groups of references. Arrange the shots, set durations against a soundtrack, present the sequence and send it to Video as an animatic.
+
+Open **Production planner** with **Shift + P**. Add a checklist, assign tasks, mark shot status and drag work between stages. Dates appear in the calendar and the **Schedule** on the home screen. Names are labels. Assigning a task does not invite someone to a project. Share the board or folder separately. Export a CSV for a spreadsheet or an ICS file for a calendar. Each export is a snapshot.
+
+Use **Ctrl / Cmd + Alt + M** to open project notes on the server. Pin feedback to an item or a moment, reply and resolve it together. For detailed edits, work on different items and wait for the save indicator before closing. Changes to the same property may compete. Keep a named version before a large edit.
+
+## Ask Forma
+
+Select a layer, clip or card and press **Ctrl / Cmd + J**. Try “Give it a warm film look”, “Fade in and out over 1 second” or “Create a release checklist”. Review the proposed steps and preview before applying them. Undo reverses the group. Music has its own Assistant panel with note and mix commands. [Assistant and MCP](ASSISTANT.md) explains provider settings and access to project files.
+
+## Where work lives
+
+| Mode | Storage and collaboration |
+| --- | --- |
+| Local launcher | Browser storage on this device and origin. Temporary music rooms run in host memory. Clearing browser data can remove projects. |
+| [Hosted studio](RED-HAT.md) | Private accounts, project gallery, folders, shared edits, review notes, media and persistent versions. The server stores the database and media directory together. |
+| Portable files | Music uses `.forma`. In the other editors choose **File → Download project** for a `.forma.zip` with embedded sources. Keep the ZIP intact when opening it. Links become independent media. Back up review threads and version history on the host. |
+
+New projects are private by default. A shared folder grants editing access to everything placed inside. A direct grant survives a folder change. Removing access cannot recall a download or media already copied to another project. Check sharing on each destination when transferring private work.
+
+Hosted visual documents support 12 MiB of project data, separate from attached media. Individual uploads can be up to 2 GiB. A portable archive supports up to 512 MiB of source media. Available memory, storage quotas, decoder support and image dimensions also limit practical working sizes. For large projects, keep original media and make server backups. Use the desktop layout for dense timelines, precise masks and large renders.
+
+Automatic captions use optional Whisper weights. Choose a download only if you want it. The browser can fetch weights from Hugging Face or use verified files mirrored on the studio server. Inference runs in the browser. It can be slow on lower-powered devices, and singing or overlapping voices may need manual correction.

@@ -1,3 +1,8 @@
+import { portName, pitchWheel, type Controller } from './controller'
+import { timing, meter, ordered, type TimeBase, maxTempoPoints, maxMeters } from './conductor'
+import { captureTiming } from './tempoEdits'
+import { parseChord, chordName, type Chord, maxChords } from './chords'
+import type { BeatUnit, TempoPoint, MeterPoint, Marker } from './model'
 import * as Tone from '@tonejs/midi'
 import { clamp, uid, type Clip, type Instrument, type Project, type Track } from './model'
 import { makeTrack } from './music'
@@ -15,6 +20,7 @@ export function writeProject(input: Project): Blob {
   const tracks = project.tracks.map((track) => ({
     ...track,
     sampler: track.sampler ? store(track.sampler) : undefined,
+    pads: track.pads?.map((p) => (p.sample ? { ...p, sample: store(p.sample) } : p)),
     clips: track.clips.map(store),
   }))
   function store<T extends { audio?: string }>(clip: T): T {
@@ -26,7 +32,9 @@ export function writeProject(input: Project): Blob {
     }
     return { ...clip, audio: 'sample:' + samples.get(clip.audio) }
   }
-  const document = { ...project, tracks, samples: [...samples.keys()] }
+  // A portable song carries its timing for relinking, never the source project address.
+  const picture = project.picture ? { ...project.picture, video: undefined } : undefined
+  const document = { ...project, picture, tracks, samples: [...samples.keys()] }
   const file = new Blob([JSON.stringify(document)], { type: 'application/json' })
   if (file.size > LOCAL_LIMIT) throw new Error('This project exceeds the 200 MB local file limit.')
   return file
@@ -43,7 +51,8 @@ export function readProject(json: string): Project {
   if (Array.isArray(value?.samples) && Array.isArray(value.tracks)) {
     for (const track of value.tracks) {
       if (!Array.isArray(track?.clips)) continue
-      for (const clip of track.sampler ? [...track.clips, track.sampler] : track.clips) {
+      const pads = Array.isArray(track.pads) ? track.pads.map((p: { sample?: unknown }) => p?.sample) : []
+      for (const clip of [...track.clips, track.sampler, ...pads]) {
         if (typeof clip?.audio !== 'string' || !/^sample:\d+$/.test(clip.audio)) continue
         const source = value.samples[Number(clip.audio.slice(7))]
         if (typeof source !== 'string') throw new Error('Missing audio in this project file.')
@@ -88,7 +97,12 @@ function asDataUrl(file: Blob) {
   })
 }
 
-export async function importAudio(file: Blob, name: string, bpm: number, start: number): Promise<Clip> {
+export async function importAudio(
+  file: Blob,
+  name: string,
+  bpm: number | TimeBase,
+  start: number,
+): Promise<Clip> {
   if (!file.size) throw new Error('No audio was captured. Try a longer recording.')
   if (file.size > LOCAL_LIMIT * 0.72) throw new Error('Choose an audio file under 144 MB.')
   const data = await file.arrayBuffer()
@@ -97,8 +111,9 @@ export async function importAudio(file: Blob, name: string, bpm: number, start: 
     throw new Error('This browser could not decode the audio. Try a WAV or MP3 file.')
   })
   if (!buffer.duration || !buffer.length) throw new Error('This audio is empty.')
-  const duration = (buffer.duration * bpm) / 60
-  if (duration > 32768) throw new Error('This recording is too long. Split it into smaller parts.')
+  const captured = captureTiming(typeof bpm === 'number' ? { bpm } : bpm, start, buffer.duration)
+  if (captured.duration + start > 32768)
+    throw new Error('This recording is too long. Split it into smaller parts.')
   return {
     id: uid(),
     name:
@@ -106,80 +121,24 @@ export async function importAudio(file: Blob, name: string, bpm: number, start: 
         .replace(/\.(wav|wave|mp3|aac|flac|oga|ogg|m4a|mp4|webm|aiff?|opus)$/i, '')
         .trim()
         .slice(0, 128) || 'Recording',
-    sourceBpm: bpm,
+    ...captured,
     start,
-    duration,
     notes: [],
     peaks: getPeaks(buffer),
     audio: await asDataUrl(file),
   }
 }
 
-export async function startMic() {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    throw new Error('Microphone recording requires HTTPS or localhost and a supported browser.')
-  }
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-  })
-  const release = () => stream.getTracks().forEach((track) => track.stop())
-  try {
-    const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 192000 })
-    const chunks: Blob[] = []
-    let canceled = false
-    const result = new Promise<Blob | Error>((resolve) => {
-      recorder.ondataavailable = (event) => {
-        if (event.data.size && !canceled) chunks.push(event.data)
-      }
-      recorder.onerror = () => {
-        release()
-        resolve(new Error('Recording failed. Check the microphone connection.'))
-      }
-      recorder.onstop = () => {
-        release()
-        const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type })
-        resolve(blob.size ? blob : new Error('No audio captured. Try another take.'))
-      }
-    })
-    let started = false
-    const close = () => {
-      if (recorder.state !== 'inactive') recorder.stop()
-      release()
-    }
-    return {
-      start() {
-        if (!canceled && !started) {
-          recorder.start(1000)
-          started = true
-        }
-      },
-      async stop(): Promise<Blob> {
-        if (!started) {
-          release()
-          throw new Error('Recording stopped during count-in.')
-        }
-        close()
-        const data = await result
-        if (data instanceof Error) throw data
-        return data
-      },
-      cancel() {
-        canceled = true
-        chunks.length = 0
-        close()
-      },
-    }
-  } catch (error) {
-    release()
-    throw error
-  }
-}
+export { startMic } from './microphone'
 
 // General MIDI program numbers are zero-indexed, percussion uses channel ten.
-const programs = { lead: 81, pad: 89, bass: 38, piano: 0, guitar: 24, pluck: 12, drums: 0 }
+export const programs = { lead: 81, pad: 89, bass: 38, piano: 0, guitar: 24, pluck: 12, drums: 0 }
 function instrumentFor(track: Tone.Track): Instrument {
   if (track.instrument.percussion) return 'drums'
-  const family = Math.floor(track.instrument.number / 8)
+  return programFamily(track.instrument.number)
+}
+export function programFamily(value: number): Instrument {
+  const family = Math.floor(value / 8)
   const instruments: Instrument[] = [
     'piano',
     'pluck',
@@ -237,7 +196,18 @@ function applySustain(part: Tone.Track) {
   }
 }
 
-export async function importMidi(file: Blob): Promise<{ tracks: Track[]; bpm?: number; beats?: number }> {
+export async function importMidi(
+  file: Blob,
+): Promise<{
+  tracks: Track[]
+  bpm?: number
+  beats?: number
+  beatUnit?: BeatUnit
+  tempos?: TempoPoint[]
+  meters?: MeterPoint[]
+  chords?: Chord[]
+  markers?: Marker[]
+}> {
   if (file.size > 4 * 1024 * 1024) throw new Error('Choose a MIDI file under 4 MB.')
   const bytes = await file.arrayBuffer()
   let midi: Tone.Midi
@@ -248,11 +218,53 @@ export async function importMidi(file: Blob): Promise<{ tracks: Track[]; bpm?: n
   }
   const { ppq, timeSignatures, tempos } = midi.header
   if (!ppq) throw new Error('MIDI files need a musical timebase (ticks per beat).')
-  const bpm = tempos[0] && clamp(Math.round(tempos[0].bpm * 100) / 100, 20, 400)
-  const [numerator, denominator] = timeSignatures[0]?.timeSignature ?? []
-  const quarters = (numerator * 4) / denominator
-  const beats = Number.isInteger(quarters) && quarters > 0 && quarters <= 16 ? quarters : undefined
-  const bar = beats ?? 4
+  if (tempos.length > maxTempoPoints + 1 || timeSignatures.length > maxMeters + 1)
+    throw Error('Too many MIDI tempo or signature changes.')
+  const pace = (v: number) => clamp(Math.round(v * 1000) / 1000, 20, 400)
+  const initial = tempos.findLast((t) => !t.ticks)
+  const bpm = initial ? pace(initial.bpm) : tempos.length ? 120 : undefined
+  const points = ordered(
+    tempos
+      .filter((t) => t.ticks <= ppq * 32768 && t.bpm > 0)
+      .map((t) => ({ id: uid(), beat: t.ticks / ppq, bpm: pace(t.bpm) })),
+  )
+  const signatures: MeterPoint[] = timeSignatures.flatMap((t) => {
+    const [beats, unit] = t.timeSignature
+    if (
+      t.ticks > ppq * 32768 ||
+      !Number.isInteger(beats) ||
+      beats < 1 ||
+      beats > 16 ||
+      ![2, 4, 8, 16].includes(unit)
+    )
+      return []
+    return [{ id: uid(), beat: t.ticks / ppq, beats, unit: unit as BeatUnit }]
+  })
+  const first = signatures.findLast((t) => t.beat === 0)
+  const beats = first?.beats ?? (signatures.length ? 4 : undefined),
+    beatUnit = first?.unit
+  const meters = ordered(signatures)
+  const grid = meter({ beats: beats || 4, beatUnit, meters })
+  const markers = midi.header.meta
+    .filter((m) => m.type === 'marker' && m.ticks <= ppq * 32768)
+    .slice(0, 1024)
+    .map((m) => ({
+      id: uid(),
+      beat: m.ticks / ppq,
+      name: (m.text || 'Marker').slice(0, 256),
+      color: '#f5b769',
+    }))
+  const chords: Chord[] = midi.header.meta
+    .flatMap((m) => {
+      if (m.type !== 'text' || m.ticks < 0 || m.ticks > ppq * 32768) return []
+      const label = m.text?.match(/^Forma chord ([^ ]{1,15}) (\d{1,10})$/)
+      if (!label) return []
+      const symbol = parseChord(label[1]),
+        duration = +label[2] / ppq
+      if (!symbol || duration <= 0 || duration > 32768) return []
+      return [{ id: uid(), beat: m.ticks / ppq, duration, ...symbol }]
+    })
+    .slice(0, maxChords)
   const parts = midi.tracks.filter((t) => t.notes.length)
   if (!parts.length) throw new Error('No playable notes found in this MIDI file.')
   if (parts.length > 128 || parts.reduce((count, t) => count + t.notes.length, 0) > 250000) {
@@ -270,6 +282,16 @@ export async function importMidi(file: Blob): Promise<{ tracks: Track[]; bpm?: n
     const pan = part.controlChanges[10]?.[0]
     if (volume?.ticks === 0) track.volume = clamp(volume.value, 0, 1)
     if (pan?.ticks === 0) track.pan = clamp((pan.value * 127 - 64) / 63, -1, 1)
+    if (part.pitchBends.length) {
+      const bend = part.pitchBends.map((pb) => ({
+        beat: pb.ticks / ppq,
+        value: clamp((1 + pb.value) / 2, 0, 1),
+      }))
+      if (bend[0].beat > 0) bend.unshift({ beat: 0, value: 0.5 })
+      if (bend.length > 16384 || bend.at(-1)!.beat > 32768)
+        throw Error('Too many MIDI pitch events. Try a shorter section.')
+      track.curves = { bend }
+    }
     const expression = part.controlChanges[11]
     if (expression?.length) {
       const points = expression.map((cc) => ({ beat: cc.ticks / ppq, value: clamp(cc.value, 0, 1) }))
@@ -280,7 +302,7 @@ export async function importMidi(file: Blob): Promise<{ tracks: Track[]; bpm?: n
       track.automation = points
     }
     // Keep leading rests, without creating a clip spanning all the empty bars.
-    const start = Math.floor(part.notes[0].ticks / ppq / bar) * bar
+    const start = grid.floor(part.notes[0].ticks / ppq)
     const notes = part.notes.map((n) => ({
       id: uid(),
       pitch: clamp(n.midi, 0, 127),
@@ -289,20 +311,61 @@ export async function importMidi(file: Blob): Promise<{ tracks: Track[]; bpm?: n
       duration: Math.max(1, n.durationTicks) / ppq,
     }))
     const end = notes.reduce((value, n) => Math.max(value, n.start + n.duration), 0)
-    const duration = Math.ceil((end - 1e-9) / bar) * bar
+    const duration = Math.min(32768, grid.ceil(start + end)) - start
     track.clips = [{ id: uid(), name: track.name, start, duration, notes }]
     return track
   })
-  return { tracks, bpm, beats }
+  return {
+    tracks,
+    bpm,
+    beats,
+    beatUnit,
+    chords: chords.length ? chords : undefined,
+    tempos: points.length ? points : undefined,
+    meters: meters.length ? meters : undefined,
+    markers: markers.length ? markers : undefined,
+  }
 }
 
 export function exportMidi(project: Project): Blob {
   const midi = new Midi()
   midi.name = project.name
-  midi.header.setTempo(project.bpm)
-  midi.header.timeSignatures.push({ ticks: 0, timeSignature: [project.beats, 4] })
-  midi.header.update()
   const ppq = midi.header.ppq
+  const c = timing(project),
+    bars = meter(project)
+  const ticks = [
+    0,
+    ...new Set(
+      c
+        .samples(0, Infinity, 2, maxTempoPoints)
+        .map((x) => Math.round(x * ppq))
+        .filter((n) => n > 0),
+    ),
+  ]
+  // MIDI stores constant tempo events. Average the seconds per tick over
+  // each small ramp interval so later cuts keep their absolute timing.
+  midi.header.tempos = ticks.map((tick, k) => {
+    const a = tick / ppq,
+      b = ticks[k + 1] / ppq
+    const bpm = Number.isFinite(b) ? (60 * (b - a)) / c.span(a, b) : c.tempo(a)
+    return { ticks: tick, bpm: clamp(bpm, 20, 400) }
+  })
+  midi.header.timeSignatures = bars.bars.map((m) => ({
+    ticks: Math.round(m.beat * ppq),
+    timeSignature: [m.beats, m.unit],
+  }))
+  midi.header.meta = (project.markers || []).map((m) => ({
+    ticks: Math.round(m.beat * ppq),
+    type: 'marker',
+    text: m.name,
+  }))
+  for (const c of project.chords || [])
+    midi.header.meta.push({
+      ticks: Math.round(c.beat * ppq),
+      type: 'text',
+      text: 'Forma chord ' + chordName(c, project.key) + ' ' + Math.max(1, Math.round(c.duration * ppq)),
+    })
+  midi.header.update()
   let channel = 0
   for (const track of project.tracks) {
     if (track.instrument === 'audio') continue
@@ -313,6 +376,14 @@ export function exportMidi(project: Project): Blob {
     part.instrument.number = track.program ?? programs[track.instrument]
     part.addCC({ ticks: 0, number: 7, value: Math.round(track.volume * 127) / 127 })
     part.addCC({ ticks: 0, number: 10, value: Math.round((track.pan + 1) * 63.5) / 127 })
+    // Tone MIDI's decoder returns normalised bends but its encoder forwards
+    // signed 14-bit values directly to midi-file.
+    for (const point of track.curves?.bend || []) {
+      part.addPitchBend({
+        ticks: Math.round(point.beat * ppq),
+        value: clamp(Math.round((point.value - 0.5) * 16384), -8192, 8191),
+      })
+    }
     for (const point of track.automation ?? []) {
       part.addCC({
         ticks: Math.round(point.beat * ppq),
@@ -344,6 +415,7 @@ export function exportMidi(project: Project): Blob {
 export async function connectMidi(
   onNote: (pitch: number, velocity: number) => void,
   onDevices: (names: string[]) => void,
+  rig?: Controller,
 ): Promise<() => void> {
   if (!navigator.requestMIDIAccess) {
     throw new Error('For MIDI, open the studio in Chrome or Edge over HTTPS or localhost.')
@@ -378,7 +450,17 @@ export async function connectMidi(
       const [status, key, velocity] = event.data
       const channel = channels[status & 15]
       const command = status >> 4
+      const source = { device: portName(input), channel: (status & 15) + 1 }
+      if (command === 14) {
+        rig?.receive({ ...source, cc: pitchWheel, raw: (velocity << 7) | key })
+        return
+      }
+      if (command === 11 && key !== 64 && key < 120) {
+        rig?.receive({ ...source, cc: key, raw: velocity })
+        return
+      }
       if (command === 9 && velocity) {
+        if (rig && !rig.matches(source)) return
         release(channel, key)
         channel.sounding.add(key)
         playing.set(key, (playing.get(key) ?? 0) + 1)
@@ -387,6 +469,7 @@ export async function connectMidi(
         if (channel.sustain) channel.deferred.add(key)
         else release(channel, key)
       } else if (command === 11 && key === 64) {
+        if (velocity >= 64 && rig && !rig.matches(source)) return
         channel.sustain = velocity >= 64
         if (!channel.sustain) channel.deferred.forEach((pitch) => release(channel, pitch))
       } else if (command === 11 && (key === 120 || key === 123)) {
@@ -411,6 +494,7 @@ export async function connectMidi(
     for (const input of active) {
       if (!inputs.has(input)) inputs.set(input, attach(input))
     }
+    rig?.ports(active.map((input) => ({ id: portName(input), name: input.name || 'MIDI keyboard' })))
     onDevices(active.map((input) => input.name || 'MIDI keyboard'))
   }
   refresh()
@@ -419,5 +503,6 @@ export async function connectMidi(
     access.removeEventListener('statechange', refresh)
     inputs.forEach((detach) => detach())
     inputs.clear()
+    rig?.ports([])
   }
 }

@@ -1,6 +1,8 @@
 // Run after npm run build. Optional arguments select a test dist directory and output ZIP.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { notices } from './notices.ts'
+import { sourcePackages } from './upstream.mjs'
+import { dirname, join, resolve } from 'node:path'
 import { isBuiltin } from 'node:module'
 import { build } from 'esbuild'
 import { zipSync } from 'fflate'
@@ -11,21 +13,23 @@ const output = resolve(process.argv[3] || join(root, 'Forma-Studio.zip'))
 const text = (file) => readFileSync(join(root, file), 'utf8')
 if (!existsSync(join(dist, 'index.html'))) throw new Error('Run npm run build before making the release.')
 
-const start = `FORMA STUDIO
+const start = `FORMA STUDIO 4
 ============
 
 For a hosted website on Red Hat, follow RED-HAT.md first.
 
-Start making music
-------------------
+Open your workspace
+-------------------
 
 1. Extract the entire ZIP. Keep the dist folder beside studio.mjs.
 2. On the host computer, install Node.js 24 LTS from https://nodejs.org/en/download
    if you do not already have it. The guest only needs a browser.
 3. Double-click Start Forma.command on Mac or Start Forma.cmd on Windows.
    Leave the terminal window open while you work.
-4. In Chrome or Edge, open http://localhost:3000 and choose Open studio, then press Space to play.
-   Click the project name for Studio guide, MIDI devices or Save a copy.
+4. In Chrome or Edge, open http://localhost:3000 and pick a workspace.
+   Music opens the DAW. Photo edits images and Video edits movies. Boards
+   keeps shot lists, references and tasks. SUITE.md walks through making a
+   release kit across all four. Use desktop Chrome for the widest support.
 
 You can also start the studio in Terminal or PowerShell. Type cd followed by
 a space, drag the unpacked Forma Studio folder into the terminal, then press
@@ -58,14 +62,16 @@ Both people can edit the song. Try different tracks and play A, S and D.
 Use headphones for mic recording. For MIDI and microphone permissions on
 a second device, use HTTPS. HOSTING.md covers setup, privacy, limits and a
 hosted HTTPS option. Keep your invites private and save a project copy
-before you stop. The server keeps sessions in memory.
+before you stop. This mode keeps music rooms in memory and visual drafts
+in the browser. For persistent projects and shared folders use RED-HAT.md.
 
 Ask the assistant
 -----------------
 
 Select a clip and try "Transpose this up 3 semitones onto a new track".
 The built-in assistant runs locally without an API key. ASSISTANT.md has
-more examples and explains optional Ollama and the included mcp.mjs.
+more examples and explains optional models and the included mcp.mjs.
+Try Ctrl+J in Photo, Video or Boards to preview a change.
 Only enable Ollama on a trusted network.
 
 Browse sounds
@@ -114,7 +120,7 @@ function add(path, data, mode) {
 }
 function tree(zip, folder, path) {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue
+    if (entry.name.startsWith('.') || (path === 'Forma Studio/dist' && entry.name === 'speech')) continue
     const file = join(folder, entry.name)
     const target = path + '/' + entry.name
     if (entry.isDirectory()) tree(zip, file, target)
@@ -122,25 +128,9 @@ function tree(zip, folder, path) {
   }
 }
 
-// Include the browser packages, helper licenses, and every package in the two
-// Node bundles. Abort on missing licenses or unbundled runtime dependencies.
-const packages = new Set(
-  [
-    '@fontsource-variable/inter',
-    '@fontsource/ibm-plex-mono',
-    '@tonejs/midi',
-    'midi-file',
-    'lucide-react',
-    'fflate',
-    'react',
-    'react-dom',
-    'scheduler',
-    'zod',
-    'esbuild',
-    'vite',
-    'rolldown',
-  ].map((name) => 'node_modules/' + name),
-)
+// Browser dependencies are collected in notices.ts. Include packages from
+// all three bundled Node entry points plus build runtime helpers.
+const packages = new Set(['esbuild', 'vite', 'rolldown'].map((name) => 'node_modules/' + name))
 const lock = JSON.parse(text('package-lock.json')).packages
 async function bundle(entry, filename, studio = false) {
   // Remove the development-only Vite import at build time. Resolve bundled
@@ -155,13 +145,11 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
 }` +
     (studio
       ? `
-process.chdir(import.meta.dirname);
-console.log("Once the server starts, open http://localhost:" + (process.env.PORT || 3000) + " in Chrome or Edge.");
-console.log("Leave this window open. To stop, press Ctrl+C.");`
+process.chdir(import.meta.dirname);`
       : '')
   const built = await build({
     absWorkingDir: root,
-    stdin: { contents, sourcefile: entry, resolveDir: join(root, 'server'), loader: 'ts' },
+    stdin: { contents, sourcefile: entry, resolveDir: dirname(join(root, entry)), loader: 'ts' },
     banner: { js: banner },
     bundle: true,
     format: 'esm',
@@ -189,23 +177,28 @@ console.log("Leave this window open. To stop, press Ctrl+C.");`
 add('forma-host.sh', text('scripts/forma-host.sh'), 0o100755)
 await bundle('server/index.ts', 'studio.mjs', true)
 await bundle('server/mcp.ts', 'mcp.mjs')
+await bundle('scripts/speech-cache.ts', 'speech-cache.mjs')
 add('Start Forma.command', mac, 0o100755)
 add('Start Forma.cmd', windows)
 tree(files, dist, 'Forma Studio/dist')
 
-const notices = []
-for (const pkg of [...packages].sort()) {
-  const licenses = readdirSync(join(root, pkg)).filter((name) =>
-    /^(licen[sc]e|notice|third-party-license)(\.|$)/i.test(name),
-  )
-  if (!licenses.length) throw new Error('Missing license for ' + pkg)
-  const id = pkg.split('node_modules/').at(-1) + ' ' + lock[pkg].version
-  notices.push(
-    id + '\n' + '='.repeat(id.length) + '\n\n' + licenses.map((file) => text(pkg + '/' + file)).join('\n'),
-  )
+const credits = notices(root, packages)
+add('THIRD-PARTY-LICENSES.txt', credits)
+put(source, 'Forma-source/THIRD-PARTY-LICENSES.txt', credits)
+await sourcePackages(lock, add)
+for (const pkg of ['mediabunny', '@mediabunny/aac-encoder']) {
+  const folder = 'node_modules/' + pkg
+  const file = 'Forma Studio/Source/Upstream/' + pkg.split('/').at(-1)
+  tree(files, join(root, folder, 'src'), file + '/src')
+  for (const name of ['README.md', 'LICENSE', 'package.json'])
+    put(files, file + '/' + name, text(folder + '/' + name))
 }
-add('THIRD-PARTY-LICENSES.txt', notices.join('\n\n'))
-put(source, 'Forma-source/THIRD-PARTY-LICENSES.txt', notices.join('\n\n'))
+tree(
+  files,
+  join(root, 'node_modules/@mediabunny/aac-encoder/licenses'),
+  'Forma Studio/Source/Upstream/aac-encoder/licenses',
+)
+add('Source/Upstream/README.txt', text('third-party/SOURCES.txt'))
 
 // Keep the development instructions intact in the source archive. The copies
 // beside the launchers refer to the bundled production entry points.
@@ -245,11 +238,11 @@ for (const doc of docs) {
   if (!['HOSTING.md', 'ASSISTANT.md'].includes(doc)) add(doc, text(doc))
 }
 
-for (const name of ['src', 'server', 'tests', 'scripts']) {
+for (const name of ['src', 'server', 'tests', 'scripts', 'third-party']) {
   tree(source, join(root, name), 'Forma-source/' + name)
 }
 for (const file of [
-  ".gitignore",
+  '.gitignore',
   'package.json',
   'package-lock.json',
   'index.html',

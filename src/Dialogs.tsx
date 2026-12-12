@@ -1,3 +1,4 @@
+import PrintStems from './StemOptions'
 import { Access, Destination } from './Access'
 import { ProjectNotes } from './StudioLibrary'
 import { House } from './House'
@@ -6,6 +7,7 @@ import { startSong, starters } from './templates'
 import { useState, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import {
   AudioLines,
+  Orbit,
   Mic,
   KeyboardMusic,
   Download,
@@ -28,6 +30,8 @@ import { Btn, type S, instruments } from './ui'
 import { uid, type Instrument } from './model'
 import { deleteVersion, restoreVersion, saveVersion, listVersions, type Snapshot } from './library'
 import { type Dialog } from './studio'
+import type { BeatUnit } from './model'
+import { meter } from './conductor'
 
 function Option({
   label,
@@ -54,6 +58,7 @@ function Option({
   )
 }
 function Share({ s }: S) {
+  const [notesOpen, setNotesOpen] = useState(false)
   const [copied, set] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [hosts, setHosts] = useState<string[]>([])
@@ -197,9 +202,9 @@ function Share({ s }: S) {
         </>
       )}
       {home.hosted && !expired && (
-        <details>
+        <details onToggle={(e) => setNotesOpen(e.currentTarget.open)}>
           <summary>Project notes</summary>
-          <ProjectNotes id={s.room} />
+          {notesOpen && <ProjectNotes id={s.room} />}
         </details>
       )}
       <div className="actions">
@@ -302,7 +307,18 @@ function Versions({ s }: S) {
   )
 }
 const titles: Record<Dialog, string> = {
+  orbit: 'Orbit',
+  rides: 'Write automation',
   '': '',
+  review: 'Project notes',
+  copyTracks: 'Import tracks',
+  repair: 'Audio repair',
+  release: 'Release kit',
+  linkVideo: 'Score to picture',
+  shelf: 'Media shelf',
+  send: 'Send to a workspace',
+  transfer: 'Media transfer',
+  find: 'Find a command',
   add: 'Add track',
   record: 'Record a take',
   midi: 'MIDI devices',
@@ -312,6 +328,8 @@ const titles: Record<Dialog, string> = {
   new: 'New project',
   demo: 'Open Neon Drift',
   timing: 'Project settings',
+  tempoMap: 'Tempo map',
+  harmony: 'Chord track',
   track: 'Track settings',
   clip: 'Clip settings',
   house: 'Server projects',
@@ -351,6 +369,7 @@ export default function Dialogs({ s }: S) {
   const [rate, hz] = useState<44100 | 48000>(44100)
   const [target, loudness] = useState<-14 | -10 | -16 | null>(null)
   const [fixed, range] = useState(false)
+  const [printing, setPrinting] = useState(false)
   const recTrack = p.tracks.find((a) => a.id === s.arm) || t
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -367,7 +386,7 @@ export default function Dialogs({ s }: S) {
     if (d === 'track' && name) s.modTrack(t, { name, color })
     if (d === 'clip' && c && name) s.modClip(t, c, { name })
     if (d === 'marker' && name) {
-      const beat = (Number(value('bar')) - 1) * p.beats
+      const beat = meter(p).start(Number(value('bar')) - 1)
       const rest = (p.markers || []).filter((m) => m.id !== s.markerId)
       if (rest.some((m) => m.beat === beat)) {
         s.tell('That bar already has a marker.')
@@ -389,10 +408,20 @@ export default function Dialogs({ s }: S) {
         s.tell('The last bar must follow the start of the loop.')
         return
       }
-      const changes = { bpm: Number(value('bpm')), beats, key: value('key') }
-      if (beats !== p.beats || start !== p.loopStart / p.beats || end !== p.loopEnd / p.beats)
-        s.patch({ ...changes, loopStart: start * beats, loopEnd: end * beats })
-      else s.patch(changes)
+      const unit = Number(value('unit')) as BeatUnit
+      const changes = { bpm: Number(value('bpm')), beats, beatUnit: unit, key: value('key') }
+      const grid = meter({ ...p, ...changes })
+      const loopStart = grid.beatAt(start),
+        loopEnd = grid.beatAt(end)
+      if (loopEnd > 32768 || loopStart >= loopEnd) {
+        s.tell('Choose a loop inside the project.')
+        return
+      }
+      s.patch({ ...changes, loopStart, loopEnd })
+      if ((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'map') {
+        s.show('tempoMap')
+        return
+      }
     }
     close()
   }
@@ -420,17 +449,20 @@ export default function Dialogs({ s }: S) {
       </button>
     </div>
   )
-  const replace = (
-    <p>
-      {s.room
-        ? 'Opening another project leaves this live session. '
-        : 'The current song will be saved in Project versions on this device. '}
-      <button type="button" className="inline" onClick={() => s.saveFile('forma')}>
-        Download a copy
-      </button>{' '}
-      to keep this version.
-    </p>
-  )
+  const replace =
+    !home.hosted && !s.room ? (
+      <p>Your current song stays in Studio home. This opens a separate project on this device.</p>
+    ) : (
+      <p>
+        {s.room
+          ? 'Opening another project leaves this live session. '
+          : 'The current song will be saved in Project versions on this device. '}
+        <button type="button" className="inline" onClick={() => s.saveFile('forma')}>
+          Download a copy
+        </button>{' '}
+        to keep this version.
+      </p>
+    )
   let body: ReactNode
   switch (d) {
     case 'versions':
@@ -443,7 +475,9 @@ export default function Dialogs({ s }: S) {
       body = <Share s={s} />
       break
     case 'export':
-      body = (
+      body = printing ? (
+        <PrintStems s={s} bits={bits} rate={rate} fixed={fixed} back={() => setPrinting(false)} />
+      ) : (
         <>
           <div className="hbox">
             <label>
@@ -499,9 +533,9 @@ export default function Dialogs({ s }: S) {
             />
             <Option
               label="WAV stems"
-              info="ZIP of aligned tracks · 44.1 kHz, 16-bit"
+              info={'Tracks, groups or sources · ' + rate / 1000 + ' kHz, ' + bits + '-bit'}
               icon={Download}
-              run={() => s.saveFile('stems')}
+              run={() => setPrinting(true)}
             />
             <Option
               label="MIDI file"
@@ -525,6 +559,9 @@ export default function Dialogs({ s }: S) {
           <button className="primary" type="button" onClick={() => s.openSounds('Instruments')}>
             <KeyboardMusic size={17} />
             Browse instrument library
+          </button>
+          <button className="secondary" type="button" onClick={() => s.orbit(true, pattern)}>
+            <Orbit size={16} /> Orbit wavetable synth
           </button>
           <div className="options">
             {Object.entries(instruments).map(([v, [label, icon, info]]) => (
@@ -607,36 +644,6 @@ export default function Dialogs({ s }: S) {
         </>
       )
       break
-    case 'midi':
-      body = (
-        <>
-          <p>
-            Plug in a MIDI keyboard and allow access when prompted. Select an instrument track to play it. Use
-            Chrome or Edge on localhost or a secure HTTPS connection.
-          </p>
-          <div className="hint">
-            {s.midi === null
-              ? 'MIDI input is off.'
-              : s.midi.length
-                ? 'Listening to ' + s.midi.join(', ')
-                : 'Listening for devices. Connect your MIDI controller now.'}
-          </div>
-          <button
-            type="button"
-            className="primary"
-            onClick={async () => {
-              setBusy(true)
-              await s.toggleMidi()
-              setBusy(false)
-            }}
-            disabled={busy}
-          >
-            <KeyboardMusic size={17} />
-            {busy ? 'Waiting for permission…' : s.midi ? 'Disconnect MIDI' : 'Enable MIDI input'}
-          </button>
-        </>
-      )
-      break
     case 'project':
       body = (
         <>
@@ -707,7 +714,17 @@ export default function Dialogs({ s }: S) {
               <select name="beats" defaultValue={p.beats}>
                 {Array.from({ length: 16 }, (_, i) => (
                   <option key={i + 1} value={i + 1}>
-                    {i + 1}/4
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Unit
+              <select name="unit" defaultValue={p.beatUnit ?? 4}>
+                {[2, 4, 8, 16].map((n) => (
+                  <option key={n} value={n}>
+                    /{n}
                   </option>
                 ))}
               </select>
@@ -737,9 +754,9 @@ export default function Dialogs({ s }: S) {
                 name="loopStart"
                 min="1"
                 step="any"
-                max="2048"
+                max="131072"
                 required
-                defaultValue={1 + p.loopStart / p.beats}
+                defaultValue={1 + meter(p).barsAt(p.loopStart)}
               />
             </label>
             <label>
@@ -749,12 +766,15 @@ export default function Dialogs({ s }: S) {
                 name="loopEnd"
                 min="0.01"
                 step="any"
-                max="2048"
+                max="131072"
                 required
-                defaultValue={p.loopEnd / p.beats}
+                defaultValue={meter(p).barsAt(p.loopEnd)}
               />
             </label>
           </div>
+          <button type="submit" className="secondary" value="map">
+            Edit tempo map
+          </button>
           {actions('Apply settings')}
         </>
       )
@@ -772,10 +792,10 @@ export default function Dialogs({ s }: S) {
                   name="bar"
                   type="number"
                   min={1}
-                  max={Math.floor(32768 / p.beats) + 1}
+                  max={meter(p).bar(32768) + 1}
                   step={1}
                   required
-                  defaultValue={Math.floor((point?.beat ?? s.beat()) / p.beats) + 1}
+                  defaultValue={meter(p).bar(point?.beat ?? s.beat()) + 1}
                 />
               </label>
               <p>Click a section to jump there. Double-click it to edit.</p>
@@ -951,7 +971,9 @@ export default function Dialogs({ s }: S) {
               <p>
                 R starts recording setup. Home rewinds. Use Ctrl or ⌘ with Z to undo, Shift Z to redo, B to
                 split, C to copy, X to cut, V to paste, D to duplicate or S to save a copy. Choose the
-                automation tool to draw volume changes. Right-click a point to remove it.
+                automation tool to draw volume, pan, filter, EQ and send changes. Right-click a point to
+                remove it. Shift-click regions or drag an empty lane for group edits. Open Arrange to edit
+                whole sections across tracks. Use ⌘ or Ctrl + K to search controls.
               </p>
             )}
           </div>
@@ -971,7 +993,7 @@ export default function Dialogs({ s }: S) {
     >
       <form role="dialog" aria-label={titles[d]} aria-modal="true" className="dialog" onSubmit={submit}>
         <div className="dialog-title">
-          <h2>{titles[d]}</h2>
+          <h2>{printing ? 'Export stems' : titles[d]}</h2>
           <button type="button" aria-label="Close dialog" onClick={close}>
             <X size={18} />
           </button>

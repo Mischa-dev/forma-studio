@@ -1,0 +1,605 @@
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  lazy,
+  Suspense,
+  type ComponentType,
+  type CSSProperties,
+} from 'react'
+import {
+  Palette,
+  Link2,
+  ChevronDown,
+  Undo2,
+  Redo2,
+  FolderOpen,
+  Plus,
+  Save,
+  History,
+  Search,
+  HardDrive,
+  Users,
+  MessageSquare,
+  Command as Keys,
+  ArrowUpRight,
+  Download,
+  FileDown,
+  FilePenLine,
+  Ellipsis,
+  AlertCircle,
+  Maximize2,
+  House,
+  Cloud,
+  Upload,
+  WifiOff,
+  BookOpen,
+  LoaderCircle,
+  ArrowRightLeft,
+  Search as Find,
+  Sparkles,
+} from 'lucide-react'
+import { home } from '../home'
+const Review = lazy(() => import('../review/Visual'))
+import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
+import { Files, receive } from './storage'
+import { Session, useDoc } from './session'
+import { type WorkProps, Workbench, type DialogName } from './workbench'
+import { Switcher, route } from './Workspaces'
+import { type Command, Help, Popup, IconButton, Modal, SearchCommands, cx, useHotkeys } from './widgets'
+import { Shelf } from './Shelf'
+import { Resize } from './ImageOutput'
+import { ProjectForm, Rename, Share, Versions, openArchive, saveArchive } from './Projects'
+import '@fontsource/anton/400.css'
+import '@fontsource-variable/space-grotesk'
+import '@fontsource-variable/bodoni-moda'
+import './workspace.css'
+
+const Ask = lazy(() => import('./assist/Ask'))
+import { visualCover, sendPreview } from './covers'
+const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
+const WarpPanel = lazy(() => import('./WarpPanel'))
+const ReplacePanel = lazy(() => import('./ReplacePanel'))
+const StylePanel = lazy(() => import('./Styles'))
+const LinksPanel = lazy(() => import('./LinksPanel'))
+export type Module = { editor: ComponentType<WorkProps>; demo: () => Doc }
+type Boot = { session: Session; transfer?: string }
+export function Loader({ message = 'Loading workspace…' }: { message?: string }) {
+  return (
+    <div className="s-load">
+      <i className="logomark" />
+      <span>{message}</span>
+    </div>
+  )
+}
+function Failure({ message }: { message: string }) {
+  return (
+    <div className="s-load">
+      <i className="logomark" />
+      <span>{message}</span>
+      <button className="secondary" onClick={() => location.assign('/')}>
+        Studio home
+      </button>
+    </div>
+  )
+}
+async function read(kind: Kind, m: Module): Promise<Boot> {
+  const query = new URLSearchParams(location.search)
+  const id = new URLSearchParams(location.hash.slice(1)).get(kind)
+  if (id) {
+    if (!validID(id)) throw Error('This project link is incomplete.')
+    return { session: await Session.open(id, kind) }
+  }
+  const transfer = query.get('transfer') || undefined
+  const d = transfer ? blank(kind) : m.demo()
+  const session = new Session(d)
+  if (!transfer && d.items.length) {
+    if (kind === 'photo') session.select((d.items.find((i) => i.type === 'adjust') || d.items.at(-1))!.id)
+    if (kind === 'video') session.select(d.items.find((i) => i.type === 'video')?.id || '')
+  }
+  return { session, transfer }
+}
+export default function Workspace({ kind, mod }: { kind: Kind; mod: Module }) {
+  const [current, open] = useState<Boot>(),
+    [failure, fail] = useState('')
+  const [creating, form] = useState(() => new URLSearchParams(location.search).has('new'))
+  useEffect(() => {
+    let mounted = true
+    if (!creating)
+      read(kind, mod)
+        .then((state) => (mounted ? open(state) : state.session.dispose()))
+        .catch((e) => fail(errorText(e)))
+    return () => {
+      mounted = false
+    }
+  }, [kind, mod])
+  useEffect(() => {
+    if (!current) return
+    const refresh = () => location.reload()
+    window.addEventListener('hashchange', refresh)
+    return () => {
+      window.removeEventListener('hashchange', refresh)
+      current.session.dispose()
+    }
+  }, [current])
+  if (failure) return <Failure message={failure} />
+  if (creating) {
+    const cancel = () => location.assign('/')
+    return (
+      <div className="suite s-opening" style={{ '--accent': accents[kind] } as CSSProperties}>
+        <Modal title={'New ' + names[kind] + ' project'} subtitle="FORMA" close={cancel}>
+          <ProjectForm
+            kind={kind}
+            cancel={cancel}
+            create={async (doc, folder) => {
+              const session = new Session(doc, new Files(nano()), 0, folder)
+              try {
+                await session.flush()
+                open({ session })
+                form(false)
+              } catch (e) {
+                session.dispose()
+                throw e
+              }
+            }}
+          />
+        </Modal>
+      </div>
+    )
+  }
+  if (!current) return <Loader />
+  return <Editor key={current.session.id} boot={current} Component={mod.editor} />
+}
+function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<WorkProps> }) {
+  const [w] = useState(() => new Workbench(boot.session))
+  const { s } = w
+  const [dialog, show] = useState<DialogName>('')
+  const state = useDoc(s)
+  const { doc: d, undo, redo, busy, error, status, people, connection, revision } = state
+  const { kind } = d
+  const input = useRef<HTMLInputElement>(null)
+  const [drag, dragging] = useState(false)
+  const [focus, focusMode] = useState(false)
+  useEffect(() => {
+    if (!revision || status !== 'Saved' || s.dirty) return
+    let live = true
+    const timer = window.setTimeout(() => {
+      const cover = w.tools?.cover
+      if (!cover) return
+      void visualCover(d, cover)
+        .then((file) => {
+          if (file && live && s.doc === d && s.revision === revision)
+            return sendPreview(s.id, 'auto', file, revision)
+        })
+        .catch(() => {}) // Previews must never block a save.
+    }, 380)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [w, d, status, revision, s])
+  const go = useCallback(
+    (url: string) => {
+      w.tools?.beforeLeave?.()
+      void s.leave(url)
+    },
+    [w, s],
+  )
+  w.dialog = dialog
+  w.show = show
+  w.pick = (accept) => {
+    const el = input.current
+    if (el) {
+      el.accept = accept || ''
+      el.value = ''
+      el.click()
+    }
+  }
+  useEffect(() => {
+    document.title = d.name + ' · Forma ' + names[kind]
+  }, [d.name, kind])
+  useEffect(() => {
+    if (!boot.transfer) return
+    const id = boot.transfer
+    void s.task('Opening media…', async () => {
+      const data = await receive(id)
+      if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
+      let next = { ...s.doc, name: data.name.slice(0, 200) || s.doc.name, bpm: data.bpm || s.doc.bpm }
+      if (kind === 'photo' && data.files[0]) {
+        const img = await createImageBitmap(data.files[0])
+        const k = Math.min(
+          1,
+          16384 / Math.max(img.width, img.height),
+          Math.sqrt((64 * 1024 * 1024) / (img.width * img.height)),
+        )
+        next = {
+          ...next,
+          width: Math.max(1, Math.floor(img.width * k)),
+          height: Math.max(1, Math.floor(img.height * k)),
+        }
+        img.close()
+      }
+      s.begin()
+      try {
+        s.update(next, 'Name project')
+        await w.tools.bring(data.files, undefined, data.seconds)
+        w.tools.transferred?.(data)
+      } finally {
+        s.end()
+      }
+      s.tell('Media added from the shelf')
+      await s.flush()
+    })
+  }, [])
+  useEffect(() => {
+    if (dialog === 'share' || dialog === 'notes') void s.flush().catch(() => {})
+    if (
+      dialog === 'notes' ||
+      dialog === 'export' ||
+      dialog === 'send' ||
+      dialog === 'links' ||
+      dialog === 'replace' ||
+      dialog === 'assistant'
+    )
+      w.tools?.beforeLeave?.()
+  }, [dialog])
+  function handle(files: File[]) {
+    if (!files.length) return
+    if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
+      void openArchive(w, files[0])
+      return
+    }
+    void w.bring(files)
+  }
+  useEffect(() => {
+    function paste(e: ClipboardEvent) {
+      if (dialog || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      const files = [...(e.clipboardData?.files || [])]
+      if (files.length) {
+        e.preventDefault()
+        handle(files)
+      }
+    }
+    window.addEventListener('paste', paste)
+    return () => window.removeEventListener('paste', paste)
+  }, [dialog])
+  const saveNow = () =>
+    void s.task('Saving…', async () => {
+      await s.flush()
+      s.tell('Saved ' + (home.hosted ? 'to your library' : 'on this device'))
+    })
+  const file: Command[] = [
+    { name: 'Studio home', icon: House, run: () => go('/') },
+    { name: 'New ' + names[kind] + ' project', icon: Plus, run: () => go(route(kind, 'new')) },
+    { name: 'Open project…', icon: FolderOpen, run: () => w.pick('.zip,.forma.zip') },
+    { name: 'Import media…', icon: Upload, run: w.import, keys: '⌘ I' },
+    { name: 'Ask Forma', icon: Sparkles, run: () => show('assistant'), keys: '⌘ J' },
+    { name: 'Media shelf', icon: HardDrive, run: () => show('shelf') },
+    {
+      name: 'Project links',
+      icon: Link2,
+      run: () => show('links'),
+      keys: '⇧ ⌘ L',
+      hint: 'Place a render of a song, photo, video or board',
+    },
+    {
+      name: 'Style kits',
+      icon: Palette,
+      run: () => show('styles'),
+      hint: 'Reuse color palettes and fonts across workspaces',
+    },
+    {
+      name: 'Replace media…',
+      icon: ArrowRightLeft,
+      run: () => w.replace(w.record?.source),
+      disabled: !w.d.sources.length,
+      hint: 'Keep position, masks, motion and timing',
+    },
+    { name: 'Rename…', icon: FilePenLine, run: () => show('rename') },
+    ...(kind !== 'board' ? [{ name: 'Project size…', icon: Maximize2, run: () => show('resize') }] : []),
+    { name: 'Save', icon: Save, run: saveNow, keys: '⌘ S' },
+    { name: 'Version history', icon: History, run: () => show('versions') },
+    {
+      name: 'Download project',
+      icon: FileDown,
+      run: () => saveArchive(w),
+      hint: 'Portable .forma.zip with source files',
+    },
+    { name: 'Share', icon: Users, run: () => show('share') },
+    { name: 'Project notes', icon: MessageSquare, keys: '⌘ ⌥ M', run: () => show('notes') },
+    { name: 'Send to workspace…', icon: ArrowRightLeft, run: () => show('send') },
+    { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
+  ]
+  const utility: Command[] = [
+    { name: 'Undo ' + undo, icon: Undo2, disabled: !undo, run: s.undo, keys: '⌘ Z' },
+    { name: 'Redo ' + redo, icon: Redo2, disabled: !redo, run: s.redo, keys: '⇧ ⌘ Z' },
+    { name: 'Find a command', icon: Search, run: () => show('find'), keys: '⌘ K' },
+    { name: 'Workspace guide', icon: BookOpen, run: () => show('help'), keys: '?' },
+  ]
+  const controls: Record<string, () => void> = {
+    'mod+alt+m': () => show('notes'),
+    'mod+shift+l': () => show('links'),
+    'mod+j': () => show('assistant'),
+    'mod+z': s.undo,
+    'mod+shift+z': s.redo,
+    'mod+y': s.redo,
+    'mod+k': () => show('find'),
+    'mod+s': saveNow,
+    'mod+e': () => show('export'),
+    'mod+i': w.import,
+    'shift+?': () => show('help'),
+    'mod+o': () => w.pick('.zip'),
+  }
+  useHotkeys((k) => {
+    if (controls[k]) {
+      controls[k]()
+      return true
+    }
+  }, !dialog && !busy)
+  const dismiss = () => {
+    if (!busy) show('')
+  }
+  const title = (
+    {
+      styles: 'Style kits',
+      cutout: 'Cut out subject',
+      warp: 'Warp & liquify',
+      replace: 'Replace media',
+      links: 'Project links',
+      export: 'Export',
+      share: 'Share project',
+      send: 'Send to a workspace',
+      shelf: 'Media shelf',
+      versions: 'Version history',
+      rename: 'Rename project',
+      resize: kind === 'video' ? 'Sequence settings' : 'Resize image',
+      notes: 'Project notes',
+      help: 'Workspace guide',
+      assistant: 'Ask Forma',
+    } as Record<string, string>
+  )[dialog]
+  const accent = accents[kind]
+  const saveTarget = home.hosted ? 'Your library' : 'This device'
+  return (
+    <div
+      className={cx('suite', 'suite-' + kind, drag && 's-drag')}
+      style={{ '--accent': accent } as CSSProperties}
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (e.dataTransfer.types.includes('Files')) dragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragging(false)
+      }}
+      onDropCapture={() => dragging(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        handle([...e.dataTransfer.files])
+      }}
+    >
+      <div className="s-bar">
+        <Switcher app={kind} navigate={go} />
+        <i />
+        <Popup label="File menu" commands={file}>
+          <span className="s-optional">File</span>
+          <ChevronDown className="s-optional" size={13} />
+          <Ellipsis size={17} className="s-small" />
+        </Popup>
+        <div className="s-history">
+          <IconButton icon={Undo2} label={'Undo' + (undo ? ' ' + undo : '')} disabled={!undo} run={s.undo} />
+          <IconButton icon={Redo2} label={'Redo' + (redo ? ' ' + redo : '')} disabled={!redo} run={s.redo} />
+        </div>
+        <button className="s-title" title={'Rename ' + d.name} onClick={() => show('rename')}>
+          <span>{d.name}</span>
+          <small title={saveTarget}>
+            {!home.hosted ? (
+              <HardDrive size={12} />
+            ) : connection === 'offline' ? (
+              <WifiOff size={12} />
+            ) : (
+              <Cloud size={12} />
+            )}
+            {status === 'Unsaved' ? 'New project' : status}
+          </small>
+        </button>
+        <div className="s-bar-actions">
+          <IconButton cls="s-ask" icon={Sparkles} label="Ask Forma" run={() => show('assistant')} />
+          <IconButton
+            cls="s-optional"
+            icon={Find}
+            label="Find a command (Ctrl / ⌘ K)"
+            run={() => show('find')}
+          />
+          <IconButton cls="s-optional" icon={HardDrive} label="Media shelf" run={() => show('shelf')} />
+          <IconButton cls="s-optional" icon={Link2} label="Project links" run={() => show('links')} />
+          <IconButton cls="s-optional" icon={History} label="Version history" run={() => show('versions')} />
+          <IconButton cls="s-optional" icon={MessageSquare} label="Project notes" run={() => show('notes')} />
+          <IconButton icon={Users} label="Share project" run={() => show('share')}>
+            {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
+          </IconButton>
+          <IconButton icon={ArrowRightLeft} label="Send to workspace" run={() => show('send')} />
+          <button className="s-action" aria-label="Export" onClick={() => show('export')}>
+            Export <ArrowUpRight size={15} />
+          </button>
+        </div>
+      </div>
+      {error && (
+        <div className="s-warning" role="alert">
+          <AlertCircle size={15} />
+          <span>{error}</span>
+          <button onClick={saveNow}>Retry</button>
+          <button onClick={() => saveArchive(w)}>Download</button>
+        </div>
+      )}
+      <Component w={w} />
+      <input
+        hidden
+        ref={input}
+        multiple
+        type="file"
+        onChange={(e) => {
+          handle([...(e.target.files || [])])
+          e.target.value = ''
+        }}
+      />
+      {state.message && (
+        <div className="s-toast" role="status">
+          {state.message}
+        </div>
+      )}
+      {busy && (
+        <div className="s-busy" role="status">
+          <span>
+            <LoaderCircle size={19} />
+            {busy}
+          </span>
+        </div>
+      )}
+      {dialog === 'find' && (
+        <SearchCommands
+          close={dismiss}
+          commands={[
+            ...file.map((c) => ({ ...c, group: 'File' })),
+            ...utility.map((c) => ({ ...c, group: 'Workspace' })),
+            ...(w.tools?.commands || []),
+          ]}
+        />
+      )}
+      {title && (
+        <Modal
+          title={title}
+          subtitle={'FORMA  /  ' + names[kind].toUpperCase()}
+          close={dismiss}
+          cls={dialog === 'notes' ? 'rv-modal' : ''}
+          width={
+            dialog === 'notes'
+              ? 1040
+              : dialog === 'cutout' || dialog === 'warp'
+                ? 950
+                : dialog === 'links' || dialog === 'replace'
+                  ? 720
+                  : dialog === 'assistant'
+                    ? 590
+                    : dialog === 'shelf'
+                      ? 690
+                      : dialog === 'help'
+                        ? 580
+                        : dialog === 'export'
+                          ? 490
+                          : 465
+          }
+        >
+          {dialog === 'assistant' && (
+            <Suspense fallback={<Help>Opening the assistant…</Help>}>
+              <Ask w={w} />
+            </Suspense>
+          )}
+          {dialog === 'styles' && (
+            <Suspense fallback={<Help>Opening styles…</Help>}>
+              <StylePanel w={w} />
+            </Suspense>
+          )}
+          {dialog === 'links' && (
+            <Suspense fallback={<Help>Opening projects…</Help>}>
+              <LinksPanel w={w} />
+            </Suspense>
+          )}
+          {dialog === 'cutout' && (
+            <Suspense fallback={<Help>Preparing mask…</Help>}>
+              <CutoutPanel w={w} />
+            </Suspense>
+          )}
+          {dialog === 'warp' && (
+            <Suspense fallback={<Help>Opening Warp…</Help>}>
+              <WarpPanel w={w} />
+            </Suspense>
+          )}
+          {dialog === 'replace' && (
+            <Suspense fallback={<Help>Opening media…</Help>}>
+              <ReplacePanel w={w} />
+            </Suspense>
+          )}
+          {dialog === 'rename' && <Rename w={w} />}
+          {dialog === 'share' && <Share w={w} />}
+          {dialog === 'notes' && (
+            <Suspense fallback={<Help>Opening notes…</Help>}>
+              {revision > 0 ? <Review w={w} /> : <Help>{error || 'Saving project…'}</Help>}
+            </Suspense>
+          )}
+          {dialog === 'shelf' && (
+            <Shelf
+              app={kind}
+              bring={async (file) => {
+                await w.bring([file])
+              }}
+              beforeSwitch={async () => {
+                w.tools?.beforeLeave?.()
+                if (s.dirty) await s.flush()
+              }}
+              close={dismiss}
+            />
+          )}
+          {dialog === 'resize' && (w.tools?.resize?.() || <Resize w={w} />)}
+          {dialog === 'versions' && <Versions w={w} />}
+          {dialog === 'export' && w.tools?.export()}
+          {dialog === 'send' && w.tools?.send?.()}
+          {dialog === 'help' && <Guide w={w} />}
+          {state.message && <Help>{state.message}</Help>}
+          {busy && (
+            <div className="s-busy">
+              <span>
+                <LoaderCircle size={18} />
+                {busy}
+                {w.abort && (
+                  <button className="s-chip" onClick={() => w.abort?.abort()}>
+                    Cancel
+                  </button>
+                )}
+              </span>
+            </div>
+          )}
+        </Modal>
+      )}
+      {w.tools?.extra?.()}
+    </div>
+  )
+}
+function Guide({ w }: WorkProps) {
+  const kind = w.d.kind
+  return (
+    <>
+      <Help>
+        {kind === 'photo'
+          ? 'Drop images onto the canvas. Use the Layers list to unlock, reorder or select artwork. Double-click type to edit. Add an adjustment above a layer to grade everything below it.'
+          : kind === 'video'
+            ? 'Drop footage, artwork or music into the bin. Drag clips to the timeline. Move the playhead, split a clip, and drag either edge to trim. Use keyframes for animation.'
+            : 'Drag images onto the board, collect colors and group references. Frame a set of cards and send your frames to Video as a storyboard.'}
+      </Help>
+      <Help>
+        Use the wheel or pinch to zoom. Drag with the hand tool to pan. Hold Alt while dragging to bypass
+        snapping. On smaller screens, open the right panel for details.
+      </Help>
+      <div className="s-shortcuts">
+        {[
+          { name: 'Find any command', keys: 'Ctrl / ⌘ K' },
+          { name: 'Undo / Redo', keys: '⌘ Z / ⇧ ⌘ Z' },
+          { name: 'Save', keys: '⌘ S' },
+          { name: 'Import media', keys: '⌘ I' },
+          { name: 'Export', keys: '⌘ E' },
+          ...(w.tools?.commands || []),
+        ]
+          .filter((c) => c.keys)
+          .map((c) => (
+            <div key={c.name}>
+              {c.name}
+              <kbd>{c.keys}</kbd>
+            </div>
+          ))}
+      </div>
+      <button className="s-secondary" onClick={() => w.show('find')}>
+        <Search size={15} /> Search commands
+      </button>
+    </>
+  )
+}

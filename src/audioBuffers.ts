@@ -1,8 +1,13 @@
+import { keyOf } from './repair/model'
+import { repaired } from './repair/cache'
 import type { Clip, Project } from './model'
+import type { Warp } from './stretch.worker'
+import { timing, type TimeBase, type TempoMap } from './conductor'
+import { joinTempo } from './tempoEdits'
 import { tunedBuffer, tuningKey } from './tuneCache'
 
 const base = new Map<string, Promise<AudioBuffer>>()
-type Prepared = { buffer: AudioBuffer; rate: number; stretch: number }
+type Prepared = { buffer: AudioBuffer; rate: number; stretch: number; region?: boolean }
 type Variants = Map<string, Promise<Prepared>>
 const cache = new Map<string, Variants>()
 export type AudioPool = Map<string, Map<string, Prepared>>
@@ -33,7 +38,7 @@ const jobs = new Map<number, Job>()
 
 // One worker processes every unique sample/rate combination. Decoding,
 // stretching, and reversing never run inside the transport scheduler.
-function resize(channels: Float32Array[], rate: number, ratio: number) {
+function resize(channels: Float32Array[], rate: number, ratio: number, warp?: Warp) {
   return new Promise<Float32Array<ArrayBuffer>[]>((resolve, reject) => {
     if (!worker) {
       worker = new Worker(new URL('./stretch.worker.ts', import.meta.url), { type: 'module' })
@@ -51,29 +56,109 @@ function resize(channels: Float32Array[], rate: number, ratio: number) {
     const id = ++serial
     jobs.set(id, { resolve, reject })
     worker.postMessage(
-      { id, channels, rate, ratio },
+      { id, channels, rate, ratio, warp },
       channels.map((ch) => ch.buffer),
     )
   })
 }
 
-function variant(clip: Clip, bpm: number) {
-  return [
+const keys = new WeakMap<Clip, WeakMap<TempoMap, string>>()
+// Recompute once per load so an in-place transpose or edit cannot reuse a
+// stale variant. Scheduler lookups remain allocation-free within that pass.
+function variantsKey(clip: Clip, project: TimeBase | number, refresh = false) {
+  const map = timing(project)
+  let entries = keys.get(clip)
+  if (!entries) keys.set(clip, (entries = new WeakMap()))
+  const saved = entries.get(map)
+  if (saved && !refresh) return saved
+  const steady = map.steady(clip.start, clip.start + clip.duration)
+  const base = clip.sourceBpm || map.base.bpm
+  const constant = steady && !clip.sourceTempos?.length
+  const source = { bpm: base, tempos: clip.sourceTempos }
+  const key = [
     clip.pitch ?? 0,
-    clip.sourceBpm ? clip.sourceBpm / bpm : 1,
     !!clip.reverse,
     tuningKey(clip.tuning),
+    keyOf(clip.repair),
+    constant
+      ? clip.sourceBpm
+        ? base / steady
+        : 1
+      : JSON.stringify([
+          clip.offset || 0,
+          clip.duration,
+          source,
+          joinTempo(map.base, [{ from: clip.start, to: clip.start + clip.duration }]),
+        ]),
   ].join('/')
+  entries.set(map, key)
+  return key
+}
+function sameRates(a: TimeBase, b: TimeBase) {
+  return (
+    Math.abs(a.bpm - b.bpm) < 1e-7 &&
+    (a.tempos || []).length === (b.tempos || []).length &&
+    (a.tempos || []).every((v, j) => {
+      const w = b.tempos![j]
+      return (
+        Math.abs(v.beat - w.beat) < 1e-7 &&
+        Math.abs(v.bpm - w.bpm) < 1e-7 &&
+        !!v.ramp === !!w.ramp &&
+        v.arrival === w.arrival
+      )
+    })
+  )
+}
+async function mappedBuffer(
+  ctx: BaseAudioContext,
+  clip: Clip,
+  map: TempoMap,
+  buffer: AudioBuffer,
+  rate: number,
+) {
+  const source = { bpm: clip.sourceBpm || map.base.bpm, tempos: clip.sourceTempos }
+  const target = joinTempo(map.base, [{ from: clip.start, to: clip.start + clip.duration }])
+  const native = timing(source).seconds(clip.duration)
+  const duration = timing(target).seconds(clip.duration)
+  const hz = buffer.sampleRate
+  const frames = Math.max(1, Math.round(duration * rate * hz))
+  if (frames * buffer.numberOfChannels > 64_000_000)
+    throw Error('This region is too long to follow the tempo changes. Split it into smaller parts.')
+  // A take played at the tempo it was recorded at needs no reprocessing.
+  if (!clip.reverse && rate === 1 && sameRates(source, target)) return { buffer, rate, stretch: 1 }
+  const a = Math.round((clip.offset || 0) * hz),
+    n = Math.max(1, Math.round(native * hz))
+  if (n * buffer.numberOfChannels > 64_000_000)
+    throw Error('Split this long recording into smaller regions first.')
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => {
+    const data = new Float32Array(n)
+    data.set(buffer.getChannelData(i).subarray(a, a + n))
+    return clip.reverse ? data.reverse() : data
+  })
+  const converted = await resize(channels, hz, frames / n, {
+    source,
+    target,
+    duration: clip.duration,
+    pitch: rate,
+    reverse: !!clip.reverse,
+    frames,
+  })
+  const copy = ctx.createBuffer(channels.length, frames, hz)
+  converted.forEach((data, i) => copy.copyToChannel(data, i))
+  return { buffer: copy, rate, stretch: 1, region: true }
 }
 
-export async function prepareClip(ctx: BaseAudioContext, clip: Clip, bpm: number) {
+export async function prepareClip(ctx: BaseAudioContext, clip: Clip, project: TimeBase | number) {
   const source = await sourceBuffer(ctx, clip.audio!)
   // Work in the original performance's timeline, so edits and note overrides
   // remain aligned when a clip is split, reversed or tempo-matched.
-  const buffer = await tunedBuffer(ctx, source, clip.tuning)
+  const buffer = await tunedBuffer(ctx, await repaired(source, clip.repair), clip.tuning)
   // Playing back at a higher rate raises pitch. First lengthen the sample
   // proportionally so the clip stays in sync and preserves its beat count.
   const rate = 2 ** ((clip.pitch ?? 0) / 12)
+  const map = timing(project)
+  const bpm = map.steady(clip.start, clip.start + clip.duration)
+  if (!bpm || clip.sourceTempos?.length) return mappedBuffer(ctx, clip, map, buffer, rate)
   const stretch = rate * (clip.sourceBpm ? clip.sourceBpm / bpm : 1)
   if (stretch === 1 && !clip.reverse) return { buffer, rate, stretch }
   if (buffer.length * stretch * buffer.numberOfChannels > 64_000_000) {
@@ -86,8 +171,8 @@ export async function prepareClip(ctx: BaseAudioContext, clip: Clip, bpm: number
   return { buffer: copy, rate, stretch }
 }
 
-export function lookup(pool: AudioPool, clip: Clip, bpm: number) {
-  return clip.audio ? pool.get(clip.audio)?.get(variant(clip, bpm)) : undefined
+export function lookup(pool: AudioPool, clip: Clip, bpm: TimeBase | number) {
+  return clip.audio ? pool.get(clip.audio)?.get(variantsKey(clip, bpm)) : undefined
 }
 
 export async function loadClips(ctx: BaseAudioContext, project: Project) {
@@ -97,13 +182,13 @@ export async function loadClips(ctx: BaseAudioContext, project: Project) {
     for (const clip of track.clips) {
       if (!clip.audio) continue
       const url = clip.audio,
-        key = variant(clip, project.bpm)
+        key = variantsKey(clip, project, true)
       if (!cache.has(url)) cache.set(url, new Map())
       if (!pool.has(url)) pool.set(url, new Map())
       const versions = cache.get(url)!
       let result = versions.get(key)
       if (!result) {
-        result = prepareClip(ctx, clip, project.bpm).catch((err) => {
+        result = prepareClip(ctx, { ...clip }, project).catch((err) => {
           versions.delete(key)
           throw err
         })
@@ -116,7 +201,9 @@ export async function loadClips(ctx: BaseAudioContext, project: Project) {
       )
     }
   // Avoid retaining old recordings and pitch variants after a project change.
-  const samples = new Set(project.tracks.map((t) => t.sampler?.audio))
+  const samples = new Set(
+    project.tracks.flatMap((t) => [t.sampler?.audio, ...(t.pads || []).map((p) => p.sample?.audio)]),
+  )
   for (const source of base.keys())
     if (!pool.has(source) && !samples.has(source)) {
       cache.delete(source)

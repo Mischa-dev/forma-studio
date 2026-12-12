@@ -60,6 +60,7 @@ try {
   await page.getByLabel('Transpose', { exact: false }).and(page.locator('input')).first().fill('3')
   await region('Glass Hook').click()
   await click('Mixer')
+  await page.locator('.channel').first().waitFor()
   assert.equal(await page.locator('.channel').count(), 7)
   await btn('Mute Glass Lead').last().click()
   await click('Effects')
@@ -120,7 +121,7 @@ try {
   await click('Create project')
   assert.equal(await page.locator('.region').count(), 0)
   await page
-    .locator('input[type=file]')
+    .locator('input[type=file][accept*=".forma"]')
     .setInputFiles({ name: 'track.mid', mimeType: 'audio/midi', buffer: await readFile(midi) })
   await page.locator('.pr-note').first().waitFor()
   await page.waitForTimeout(450)

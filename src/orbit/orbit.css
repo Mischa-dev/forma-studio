@@ -1,0 +1,1204 @@
+.s-modal.orbit {
+  --accent: var(--lime);
+  --dial-color: var(--accent);
+  --orange: #ffaf77;
+  --blue: #8ddcfa;
+  --chassis: #272a2e;
+  --panel-line: #393e43;
+  --gap: 10px;
+  --pad: 12px;
+  --knob: clamp(34px, 5vh, 44px);
+  margin: auto;
+  width: min(1084px, calc(100vw - 34px));
+  height: min(741px, calc(100dvh - 38px));
+  background: #16181b;
+  overflow: hidden;
+  border: 1px solid #494e53;
+  box-shadow:
+    0 1px 0 #ffffff26 inset,
+    0 30px 140px #0009;
+  color: #eeeff2;
+}
+.orbit[open] {
+  display: flex;
+  flex-direction: column;
+}
+.orbit h3,
+.orbit p,
+.orbit small {
+  margin: 0;
+}
+.orbit h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.3px;
+  letter-spacing: -0.012em;
+  font-weight: 600;
+  min-width: 0;
+  line-height: 18px;
+}
+.orbit small {
+  font: 10px var(--mono);
+  line-height: 1.24;
+  letter-spacing: 0.035em;
+  color: #a3a9b2;
+  white-space: nowrap;
+}
+.orbit p {
+  color: #aeb2ba;
+  font-size: 11.5px;
+  line-height: 1.48;
+}
+.orbit p[role='alert'] {
+  color: #ffad91;
+}
+.orbit select {
+  background: #1b1e21;
+  border-color: #3e4248;
+  color: #e6e8eb;
+  height: 28px;
+  font-size: 12px;
+}
+.orbit button:focus-visible,
+.or-knob:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+.orbit .or-row,
+.or-header,
+.or-brand,
+.or-nav,
+.or-choose,
+.or-keyboard {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+}
+.or-header,
+.or-nav,
+.or-keyboard {
+  flex: none;
+}
+.or-header {
+  padding: 12px 16px 12px 18px;
+  background: linear-gradient(#2a2d31, #27292e);
+  border-bottom: 1px solid #121416;
+  gap: 5px;
+}
+.or-header .s-btn {
+  min-width: 32px;
+  height: 32px;
+  color: #c8cdd3;
+}
+.or-header .s-btn:focus {
+  outline: none;
+}
+.or-brand {
+  color: var(--lime);
+  gap: 9px;
+  margin-right: 5%;
+}
+.or-brand svg {
+  width: 37px;
+  height: 37px;
+}
+.orbit .or-brand h2 {
+  font-size: 27px;
+  font-weight: 570;
+  letter-spacing: -0.065em;
+  color: #f5f5f5;
+}
+.or-brand small {
+  font: 9px var(--mono);
+  letter-spacing: 0.07em;
+  color: #b5b8c1;
+  margin-left: 2px;
+  line-height: 1.4;
+}
+.or-choose {
+  width: clamp(233px, 31vw, 355px);
+  background: #15171a;
+  border-radius: 7px;
+  gap: 0;
+  border: 1px solid #101114;
+  box-shadow:
+    0 1px 0 #ffffff1a,
+    inset 0 1px 5px #0005;
+  position: relative;
+}
+.orbit .or-choose select {
+  background: transparent;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 565;
+  letter-spacing: -0.015em;
+  flex: 1;
+  appearance: none;
+  border: 0;
+  color: var(--lime);
+}
+.orbit .or-choose option,
+.orbit .or-choose optgroup {
+  background: #1e2023;
+  color: white;
+}
+.or-choose i {
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: var(--lime);
+  flex: none;
+}
+.or-header .or-transport {
+  margin-left: 7px;
+  background: #393d42;
+  border: 1px solid #ffffff12;
+  color: var(--lime);
+}
+.or-transport svg {
+  fill: currentColor;
+}
+.or-compare {
+  color: #a6a9af;
+  font: 11.5px var(--mono);
+  background: #1c1e22;
+  height: 29px;
+}
+.or-compare b {
+  font-weight: 500;
+}
+.or-compare b[data-active='true'] {
+  color: var(--lime);
+}
+.or-nav {
+  height: 40px;
+  padding: 0 18px;
+  gap: 11px;
+  border-bottom: 1px solid #31343a;
+  background: #1f2226;
+}
+.orbit .or-nav .or-row {
+  height: 100%;
+  gap: 20px;
+  flex: none;
+}
+.or-nav button {
+  font-size: 12px;
+  font-weight: 525;
+  color: #a6a9b2;
+  height: 100%;
+  padding: 0 2px;
+  position: relative;
+}
+.or-nav button:hover {
+  color: #eeeff2;
+}
+.or-nav button[aria-pressed='true'] {
+  color: var(--lime);
+}
+.or-nav button[aria-pressed='true']:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  background: var(--lime);
+  inset-inline: 0;
+}
+.or-nav small {
+  max-width: 25%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.or-light {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #51555a;
+  display: block;
+  margin: 0 -5px 0 10px;
+}
+.or-light[data-live='true'] {
+  background: var(--lime);
+  box-shadow: 0 0 5px var(--lime);
+}
+.or-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22%;
+  padding: var(--gap);
+  gap: var(--gap);
+  overflow: auto;
+  scrollbar-width: thin;
+  align-items: stretch;
+}
+.or-panel,
+.or-aside,
+.or-synthesis,
+.or-matrix,
+.or-modulators {
+  display: grid;
+  align-content: stretch;
+  gap: var(--gap);
+  min-width: 0;
+}
+.or-aside {
+  grid-template-rows: 1fr auto;
+}
+.or-synthesis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: 1fr 1.01fr;
+}
+.orbit .or-unit {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--pad);
+  border-radius: 10px;
+  border: 1px solid var(--panel-line);
+  gap: var(--gap);
+  background: linear-gradient(135deg, #292c30, #24272b);
+  box-shadow:
+    0 2px 4px #0002,
+    inset 0 0.5px #ffffff08;
+}
+.or-unit > .or-row h3 {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.or-unit[data-osc='A'],
+.or-macro,
+.or-lfo {
+  --dial-color: var(--blue);
+}
+.or-unit[data-osc='B'],
+.or-unit.or-orange {
+  --dial-color: var(--orange);
+}
+.or-unit[data-osc] .or-row b {
+  color: var(--dial-color);
+  font: 600 14px var(--mono);
+  margin-right: 3px;
+}
+.or-osc .or-row select,
+.or-lfo .or-row select {
+  flex: 1;
+}
+.or-osc .or-text {
+  height: 28px;
+  min-width: 40px;
+  font-size: 11px;
+  color: #caced5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: center;
+}
+.or-osc .or-text:hover {
+  color: #fff;
+}
+.or-trace,
+.or-sample-view {
+  position: relative;
+  flex: 1;
+  min-height: 50px;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid #101213;
+  background:
+    linear-gradient(90deg, #ffffff0b 1px, transparent 1px) center / 8.333% 100%,
+    linear-gradient(#ffffff0b 1px, transparent 1px) center / 100% 25%,
+    #141619;
+  box-shadow:
+    inset 0 1px 5px #0005,
+    0 1px 0 #ffffff13;
+}
+.or-trace > svg,
+.or-sample-view svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.or-trace > svg:first-child {
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--dial-color) 25%, transparent));
+}
+.or-trace > svg:nth-child(2) {
+  width: 13px;
+  height: 13px;
+  inset: 6px 6px auto auto;
+  color: var(--dial-color);
+  opacity: 0.65;
+}
+button.or-trace:hover {
+  box-shadow: inset 0 0 0 1px var(--dial-color);
+}
+.or-dials {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: space-evenly;
+  min-width: 0;
+}
+.or-dial {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  flex: 1;
+  gap: 1px;
+  align-content: start;
+}
+.or-knob {
+  position: relative;
+  width: var(--knob);
+  height: var(--knob);
+  margin-bottom: 3px;
+  touch-action: none;
+  user-select: none;
+}
+.or-knob,
+.or-dial span {
+  cursor: ns-resize;
+  touch-action: none;
+}
+.or-knob svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+}
+.or-knob:before {
+  content: '';
+  position: absolute;
+  inset: 14%;
+  border-radius: 100%;
+  background: linear-gradient(160deg, #45484e, #26282b 65%);
+  border: 1px solid #15161a;
+  box-shadow:
+    0 2px 3px #090a0b77,
+    0 1px 1px #ffffff38 inset;
+}
+.or-knob i {
+  position: absolute;
+  display: block;
+  background: none;
+  width: auto;
+  height: auto;
+  inset: 14%;
+  border-radius: 100%;
+}
+.or-knob i:after {
+  position: absolute;
+  content: '';
+  height: 33%;
+  width: 2px;
+  top: 7%;
+  left: calc(50% - 1px);
+  background: #f4f5f6;
+  border-radius: 3px;
+}
+.or-dial:hover .or-knob:before,
+.or-pressed .or-knob:before {
+  filter: brightness(1.25);
+}
+.or-dial > span {
+  font-size: 11px;
+  line-height: 1.25;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  color: #ced1d7;
+}
+.or-dial > button,
+.orbit.s-modal .or-dial input.or-entry:not([type='range']) {
+  color: var(--dial-color);
+  font: 10.5px var(--mono);
+  padding: 0 1px;
+  height: 16px;
+  border-radius: 4px;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.or-dial > button:hover {
+  background: #1b1d21;
+}
+.orbit .or-engine .or-dials {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.orbit .or-filter {
+  gap: 3px;
+  justify-content: space-between;
+}
+.or-filter .or-row {
+  justify-content: space-between;
+}
+.or-filter .or-row select {
+  max-width: 130px;
+}
+.or-voice .s-num,
+.or-filter .s-num {
+  max-width: 95px;
+  font-size: 11px;
+}
+.orbit .or-env .or-dials,
+.orbit .or-filter .or-dials {
+  margin-inline: -6px;
+}
+.or-env .or-trace {
+  overflow: visible;
+}
+.or-env .or-trace i {
+  height: 9px;
+  width: 9px;
+  position: absolute;
+  display: block;
+  border: 1px solid var(--dial-color);
+  background: #191b1e;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  cursor: move;
+  touch-action: none;
+}
+.or-env .or-trace i:before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.or-env .or-trace i:hover {
+  background: var(--dial-color);
+}
+.orbit .or-macro {
+  gap: 8px;
+}
+.or-pad {
+  position: relative;
+  flex: auto;
+  min-height: 120px;
+  touch-action: none;
+  cursor: crosshair;
+  overflow: hidden;
+  border: 1px solid #101315;
+  border-radius: 7px;
+  background:
+    radial-gradient(ellipse at var(--x) var(--y), #97d6ff38, transparent 65%),
+    radial-gradient(circle, #8ecde056 0.8px, transparent 1px) center/12px 12px,
+    #13191f;
+  box-shadow:
+    0 1px 0 #ffffff19,
+    inset 0 1px 5px #0005;
+}
+.or-pad[data-write='true'] {
+  --dial-color: #fa8989;
+  outline: 1px solid #ffaaaa7a;
+}
+.or-guide-x,
+.or-guide-y {
+  position: absolute;
+  pointer-events: none;
+  background: var(--dial-color);
+  opacity: 0.49;
+}
+.or-guide-x {
+  left: var(--x);
+  width: 1px;
+  top: 0;
+  bottom: 0;
+}
+.or-guide-y {
+  top: var(--y);
+  height: 1px;
+  left: 0;
+  right: 0;
+}
+.or-pad i {
+  pointer-events: none;
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--dial-color);
+  border: 1px solid #ffffff9a;
+  border-radius: 100%;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 8px #96dbff20,
+    0 0 15px #76d1ff33;
+}
+.or-pad span {
+  position: absolute;
+  display: block;
+  font: 10.5px var(--mono);
+  color: #afdef0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 80%;
+  pointer-events: none;
+}
+.or-label-x {
+  right: 8px;
+  bottom: 6px;
+}
+.or-label-y {
+  left: 7px;
+  top: 7px;
+}
+.orbit .or-macro .s-num > span {
+  color: var(--dial-color);
+}
+.orbit .or-macro .s-num input:not([type='range']) {
+  width: 60%;
+  max-width: 64px;
+}
+.orbit .or-macro p {
+  font-size: 10.8px;
+  min-height: 30px;
+}
+.or-macro-actions button {
+  flex: 1;
+  font-size: 11px;
+  padding-inline: 5px;
+}
+.or-macro-actions button[aria-pressed='true']:has(.lucide-circle) {
+  color: #ffb6ac;
+  background: #5c302e;
+}
+.or-feedback {
+  position: absolute;
+  z-index: 7;
+  top: 58px;
+  right: 14px;
+  padding: 8px 14px;
+  border-radius: 7px;
+  color: #eee;
+  background: #121417ee;
+  border: 1px solid #54565a;
+  box-shadow: 0 5px 25px #0005;
+  pointer-events: none;
+  max-width: 90%;
+}
+
+.or-keyboard {
+  height: clamp(84px, 11.5dvh, 103px);
+  padding: 10px;
+  gap: 12px;
+  background: #1d2024;
+  border-top: 1px solid #35383c;
+}
+.or-octave {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-inline: 4px;
+}
+.or-octave .s-btn {
+  background: #303337;
+}
+.or-octave span {
+  font: 12px var(--mono);
+}
+.or-keys {
+  flex: 1;
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  border-radius: 5px;
+  background: #101214;
+  padding: 1px 0;
+  box-shadow:
+    0 -1px #000,
+    0 1px #ffffff19;
+  overflow: hidden;
+  --n: 21;
+}
+.or-keys button {
+  position: absolute;
+  width: calc(100% / var(--n) - 1.5px);
+  left: calc(var(--at) * 100% / var(--n) + 1px);
+  height: calc(100% - 2px);
+  border-radius: 2px 2px 5px 5px;
+  background: linear-gradient(#afb1b4, #eff0f0 9%, #dbddde);
+  box-shadow: 0 -4px #b2b5b9 inset;
+  color: #787b83;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  font: 11px var(--mono);
+  padding: 0 0 9px;
+  touch-action: none;
+}
+.or-keys button[data-sharp='true'] {
+  height: 59%;
+  width: calc(61% / var(--n));
+  left: calc((var(--at) - 0.305) * 100% / var(--n));
+  z-index: 1;
+  background: linear-gradient(#181a1c, #282a2e 72%, #34373c);
+  color: #b1b6be;
+  box-shadow:
+    0 -5px #17191b inset,
+    0 2px 2px #14171a88;
+  border: 1px solid #0d0f11;
+}
+.or-keys button:hover {
+  filter: brightness(0.94);
+}
+.or-keys button[aria-pressed='true'] {
+  background: var(--lime);
+  color: #141718;
+  box-shadow: inset 0 -3px #14171833;
+}
+.or-matrix {
+  grid-template-rows: auto minmax(215px, 1fr);
+}
+.or-modulators {
+  grid-template-columns: 1fr 1fr;
+}
+.or-lfo .or-row h3 {
+  color: var(--dial-color);
+}
+.or-lfo .or-row select:last-child {
+  max-width: 27%;
+}
+.or-lfo .or-trace {
+  min-height: 68px;
+}
+.or-lock {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--dial-color);
+  font: 12px var(--mono);
+}
+.or-steps {
+  display: flex;
+  align-items: stretch;
+  touch-action: none;
+  cursor: crosshair;
+}
+.or-steps > div {
+  flex: 1;
+  position: relative;
+}
+.or-steps i {
+  position: absolute;
+  width: auto;
+  inset-inline: 1.5px;
+  background: var(--dial-color);
+  opacity: 0.78;
+}
+.or-routes {
+  max-height: clamp(115px, 100dvh - 583px, 190px);
+  padding-right: 3px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  scrollbar-width: thin;
+}
+.or-routes .or-mod {
+  display: grid;
+  grid-template-columns: 28px 20% 15px 24% 1fr 66px 28px;
+  gap: 6px;
+  align-items: center;
+}
+.or-mod select,
+.or-mod > svg {
+  font-size: 11px;
+}
+.or-mod > svg {
+  color: #777d85;
+}
+.or-mod[data-off='true'] > :not(button) {
+  opacity: 0.51;
+}
+.orbit .or-mod .s-num input:not([type='range']) {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+.or-rack > p {
+  margin-top: auto;
+}
+.or-matrix .or-rack .or-row h3 {
+  margin-right: 5px;
+}
+.or-rack .or-row button {
+  margin-left: auto;
+}
+.orbit .or-waveform {
+  gap: 11px;
+}
+.or-picker .s-tabs {
+  flex: none;
+  width: 155px;
+}
+.or-picker select {
+  max-width: 125px;
+}
+.or-waveform .or-draw,
+.or-sample .or-trace {
+  min-height: 120px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.or-harmonics {
+  display: flex;
+  height: clamp(67px, 18vh, 135px);
+  min-height: 65px;
+  flex: none;
+  touch-action: none;
+  cursor: crosshair;
+  position: relative;
+  margin-bottom: 18px;
+}
+.or-harmonics > div {
+  position: relative;
+  flex: 1;
+  background: #1a1d20;
+  border: 1px solid #26292f;
+  display: flex;
+  align-items: end;
+  border-radius: 3px;
+}
+.or-harmonics > div:hover {
+  background: #121315;
+}
+.or-harmonics span {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #a5a9b4;
+  font: 10px var(--mono);
+}
+.or-harmonics i {
+  opacity: 0.81;
+  background: var(--dial-color);
+  min-height: 1px;
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+}
+.or-sample {
+  display: grid;
+  gap: 10px;
+  flex: 1;
+  grid-template-rows: auto auto 1fr auto auto;
+}
+.or-sample .or-row h3 {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+  overflow: hidden;
+}
+.or-sample-view {
+  height: 68px;
+  min-height: 68px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.or-sample-view i {
+  position: absolute;
+  height: auto;
+  inset-block: 0;
+  min-width: 2px;
+  outline: 1px solid white;
+  background: #e5f1da33;
+}
+.or-sample-controls {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.or-sample-controls > span {
+  flex: none;
+  font: 10px var(--mono);
+}
+.or-find {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.or-save {
+  background: #1b1d21;
+  border-radius: 8px;
+  padding: 11px 13px;
+  display: grid;
+  gap: 7px;
+}
+.orbit .or-tabs {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.or-tabs .s-chip {
+  font-size: 11.5px;
+  background: #1a1d1f;
+}
+.or-list {
+  overflow: auto;
+  max-height: clamp(214px, 100dvh - 485px, 320px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
+.or-patch {
+  border: 1px solid #3a3d43;
+  background: #1a1c20;
+  border-radius: 7px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+.or-patch.selected {
+  border-color: var(--lime);
+}
+.or-patch button[aria-pressed] {
+  height: 54px;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+  color: #eff1f2;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+}
+.or-patch button[aria-pressed]:hover {
+  background: #ffffff0d;
+}
+.or-patch button[aria-pressed] > svg {
+  width: 44px;
+  height: 20px;
+  color: var(--lime);
+  flex: none;
+}
+.or-patch button[aria-pressed] > svg:nth-child(3) {
+  width: 14px;
+  margin-left: auto;
+}
+.or-patch button > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.or-patch button > span > * {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.or-patch strong {
+  font-size: 12.8px;
+  font-weight: 530;
+}
+.or-patch .or-row {
+  flex: none;
+}
+
+@media (max-height: 750px), (max-width: 1060px) {
+  .s-modal.orbit {
+    --pad: 10px;
+    --gap: 7px;
+    --knob: 36px;
+  }
+  .or-header {
+    padding: 8px 11px;
+  }
+  .or-brand {
+    margin-right: 1.6%;
+  }
+  .or-nav {
+    height: 37px;
+  }
+  .or-keyboard {
+    height: 78px;
+    padding: 7px;
+    gap: 9px;
+  }
+  .or-macro .s-btn {
+    min-width: 21px;
+    padding-inline: 2px;
+  }
+  .orbit .or-dials {
+    gap: 3px;
+  }
+  .or-dial span,
+  .or-dial > button {
+    font-size: 10.4px;
+  }
+  .or-pad {
+    min-height: 98px;
+  }
+  .or-macro-actions button {
+    font-size: 10.5px;
+  }
+}
+@media (max-width: 970px) {
+  .or-header {
+    gap: 2px;
+  }
+  .or-brand small {
+    display: none;
+  }
+  .or-body {
+    grid-template-columns: minmax(0, 1fr) 190px;
+  }
+  .or-synthesis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .or-modulators {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .or-unit .or-row:not(:has(.s-num)) {
+    flex-wrap: wrap;
+  }
+  .or-picker .grow {
+    display: none;
+  }
+  .or-sample-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .or-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .or-routes .or-mod {
+    grid-template-columns: 27px 1fr auto 1.1fr 27px;
+    gap: 4px;
+  }
+  .or-mod .s-btn:last-child {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  .or-mod input[type='range'] {
+    grid-column: 2/4;
+  }
+  .or-routes,
+  .or-list {
+    max-height: 360px;
+  }
+  .or-aside {
+    align-content: start;
+    grid-template-rows: auto auto;
+  }
+  .or-pad {
+    min-height: 148px;
+  }
+  .or-keyboard {
+    height: 83px;
+  }
+}
+@media (max-width: 770px) {
+  .s-modal.orbit {
+    width: calc(100vw - 16px);
+    max-width: none;
+    max-height: calc(100dvh - 16px);
+    height: 100%;
+    --pad: 12px;
+  }
+  .or-header {
+    display: grid;
+    grid-template-columns: auto 1fr repeat(7, auto);
+    row-gap: 7px;
+  }
+  .or-choose {
+    grid-column: 1/-1;
+    grid-row: 2;
+    width: 100%;
+  }
+  .or-header > .grow {
+    display: none;
+  }
+  .or-header .or-brand {
+    margin-right: auto;
+    grid-column: 1/3;
+  }
+  .or-brand svg {
+    width: 27px;
+    height: 27px;
+  }
+  .orbit .or-brand h2 {
+    font-size: 21px;
+  }
+  .or-header .s-btn {
+    min-width: 28px;
+    height: 27px;
+    padding: 0 4px;
+  }
+  .or-header .or-transport {
+    margin-left: 1px;
+  }
+  .or-compare {
+    gap: 4px;
+    padding: 0 7px;
+  }
+  .or-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .or-body > * {
+    flex: none;
+  }
+  .or-aside {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto;
+  }
+  .or-keys {
+    --n: 14;
+  }
+  .or-keys button:nth-child(n + 25) {
+    display: none;
+  }
+  .or-nav {
+    padding: 0 11px;
+  }
+  .orbit .or-nav .or-row {
+    gap: 12px;
+  }
+  .or-light,
+  .or-nav small,
+  .or-nav .grow {
+    display: none;
+  }
+  .or-nav button {
+    font-size: 11.5px;
+  }
+  .or-keys button {
+    font-size: 9.5px;
+  }
+}
+@media (max-width: 495px) {
+  .s-modal.orbit {
+    width: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+    --knob: 40px;
+    --pad: 10px;
+  }
+  .or-synthesis,
+  .or-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .or-header {
+    padding: 6px 8px;
+  }
+  .or-nav {
+    height: 35px;
+    justify-content: center;
+  }
+  .orbit .or-nav .or-row {
+    gap: 8px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .or-nav button {
+    font-size: 11.7px;
+  }
+  .or-nav .or-row {
+    justify-content: space-between;
+  }
+  .or-unit .or-row {
+    gap: 6px;
+  }
+  .or-keyboard {
+    height: 76px;
+    gap: 4px;
+    padding: 6px;
+  }
+  .or-octave {
+    gap: 3px;
+    padding-left: 0;
+  }
+  .or-octave .or-row {
+    gap: 3px;
+  }
+  .or-octave button.s-btn {
+    min-width: 21px;
+    height: 24px;
+    padding: 1px 2px;
+  }
+  .or-octave button.s-chip {
+    min-height: 21px;
+    font-size: 10px;
+    padding-inline: 4px;
+  }
+  .or-keys button {
+    font-size: 0;
+  }
+  .or-keys {
+    --n: 12;
+  }
+  .or-keys button:nth-child(n + 21) {
+    display: none;
+  }
+  .or-wave-actions,
+  .or-row.or-picker {
+    flex-wrap: wrap;
+  }
+  .or-picker .s-tabs {
+    width: min(145px, 52%);
+  }
+  .or-picker select {
+    flex: 1;
+  }
+  .or-waveform .or-row {
+    row-gap: 7px;
+  }
+  .or-harmonics span {
+    font-size: 9px;
+  }
+  .or-macro .or-row:has(.s-num) {
+    flex-wrap: nowrap;
+  }
+  .or-unit .or-row:has(.or-find) {
+    flex-wrap: nowrap;
+  }
+  .or-routes .or-mod {
+    border-top: 1px solid #ffffff0d;
+    padding-top: 6px;
+  }
+  .or-mod select {
+    padding-inline: 3px;
+    font-size: 10px;
+  }
+  .or-pad {
+    min-height: 204px;
+  }
+  .or-waveform > .or-row h3 {
+    font-size: 11.5px;
+  }
+  .or-macro-actions button {
+    font-size: 12px;
+  }
+  .or-save .or-row {
+    flex-wrap: nowrap;
+  }
+  .or-body .or-header .s-btn {
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 358px) {
+  .or-header .or-brand {
+    gap: 4px;
+  }
+  .or-header .or-brand svg {
+    display: none;
+  }
+  .or-nav button {
+    font-size: 10.5px;
+  }
+}

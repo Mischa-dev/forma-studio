@@ -1,0 +1,142 @@
+.shell .s-modal {
+  --accent: var(--lime);
+}
+.shell .head-left > .switcher {
+  z-index: 128;
+}
+.shell .head-left .switch-pop {
+  display: grid;
+  gap: 2px;
+}
+.shell .head-left .switch-home > .logomark {
+  width: 26px;
+  height: 23px;
+}
+.shell .head-left .suite-brand {
+  height: 33px;
+}
+.shell header .head-right {
+  gap: 6px;
+}
+.shell .music-command,
+.shell .music-shelf,
+.shell .music-send,
+.shell .picture-toggle {
+  color: #c9cbd1;
+}
+.shell .music-send {
+  margin-right: 4px;
+}
+.shell .head-left .switch-row b {
+  font-size: 13px;
+}
+.shell .mb-file,
+.mb-section,
+.mb-art {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.mb-section {
+  padding-top: 12px;
+  border-top: 1px solid #34363d;
+  font-weight: 580;
+  font-size: 13px;
+}
+.mb-file {
+  padding: 13px 14px;
+  background: #141518;
+  border: 1px solid #373840;
+  border-radius: 8px;
+  font-weight: 580;
+  font-size: 13px;
+}
+.mb-file svg,
+.mb-section svg {
+  color: var(--lime);
+  flex: none;
+}
+.mb-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-file small {
+  display: block;
+  color: #acafb7;
+  font: 11px 'Inter Variable';
+  margin-top: 5px;
+}
+.mb-art img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.mb-art .s-property {
+  flex: 1;
+}
+@media (max-width: 1420px) {
+  .shell .head-right .music-command {
+    display: none;
+  }
+}
+@media (max-width: 1350px) {
+  .shell .head-right .music-shelf {
+    display: none;
+  }
+  .shell .head-right .btn span {
+    display: none;
+  }
+  .shell header .head-right {
+    gap: 4px;
+  }
+}
+@media (max-width: 1200px) {
+  .shell .head-left .suite-brand span {
+    display: none;
+  }
+}
+@media (max-width: 1080px) {
+  .shell .head-left .suite-brand b {
+    display: none;
+  }
+  .shell .head-left .switch-home {
+    padding-inline: 2px;
+  }
+  .shell .head-left .suite-brand {
+    padding-inline: 1px;
+  }
+  .shell .head-right .music-send {
+    margin: 0;
+  }
+}
+@media (min-width: 781px) and (max-width: 950px) {
+  .shell .head-right .music-send,
+  .shell .head-right .picture-toggle {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .shell .head-right .btn {
+    padding-inline: 4px;
+  }
+  .shell .head-left .switch-home > .logomark {
+    width: 21px;
+    height: 19px;
+  }
+}
+@media (max-width: 490px) {
+  .shell .head-right .music-send {
+    display: none;
+  }
+  .shell header .head-right {
+    gap: 3px;
+  }
+}
+@media (max-width: 360px) {
+  .shell .head-right .picture-toggle {
+    display: none;
+  }
+}

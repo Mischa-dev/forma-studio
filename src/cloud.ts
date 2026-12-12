@@ -1,3 +1,5 @@
+import { chordName } from './chords'
+import { meter, timing } from './conductor'
 import type { Project, Selection, Track, Instrument } from './model'
 import { uid } from './model'
 import { makeTrack } from './music'
@@ -13,6 +15,14 @@ export function summary(p: Project, s: Selection, beat: number) {
     bpm: p.bpm,
     key: p.key,
     beats: p.beats,
+    beatUnit: p.beatUnit || 4,
+    position: meter(p).position(beat),
+    currentTempo: timing(p).tempo(beat),
+    tempos: p.tempos?.slice(0, 48).map((t) => [t.beat, t.bpm, !!t.ramp]),
+    meters: p.meters?.slice(0, 48).map((m) => [m.beat, m.beats, m.unit]),
+    buses: p.buses?.map((b) => [b.name, b.kind]),
+    chords: p.chords?.slice(0, 64).map((c) => [c.beat, c.duration, chordName(c, p.key)]),
+    markers: p.markers?.slice(0, 48).map((m) => [m.beat, m.name]),
     beat,
     selectedTrack: p.tracks.indexOf(track) + 1,
     clip: c?.name,
@@ -20,18 +30,16 @@ export function summary(p: Project, s: Selection, beat: number) {
     notes: c?.notes
       .slice(0, 180)
       .map((n) => [n.pitch, +n.start.toFixed(3), +n.duration.toFixed(3), +n.velocity.toFixed(2)]),
-    tracks: p.tracks
-      .slice(0, 40)
-      .map((t, i) => ({
-        number: i + 1,
-        name: t.name.slice(0, 50),
-        instrument: t.instrument,
-        program: t.program,
-        volume: t.volume,
-        pan: t.pan,
-        fx: t.fx?.map((x) => x.type),
-        clips: t.clips.slice(0, 6).map((c) => [c.name.slice(0, 24), c.start, c.duration]),
-      })),
+    tracks: p.tracks.slice(0, 40).map((t, i) => ({
+      number: i + 1,
+      name: t.name.slice(0, 50),
+      instrument: t.instrument,
+      program: t.program,
+      volume: t.volume,
+      pan: t.pan,
+      fx: t.fx?.map((x) => x.type),
+      clips: t.clips.slice(0, 6).map((c) => [c.name.slice(0, 24), c.start, c.duration]),
+    })),
   }
 }
 export function execute(
@@ -73,11 +81,13 @@ export function execute(
         if (!['piano', 'guitar', 'drums', 'bass', 'pad', 'pluck', 'lead'].includes(a.instrument))
           return fail()
         const track = makeTrack(a.instrument as Instrument, p.tracks.length)
+        const grid = meter(p),
+          first = (a.bar ?? 1) - 1
         const clip = {
           id: uid(),
           name: a.name || track.name,
-          start: ((a.bar ?? 1) - 1) * p.beats,
-          duration: (a.bars ?? 4) * p.beats,
+          start: grid.start(first),
+          duration: grid.start(first + (a.bars ?? 4)) - grid.start(first),
           notes,
         }
         if (notes.some((n: any) => n.start >= clip.duration)) return fail()

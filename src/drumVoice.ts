@@ -1,0 +1,89 @@
+import { type DrumPad, type Track } from './model'
+import { kitRow } from './rhythm'
+
+export function defaultPad(row: number): DrumPad {
+  return {
+    id: String(row),
+    tune: 0,
+    level: 1,
+    pan: 0,
+    decay: 1,
+    from: 0,
+    to: 1,
+    reverse: false,
+    choke: 0,
+    mute: false,
+    solo: false,
+  }
+}
+export const readPad = (track: Track, row: number) =>
+  track.pads?.find((q) => q.id === String(row)) || defaultPad(row)
+export function patchPad(track: Track, row: number, fields: Partial<Omit<DrumPad, 'id'>>) {
+  const pad = { ...readPad(track, row), ...fields }
+  return { pads: [...(track.pads || []).filter((q) => q.id !== pad.id), pad].sort((a, b) => +a.id - +b.id) }
+}
+
+// Notes can arrive out of order when the scheduler walks overlapping clips.
+// Place a short cut on each neighbor without truncating a later scheduled hit.
+type Hit = { at: number; volume: AudioParam }
+const active = new WeakMap<AudioNode, Map<number, Hit[]>>()
+function choke(out: AudioNode, group: number, at: number, volume: AudioParam) {
+  let groups = active.get(out)
+  if (!groups) {
+    groups = new Map()
+    active.set(out, groups)
+  }
+  const hits = groups.get(group) || []
+  while (hits.length > 1 && hits[1].at <= out.context.currentTime) hits.shift()
+  let i = hits.length
+  while (i > 0 && hits[i - 1].at > at) i--
+  const cut = (v: AudioParam, time: number) => {
+    v.cancelScheduledValues(time)
+    v.setTargetAtTime(0, time, 0.0015)
+  }
+  if (i > 0) cut(hits[i - 1].volume, at)
+  if (i < hits.length) cut(volume, hits[i].at)
+  hits.splice(i, 0, { at, volume })
+  groups.set(group, hits)
+}
+
+/** A single hit gets its own pan, amplitude envelope and optional choke gate.
+ * It uses the same track signal path for pads, MIDI, sequenced notes and stems. */
+export function padVoice(out: AudioNode, track: Track, pitch: number, at: number) {
+  const row = kitRow(pitch)
+  const pad = track.pads?.find((p) => p.id === String(row))
+  if (pad?.mute || pad?.level === 0 || (!pad?.solo && track.pads?.some((p) => p.solo))) return
+  if (!pad) return { out, track }
+  const ctx = out.context
+  const level = ctx.createGain()
+  level.gain.setValueAtTime(pad.level, at)
+  if (pad.decay < 1) {
+    const duration = 0.025 * 280 ** pad.decay
+    level.gain.exponentialRampToValueAtTime(Math.max(0.000001, pad.level * 0.0003), at + duration)
+    level.gain.setValueAtTime(0, at + duration + 0.001)
+  }
+  const pan = ctx.createStereoPanner()
+  pan.pan.value = pad.pan
+  level.connect(pan)
+  if (pad.choke) {
+    const gate = ctx.createGain()
+    choke(out, pad.choke, at, gate.gain)
+    pan.connect(gate).connect(out)
+  } else pan.connect(out)
+  const next: Track = { ...track, detune: track.detune + pad.tune * 100 }
+  if (pad.sample) {
+    next.sampler = pad.sample
+    next.mapping = {
+      mode: 'one-shot',
+      from: pad.reverse ? 1 - pad.to : pad.from,
+      to: pad.reverse ? 1 - pad.from : pad.to,
+      reverse: pad.reverse,
+      cuts: [],
+      root: pitch,
+    }
+    next.attack = 0.002
+    next.decay = 0.01
+    next.sustain = 1
+  }
+  return { out: level, track: next }
+}

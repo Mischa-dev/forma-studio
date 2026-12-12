@@ -1,4 +1,5 @@
 import { clamp, uid, type Clip } from './model'
+import { sourceMap } from './tempoEdits'
 import { sliceClip } from './utils'
 
 export interface Anchor {
@@ -60,7 +61,7 @@ export function quantizeAnchors(
 }
 
 export function nativeSeconds(clip: Clip, projectBpm: number) {
-  return (clip.duration * 60) / (clip.sourceBpm || projectBpm)
+  return sourceMap(clip, projectBpm).seconds(clip.duration)
 }
 
 export function warpClip(
@@ -72,7 +73,15 @@ export function warpClip(
 ): Clip[] {
   if (!clip.audio) throw new Error('Select an audio clip.')
   if (!(bpm >= 20 && bpm <= 400)) throw new Error('Choose a source tempo from 20 to 400 BPM.')
-  const duration = (nativeSeconds(clip, projectBpm) * bpm) / 60
+  const seconds = nativeSeconds(clip, projectBpm)
+  const duration = (seconds * bpm) / 60
+  if (clip.sourceTempos?.length) {
+    // Flex markers are expressed in the original recording's time domain.
+    // A gain-only edit should keep the performance map unchanged.
+    if (!anchors.length && Math.abs(duration - clip.duration) < 0.000001)
+      return [{ ...clip, gain: gain ?? clip.gain }]
+    clip = { ...clip, sourceBpm: (clip.duration * 60) / seconds, sourceTempos: undefined }
+  }
   if (!anchors.length) return [{ ...clip, duration, sourceBpm: bpm, gain: gain ?? clip.gain }]
   const marks = [origin, ...anchors, end]
   return marks.slice(1).map((stop, i) => {

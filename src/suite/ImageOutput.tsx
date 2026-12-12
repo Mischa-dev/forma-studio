@@ -1,0 +1,408 @@
+import { useState, useEffect } from 'react'
+import {
+  ArrowUpRight,
+  ArrowDownToLine,
+  HardDrive,
+  Maximize2,
+  Link,
+  Unlink,
+  Image,
+  Clapperboard,
+  PanelsTopLeft,
+  Copy,
+} from 'lucide-react'
+import { type WorkProps, type Workbench } from './workbench'
+import { type Workspace, clamp } from './model'
+import { draw, encode, mini, safeFilename, download } from './media'
+import { resizeDoc } from './geometry'
+import { sendTo, toShelf } from './storage'
+import { Help, IconButton, Slider, Color, Num, Tabs, Select } from './widgets'
+
+export async function passOn(
+  w: Workbench,
+  file: Blob,
+  name: string,
+  thumb?: string,
+  app?: Workspace,
+  bpm?: number,
+  extra?: Partial<import('./storage').Handoff>,
+) {
+  const stored = await toShelf(file, name, w.d.kind, bpm, thumb)
+  if (app) {
+    if (w.s.dirty) await w.s.flush()
+    w.tools?.beforeLeave?.()
+    // Location changes must occur after the export has left its busy state.
+    window.setTimeout(
+      () =>
+        void sendTo(app, { name: name.replace(/\.[^.]+$/, ''), files: [stored.id], bpm, ...extra }).catch(
+          (e) => w.s.tell(e.message),
+        ),
+      0,
+    )
+  } else w.s.tell('Added “' + name + '” to the media shelf')
+}
+type StillProps = WorkProps & {
+  render?: (scale: number, bg?: string) => Promise<HTMLCanvasElement>
+  width?: number
+  height?: number
+  name?: string
+  send?: boolean
+}
+export function ImageOutput({
+  w,
+  render,
+  width = w.d.width,
+  height = w.d.height,
+  name = w.d.name,
+  send = false,
+}: StillProps) {
+  const d = w.d
+  const [format, choose] = useState('PNG'),
+    [quality, adjust] = useState(94),
+    [scale, zoom] = useState(1),
+    [matte, color] = useState('#ffffff')
+  const [preview, display] = useState(''),
+    [error, warn] = useState('')
+  const [bytes, size] = useState(0)
+  const psd = format === 'PSD',
+    svg = format === 'SVG'
+  const [outline, shape] = useState(true)
+  const [editable, keep] = useState(true)
+  const [summary, inspect] = useState<Awaited<ReturnType<typeof import('../photo/psd').psdSummary>>>()
+  useEffect(() => {
+    let alive = true
+    if (psd)
+      void import('../photo/psd')
+        .then((m) => {
+          if (alive) inspect(m.psdSummary(d))
+        })
+        .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [psd, d])
+  const ext = format.toLowerCase().replace('jpeg', 'jpg')
+  const mime = 'image/' + format.toLowerCase()
+  const targetW = Math.max(1, Math.round(width * scale)),
+    targetH = Math.max(1, Math.round(height * scale))
+  const fits = targetW <= 16384 && targetH <= 16384 && targetW * targetH <= 64 * 1024 * 1024
+  const output = async (k: number) => {
+    if (render) return render(k, format === 'JPEG' ? matte : undefined)
+    await w.media.ready(d)
+    const c = w.paint.render(d, { width: Math.max(1, d.width * k), height: Math.max(1, d.height * k) })
+    if (format === 'JPEG') {
+      const ctx = draw(c)
+      ctx.save()
+      ctx.globalCompositeOperation = 'destination-over'
+      ctx.fillStyle = matte
+      ctx.fillRect(0, 0, c.width, c.height)
+      ctx.restore()
+    }
+    return c
+  }
+  useEffect(() => {
+    let alive = true
+    output(Math.min(1, 440 / Math.max(width, height)))
+      .then((c) => {
+        if (alive) display(c.toDataURL())
+      })
+      .catch((e) => alive && warn(e.message))
+    return () => {
+      alive = false
+    }
+  }, [format, matte])
+  async function save(target: 'download' | 'shelf' | 'copy' | Workspace) {
+    await w.s.task('Rendering ' + format + '…', async () => {
+      if (svg) {
+        const { writeSvg } = await import('../vector/writeSvg')
+        const { blob, embedded, outlined, kept } = await writeSvg(d, w.paint, outline)
+        download(blob, safeFilename(name) + '.svg')
+        w.s.tell(
+          [
+            'SVG saved',
+            outlined ? outlined + ' type layers outlined' : '',
+            kept ? kept + ' vector layers' : '',
+            embedded ? embedded + ' embedded images' : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        )
+        w.close()
+        return
+      }
+      const c = psd ? undefined : await output(scale)
+      const blob = c
+        ? await encode(c, mime, quality / 100)
+        : await (await import('../photo/psd')).writeLayers(d, w.paint, editable)
+      if (!psd && blob.type !== mime) throw Error('This browser does not support that format. Choose PNG.')
+      const filename = safeFilename(name) + '.' + ext
+      size(blob.size)
+      if (target === 'download') download(blob, filename)
+      else if (target === 'copy') {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+        w.s.tell('Image copied')
+      } else if (c)
+        await passOn(w, blob, filename, mini(c, c.width, c.height), target === 'shelf' ? undefined : target)
+      w.close()
+    })
+  }
+  const targets = (
+    [
+      ['photo', 'Open in Photo', Image],
+      ['video', 'Use in Video', Clapperboard],
+      ['board', 'Pin to Boards', PanelsTopLeft],
+    ] as const
+  ).filter(([id]) => id !== d.kind)
+  return (
+    <>
+      {preview && (
+        <div className="s-preview checker">
+          <img alt="Export preview" src={preview} />
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {send ? (
+        <>
+          <Help>
+            Save a copy to this device’s media shelf. Sending it to another editor opens a new project.
+          </Help>
+          <button className="s-action" onClick={() => save('shelf')}>
+            <HardDrive size={16} /> Add PNG to media shelf
+          </button>
+          {targets.map(([id, label, Icon]) => (
+            <button key={id} className="s-secondary" onClick={() => save(id)}>
+              <Icon size={16} />
+              {label}
+              <ArrowUpRight size={14} />
+            </button>
+          ))}
+        </>
+      ) : (
+        <>
+          <Tabs
+            label="Format"
+            options={d.kind === 'photo' ? ['PNG', 'JPEG', 'WebP', 'PSD', 'SVG'] : ['PNG', 'JPEG', 'WebP']}
+            value={format}
+            set={(v) => {
+              choose(v)
+              if (v === 'PSD' || v === 'SVG') zoom(1)
+            }}
+          />
+          {!psd && !svg && (
+            <div className="s-grid2">
+              <Num label="Scale" unit="%" value={scale * 100} min={1} max={800} set={(n) => zoom(n / 100)} />
+              <span className="s-meta">
+                {targetW} × {targetH} px
+              </span>
+            </div>
+          )}
+          {format === 'JPEG' && <Color label="Transparency matte" value={matte} set={color} />}
+          {format !== 'PNG' && !psd && !svg && (
+            <Slider label="Quality" unit="%" min={1} max={100} reset={94} value={quality} set={adjust} />
+          )}
+          {svg && (
+            <>
+              <label className="s-strip">
+                <input type="checkbox" checked={outline} onChange={(e) => shape(e.target.checked)} />
+                Convert text to paths
+              </label>
+              <Help>
+                {outline
+                  ? 'Built-in Latin letters become outlines. Other fonts use pixels.'
+                  : 'Editable text needs the same fonts on the receiving device.'}{' '}
+                Shapes and gradients stay editable. Photos, masks and effects use embedded PNGs. Adjustments
+                and blends merge the layers below them.
+              </Help>
+            </>
+          )}
+          {psd && (
+            <>
+              <label className="s-strip">
+                <input type="checkbox" checked={editable} onChange={(e) => keep(e.target.checked)} />
+                Keep compatible type and masks editable
+              </label>
+              {editable && summary && (
+                <div className="s-meta">
+                  {summary.type} text {summary.type === 1 ? 'layer' : 'layers'} · {summary.masks}{' '}
+                  {summary.masks === 1 ? 'mask' : 'masks'}
+                </div>
+              )}
+              <Help>
+                {summary && summary.through >= 0 ? 'Visible adjustments merge with the artwork below. ' : ''}
+                {editable
+                  ? 'Complex type, masked shadows and shapes use rendered pixels. The same fonts are needed for text editing.'
+                  : 'Each layer exports as pixels, including its type and mask.'}{' '}
+                Save a Forma project to keep all controls.
+              </Help>
+            </>
+          )}
+          {!fits && <p role="alert">Reduce the size below 16,384 px per side and 64 megapixels.</p>}
+          <div className="s-strip">
+            {format === 'PNG' && typeof ClipboardItem !== 'undefined' && (
+              <IconButton
+                cls="s-secondary"
+                icon={Copy}
+                disabled={!fits}
+                label="Copy PNG"
+                run={() => save('copy')}
+              />
+            )}
+            {!psd && !svg && (
+              <button className="s-secondary" disabled={!fits} onClick={() => save('shelf')}>
+                <HardDrive size={16} /> Add to shelf
+              </button>
+            )}
+            <button className="s-action grow" disabled={!fits} onClick={() => save('download')}>
+              <ArrowDownToLine size={16} /> Export {format}
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+export const photoPresets = [
+  ['Album cover', 3000, 3000],
+  ['Square', 1080, 1080],
+  ['Poster', 1080, 1350],
+  ['Story', 1080, 1920],
+  ['HD cover', 1920, 1080],
+  ['A4 · 300 DPI', 2480, 3508],
+  ['4K landscape', 3840, 2160],
+] as const
+export const moviePresets = [
+  ['1080p', 1920, 1080],
+  ['Vertical', 1080, 1920],
+  ['Square', 1080, 1080],
+  ['720p', 1280, 720],
+  ['Ultra HD', 3840, 2160],
+  ['Cinema', 1920, 804],
+  ['Portrait', 1080, 1350],
+] as const
+export function Dimensions({
+  width,
+  height,
+  set,
+  video = false,
+  initialLock = false,
+}: {
+  width: number
+  height: number
+  set: (x: number, y: number) => void
+  video?: boolean
+  initialLock?: boolean
+}) {
+  const [ratio, lock] = useState(initialLock)
+  return (
+    <>
+      <div className="s-looks">
+        {(video ? moviePresets : photoPresets).map(([name, x, y]) => (
+          <button
+            key={name}
+            className="s-chip"
+            aria-pressed={width === x && height === y}
+            type="button"
+            onClick={() => set(x, y)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="s-linked">
+        <Num
+          label="Width"
+          value={width}
+          unit="px"
+          min={1}
+          max={16384}
+          set={(x) => set(Math.round(x), ratio ? clamp(Math.round((x / width) * height), 1, 16384) : height)}
+        />
+        <IconButton
+          icon={ratio ? Link : Unlink}
+          active={ratio}
+          label="Lock aspect ratio"
+          run={() => lock(!ratio)}
+        />
+        <Num
+          label="Height"
+          value={height}
+          unit="px"
+          min={1}
+          max={16384}
+          set={(y) => set(ratio ? clamp(Math.round((y / height) * width), 1, 16384) : width, Math.round(y))}
+        />
+      </div>
+    </>
+  )
+}
+export function Resize({ w }: WorkProps) {
+  const { d } = w
+  const [[width, height], size] = useState([d.width, d.height])
+  const [how, change] = useState<'scale' | 'canvas' | 'contain' | 'cover'>(
+    d.kind === 'video' ? 'contain' : 'scale',
+  )
+  const [anchor, move] = useState(4)
+  const [fps, rate] = useState(d.fps)
+  const [warning, warn] = useState('')
+  return (
+    <>
+      <Dimensions
+        width={width}
+        height={height}
+        set={(x, y) => size([x, y])}
+        video={d.kind === 'video'}
+        initialLock={d.kind === 'photo'}
+      />
+      {d.kind === 'video' && (
+        <Num label="Frames per second" value={fps} min={1} max={120} set={(v) => rate(Math.round(v))} />
+      )}
+      <Select
+        label="Resize method"
+        value={how}
+        set={change}
+        values={['scale', 'canvas', 'contain', 'cover'] as const}
+        format={(t) =>
+          ({ scale: 'Stretch to fit', canvas: 'Canvas only', contain: 'Fit artwork', cover: 'Fill frame' })[t]
+        }
+      />
+      {how !== 'scale' && (
+        <div className="s-property">
+          <span>Anchor</span>
+          <div className="s-anchors">
+            {Array.from({ length: 9 }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label={'Anchor ' + (i + 1)}
+                aria-pressed={i === anchor}
+                onClick={() => move(i)}
+              >
+                {i === anchor ? '●' : '·'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {warning && <p role="alert">{warning}</p>}
+      <button
+        className="s-action"
+        onClick={() => {
+          try {
+            w.s.edit(
+              {
+                ...resizeDoc(w.d, width, height, how, { x: (anchor % 3) / 2, y: Math.floor(anchor / 3) / 2 }),
+                fps,
+              },
+              'Resize project',
+            )
+            w.close()
+          } catch (e) {
+            warn((e as Error).message)
+          }
+        }}
+      >
+        <Maximize2 size={16} /> Apply size
+      </button>
+    </>
+  )
+}

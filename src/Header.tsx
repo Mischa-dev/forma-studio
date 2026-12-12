@@ -1,6 +1,7 @@
 import { Palette } from './Landing'
 import { home } from './home'
-import { Cloud } from 'lucide-react'
+import { Switcher } from './suite/Workspaces'
+import { MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
 import {
   LayoutGrid,
   LibraryBig,
@@ -30,7 +31,25 @@ import {
 } from 'lucide-react'
 import { Btn, Menu, LogoIcon, type S } from './ui'
 import { useBeat } from './studio'
-import { formatBeat } from './utils'
+import { meter, timing } from './conductor'
+function Timing({ s }: S) {
+  const beat = useBeat(),
+    p = s.project,
+    sig = meter(p).at(beat)
+  const bpm = timing(p).tempo(beat)
+  const mapped = !!(p.tempos?.length || p.meters?.length)
+  return (
+    <>
+      <button title="Tempo" className={mapped ? 'timing-active' : ''} onClick={() => s.show('timing')}>
+        {Math.round(bpm * 10) / 10}
+        <small>BPM</small>
+      </button>
+      <button title="Time signature" className="signature" onClick={() => s.show('timing')}>
+        {sig.beats}/{sig.unit}
+      </button>
+    </>
+  )
+}
 
 function Readout({ s }: { s: S['s'] }) {
   const v = useBeat(),
@@ -42,8 +61,9 @@ function Readout({ s }: { s: S['s'] }) {
       </button>
     )
   return (
-    <button className="counter" onClick={() => s.seek(0)} title="Bar • Beat • Sixteenth · Return to start">
-      {formatBeat(v, p.beats)
+    <button className="counter" onClick={() => s.seek(0)} title="Bar • Beat • Subdivision · Return to start">
+      {meter(p)
+        .position(v)
         .split('.')
         .map((n, i) => (
           <span key={i}>{n}</span>
@@ -52,21 +72,12 @@ function Readout({ s }: { s: S['s'] }) {
   )
 }
 export default function Header({ s }: S) {
-  function goHome() {
-    if (s.recording || (s.room && s.status !== 'Live') || (!s.room && s.saved === 'Saving')) {
-      s.tell('Finish recording and wait for saves to complete before leaving.')
-      return
-    }
-    location.assign('/')
-  }
+  const goHome = () => s.navigate('/')
   const p = s.project
   return (
     <header>
       <div className="head-left">
-        <button className="brand" aria-label="Forma home" onClick={goHome}>
-          <span className="logomark" />
-          Forma
-        </button>
+        <Switcher app="studio" navigate={s.navigate} />
         <i />
         <Menu
           cls="project-name"
@@ -113,6 +124,50 @@ export default function Header({ s }: S) {
           <button onClick={() => s.openSounds()}>
             <LibraryBig />
             Sound library<kbd>B</kbd>
+          </button>
+          <button onClick={() => s.show('find')}>
+            <Search />
+            Find a command<kbd>⌘ K</kbd>
+          </button>
+          <button
+            disabled={s.recording}
+            onClick={() => {
+              s.stop(false, false)
+              s.show('review')
+            }}
+          >
+            <MessageSquare />
+            Project notes<kbd>⌘ ⌥ M</kbd>
+          </button>
+          <button
+            onClick={() => {
+              s.stop(false, false)
+              s.show('copyTracks')
+            }}
+          >
+            <FileMusic />
+            Import tracks
+          </button>
+          <button onClick={() => s.show('shelf')}>
+            <HardDrive />
+            Media shelf
+          </button>
+          <button
+            onClick={() => {
+              s.stop()
+              s.show('release')
+            }}
+          >
+            <Disc3 />
+            Release kit
+          </button>
+          <button onClick={() => s.show('send')}>
+            <ArrowRightLeft />
+            Send to Video
+          </button>
+          <button onClick={() => s.showPicture(!s.monitor)}>
+            <Film />
+            {s.monitor ? 'Hide' : 'Show'} picture
           </button>
           <button onClick={() => s.show('versions')}>
             <History />
@@ -171,13 +226,7 @@ export default function Header({ s }: S) {
         />
         <div className="display">
           <Readout s={s} />
-          <button title="Tempo" onClick={() => s.show('timing')}>
-            {p.bpm}
-            <small>BPM</small>
-          </button>
-          <button title="Time signature" className="signature" onClick={() => s.show('timing')}>
-            {p.beats}/4
-          </button>
+          <Timing s={s} />
           <button title="Song key" className="songkey" onClick={() => s.show('timing')}>
             {p.key.replace('minor', 'min').replace('major', 'maj')}
           </button>
@@ -201,6 +250,23 @@ export default function Header({ s }: S) {
             <LogoIcon />
           </Btn>
         )}
+        {s.project.picture && (
+          <Btn
+            icon={Film}
+            cls="picture-toggle"
+            label="Picture monitor"
+            active={s.monitor}
+            onClick={() => s.showPicture(!s.monitor)}
+          />
+        )}
+        <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')} />
+        <Btn icon={HardDrive} cls="music-shelf" label="Media shelf" onClick={() => s.show('shelf')} />
+        <Btn
+          icon={ArrowRightLeft}
+          cls="music-send"
+          label="Send to workspace"
+          onClick={() => s.show('send')}
+        />
         <Btn cls="share" icon={s.room ? Users : UserRoundPlus} label="Share" onClick={() => s.show('share')}>
           <span>{s.room ? (s.status === 'Live' ? s.peers.length + 1 + ' live' : s.status) : 'Share'}</span>
         </Btn>

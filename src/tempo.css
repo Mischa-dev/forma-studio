@@ -1,0 +1,177 @@
+.tm-modal {
+  --accent: var(--lime);
+}
+.tm-modal .s-modal-body {
+  gap: 12px;
+}
+.tm-modal .s-chip,
+.tm-modal .s-secondary,
+.tm-modal .s-action,
+.tm-modal .s-btn {
+  font-size: 12px;
+}
+.tm-track {
+  display: block;
+  background: #111214;
+  border: 1px solid var(--edge);
+  overflow: auto;
+  border-radius: 8px;
+  min-height: 220px;
+}
+.tm-graph {
+  display: block;
+  user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+  max-width: none;
+}
+.tm-graph text {
+  font: 10px var(--mono);
+  fill: var(--hint);
+}
+.tm-point {
+  cursor: grab;
+}
+.tm-point:active {
+  cursor: grabbing;
+}
+.tm-point text {
+  font-size: 13px;
+}
+.tm-tools,
+.tm-steps,
+.tm-actions,
+.tm-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tm-tools .s-tabs {
+  width: 165px;
+  flex: none;
+}
+.tm-tools .s-property {
+  width: 105px;
+  flex: none;
+}
+.tm-tools i {
+  height: 15px;
+  background: #ffffff26;
+  width: 1px;
+}
+.tm-status {
+  font: 11px var(--mono);
+  gap: 12px;
+  color: #a4a7b0;
+}
+.tm-status b,
+.tm-warning button {
+  color: var(--accent);
+}
+.tm-steps > select {
+  min-width: 0;
+  width: 205px;
+}
+.tm-steps .s-chip {
+  flex: none;
+}
+.tm-detail {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  background: #18191c;
+  border-radius: 7px;
+  border: 1px solid var(--edge);
+  padding: 13px;
+}
+.tm-detail p {
+  align-self: center;
+  color: #b1b3bb;
+  margin: 0;
+}
+.tm-detail .s-property select {
+  min-width: 24px;
+}
+.tm-warning {
+  color: #fbbf9f;
+}
+.tm-warning button {
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .tm-detail {
+    grid-template-columns: 1fr;
+  }
+  .tm-steps {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) 22px auto 24px;
+  }
+  .tm-steps .s-btn {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+  }
+  .tm-steps .grow {
+    display: none;
+  }
+  .tm-tools .s-property {
+    width: 64px;
+  }
+  .tm-steps > select {
+    width: 100%;
+    padding: 3px;
+    font-size: 10px;
+  }
+  .tm-actions,
+  .tm-tools,
+  .tm-steps {
+    gap: 4px;
+  }
+  .tm-tools .s-tabs {
+    width: auto;
+    flex: 1;
+  }
+  .tm-tools .s-btn {
+    padding: 3px;
+    min-width: 21px;
+    width: 23px;
+    flex: none;
+  }
+  .tm-tools .s-tabs button {
+    padding: 4px;
+    font-size: 10.5px;
+  }
+  .tm-tools i,
+  .tm-tools .grow,
+  .tm-actions .grow {
+    display: none;
+  }
+  .tm-actions {
+    justify-content: space-between;
+  }
+  .tm-modal .s-action,
+  .tm-modal .s-secondary,
+  .tm-modal .s-chip {
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+  .tm-status {
+    font-size: 10px;
+    gap: 6px;
+  }
+  .tm-detail {
+    padding: 10px;
+  }
+  .tm-detail .s-num input {
+    min-width: 34px;
+  }
+}
+@media (max-width: 385px) {
+  .tm-tools select {
+    width: 54px;
+  }
+  .tm-modal .s-modal-body {
+    padding: 12px;
+  }
+}

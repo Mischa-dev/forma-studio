@@ -1,3 +1,7 @@
+import { reviewTables, review } from './review'
+import { covers, coverTable, cloneCover } from './covers'
+import { shelfTables, shelfAction, shelfListing } from './shelf'
+import { visualTables, documents, media, isVisual, copyVisual } from './visual'
 import { joinStudio, localCount, memberTable } from './members'
 import { homeLogin } from './oidc'
 import { DatabaseSync } from 'node:sqlite'
@@ -28,7 +32,9 @@ function database(folder: string) {
  CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY,name TEXT,updated INTEGER,base TEXT);
  CREATE TABLE IF NOT EXISTS edits(seq INTEGER PRIMARY KEY,song TEXT,change TEXT);
  CREATE INDEX IF NOT EXISTS changes ON edits(song,seq);`)
+  reviewTables(db)
   memberTable(db)
+  visualTables(db, folder)
   // Existing installations have no reliable ownership records. Retain their
   // collaborative library, without assigning ownership to the last editor.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('folders') WHERE name='owner'").get()) {
@@ -41,10 +47,13 @@ function database(folder: string) {
       ALTER TABLE details ADD COLUMN guest TEXT;
       COMMIT;`)
   }
+  shelfTables(db)
+  coverTable(db)
   db.exec(`CREATE TEMP VIEW access AS
-    SELECT s.id,s.name,s.updated,d.editor,d.bpm,d.scale,d.tracks,d.owner,d.guest,
+    SELECT s.id,s.name,s.updated,s.kind,s.dimensions,d.editor,d.bpm,d.scale,d.tracks,d.owner,d.guest,
       f.id AS folder,f.owner AS folderOwner,f.guest AS folderGuest
-    FROM songs s LEFT JOIN details d ON d.song=s.id LEFT JOIN folders f ON f.id=d.folder`)
+    FROM (SELECT id,name,updated,'studio' AS kind,NULL AS dimensions FROM songs UNION ALL
+    SELECT id,name,updated,kind,dimensions FROM documents) s LEFT JOIN details d ON d.song=s.id LEFT JOIN folders f ON f.id=d.folder`)
   return db
 }
 const db = dir ? database(dir) : null
@@ -62,6 +71,9 @@ if (process.argv[2] === 'account') {
 const visible = '(owner IS NULL OR owner=$user OR guest=$user OR folderOwner=$user OR folderGuest=$user)'
 export function canOpen(id: string, user: string) {
   return !db || (!!user && !!db.prepare(`SELECT 1 FROM access WHERE id=$id AND ${visible}`).get({ id, user }))
+}
+export function visualID(id: string) {
+  return !!db && isVisual(db, id)
 }
 export function exists(id: string) {
   return !!db?.prepare('SELECT 1 FROM songs WHERE id=?').get(id)
@@ -82,7 +94,7 @@ export function save(id: string, p: Project, editor: string, delta?: Delta, fold
   if (!db) return
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (!delta && exists(id)) throw Error('Project already exists')
+    if (!delta && (exists(id) || visualID(id))) throw Error('Project already exists')
     if (delta && Number(db.prepare('SELECT count(*) AS n FROM edits WHERE song=?').get(id)?.n) < 199) {
       db.prepare('INSERT INTO edits(song,change) VALUES(?,?)').run(id, encodePacket(delta))
       db.prepare('UPDATE songs SET name=?,updated=? WHERE id=?').run(p.name, Date.now(), id)
@@ -156,7 +168,11 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
   }
   try {
     const user = identity(req)
-    if (req.method !== 'GET' && (req.method !== 'POST' || req.headers['x-forma'] !== 'studio'))
+    if (
+      req.method !== 'GET' &&
+      !(req.method === 'HEAD' && path.startsWith('/api/files/')) &&
+      (req.method !== 'POST' || req.headers['x-forma'] !== 'studio')
+    )
       return reply({}, 403)
     const canJoin = () => !!code && Number(db?.prepare(`SELECT ${localCount} AS n`).get()?.n) < 2
     if (path === '/api/home')
@@ -234,6 +250,24 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
       accessChanged()
       return reply({})
     }
+    if (path.startsWith('/api/covers/')) return await covers(db, req, res, path.slice(12), user, canOpen)
+    if (path === '/api/shelf') {
+      if (req.method === 'POST') return shelfAction(db, dir!, user, await body(req), reply)
+      return reply(shelfListing(db, user))
+    }
+    if (path === '/api/song' && req.method === 'POST') {
+      const { id } = await body(req)
+      if (typeof id !== 'string' || !canOpen(id, user)) return reply({ error: 'Song unavailable.' }, 403)
+      const meta = db.prepare('SELECT updated FROM songs WHERE id=?').get(id)
+      const music = meta && restore(id)
+      if (!meta || !music) return reply({ error: 'Song unavailable.' }, 404)
+      const json = encodePacket({ updated: meta.updated, music })
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' })
+      res.end(json)
+      return
+    }
+    if (path === '/api/docs') return await documents(db, req, res, user, canOpen)
+    if (path.startsWith('/api/files/')) return await media(db, dir!, req, res, user, canOpen, path)
     if (path === '/api/library') {
       if (req.method === 'POST') {
         const { action, id, folder, text } = await body(req)
@@ -256,10 +290,12 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
           if (target?.owner !== user) return denied()
           if (
             !db
-              .prepare('DELETE FROM folders WHERE id=? AND NOT EXISTS(SELECT 1 FROM details WHERE folder=?)')
-              .run(folder, folder).changes
+              .prepare(
+                'DELETE FROM folders WHERE id=? AND NOT EXISTS(SELECT 1 FROM details WHERE folder=?) AND NOT EXISTS(SELECT 1 FROM shelf WHERE folder=?)',
+              )
+              .run(folder, folder, folder).changes
           )
-            return reply({ error: 'Move the songs out before removing this folder.' }, 409)
+            return reply({ error: 'Move projects and shelf media out before removing this folder.' }, 409)
         } else if (action === 'shareFolder' || action === 'shareSong') {
           if (
             typeof text !== 'string' ||
@@ -272,6 +308,11 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
             db.exec('BEGIN IMMEDIATE')
             try {
               db.prepare('UPDATE details SET folder=0 WHERE folder=? AND owner<>? AND owner<>?').run(
+                folder,
+                user,
+                title,
+              )
+              db.prepare('UPDATE shelf SET folder=0 WHERE folder=? AND owner<>? AND owner<>?').run(
                 folder,
                 user,
                 title,
@@ -292,10 +333,16 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         } else {
           if (typeof id !== 'string' || !canOpen(id, user)) return denied()
           if (action === 'copy') {
+            if (isVisual(db, id)) {
+              const copy = copyVisual(db, user, id)
+              cloneCover(db, id, copy.id)
+              return reply(copy)
+            }
             const original = restore(id)
             if (!original) return invalid()
             const copy = randomBytes(16).toString('hex')
             save(copy, { ...original, name: original.name.slice(0, 236) + ' (private copy)' }, user)
+            cloneCover(db, id, copy)
             return reply({ id: copy })
           } else if (action === 'move') {
             if (folder !== 0 && target?.owner !== user && target?.guest !== user) return denied()
@@ -307,12 +354,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
             accessChanged()
           } else if (action === 'note') {
             if (!title || title.length > 500) return invalid()
-            db.prepare('INSERT INTO notes(song,author,message,created) VALUES(?,?,?,?)').run(
-              id,
-              user,
-              title,
-              Date.now(),
-            )
+            review(db, id, user, { action: 'post', message: title })
           } else if (action === 'pin') db.prepare('INSERT OR IGNORE INTO pins VALUES(?,?)').run(user, id)
           else if (action === 'unpin') db.prepare('DELETE FROM pins WHERE owner=? AND song=?').run(user, id)
           else return invalid()
@@ -324,28 +366,54 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
           .all(user)
           .map((row) => row.name),
         folders: db
-          .prepare('SELECT * FROM folders WHERE owner IS NULL OR owner=? OR guest=? ORDER BY title')
+          .prepare(
+            'SELECT folders.*,(SELECT count(*) FROM shelf WHERE folder=folders.id) AS mediaCount FROM folders WHERE owner IS NULL OR owner=? OR guest=? ORDER BY title',
+          )
           .all(user, user),
         songs: db
           .prepare(
-            `SELECT id,name,updated,editor,bpm,scale,tracks,owner,
+            `SELECT id,name,updated,kind,dimensions,editor,bpm,scale,tracks,owner,
           CASE WHEN owner=$user THEN guest END AS guest,
           CASE WHEN folderOwner IS NULL OR folderOwner=$user OR folderGuest=$user THEN coalesce(folder,0) ELSE 0 END AS folder,
           EXISTS(SELECT 1 FROM pins WHERE owner=$user AND song=a.id) AS pinned,
-          (SELECT count(*) FROM notes WHERE song=a.id) AS comments
+          (SELECT revision FROM documents WHERE id=a.id) AS revision,
+          (SELECT stamp FROM covers WHERE id=a.id) AS cover,
+          (SELECT custom FROM covers WHERE id=a.id) AS customCover,
+          (SELECT count(*) FROM notes WHERE song=a.id AND removed=0) AS comments,
+          (SELECT count(*) FROM notes WHERE song=a.id AND removed=0 AND actor<>$user AND stamp>coalesce((SELECT stamp FROM review_seen WHERE owner=$user AND song=a.id),0)) AS unread
           FROM access a WHERE ${visible} ORDER BY updated DESC`,
           )
           .all({ user }),
       })
     }
+    if (path === '/api/review' && req.method === 'POST') {
+      const data = await body(req),
+        id = data?.id
+      if (typeof id !== 'string' || !canOpen(id, user)) return reply({ error: 'Project unavailable.' }, 403)
+      try {
+        return reply(review(db, id, user, data))
+      } catch (e) {
+        return reply({ error: e instanceof Error ? e.message : 'Unable to update notes.' }, 400)
+      }
+    }
     if (path === '/api/notes' && req.method === 'POST') {
       const { id } = await body(req)
       if (typeof id !== 'string' || !canOpen(id, user)) return reply({ error: 'Project unavailable.' }, 403)
-      return reply(db.prepare('SELECT * FROM notes WHERE song=? ORDER BY seq DESC LIMIT 100').all(id))
+      return reply(
+        db
+          .prepare(
+            'SELECT seq,song,author,message,created FROM notes WHERE song=? AND removed=0 ORDER BY seq DESC LIMIT 100',
+          )
+          .all(id),
+      )
     }
     if (path === '/api/projects')
       return reply(
-        db.prepare(`SELECT id,name,updated FROM access WHERE ${visible} ORDER BY updated DESC`).all({ user }),
+        db
+          .prepare(
+            `SELECT id,name,updated FROM access WHERE kind='studio' AND ${visible} ORDER BY updated DESC`,
+          )
+          .all({ user }),
       )
     if (path === '/api/compose' && req.method === 'POST') return reply(await generate(user, await body(req)))
     reply({}, 404)

@@ -1,3 +1,7 @@
+import { orbitVoice } from './orbit/output'
+import { active } from './orbit/schema'
+import { padVoice } from './drumVoice'
+import { linkBend } from './bend'
 import { clamp } from './model'
 import type { Track, Wave } from './model'
 import { instrumentVoice } from './instruments'
@@ -49,6 +53,13 @@ export function voice(
   gate?: number,
   elapsed = 0,
 ): () => void {
+  if (active(track)) return orbitVoice(out, track, pitch, velocity, at, gate, elapsed)
+  if (track.instrument === 'drums' && track.pads?.length && !track.sampler) {
+    const hit = padVoice(out, track, pitch, at)
+    if (!hit) return () => {}
+    out = hit.out
+    track = hit.track
+  }
   if (track.sampler) return sampleVoice(out, track, pitch, velocity, at, gate, elapsed)
   if (track.program !== undefined) return instrumentVoice(out, track, pitch, velocity, at, gate, elapsed)
   const ctx = out.context
@@ -67,6 +78,7 @@ export function voice(
       amp = ctx.createGain()
     if (typeof shape === 'string') osc.type = shape as Wave
     else osc.setPeriodicWave(shape)
+    if (kind !== 'drums') linkBend(out, osc)
     freq = Math.min(freq * drumRate, ctx.sampleRate * 0.48)
     osc.frequency.setValueAtTime(freq * (1 + glide), at)
     if (glide) osc.frequency.exponentialRampToValueAtTime(freq, at + 0.051)
@@ -91,7 +103,14 @@ export function voice(
     } else amp.connect(env)
     start(osc)
   }
-  const burst = (level: number, center: number, type: BiquadFilterType, falloff: number, delay = 0, q = 0.7) => {
+  const burst = (
+    level: number,
+    center: number,
+    type: BiquadFilterType,
+    falloff: number,
+    delay = 0,
+    q = 0.7,
+  ) => {
     const src = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter(),
       amp = ctx.createGain()

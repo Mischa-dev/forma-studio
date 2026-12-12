@@ -1,0 +1,73 @@
+.ve-ink,
+.ve-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.ve-ink {
+  border-block: 1px solid #36383f;
+  padding: 10px 0;
+  margin: 2px 0;
+}
+.ve-track {
+  height: 24px;
+  position: relative;
+  border-radius: 5px;
+  margin: 4px 7px 8px;
+  cursor: copy;
+  box-shadow: inset 0 0 0 1px #ffffff26;
+  isolation: isolate;
+}
+.ve-track:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(#aaa 0% 25%, #565660 0% 50%) 50% / 11px 11px;
+  border-radius: inherit;
+  mix-blend-mode: overlay;
+  opacity: 0.13;
+  pointer-events: none;
+  z-index: -1;
+}
+.ve-track button {
+  position: absolute;
+  bottom: -6px;
+  width: 13px;
+  height: 17px;
+  transform: translateX(-50%);
+  border-radius: 5px;
+  border: 2px solid #141518;
+  box-shadow: 0 0 0 1px #ffffffc0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ve-track button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--accent);
+  z-index: 1;
+}
+.ve-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.ve-swatches button {
+  min-width: 0;
+  height: 27px;
+  border: 1px solid #ffffff1c;
+}
+.ve-swatches button:hover {
+  outline: 2px solid #e8e9ed;
+}
+.ve-steps .s-strip {
+  gap: 3px;
+}
+.ve-steps .s-strip > .s-num {
+  flex: 1;
+}
+.ve-ink .s-chip[aria-pressed='true'] {
+  color: var(--accent);
+}
+.ve-ink > .s-strip > .s-chip {
+  min-width: 43px;
+}

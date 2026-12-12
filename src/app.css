@@ -1072,8 +1072,12 @@ input[type='range']:hover::-webkit-slider-thumb {
 .toast {
   position: fixed;
   z-index: 400;
-  bottom: 30px;
+  pointer-events: none;
+  top: clamp(72px, 17dvh, 168px);
   left: 50%;
+  width: max-content;
+  font-size: 12px;
+  padding: 10px 14px;
   transform: translateX(-50%);
   background: #eceeed;
   color: #1d1f20;

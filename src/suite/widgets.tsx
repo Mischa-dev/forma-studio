@@ -1,0 +1,569 @@
+import {
+  useState,
+  useRef,
+  useLayoutEffect,
+  useEffect,
+  type ReactNode,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type CSSProperties,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
+import { clamp, round } from './model'
+export type Command = {
+  id?: string
+  name: string
+  icon?: LucideIcon
+  keys?: string
+  run: () => void
+  disabled?: boolean
+  group?: string
+  active?: boolean
+  hint?: string
+}
+export const cx = (...str: Array<string | undefined | false | null>) => str.filter(Boolean).join(' ')
+export function IconButton({
+  icon: Icon,
+  label,
+  active,
+  run,
+  disabled,
+  size = 16,
+  children,
+  cls = '',
+  onPointerDown,
+  onPointerUp,
+}: {
+  icon?: LucideIcon
+  label: string
+  active?: boolean
+  disabled?: boolean
+  run?: () => void
+  size?: number
+  children?: ReactNode
+  cls?: string
+  onPointerDown?: (e: ReactPointerEvent<HTMLButtonElement>) => void
+  onPointerUp?: (e: ReactPointerEvent<HTMLButtonElement>) => void
+}) {
+  return (
+    <button
+      type="button"
+      className={cx('s-btn', active && 'is-active', cls)}
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={run}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      {Icon && <Icon size={size} />}
+      {children}
+    </button>
+  )
+}
+export function Help({ children }: { children: ReactNode }) {
+  return <p className="s-help">{children}</p>
+}
+export function Group({
+  title,
+  children,
+  trail,
+  initial = true,
+  always = false,
+}: {
+  title: string
+  children: ReactNode
+  trail?: ReactNode
+  initial?: boolean
+  always?: boolean
+}) {
+  const [open, set] = useState(initial)
+  return (
+    <section className="s-fold">
+      <div className="s-fold-head">
+        {always ? (
+          <b>{title}</b>
+        ) : (
+          <button type="button" aria-expanded={open} onClick={() => set(!open)}>
+            {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            {title}
+          </button>
+        )}
+        {trail}
+      </div>
+      {(open || always) && <div className="s-fold-body">{children}</div>}
+    </section>
+  )
+}
+export function Tabs<T extends string>({
+  value,
+  options,
+  set,
+  label = 'Panel',
+}: {
+  value: T
+  options: readonly T[]
+  set: (v: T) => void
+  label?: string
+}) {
+  return (
+    <div className="s-tabs" aria-label={label} role="group">
+      {options.map((v) => (
+        <button key={v} aria-pressed={v === value} onClick={() => set(v)}>
+          {v}
+        </button>
+      ))}
+    </div>
+  )
+}
+export function Select<T extends string>({
+  label,
+  value,
+  values,
+  set,
+  format,
+  hide = false,
+}: {
+  label: string
+  value: T
+  values: readonly T[]
+  set: (v: T) => void
+  format?: (v: T) => string
+  hide?: boolean
+}) {
+  return (
+    <label className="s-property">
+      {!hide && <span>{label}</span>}
+      <select aria-label={label} value={value} onChange={(e) => set(e.target.value as T)}>
+        {values.map((v) => (
+          <option key={v} value={v}>
+            {format ? format(v) : v.replace(/-/g, ' ').replace(/^\w/, (t) => t.toUpperCase())}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+export function Color({
+  label,
+  value,
+  set,
+  compact = false,
+}: {
+  label: string
+  value: string
+  set: (v: string) => void
+  compact?: boolean
+}) {
+  const [input, change] = useState<string>()
+  const picker = (
+    <input
+      title={label}
+      type="color"
+      value={value}
+      aria-label={label}
+      onChange={(e) => set(e.target.value)}
+    />
+  )
+  if (compact) return picker
+  return (
+    <div className="s-property">
+      <span>{label}</span>
+      <div className="s-color">
+        {picker}
+        <input
+          className="s-hex"
+          value={input ?? value.toUpperCase()}
+          maxLength={7}
+          aria-label={label + ' hex'}
+          onChange={(e) => {
+            const v = e.target.value
+            change(v)
+            if (/^#?[\da-f]{6}$/i.test(v)) set('#' + v.replace('#', ''))
+          }}
+          onBlur={() => change(undefined)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+export function trackPointer(
+  e: ReactPointerEvent,
+  onMove: (ev: PointerEvent, dx: number, dy: number) => void,
+  end?: (ev: PointerEvent) => void,
+) {
+  e.preventDefault()
+  const x = e.clientX,
+    y = e.clientY,
+    id = e.pointerId,
+    target = e.currentTarget
+  target.setPointerCapture(id)
+  const move = (ev: PointerEvent) => {
+    if (ev.pointerId === id) onMove(ev, ev.clientX - x, ev.clientY - y)
+  }
+  const done = (ev: PointerEvent) => {
+    if (ev.pointerId !== id) return
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', done)
+    window.removeEventListener('pointercancel', done)
+    target.removeEventListener('lostpointercapture', done as EventListener)
+    end?.(ev)
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', done)
+  window.addEventListener('pointercancel', done)
+  target.addEventListener('lostpointercapture', done as EventListener)
+}
+type NumProps = {
+  label: string
+  value: number
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
+  set: (n: number) => void
+  reset?: number
+  compact?: boolean
+  caption?: string
+}
+export function Num({
+  label,
+  value,
+  min = -1e6,
+  max = 1e6,
+  step = 1,
+  unit = '',
+  set,
+  reset,
+  compact,
+  caption,
+}: NumProps) {
+  const [draft, write] = useState<string>()
+  const valid = (v: number) => clamp(round(v, 5), min, max)
+  function commit() {
+    if (draft !== undefined && draft.trim() && Number.isFinite(+draft)) set(valid(+draft))
+    write(undefined)
+  }
+  return (
+    <div className={cx('s-num', compact && 'compact')}>
+      <span
+        title={label + ' · Drag to adjust'}
+        onDoubleClick={() => reset !== undefined && set(reset)}
+        onPointerDown={(e) =>
+          trackPointer(e, (m, dx) =>
+            set(valid(value + Math.round(dx * (m.shiftKey ? 0.1 : m.altKey ? 4 : 1)) * step)),
+          )
+        }
+      >
+        {caption ?? label}
+      </span>
+      <input
+        aria-label={label}
+        type="text"
+        inputMode="decimal"
+        value={draft ?? String(round(value, step < 0.01 ? 4 : step < 1 ? 2 : 1))}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => write(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            write(undefined)
+            e.stopPropagation()
+            requestAnimationFrame(
+              () => document.activeElement instanceof HTMLInputElement && document.activeElement.blur(),
+            )
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            write(undefined)
+            set(valid(value + (e.key === 'ArrowUp' ? step : -step) * (e.shiftKey ? 10 : 1)))
+          }
+        }}
+      />
+      {unit && <small>{unit}</small>}
+    </div>
+  )
+}
+export function Slider({ reset = 0, min = 0, max = 100, step = 1, ...p }: NumProps) {
+  const v = clamp((p.value - min) / (max - min), 0, 1) * 100,
+    base = clamp((reset - min) / (max - min), 0, 1) * 100
+  return (
+    <div
+      className="s-slider"
+      onDoubleClick={(e) => {
+        if (!(e.target instanceof HTMLInputElement && e.target.type === 'text')) p.set(reset)
+      }}
+    >
+      <Num {...p} min={min} max={max} step={step} reset={reset} />
+      <input
+        type="range"
+        title={p.label + ' · Double-click to reset'}
+        aria-label={p.label + ' slider'}
+        value={p.value}
+        min={min}
+        max={max}
+        step={step}
+        style={{ '--from': Math.min(v, base) + '%', '--to': Math.max(v, base) + '%' } as CSSProperties}
+        onChange={(e) => p.set(+e.target.value)}
+      />
+    </div>
+  )
+}
+export function Reset({ run, label = 'Reset' }: { run: () => void; label?: string }) {
+  return <IconButton label={label} icon={RotateCcw} run={run} size={13} />
+}
+export function Modal({
+  title,
+  children,
+  close,
+  width = 460,
+  cls = '',
+  subtitle,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+  width?: number
+  cls?: string
+  subtitle?: string
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    const main = dialog.querySelector<HTMLInputElement>('.s-modal-body input[name="name"],.s-find input')
+    if (main) {
+      main.focus()
+      main.select()
+    }
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className={cx('s-modal', cls)}
+      style={{ width }}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onPointerDown={(e) => {
+        const b = e.currentTarget.getBoundingClientRect()
+        if (
+          e.target === e.currentTarget &&
+          (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)
+        )
+          close()
+      }}
+    >
+      <div className="s-modal-head">
+        <div>
+          {subtitle && <small>{subtitle}</small>}
+          <h2>{title}</h2>
+        </div>
+        <IconButton label="Close" icon={X} run={close} />
+      </div>
+      <div className="s-modal-body">{children}</div>
+    </dialog>
+  )
+}
+export function commandList(commands: Command[], close: () => void, at = -1) {
+  return commands.map(({ name, run, keys, icon: Icon, active, disabled, group, hint, id }, i) => (
+    <div key={id || name}>
+      {group && (!i || group !== commands[i - 1].group) && <small className="s-command-group">{group}</small>}
+      <button
+        aria-label={name}
+        className={cx('s-command', at === i && 'focus')}
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          close()
+          run()
+        }}
+      >
+        {Icon ? <Icon size={16} /> : active ? <Check size={16} /> : <span className="s-placeholder" />}
+        <span>
+          {name}
+          {hint && <small>{hint}</small>}
+        </span>
+        {keys && <kbd>{keys}</kbd>}
+      </button>
+    </div>
+  ))
+}
+export function Popup({
+  children,
+  label,
+  commands,
+  align = 'left',
+  className = 's-btn',
+  title,
+}: {
+  children: ReactNode
+  label: string
+  commands: Command[]
+  align?: 'left' | 'right'
+  className?: string
+  title?: string
+}) {
+  const [open, show] = useState(false)
+  const button = useRef<HTMLButtonElement>(null),
+    panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    const p = panel.current!,
+      b = button.current!
+    function position() {
+      const r = b.getBoundingClientRect()
+      p.style.left =
+        clamp(
+          align === 'right' ? r.right - p.offsetWidth : r.left,
+          6,
+          Math.max(6, innerWidth - p.offsetWidth - 6),
+        ) + 'px'
+      p.style.top = clamp(r.bottom + 5, 6, Math.max(6, innerHeight - p.offsetHeight - 6)) + 'px'
+    }
+    position()
+    const outside = (e: PointerEvent) => {
+      if (!p.contains(e.target as Node) && !b.contains(e.target as Node)) show(false)
+    }
+    function keys(e: KeyboardEvent) {
+      const nodes = [...p.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = nodes.indexOf(document.activeElement as HTMLButtonElement)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        show(false)
+        b.focus()
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        nodes[(index + (e.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length]?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', keys, true)
+    window.addEventListener('resize', position)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', keys, true)
+      window.removeEventListener('resize', position)
+    }
+  }, [open, align])
+  return (
+    <>
+      <button
+        ref={button}
+        className={cx(className, open && 'is-active')}
+        aria-haspopup="menu"
+        type="button"
+        title={title || label}
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => show(!open)}
+      >
+        {children}
+      </button>
+      {open &&
+        createPortal(
+          <div ref={panel} className="s-menu" role="menu">
+            {commandList(commands, () => show(false))}
+          </div>,
+          button.current?.closest('dialog') || button.current?.closest('.suite') || document.body,
+        )}
+    </>
+  )
+}
+export function SearchCommands({ commands, close }: { commands: Command[]; close: () => void }) {
+  const [query, search] = useState(''),
+    [at, set] = useState(0)
+  const match = commands.filter(
+    (c) =>
+      !c.disabled &&
+      query
+        .toLowerCase()
+        .trim()
+        .split(/\s+/)
+        .every((q) => (c.name + ' ' + (c.group || '') + ' ' + (c.hint || '')).toLowerCase().includes(q)),
+  )
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ref.current?.querySelector('.focus')?.scrollIntoView({ block: 'nearest' })
+  }, [at])
+  return (
+    <Modal close={close} title="Find a command" width={540}>
+      <div className="s-find">
+        <Search size={17} />
+        <input
+          autoFocus
+          placeholder="Search tools and shortcuts"
+          aria-label="Find a command"
+          value={query}
+          onChange={(e) => {
+            search(e.target.value)
+            set(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && match[at]) {
+              e.preventDefault()
+              close()
+              match[at].run()
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              set((at + (e.key === 'ArrowDown' ? 1 : -1) + match.length) % Math.max(1, match.length))
+            }
+          }}
+        />
+        <kbd>ESC</kbd>
+      </div>
+      <div ref={ref} className="s-results">
+        {commandList(match, close, at)}
+        {!match.length && <Help>No matching commands.</Help>}
+      </div>
+    </Modal>
+  )
+}
+export function isTyping(e: KeyboardEvent) {
+  const t = e.target
+  return (
+    e.defaultPrevented ||
+    document.querySelector('dialog[open],.s-menu') ||
+    (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)))
+  )
+}
+export function commandKey(e: KeyboardEvent) {
+  return (
+    (e.ctrlKey || e.metaKey ? 'mod+' : '') +
+    (e.altKey ? 'alt+' : '') +
+    (e.shiftKey ? 'shift+' : '') +
+    e.key.toLowerCase()
+  )
+}
+export function useHotkeys(fn: (key: string, e: KeyboardEvent) => boolean | void, active = true) {
+  const latest = useRef(fn)
+  latest.current = fn
+  useEffect(() => {
+    if (!active) return
+    function onKey(e: KeyboardEvent) {
+      if (isTyping(e)) return
+      if (
+        (e.key === ' ' || e.key === 'Enter') &&
+        e.target instanceof HTMLButtonElement &&
+        e.target.matches(':focus-visible')
+      )
+        return
+      if (latest.current(commandKey(e), e)) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active])
+}

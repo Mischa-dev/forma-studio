@@ -471,15 +471,16 @@ function saved() {
 }
 
 export default function FxRack({ s, onChannel }: S & { onChannel?: () => void }) {
-  const [master, target] = useState(false)
+  const master = s.masterTarget
+  const bus = s.mixBus
   const [selected, select] = useState('')
   const [dialog, open] = useState<'' | 'add' | 'presets'>('')
   const [custom, remember] = useState(saved)
   const [name, setName] = useState('')
   const [macro, setMacro] = useState(false)
   const [moving, dragging] = useState('')
-  const owner = master ? '@master' : s.track.id
-  const list = (master ? s.project.fx : s.track.fx) || []
+  const owner = s.channelKey
+  const list = (master ? s.project.fx : bus ? bus.fx : s.track.fx) || []
   const fx = list.find((f) => f.id === selected) || list[0]
   const index = list.indexOf(fx)
   const active = fx && fxCatalog[fx.type]
@@ -500,7 +501,10 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
   function change(fn: (a: Fx[]) => Fx[], group?: string) {
     const project = s.current.current
     if (master) s.patch({ fx: fn(project.fx || []) }, group)
-    else {
+    else if (bus) {
+      const live = project.buses?.find((q) => q.id === bus.id)
+      if (live) s.modBus(live, { fx: fn(live.fx || []) }, group)
+    } else {
       const track = project.tracks.find((t) => t.id === owner)
       if (track) s.modTrack(track, { fx: fn(track.fx || []) }, group)
     }
@@ -550,14 +554,30 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
       <div className="fx-tools">
         <div className="fx-target">
           <button
-            aria-pressed={!master}
-            onClick={() => target(false)}
+            aria-pressed={!master && !bus}
+            onClick={() => s.targetMix('')}
             title={'Track inserts · ' + s.track.name}
           >
             <span />
             {s.track.name}
           </button>
-          <button aria-pressed={master} onClick={() => target(true)}>
+          {!!s.project.buses?.length && (
+            <select
+              className="fx-buses"
+              aria-label="Bus inserts"
+              value={bus?.id || ''}
+              onChange={(e) => s.targetMix(e.target.value ? '@bus:' + e.target.value : '')}
+              style={{ color: bus?.color }}
+            >
+              <option value="">Bus…</option>
+              {s.project.buses.map((b) => (
+                <option value={b.id} key={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <button aria-pressed={master} onClick={() => s.targetMix('@master')}>
             Master
           </button>
         </div>
@@ -737,7 +757,7 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
               <div className="fx-pop-head">
                 <AudioLines size={19} />
                 <strong>{dialog === 'add' ? 'Add effect' : 'Chain presets'}</strong>
-                <small>{master ? 'Master' : s.track.name}</small>
+                <small>{s.channelName}</small>
                 <div className="grow" />
                 <Btn icon={X} label="Close effects browser" onClick={() => open('')} />
               </div>

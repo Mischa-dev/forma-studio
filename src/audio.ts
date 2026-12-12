@@ -1,59 +1,61 @@
+import { gridLane, switchBeat } from './scenes'
+import { timing, meter, transportBeat } from './conductor'
 import type { MasterOptions } from './mastering'
 import { clamp, type Clip, type Project, type Track } from './model'
 import { loadInstruments } from './instruments'
 import { loadSamplers } from './samplerVoice'
 import { fxTail } from './fx'
 import { loadClips, lookup, type AudioPool } from './audioBuffers'
+import { prepareOrbit, orbitOutput } from './orbit/output'
+import { prepareSidechain } from './sidechain'
 import { Mixer } from './mixer'
 import { click, voice } from './synthesis'
 
-const epsilon = 1e-6
-const seconds = (p: Project) => 60 / p.bpm
-
-function automate(out: GainNode, track: Track, beat: number, at: number, spb: number, boundary: number) {
-  if (!track.automation?.length) return
-  const points = [...track.automation].sort((a, b) => a.beat - b.beat)
-  const gain = out.gain
-  gain.cancelScheduledValues(at)
-  let last = points[0],
-    value = last.value
-  for (const point of points) {
-    if (point.beat > beat) {
-      const fraction = Math.max(0, beat - last.beat) / (point.beat - last.beat || 1)
-      value = last.value + fraction * (point.value - last.value)
-      break
-    }
-    last = point
-    value = last.value
-  }
-  gain.setValueAtTime(value, at)
-  let previous = { beat, value }
-  for (const point of points)
-    if (point.beat > beat) {
-      if (point.beat >= boundary) {
-        // Finish the ramp just before the next cycle resets this parameter.
-        const fraction = (boundary - previous.beat) / (point.beat - previous.beat)
-        gain.linearRampToValueAtTime(
-          previous.value + (point.value - previous.value) * fraction,
-          Math.max(at, at + (boundary - beat) * spb - 1 / out.context.sampleRate),
-        )
-        break
-      }
-      gain.linearRampToValueAtTime(point.value, at + (point.beat - beat) * spb)
-      previous = point
-    }
+export type RenderOptions = MasterOptions & {
+  rate?: 44100 | 48000
+  fixed?: boolean
+  capture?: import('./stemPlan').Stem
+  signal?: AbortSignal
+  preFader?: boolean
 }
+export function renderGeometry(project: Project, options?: RenderOptions) {
+  const ids = options?.capture && new Set(options.capture.members)
+  const tracks = ids ? project.tracks.filter((t) => ids.has(t.id)) : project.tracks
+  const rate = options?.rate || 44100
+  const end = Math.max(0, ...tracks.flatMap((track) => track.clips.map((c) => c.start + c.duration)))
+  if (!end) throw new Error('Add a clip before exporting the mix.')
+  const tail =
+    fxTail(project.fx, project.bpm) +
+    Math.max(0, ...(project.buses || []).map((b) => fxTail(b.fx, project.bpm))) +
+    Math.max(
+      ...tracks.map(
+        (t) =>
+          t.release +
+          fxTail(t.fx, project.bpm) +
+          Math.max(
+            t.reverb || t.curves?.reverb?.length ? 1.86 : 0.05,
+            t.delay || t.curves?.delay?.length ? 180 / project.bpm : 0,
+          ),
+      ),
+    )
+  const length = Math.ceil(
+    (options?.fixed ? timing(project).seconds(project.loopEnd) : timing(project).seconds(end) + tail) * rate,
+  )
+  return { length, end, rate }
+}
+
+const epsilon = 1e-6
 
 function sample(
   out: GainNode,
   clip: Clip,
-  bpm: number,
+  project: Project,
   pool: AudioPool,
   at: number,
   elapsed: number,
   duration: number,
 ) {
-  const data = lookup(pool, clip, bpm)
+  const data = lookup(pool, clip, project)
   if (!data) return
   const { buffer, rate, stretch } = data
   const ctx = out.context,
@@ -61,17 +63,18 @@ function sample(
     amp = ctx.createGain()
   src.buffer = buffer
   src.playbackRate.value = rate
-  const spb = 60 / bpm
-  let offset = (clip.offset || 0) * stretch
-  if (clip.reverse) offset = Math.max(0, buffer.duration - offset - clip.duration * spb * rate)
+  const map = timing(project),
+    end = clip.start + clip.duration,
+    full = map.span(clip.start, end)
+  let offset = data.region ? 0 : (clip.offset || 0) * stretch
+  if (clip.reverse && !data.region) offset = Math.max(0, buffer.duration - offset - full * rate)
   offset += elapsed * rate
   duration = Math.min(duration, (buffer.duration - offset) / rate)
   if (duration <= 0) return
   src.connect(amp).connect(out)
   const gain = (clip.gain ?? 1) * 0.8
-  const fadeIn = Math.max(0.001, (clip.fadeIn || 0) * spb)
-  const fadeOut = Math.max(0.004, (clip.fadeOut || 0) * spb)
-  const full = clip.duration * spb
+  const fadeIn = Math.max(0.001, map.span(clip.start, clip.start + (clip.fadeIn || 0)))
+  const fadeOut = Math.max(0.004, map.span(end - (clip.fadeOut || 0), end))
   const levelAt = (t: number) => gain * clamp(Math.min(t / fadeIn, (full - t) / fadeOut), 0, 1)
   const knots = [
     0.001,
@@ -104,26 +107,20 @@ function schedule(
   metro: boolean,
   tracks?: Set<string>,
 ) {
-  const spb = seconds(project)
+  const map = timing(project)
+  if (!tracks) mix.scheduleEffects({ map, from, to, at, chase })
+  const when = (beat: number) => at + Math.max(0, map.span(from, beat))
   for (const track of project.tracks) {
     if (tracks && !tracks.has(track.id)) continue
     const out = mix.channels.get(track.id)!.sequence
-    if (chase) automate(out, track, from, at, spb, boundary)
+    if (chase) mix.channels.get(track.id)!.automate(track, from, at, map, boundary)
     for (const clip of track.clips) {
       const end = Math.min(boundary, clip.start + clip.duration)
       if (clip.muted || end <= from || clip.start >= to - epsilon) continue
       if (clip.audio) {
         if (!chase && clip.start < from - epsilon) continue
         const start = Math.max(from, clip.start)
-        sample(
-          out,
-          clip,
-          project.bpm,
-          pool,
-          at + (start - from) * spb,
-          (start - clip.start) * spb,
-          (end - start) * spb,
-        )
+        sample(out, clip, project, pool, when(start), map.span(clip.start, start), map.span(start, end))
         continue
       }
       for (const note of clip.notes) {
@@ -138,24 +135,14 @@ function schedule(
           track,
           note.pitch,
           velocity,
-          at + (start - from) * spb,
-          duration * spb,
-          (start - beat) * spb,
+          when(start),
+          map.span(start, start + duration),
+          map.span(beat, start),
         )
       }
     }
   }
-  if (metro)
-    for (let b = Math.ceil(from - epsilon); b < to - epsilon; b++) {
-      click(mix.metro, at + Math.max(0, b - from) * spb, b % project.beats === 0)
-    }
-}
-
-function wrap(position: number, project: Project, loop: boolean) {
-  const { loopStart, loopEnd } = project
-  const length = loopEnd - loopStart
-  if (!loop || length < 0.01 || position < loopEnd) return position
-  return loopStart + ((position - loopEnd) % length)
+  if (metro) meter(project).clicks(from, to, (b, down) => click(mix.metro, when(b), down))
 }
 
 export class AudioEngine {
@@ -171,6 +158,7 @@ export class AudioEngine {
   private next = 0
   private loop = false
   private metro = false
+  private switches = new Map<string, number>()
   private readonly wake = () => this.tick()
 
   private unlock() {
@@ -194,7 +182,8 @@ export class AudioEngine {
     // stretch worker. Existing buffers can be reused immediately on edits.
     if (
       this.timer &&
-      project.tracks.some((t) => t.clips.some((c) => c.audio && !lookup(this.assets, c, project.bpm)))
+      !gridLane(project.tracks[0]) &&
+      project.tracks.some((t) => t.clips.some((c) => c.audio && !lookup(this.assets, c, project)))
     ) {
       await new Promise((resolve) => setTimeout(resolve, 60))
       if (id !== this.loadId) return
@@ -204,14 +193,32 @@ export class AudioEngine {
       loadClips(ctx, project),
       loadInstruments(ctx, project),
       loadSamplers(ctx, project),
+      prepareSidechain(ctx, project),
+      prepareOrbit(ctx, project),
     ])
     if (id !== this.loadId) return
+    if (this.mixer && project.tracks.some((t) => t.duck) && this.project === project) this.mixer.set(project)
     const old = this.assets
     this.assets = pool
     if (this.timer && project === this.project) {
-      const changed = project.tracks.filter((t) =>
-        t.clips.some((c) => c.audio && lookup(old, c, project.bpm) !== lookup(pool, c, project.bpm)),
-      )
+      const changed = project.tracks.filter((t) => {
+        const live = gridLane(t)
+        if (!live) return t.clips.some((c) => c.audio && lookup(old, c, project) !== lookup(pool, c, project))
+        // Ignore newly decoded regions outside the lookahead window.
+        const pos = this.position(),
+          until = this.beatAt(this.next)
+        const first = t.clips.find(
+          (c) =>
+            c.audio &&
+            c.start + c.duration > pos &&
+            c.start < until &&
+            lookup(old, c, project) !== lookup(pool, c, project),
+        )
+        if (!first) return false
+        if (first.start <= pos) return !this.switches.has(t.id)
+        this.defer(t.id, first.start)
+        return false
+      })
       if (changed.length) this.reschedule(changed, false)
     }
   }
@@ -225,9 +232,10 @@ export class AudioEngine {
     this.metro = metro
     this.anchor = beat >= project.loopEnd && this.loop ? project.loopStart : beat
     const cue = this.context.currentTime + 0.014
-    for (let i = 0; i < preRoll; i++)
-      click(this.mixer.metro, cue + i * seconds(project), i % project.beats === 0)
-    this.start = this.next = cue + preRoll * seconds(project)
+    const sig = meter(project).at(this.anchor),
+      tick = (sig.tick * 60) / timing(project).tempo(this.anchor)
+    for (let i = 0; i < preRoll; i++) click(this.mixer.metro, cue + i * tick, i % sig.beats === 0)
+    this.start = this.next = cue + preRoll * tick
     this.mixer.syncEffects(this.anchor, this.start)
     this.timer = window.setInterval(this.wake, 32)
     document.addEventListener('visibilitychange', this.wake)
@@ -242,7 +250,8 @@ export class AudioEngine {
       return
     }
     if (
-      previous.bpm !== project.bpm ||
+      timing(previous) !== timing(project) ||
+      meter(previous) !== meter(project) ||
       loop !== this.loop ||
       (loop && (project.loopStart !== previous.loopStart || project.loopEnd !== previous.loopEnd))
     ) {
@@ -255,14 +264,24 @@ export class AudioEngine {
     this.mixer!.set(project)
     const changed = project.tracks.filter((t) => {
       const old = previous.tracks.find((p) => p.id === t.id)
+      if (old && old.clips !== t.clips) {
+        const beat = switchBeat(old, t)
+        if (beat !== undefined && Number.isFinite(beat) && beat > this.position() + epsilon) {
+          this.defer(t.id, beat)
+          return false
+        }
+      }
       return (
         !old ||
         old.clips !== t.clips ||
         old.automation !== t.automation ||
+        old.curves !== t.curves ||
         old.instrument !== t.instrument ||
         old.wave !== t.wave ||
+        !!old.orbit !== !!t.orbit ||
         old.program !== t.program ||
         old.sampler !== t.sampler ||
+        old.pads !== t.pads ||
         old.mapping !== t.mapping ||
         old.detune !== t.detune
       )
@@ -276,10 +295,42 @@ export class AudioEngine {
     window.clearInterval(this.timer)
     document.removeEventListener('visibilitychange', this.wake)
     this.timer = undefined
+    this.switches.clear()
     this.mixer!.channels.forEach((channel) => channel.reset())
     this.mixer!.resetMetro()
   }
 
+  elapsed() {
+    return this.timer && this.context ? this.context.currentTime - this.start : 0
+  }
+  // Replace automation in the scheduling window without restarting voices.
+  // Repeat boundaries can already be queued in Web Audio's look-ahead.
+  ride(id: string, key: import('./model').Parameter, next: number | import('./model').AutomationPoint[]) {
+    const channel = this.mixer?.channels.get(id),
+      p = this.project
+    if (!this.timer || !this.context || !channel || !p) return
+    const at = Math.max(this.context.currentTime, this.start)
+    const beat = this.beatAt(at),
+      map = timing(p)
+    channel.ride(key, next, beat, at, map, this.loop ? p.loopEnd : Infinity)
+    if (this.loop && Array.isArray(next)) {
+      const span = map.span(p.loopStart, p.loopEnd)
+      if (span > 0)
+        for (let t = at + map.span(beat, p.loopEnd); t < this.next; t += span)
+          channel.ride(key, next, p.loopStart, t, map, p.loopEnd)
+    }
+  }
+  dispose() {
+    this.stop()
+    this.loadId++
+    const ctx = this.context
+    this.context = undefined
+    this.mixer?.channels.forEach((c) => c.close())
+    this.mixer?.buses.forEach((b) => b.close())
+    this.mixer = undefined
+    this.assets = new Map()
+    if (ctx && ctx.state !== 'closed') void ctx.close()
+  }
   leadTime() {
     return this.timer && this.context ? Math.max(0, this.start - this.context.currentTime) : 0
   }
@@ -290,11 +341,30 @@ export class AudioEngine {
 
   private beatAt(at: number) {
     const p = this.project!
-    return wrap(this.anchor + Math.max(0, at - this.start) / seconds(p), p, this.loop)
+    return transportBeat(p, this.anchor, at - this.start, this.loop)
   }
 
+  private defer(id: string, beat: number) {
+    // Queue only the first switch. Later events already exist in the new
+    // project's scheduled rows and will be read in the normal fill pass.
+    const at = Math.min(
+      this.switches.get(id) ?? Infinity,
+      this.start + timing(this.project!).span(this.anchor, beat),
+    )
+    if (at >= this.next) {
+      this.switches.set(id, at)
+      return
+    }
+    this.switches.delete(id)
+    const time = Math.max(at, this.context!.currentTime)
+    this.mixer!.channels.get(id)?.switchAt(time)
+    this.fill(time, this.next, true, false, new Set([id]))
+  }
   private reschedule(tracks: Track[], metro: boolean) {
-    for (const track of tracks) this.mixer!.channels.get(track.id)?.reset()
+    for (const track of tracks) {
+      this.switches.delete(track.id)
+      this.mixer!.channels.get(track.id)?.reset()
+    }
     if (metro) this.mixer!.resetMetro()
     this.fill(
       Math.max(this.start, this.context!.currentTime),
@@ -307,15 +377,15 @@ export class AudioEngine {
 
   private fill(at: number, until: number, chase: boolean, metro: boolean, tracks?: Set<string>) {
     const p = this.project!,
-      spb = seconds(p)
+      map = timing(p)
     const boundary = this.loop ? p.loopEnd : Infinity
     let beat = this.beatAt(at)
     if (this.loop && Math.abs(beat - p.loopStart) <= epsilon) chase = true
     while (at < until - epsilon) {
-      const to = Math.min(boundary, beat + (until - at) / spb)
+      const to = Math.min(boundary, map.advance(beat, until - at))
       schedule(this.mixer!, p, this.assets, beat, to, at, chase, boundary, metro, tracks)
       if (to < boundary) break
-      at += (to - beat) * spb
+      at += map.span(beat, to)
       beat = p.loopStart
       chase = true
     }
@@ -328,7 +398,23 @@ export class AudioEngine {
     // tabs where browsers throttle callbacks to roughly one wake per second.
     const until = now + (document.hidden ? 2.1 : 0.22)
     if (this.next >= until) return
-    this.fill(Math.max(now, this.next), until, this.next === this.start || now > this.next, this.metro)
+    let at = Math.max(now, this.next)
+    let chase = this.next === this.start || now > this.next
+    while (this.switches.size) {
+      const due = Math.min(...this.switches.values())
+      if (due >= until) break
+      if (at < due) {
+        this.fill(at, due, chase, this.metro)
+        at = due
+        chase = false
+      }
+      for (const [id, when] of this.switches) {
+        if (when > at + epsilon) continue
+        this.switches.delete(id)
+        this.mixer!.channels.get(id)?.switchAt(at)
+      }
+    }
+    this.fill(at, until, chase, this.metro)
     this.next = until
   }
 
@@ -336,7 +422,9 @@ export class AudioEngine {
     void this.unlock()
     this.noteOff(track.id, pitch)
     const solo = this.project?.tracks.some((t) => t.solo) ?? false
-    const out = this.mixer!.setTrack(track, solo).input
+    const strip = this.mixer!.setTrack(track, solo)
+    strip.prepareLive()
+    const out = strip.input
     const release = voice(out, track, pitch, velocity, this.context!.currentTime)
     this.held.set(track.id + ':' + pitch, release)
   }
@@ -347,67 +435,91 @@ export class AudioEngine {
     this.held.delete(key)
   }
 
-  level(trackId?: string) {
-    if (!this.mixer) return 0
-    return (trackId ? this.mixer.channels.get(trackId)?.monitor : this.mixer.monitor)?.read() ?? 0
+  control(track: Track, key: import('./model').Parameter, value: number) {
+    if (!this.mixer) return
+    const strip = this.mixer.channels.get(track.id) ?? this.mixer.setTrack(track, false)
+    strip.control(key, value)
+  }
+  resetLive(trackId: string) {
+    this.mixer?.channels.get(trackId)?.resetLive()
   }
 
-  async render(project: Project, options?: MasterOptions & { rate?: 44100 | 48000; fixed?: boolean }) {
-    const rate = options?.rate || 44100
-    const end = Math.max(
-      0,
-      ...project.tracks.flatMap((track) => track.clips.map((c) => c.start + c.duration)),
-    )
-    if (!end) throw new Error('Add a clip before exporting the mix.')
-    const tail =
-      fxTail(project.fx, project.bpm) +
-      Math.max(
-        ...project.tracks.map(
-          (t) =>
-            t.release +
-            fxTail(t.fx, project.bpm) +
-            Math.max(t.reverb ? 1.86 : 0.05, t.delay ? 180 / project.bpm : 0),
-        ),
-      )
-    const length = Math.ceil(
-      (options?.fixed ? project.loopEnd * seconds(project) : end * seconds(project) + tail) * rate,
-    )
+  moveOrbit(id: string, x: number, y: number) {
+    this.mixer?.channels.get(id)?.moveOrbit(x, y)
+  }
+  resetOrbit(id: string) {
+    this.mixer?.channels.get(id)?.resetOrbit()
+  }
+  level(trackId?: string) {
+    if (!this.mixer) return 0
+    return this.mixer.meterFor(trackId)?.read() ?? 0
+  }
+  spectrum(id?: string) {
+    return this.mixer?.meterFor(id)?.node
+  }
+  reduction(id: string) {
+    return this.mixer?.channels.get(id)?.detector.reduction || 0
+  }
+  stereoScope() {
+    return this.mixer?.stereoMonitor()
+  }
+  get masterReduction() {
+    return -(this.mixer?.compressor.reduction || 0)
+  }
+
+  async render(project: Project, options?: RenderOptions) {
+    options?.signal?.throwIfAborted()
+    const { length, end, rate } = renderGeometry(project, options)
     if (length > 60 * 20 * rate) throw new Error('The mix exceeds the 20-minute browser export limit.')
     const ctx = new OfflineAudioContext(2, length, rate)
     const [pool] = await Promise.all([
       loadClips(ctx, project),
       loadInstruments(ctx, project),
       loadSamplers(ctx, project),
+      prepareSidechain(ctx, project),
+      prepareOrbit(ctx, project),
     ])
+    options?.signal?.throwIfAborted()
     const mixer = new Mixer(ctx)
     mixer.set(project)
+    if (options?.capture)
+      mixer.capture(options.capture.tap, options.capture.kind === 'source', options.preFader)
     // Only queue a few seconds of notes at a time. Otherwise every future
     // oscillator participates in each render quantum, even on a long song.
-    const spb = seconds(project)
-    const step = typeof ctx.suspend === 'function' ? 3 / spb : end
-    const chunk = (beat: number) =>
+    const map = timing(project)
+    for (const strip of mixer.channels.values()) orbitOutput(strip.sequence)?.prequeue(map)
+    const span = map.seconds(Math.min(end, options?.fixed ? project.loopEnd : end))
+    const step = typeof ctx.suspend === 'function' ? 3 : Math.max(span, 1)
+    const chunk = (time: number) =>
       schedule(
         mixer,
         project,
         pool,
-        beat,
-        Math.min(end, beat + step),
-        beat * spb,
-        beat === 0,
-        Infinity,
+        map.beat(time),
+        Math.min(end, map.beat(time + step)),
+        time,
+        time === 0,
+        options?.fixed ? project.loopEnd : Infinity,
         false,
       )
     chunk(0)
-    let pause = step < end ? ctx.suspend(step * spb - 0.05) : undefined
+    let pause = step < span ? ctx.suspend(step - 0.05) : undefined
     const rendered = ctx.startRendering()
-    for (let beat = step; pause; beat += step) {
+    for (let time = step; pause; time += step) {
       await pause
-      chunk(beat)
-      pause = beat + step < end ? ctx.suspend((beat + step) * spb - 0.05) : undefined
+      if (options?.signal?.aborted) {
+        await ctx.resume()
+        await rendered
+        options.signal.throwIfAborted()
+      }
+      chunk(time)
+      pause = time + step < span ? ctx.suspend(time + step - 0.05) : undefined
       await ctx.resume()
     }
     const { masterWav } = await import('./mastering')
-    return masterWav(await rendered, options)
+    const buffer = await rendered
+    options?.signal?.throwIfAborted()
+    return masterWav(buffer, options)
   }
 }
 

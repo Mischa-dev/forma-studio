@@ -1,0 +1,377 @@
+.hm-editor {
+  --accent: var(--lime);
+}
+.hm-editor .s-modal-body {
+  gap: 13px;
+}
+.hm-top,
+.hm-row,
+.hm-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hm-top i {
+  height: 14px;
+  width: 1px;
+  background: #414349;
+}
+.hm-top > span {
+  font: 11px var(--mono);
+  color: #bcbec5;
+}
+.hm-top .s-action {
+  margin-right: 6px;
+  min-width: 122px;
+}
+.hm-top .s-btn,
+.hm-row .s-btn {
+  width: 25px;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+}
+.hm-strip {
+  position: relative;
+  display: flex;
+  overflow: auto;
+  gap: 5px;
+  min-height: 99px;
+  align-items: stretch;
+  background: #141519;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid #303137;
+  scrollbar-width: thin;
+}
+.hm-strip > button:not(.s-btn),
+.hm-pads button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  background: #28292f;
+  color: #d3d5dc;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+.hm-strip > button:not(.s-btn) {
+  min-width: max-content;
+  padding: 10px 13px;
+  justify-content: center;
+  flex-basis: 0;
+}
+.hm-strip > button:hover,
+.hm-pads button:hover {
+  background: #35373e;
+}
+.hm-strip > button[aria-pressed='true'] {
+  background: #313827;
+  color: var(--lime);
+  border-color: #819e58;
+}
+.hm-strip > button[data-playing='true'] {
+  background: var(--lime);
+  color: #121512;
+  border-color: transparent;
+}
+.hm-strip small,
+.hm-strip button span,
+.hm-pads small {
+  font: 10px var(--mono);
+  color: inherit;
+  opacity: 0.78;
+  white-space: nowrap;
+}
+.hm-strip strong {
+  font-size: 25px;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.hm-strip > .s-btn {
+  width: 40px;
+  height: auto;
+  background: #222329;
+}
+.hm-strip > span {
+  align-self: center;
+  color: #b4b6bc;
+  flex: 1;
+  padding-left: 9px;
+}
+.hm-work {
+  display: grid;
+  grid-template-columns: 1fr 1.17fr;
+  gap: 12px;
+}
+.hm-block,
+.hm-band {
+  border: 1px solid #35373d;
+  border-radius: 7px;
+  padding: 13px;
+  background: #191a1e;
+  min-width: 0;
+}
+.hm-block {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.hm-row > b,
+.hm-band > b {
+  font-weight: 580;
+  font-size: 12px;
+  color: #e6e7e9;
+  flex: none;
+}
+.hm-row .s-property {
+  width: auto;
+  min-width: 45px;
+  flex: none;
+}
+.hm-editor .s-property select {
+  min-width: 30px;
+}
+.hm-editor .s-property {
+  min-width: 0;
+}
+.hm-keys {
+  height: 59px;
+  min-height: 38px;
+  position: relative;
+  overflow: hidden;
+}
+.hm-keys i {
+  position: absolute;
+  bottom: 0;
+  width: calc(100% / 14 - 1.8px);
+  background: #d3d5d3;
+  height: 100%;
+  display: grid;
+  align-items: end;
+  text-align: center;
+  color: #1a2015;
+  font: 10px var(--mono);
+  padding-bottom: 3px;
+  border-radius: 2px;
+}
+.hm-keys i[data-black='true'] {
+  z-index: 1;
+  width: 4.8%;
+  height: 60%;
+  background: #191a1d;
+  top: -1px;
+  color: white;
+  border: 1px solid #121316;
+}
+.hm-keys i[data-tone='note'] {
+  background: #a4a0fb;
+  color: #17171b;
+}
+.hm-keys i[data-tone='root'] {
+  background: var(--lime);
+  color: #17171b;
+}
+.hm-keys i[data-tone='input'] {
+  background: #ffae81;
+  color: #17171b;
+}
+.hm-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 12px;
+}
+.hm-fields > .s-property:nth-child(3) {
+  grid-column: span 2;
+}
+.hm-fields > .s-property:nth-child(3) select {
+  max-width: 152px;
+}
+.hm-input {
+  margin-top: auto;
+}
+.hm-pads {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.hm-pads button {
+  align-items: center;
+  justify-content: center;
+  padding: 7px 0;
+  gap: 2px;
+}
+.hm-pads button strong {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 620;
+}
+.hm-pads small {
+  color: #bec2ce;
+}
+.hm-pads button:hover strong {
+  color: var(--lime);
+}
+.hm-editor input[aria-label='Chord symbols'] {
+  font: 14px var(--mono);
+  height: 35px;
+  color: var(--lime);
+  background: #131418;
+}
+.hm-insert {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+.hm-insert select,
+.hm-scan .s-property select,
+.hm-band .s-property select {
+  max-width: none;
+  flex: 1;
+  width: 100%;
+}
+.hm-scan {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #34363b;
+}
+.hm-scan button {
+  flex: 1;
+}
+.hm-scan .s-property {
+  flex: 0.72;
+}
+.hm-band {
+  display: grid;
+  grid-template-columns: auto repeat(5, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.hm-editor .s-num input {
+  width: 42px;
+}
+.hm-actions .s-action,
+.hm-actions .s-secondary {
+  min-width: 95px;
+}
+@media (max-width: 810px) {
+  .hm-band {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hm-work {
+    grid-template-columns: 1fr 1fr;
+  }
+  .hm-editor .s-modal-body {
+    padding: 12px;
+    gap: 10px;
+  }
+  .hm-block {
+    padding: 10px;
+    gap: 8px;
+  }
+  .hm-fields {
+    gap: 7px;
+  }
+  .hm-block .s-property,
+  .hm-editor .s-chip {
+    font-size: 11px;
+  }
+  .hm-insert {
+    grid-template-columns: 1fr 1fr auto;
+    gap: 5px;
+  }
+  .hm-insert .s-chip {
+    padding: 0 7px;
+  }
+  .hm-strip {
+    min-height: 90px;
+  }
+}
+@media (max-width: 690px) {
+  .hm-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hm-block:nth-child(2) {
+    order: -1;
+  }
+  .hm-top {
+    gap: 3px;
+  }
+  .hm-top .s-action {
+    min-width: 106px;
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+  .hm-top span:not(.grow) {
+    display: none;
+  }
+  .hm-strip {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    min-height: 90px;
+  }
+  .hm-strip > button:not(.s-btn) {
+    padding: 7px 10px;
+  }
+  .hm-strip strong {
+    font-size: 21px;
+  }
+  .hm-band {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 9px;
+  }
+  .hm-band .s-num input {
+    width: 42px;
+  }
+  .hm-actions {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .hm-actions .s-action,
+  .hm-actions .s-secondary,
+  .hm-actions .s-chip {
+    min-width: 0;
+    flex: 1;
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+  .hm-actions .grow,
+  .hm-actions svg {
+    display: none;
+  }
+  .hm-pads {
+    gap: 3px;
+  }
+  .hm-pads button strong {
+    font-size: 12px;
+  }
+  .hm-editor .s-modal-body {
+    padding: 11px;
+    gap: 10px;
+  }
+}
+@media (max-width: 370px) {
+  .hm-block .s-property,
+  .hm-editor .s-chip,
+  .hm-editor .s-num {
+    font-size: 10px;
+  }
+  .hm-editor .s-num input {
+    width: 34px;
+  }
+  .hm-pads button strong {
+    font-size: 11px;
+  }
+  .hm-block {
+    padding: 7px;
+  }
+  .hm-actions .s-action,
+  .hm-actions .s-secondary,
+  .hm-actions .s-chip {
+    padding-inline: 4px;
+    font-size: 10px;
+  }
+}

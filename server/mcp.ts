@@ -1,3 +1,4 @@
+import { visualTools } from './visualMcp'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -18,7 +19,7 @@ import { uid, type Project } from '../src/model'
 import { connect, validRoom } from '../src/sync'
 import { validateProject } from '../src/validate'
 
-const server = new McpServer({ name: 'forma-studio', version: '3.0.0' })
+const server = new McpServer({ name: 'forma-studio', version: '4.0.0' })
 const room = process.env.FORMA_ROOM ?? ''
 const url = process.env.FORMA_URL ?? 'http://127.0.0.1:3000'
 const token = process.env.FORMA_MCP_TOKEN
@@ -105,9 +106,13 @@ server.registerTool(
       return {
         value: {
           ...summary,
-          tracks: tracks.map(({ clips, automation, sampler, ...track }) => ({
+          tracks: tracks.map(({ clips, automation, sampler, pads, ...track }) => ({
             ...track,
             sampler: sampler && { name: sampler.name, length: sampler.length },
+            pads: pads?.map(({ sample, ...pad }) => ({
+              ...pad,
+              sample: sample && { name: sample.name, length: sample.length },
+            })),
             programName: track.program === undefined ? undefined : catalog[track.program]?.name,
             clipCount: clips.length,
             automationPoints: automation?.length || 0,
@@ -381,4 +386,5 @@ if (!readOnly) {
   )
 }
 
+visualTools(server)
 await server.connect(new StdioServerTransport())

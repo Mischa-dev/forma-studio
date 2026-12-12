@@ -1,3 +1,4 @@
+import { timing, meter } from './conductor'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Magnet, Minus, Plus, Play, RotateCcw, Square, Trash2, ScanLine } from 'lucide-react'
 import { clamp, type Clip } from './model'
@@ -99,42 +100,55 @@ function usePreview(s: S['s'], parts: Clip[]) {
     setStatus('loading')
     try {
       await ctx.resume()
-      const cache = new Map<number, ReturnType<typeof prepareClip>>()
+      const map = timing(s.project)
+      const cache = new Map<string, ReturnType<typeof prepareClip>>()
       const buffers = await Promise.all(
         parts.map((c) => {
           const bpm = c.sourceBpm || tempo
-          if (!cache.has(bpm)) cache.set(bpm, prepareClip(ctx, c, tempo))
-          return cache.get(bpm)!
+          const steady = map.steady(c.start, c.start + c.duration)
+          const key = steady && !c.sourceTempos?.length ? 'bpm' + bpm / steady : 'at' + c.start
+          if (!cache.has(key)) cache.set(key, prepareClip(ctx, c, s.project))
+          return cache.get(key)!
         }),
       )
       if (context.current !== ctx) return
       const when = ctx.currentTime + 0.015
-      const total = (parts.reduce((sum, c) => sum + c.duration, 0) * 60) / tempo
+      const beats = parts.reduce((sum, c) => sum + c.duration, 0),
+        total = map.span(parts[0].start, parts[0].start + beats)
       parts.forEach((clip, index) => {
         const { buffer, rate, stretch } = buffers[index]
         const source = ctx.createBufferSource(),
           gain = ctx.createGain()
         source.buffer = buffer
         source.playbackRate.value = rate
-        const start = when + ((clip.start - parts[0].start) * 60) / tempo
-        const length = (clip.duration * 60) / tempo
-        const offset = (clip.offset ?? 0) * stretch
+        const start = when + map.span(parts[0].start, clip.start),
+          end = clip.start + clip.duration
+        const length = map.span(clip.start, end)
+        const offset = 'region' in buffers[index] ? 0 : (clip.offset ?? 0) * stretch
         const volume = (clip.gain ?? 1) * 0.62
-        const attack = clamp(((clip.fadeIn ?? 0) * 60) / tempo, 0.001, length * 0.5)
-        const release = clamp(((clip.fadeOut ?? 0) * 60) / tempo, 0.004, length - attack)
+        const attack = clamp(map.span(clip.start, clip.start + (clip.fadeIn || 0)), 0.001, length * 0.5)
+        const release = clamp(map.span(end - (clip.fadeOut || 0), end), 0.004, length - attack)
         gain.gain.setValueAtTime(0, start)
         gain.gain.linearRampToValueAtTime(volume, start + attack)
         gain.gain.setValueAtTime(volume, start + length - release)
         gain.gain.linearRampToValueAtTime(0, start + length)
         source.connect(gain).connect(ctx.destination)
-        source.start(start, clip.reverse ? Math.max(0, buffer.duration - offset - length * rate) : offset)
+        source.start(
+          start,
+          clip.reverse && !('region' in buffers[index])
+            ? Math.max(0, buffer.duration - offset - length * rate)
+            : offset,
+        )
         source.stop(start + length)
       })
       setStatus('playing')
       const tick = () => {
         if (context.current !== ctx) return
         if (ctx.currentTime >= when + total) return stop()
-        if (cursor.current) cursor.current.style.left = pct(Math.max(0, ctx.currentTime - when) / total)
+        if (cursor.current)
+          cursor.current.style.left = pct(
+            (map.advance(parts[0].start, Math.max(0, ctx.currentTime - when)) - parts[0].start) / beats,
+          )
         requestAnimationFrame(tick)
       }
       tick()
@@ -150,9 +164,11 @@ function usePreview(s: S['s'], parts: Clip[]) {
 
 function FlexEditor({ s, clip }: S & { clip: Clip }) {
   const tempo = s.project.bpm,
-    beats = s.project.beats
+    beats = meter(s.project).at(clip.start).size
   const seconds = nativeSeconds(clip, tempo)
-  const original = clip.sourceBpm ?? tempo
+  const original = clip.sourceTempos?.length
+    ? clamp((60 * clip.duration) / seconds, 20, 400)
+    : (clip.sourceBpm ?? tempo)
   const { info, error } = useRhythm(clip, seconds)
   const [bpm, setBpm] = useState(original)
   const [text, setText] = useState<string>()

@@ -1,3 +1,4 @@
+import { cycleRate, echoTime, type FxWindow } from './effectTiming'
 import { beatLengths, type Fx } from './fx'
 
 type Control = number | (() => number)
@@ -42,6 +43,7 @@ function graph(
   const startable = new Set<AudioScheduledSourceNode>()
   const cleanups: (() => void)[] = []
   const syncs: (() => void)[] = []
+  const timed: ((w: FxWindow) => void)[] = []
   const updates: ((fx: Fx, bpm: number) => void)[] = []
   const input = own(ctx.createGain()),
     output = own(ctx.createGain())
@@ -110,6 +112,11 @@ function graph(
       return b
     }
     const beat = () => (beatLengths[p.division] * 60) / bpm
+    function makeEcho(multiple = 1) {
+      const n = delay(() => beat() * multiple, Math.max(6, 3 * multiple) + 0.1)
+      timed.push((w) => echoTime(n.delayTime, beatLengths[p.division] * multiple, w))
+      return n
+    }
     // Tempo-locked controls are reset when the transport moves. Their
     // offsets refer to the same beat origin as the scheduled notes.
     function rhythmic(fn: (phase: number) => number, multiple = 1) {
@@ -137,6 +144,9 @@ function graph(
       setters.push(() => {
         if (period !== beat() * multiple) restart()
       })
+      timed.push((w) =>
+        cycleRate(source!.playbackRate, b.duration / (60 * beatLengths[p.division] * multiple), w),
+      )
       syncs.push(restart)
       return out
     }
@@ -553,7 +563,7 @@ function graph(
       }
       case 'delay':
       case 'comb': {
-        const tap = delay(type === 'comb' ? () => 1 / p.freq : beat, type === 'comb' ? 0.04 : 6.1)
+        const tap = type === 'comb' ? delay(() => 1 / p.freq, 0.04) : makeEcho()
         const echo = src.connect(tap).connect(tone())
         echo.connect(amp(feedback)).connect(tap)
         effect = echo
@@ -561,8 +571,8 @@ function graph(
       }
       case 'pingpong': {
         const merge = own(ctx.createChannelMerger(2)),
-          left = delay(beat, 6.1),
-          right = delay(beat, 6.1)
+          left = makeEcho(),
+          right = makeEcho()
         sum(src).connect(left)
         const a = left.connect(tone()),
           b = right.connect(tone())
@@ -652,7 +662,7 @@ function graph(
         src.connect(capture).connect(bus)
         for (const i of [1, 2, 3]) {
           capture
-            .connect(delay(() => beat() * i, 3 * i + 0.02))
+            .connect(makeEcho(i))
             .connect(amp(() => (1 - p.decay / 100) ** i))
             .connect(bus)
         }
@@ -699,6 +709,9 @@ function graph(
     output,
     set(list: Fx[], bpm: number) {
       updates.forEach((fn, i) => fn(list[i], bpm))
+    },
+    schedule(window: FxWindow) {
+      for (const apply of timed) apply(window)
     },
     sync() {
       syncs.forEach((restart) => restart())
@@ -757,6 +770,9 @@ export class InsertChain {
     old.output.gain.cancelScheduledValues(t)
     old.output.gain.setTargetAtTime(0, t, 0.005)
     setTimeout(close, 70)
+  }
+  schedule(window: FxWindow) {
+    this.active?.schedule(window)
   }
   sync(beat: number, time: number) {
     this.clock.zero = time - (beat * 60) / this.bpm

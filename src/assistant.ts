@@ -1,3 +1,7 @@
+import { harmonyCommand } from './harmony'
+import { shiftChord } from './chords'
+import { conduct, mixCommand } from './musicCommands'
+import { meter, timing } from './conductor'
 import { clamp, noteName, uid } from './model'
 import type { Clip, Instrument, Project, Selection, Track } from './model'
 import { makePattern, makeTrack } from './music'
@@ -75,9 +79,9 @@ function describe(p: Project, t: Track, c?: Clip) {
         ' on ' +
         t.name +
         ' starts at bar ' +
-        round(c.start / p.beats + 1) +
+        round(meter(p).barsAt(c.start) + 1) +
         ' and lasts ' +
-        round(c.duration / p.beats) +
+        round(meter(p).barsAt(c.start + c.duration) - meter(p).barsAt(c.start)) +
         ' bars'
       : t.name + ' has ' + t.clips.length + (t.clips.length === 1 ? ' clip' : ' clips')) + '. '
   let min = 128,
@@ -94,7 +98,19 @@ function describe(p: Project, t: Track, c?: Clip) {
     : c?.audio || t.instrument === 'audio'
       ? 'This is recorded audio. Try “reverse it” or “add delay”. '
       : 'Try “add a melody”. '
-  return intro + details + 'Project key ' + p.key + ', ' + p.bpm + ' BPM in ' + p.beats + '/4.'
+  return (
+    intro +
+    details +
+    'Project key ' +
+    p.key +
+    ', ' +
+    p.bpm +
+    ' BPM in ' +
+    p.beats +
+    '/' +
+    (p.beatUnit || 4) +
+    '.'
+  )
 }
 
 function explain(s: string, p: Project, t: Track, c?: Clip) {
@@ -596,7 +612,7 @@ export function loadSound(
         ' from ' +
         loop.pack +
         ' at bar ' +
-        round(start / p.beats + 1) +
+        round(meter(p).barsAt(start) + 1) +
         '. The MIDI follows ' +
         p.key +
         ' at ' +
@@ -621,6 +637,9 @@ export function loadSound(
   const next = {
     ...track,
     ...sound,
+    orbit: 'orbit' in sound ? sound.orbit : undefined,
+    macroX: 'macroX' in sound ? sound.macroX : undefined,
+    macroY: 'macroY' in sound ? sound.macroY : undefined,
     id: track.id,
     name: track.name,
     color: track.color,
@@ -774,7 +793,10 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       /\b(instrument|sound|preset)\b/.test(s) &&
       /\b(selected|playing|active|using|current|this|on (the |my )?track)\b/.test(s)
     ) {
-      const source = t.sampler?.name || (t.program !== undefined ? catalog[t.program]?.name : t.instrument)
+      const source =
+        t.orbit?.name ||
+        t.sampler?.name ||
+        (t.program !== undefined ? catalog[t.program]?.name : t.instrument)
       return reply(
         t.name +
           ' uses ' +
@@ -796,6 +818,9 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     const info = explain(s, p, t, c)
     return info ? reply(info) : undefined
   }
+  const special = conduct(s, p, beat) ?? mixCommand(s, p, t)
+  if (special) return special.ok ? done(special.message, selection) : reply(special.message)
+  const grid = meter(p)
   const down =
     /\b(down|lower|lowered|below|less|decrease|reduce|remove|slower|slow|quieter|softer|quieten|soften|cut|off)\b/.test(
       s,
@@ -810,8 +835,9 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
   const global = /\b(song|project|everything|all tracks|every track|entire mix)\b/.test(s)
   const bar = s.match(/\bbar\s*(\d+)\b/)
   const start = bar
-    ? clamp(Number(bar[1]) - 1, 0, 999) * p.beats
-    : (selectClip(target, selection)?.start ?? Math.floor(beat / p.beats) * p.beats)
+    ? grid.start(clamp(Number(bar[1]) - 1, 0, 999))
+    : (selectClip(target, selection)?.start ?? grid.floor(beat))
+  if (start > 32768) return reply('Choose an earlier bar.')
   const bars = clamp(Number(s.match(/(\d+)\s*bars?\b/)?.[1]) || 4, 1, 16)
   const toKey = s.match(
     /\b(?:to|into|key of|in)\s+([a-g](?:#|b)?(?:\s*(?:maj(?:or)?|min(?:or)?|m))?)(?![\da-z#])/,
@@ -839,14 +865,14 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     p.markers = [...(p.markers || []), { id: uid(), name, beat: start, color: t.color }].sort(
       (a, b) => a.beat - b.beat,
     )
-    return done('Marked ' + name + ' at bar ' + round(start / p.beats + 1) + '.', selection)
+    return done('Marked ' + name + ' at bar ' + round(meter(p).barsAt(start) + 1) + '.', selection)
   }
   const loopRange = s.match(/\bloop\b(?: from)?(?: bars?)? (\d+) *(?:through|to|until|–|-) *(?:bar )?(\d+)\b/)
   if (loopRange) {
-    if (+loopRange[1] < 1 || +loopRange[2] < +loopRange[1] || +loopRange[2] * p.beats > 32768)
+    if (+loopRange[1] < 1 || +loopRange[2] < +loopRange[1] || grid.start(+loopRange[2]) > 32768)
       return reply('Choose a valid bar range, like “loop bars 5 to 8”.')
-    p.loopStart = (+loopRange[1] - 1) * p.beats
-    p.loopEnd = +loopRange[2] * p.beats
+    p.loopStart = grid.start(+loopRange[1] - 1)
+    p.loopEnd = grid.start(+loopRange[2])
     return done(
       'Set the loop range to bars ' +
         loopRange[1] +
@@ -1055,7 +1081,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     p.tracks.push(...tracks)
     const names = tracks.map((track) => track.name).join(', ')
     return done(
-      'Added ' + bars + ' bars of ' + names + ' in ' + key + ' at bar ' + round(1 + start / p.beats) + '.',
+      'Added ' + bars + ' bars of ' + names + ' in ' + key + ' at bar ' + round(1 + grid.barsAt(start)) + '.',
       selectionOf(tracks[0], tracks[0].clips[0]),
     )
   }
@@ -1109,6 +1135,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
         note.pitch = clamp(pitch + delta, 0, 127)
       }
     }
+    if (all && p.chords) p.chords = p.chords.map((c) => shiftChord(c, delta))
     if (all)
       p.key =
         next?.name || pitchNames[pitchClass(current.root + delta)] + (current.minor ? ' minor' : ' major')
@@ -1214,13 +1241,19 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
   if (/\bfade\b/.test(s)) {
     if (!clips.length) return noClip()
     const field = /\bin\b/.test(s) && !/\bout\b/.test(s) ? 'fadeIn' : 'fadeOut'
-    const length = (number ?? 1) * (/\bbars?\b/.test(s) ? p.beats : 1)
+    const count = number ?? 1
+    const fadeWidth = (first: number, end: number) =>
+      !/\bbars?\b/.test(s)
+        ? count
+        : field === 'fadeIn'
+          ? grid.beatAt(grid.barsAt(first) + count) - first
+          : end - grid.beatAt(grid.barsAt(end) - count)
     // Audio clips have native fades. Use the editable automation lane for MIDI.
     if (clips.some((clip) => !clip.audio)) {
       const first = Math.min(...clips.map((clip) => clip.start))
       const end = Math.max(...clips.map((clip) => clip.start + clip.duration))
       const fadeIn = field === 'fadeIn'
-      const width = clamp(length, 0, end - first)
+      const width = clamp(fadeWidth(first, end), 0, end - first)
       if (!width || end > 32768) return reply('Choose a positive fade length inside the arrangement.')
       const a = fadeIn ? first : end - width
       const b = fadeIn ? first + width : end
@@ -1232,7 +1265,8 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       t.automation = preserved.sort((x, y) => x.beat - y.beat)
       return done('Added a volume automation fade ' + (fadeIn ? 'in' : 'out') + ' on ' + t.name + '.')
     }
-    for (const clip of clips) clip[field] = clamp(length, 0, clip.duration)
+    for (const clip of clips)
+      clip[field] = clamp(fadeWidth(clip.start, clip.start + clip.duration), 0, clip.duration)
     return done('Set a fade ' + (field === 'fadeIn' ? 'in' : 'out') + ' on ' + label + '.')
   }
 
@@ -1267,7 +1301,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     return done(
       'Copied ' +
         label +
-        (layer ? ' onto a new track.' : ' to bar ' + round(1 + additions[0].start / p.beats) + '.'),
+        (layer ? ' onto a new track.' : ' to bar ' + round(1 + grid.barsAt(additions[0].start)) + '.'),
       selectionOf(dest, additions[0]),
     )
   }
@@ -1365,12 +1399,16 @@ function commands(
 ): AssistantReply | undefined {
   const parts = prompts
     .flatMap((line) =>
-      normalize(line).split(
-        /\s*(?:[;\n]|,?\s+(?:and\s+)?then\s+|(?:,| and)\s+(?=add |apply |use |switch |insert |load |set |make |create |tune |auto[ -]?tune |compress |enable |bypass |remove |boost |cut |transpose |mute |unmute |solo |pan |turn |duplicate |harmoni[sz]e |quantiz|humani[sz]e ))\s*/,
-      ),
+      line
+        .trim()
+        .split(
+          /\s*(?:[;\n]|,?\s+(?:and\s+)?then\s+|(?:,| and)\s+(?=add |apply |use |switch |insert |load |set |make |create |tune |auto[ -]?tune |compress |enable |bypass |remove |boost |cut |transpose |mute |unmute |solo |pan |turn |duplicate |harmoni[sz]e |quantiz|humani[sz]e ))\s*/i,
+        ),
     )
     .filter(Boolean)
-    .flatMap(effectList)
+    .flatMap((raw) =>
+      effectList(normalize(raw)).map((text) => ({ text, raw: raw.trim().replace(/[.!?]+$/, '') })),
+    )
   if (parts.length > 8) return { message: 'Try up to eight changes at once.' }
   if (!parts.length) return undefined
   // Reuse audio and peak buffers, which edits never mutate.
@@ -1384,7 +1422,9 @@ function commands(
   const messages: string[] = []
   let current = selection
   for (const part of parts) {
-    const result = edit(part, p, current, beat)
+    if (/\b(don't|dont|do not|never|without)\b/.test(part.text)) return
+    const result: AssistantReply | undefined =
+      harmonyCommand(part.raw, p, current, beat) ?? edit(part.text, p, current, beat)
     if (!result) return undefined
     if (!result.project) return result
     p = result.project
@@ -1423,6 +1463,9 @@ export async function ask(
       bpm: project.bpm,
       key: project.key,
       beats: project.beats,
+      beatUnit: project.beatUnit || 4,
+      position: meter(project).position(beat),
+      currentTempo: timing(project).tempo(beat),
       selectedTrack: t ? project.tracks.indexOf(t) + 1 : null,
       summary: t ? describe(project, t, selectClip(t, selection)) : null,
       tracks: project.tracks

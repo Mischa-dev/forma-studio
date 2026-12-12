@@ -1,0 +1,223 @@
+.ask,
+.ask-review {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.ask-target,
+.ask-submit,
+.ask-request,
+.ask-info,
+.ask-info label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ask-target > svg,
+.ask-request > svg,
+.ask-info > svg {
+  color: var(--accent);
+  flex: none;
+}
+.ask-target b,
+.ask-request b {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+.ask-request b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 76px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+.ask-target small,
+.ask-preview small {
+  color: #b9bec7;
+  font: 11px var(--mono);
+}
+.suite .ask-target select {
+  max-width: 47%;
+  height: 30px;
+  font-size: 12px;
+  width: auto;
+}
+.ask-field {
+  background: #16171a;
+  border: 1px solid #3d4147;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.ask-field:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 72%, #3d4147);
+}
+.suite .ask-field textarea {
+  padding: 13px 15px;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  width: 100%;
+  height: 89px;
+  display: block;
+  resize: vertical;
+}
+.ask-submit {
+  padding: 5px 11px 10px 14px;
+  color: var(--hint);
+  font-size: 11px;
+}
+.ask-submit button {
+  margin-left: auto;
+  height: 30px;
+}
+.ask-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.suite button.s-chip:is(.ask-suggestions *) {
+  justify-content: start;
+  white-space: normal;
+  text-align: left;
+  min-height: 36px;
+  line-height: 1.34;
+  padding: 9px;
+  font-size: 12px;
+}
+.ask-suggestions svg {
+  color: var(--accent);
+}
+.ask-info {
+  align-items: start;
+  background: #181a1d;
+  padding: 12px;
+  border-radius: 8px;
+}
+.ask-info label {
+  margin-top: 11px;
+  font-size: 12px;
+  color: #e9eaf1;
+}
+.ask-info input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.ask-plan {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: min(20vh, 175px);
+  overflow: auto;
+  border: 1px solid #35373c;
+  background: #191a1e;
+  border-radius: 8px;
+}
+.ask-plan li {
+  display: flex;
+  align-items: start;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 8px 12px;
+  gap: 12px;
+  word-break: break-word;
+  border-top: 1px solid #303339;
+}
+.ask-plan li:first-child {
+  border: 0;
+}
+.ask-plan b {
+  font: 11px var(--mono);
+  color: var(--accent);
+  padding-top: 2px;
+}
+.ask-review > p:not(.s-help),
+.ask > p:not(.s-help) {
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 25vh;
+  overflow-y: auto;
+}
+.ask-preview > .checker {
+  border-radius: 8px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  min-height: 154px;
+}
+.ask-preview canvas {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  height: clamp(150px, 32vh, 288px);
+  object-fit: contain;
+}
+.ask-compare {
+  margin: 6px auto 0;
+  width: 225px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ask-compare .s-tabs {
+  background: #16171af2;
+  flex: 1;
+}
+.ask-compare button {
+  padding-inline: 10px;
+}
+.ask-pending {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #b5b8c4;
+  padding: 8px 12px;
+  background: #181a20bb;
+  border-radius: 5px;
+}
+.ask-preview > .s-strip {
+  margin-top: 7px;
+}
+.ask-rotate {
+  animation: askspin 1.1s linear infinite;
+}
+@keyframes askspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 500px) {
+  .ask,
+  .ask-review {
+    gap: 10px;
+  }
+  .ask-target small {
+    display: none;
+  }
+  .ask-target b {
+    font-size: 12px;
+  }
+  .suite button.s-chip:is(.ask-suggestions *) {
+    padding: 8px;
+    font-size: 11px;
+  }
+  .ask-suggestions svg {
+    display: none;
+  }
+  .ask-preview canvas {
+    height: 204px;
+  }
+}

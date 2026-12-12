@@ -1,0 +1,46 @@
+import { smallRaster, segment, refineCutout, type Settings, type Raster } from './cutout'
+export type Request = { id: number; preview?: Raster; output?: Raster; options: Settings }
+export type Reply = { id: number; mask?: Uint8Array; error?: string; visible: number }
+let baseline: Uint8Array | undefined,
+  baseBias = 0
+let preview: Raster | undefined,
+  guide: Raster | undefined,
+  last = '',
+  matte: Uint8Array | undefined
+const worker = globalThis as unknown as {
+  postMessage: (data: Reply, transfer?: Transferable[]) => void
+  onmessage: (event: MessageEvent<Request>) => void
+}
+worker.onmessage = ({
+  data: {
+    id,
+    preview: input,
+    output,
+    options: { marks, bias, grow, detail },
+  },
+}) => {
+  try {
+    if (input) {
+      preview = input
+      guide = smallRaster(input)
+      last = ''
+      baseline = undefined
+    }
+    if (!preview || !guide) throw Error('No source image.')
+    const next = JSON.stringify({ marks, bias })
+    if (!matte || next !== last) {
+      if (!marks.some((m) => m.keep) && (!baseline || bias !== baseBias)) {
+        baseline = segment(guide, [], bias)
+        baseBias = bias
+      }
+      matte = marks.length ? segment(guide, marks, bias, baseline) : baseline!
+      last = next
+    }
+    const mask = refineCutout(output || preview, guide, matte, detail, grow)
+    let visible = 0
+    for (let i = 0; i < mask.length; i++) if (mask[i] >= 128) visible++
+    worker.postMessage({ id, mask, visible }, [mask.buffer])
+  } catch (e) {
+    worker.postMessage({ id, error: e instanceof Error ? e.message : 'Unable to create mask.', visible: 0 })
+  }
+}

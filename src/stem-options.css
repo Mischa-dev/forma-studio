@@ -1,0 +1,64 @@
+.stem-head,
+.dialog label.stem-row,
+.stem-head button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.stem-head {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.stem-head button {
+  gap: 4px;
+  color: var(--lime, #bdff63);
+}
+.stem-head small,
+.stem-row small {
+  font-size: 11px;
+  color: #a8acb4;
+  font-weight: 475;
+}
+.stem-list {
+  scroll-padding-top: 42px;
+  border-radius: 8px;
+  border: 1px solid #34363a;
+  min-height: 74px;
+  max-height: 35dvh;
+  overflow-y: auto;
+  background: #17181a;
+}
+.stem-list .stem-head {
+  padding: 11px;
+  position: sticky;
+  top: 0;
+  background: #242629;
+}
+.dialog label.stem-row {
+  flex-direction: row;
+  padding: 10px 11px;
+  border-top: 1px solid #303236;
+  cursor: pointer;
+  color: #efefef;
+}
+.dialog label.stem-row:hover {
+  background: #2a2b30;
+}
+.stem-row span {
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stem-row i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.stem-row small {
+  text-transform: capitalize;
+}
+.stem-list > p {
+  padding: 14px;
+}

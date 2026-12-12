@@ -1,5 +1,10 @@
+import { active as selectedOrbit } from './orbit/schema'
+import { preview as wavePreview } from './orbit/tables'
 import { useState, lazy, Suspense } from 'react'
 import {
+  Music2,
+  Grid2x2,
+  Orbit,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -20,15 +25,20 @@ import {
   Settings2,
   LibraryBig,
   AudioLines,
+  ChartNoAxesCombined,
 } from 'lucide-react'
-import { type S, Btn, Menu, css, Meter, instruments } from './ui'
+import { type S, Btn, Menu, css, instruments } from './ui'
 import { type Panel, keyboardNotes } from './studio'
 import { clamp, noteName, type Track, type Instrument, type Wave } from './model'
 import { drag, vol } from './utils'
-import { Waveform, TrackSwitches } from './Arrangement'
+import { Waveform } from './Arrangement'
 import { makeTrack } from './music'
 import { catalog } from './instruments'
 
+const Score = lazy(() => import('./notation/Score'))
+const DrumMachine = lazy(() => import('./DrumMachine'))
+const Console = lazy(() => import('./Console'))
+const Equalizer = lazy(() => import('./EqualizerPanel'))
 const Flex = lazy(() => import('./Flex'))
 const MidiTools = lazy(() => import('./MidiTools'))
 const Takes = lazy(() => import('./Takes'))
@@ -150,6 +160,8 @@ function Bank({ s, title, fields }: { title: string; fields: Param[] } & S) {
 }
 function Oscillator({ s }: S) {
   const t = s.track
+  const orbit = selectedOrbit(t)
+  const trace = orbit ? wavePreview(orbit.a, orbit.b, orbit.morph, 128) : undefined
   const wave = t.wave
   const waves: Wave[] = ['sine', 'triangle', 'sawtooth', 'square']
   const patch = t.program !== undefined ? catalog[t.program] : null
@@ -168,17 +180,19 @@ function Oscillator({ s }: S) {
     const x = i / 279,
       f = x * 2.35 - 0.16,
       y = f - Math.floor(f)
-    const value = !synth
-      ? Math.sin(f * 6.28) * Math.cos(x * 9) * 0.9
-      : wave === 'sine'
-        ? Math.sin(f * Math.PI * 2)
-        : wave === 'square'
-          ? y > 0.5
-            ? -1
-            : 1
-          : wave === 'triangle'
-            ? Math.asin(Math.sin(f * Math.PI * 2)) / 1.57
-            : 1 - 2 * y
+    const value = trace
+      ? trace[i % 128]
+      : !synth
+        ? Math.sin(f * 6.28) * Math.cos(x * 9) * 0.9
+        : wave === 'sine'
+          ? Math.sin(f * Math.PI * 2)
+          : wave === 'square'
+            ? y > 0.5
+              ? -1
+              : 1
+            : wave === 'triangle'
+              ? Math.asin(Math.sin(f * Math.PI * 2)) / 1.57
+              : 1 - 2 * y
     return i + ',' + (26 - value * 18).toFixed(2)
   })
   return (
@@ -188,7 +202,7 @@ function Oscillator({ s }: S) {
           label="Choose instrument"
           button={
             <>
-              <span>{patch?.name || t.sampler?.name || instruments[t.instrument][0]}</span>
+              <span>{orbit?.name || patch?.name || t.sampler?.name || instruments[t.instrument][0]}</span>
               <ChevronDown size={13} />
             </>
           }
@@ -196,6 +210,10 @@ function Oscillator({ s }: S) {
           <button onClick={() => s.openSounds('Instruments')}>
             <LibraryBig />
             Browse all instruments
+          </button>
+          <button onClick={() => s.orbit()}>
+            <Orbit />
+            {orbit ? 'Open Orbit' : t.instrument === 'drums' ? 'Add Orbit track' : 'Switch to Orbit'}
           </button>
           {Object.entries(instruments)
             .slice(0, -1)
@@ -206,8 +224,13 @@ function Oscillator({ s }: S) {
                   const { id, name, color, clips, volume, mute, solo, pan } = t
                   s.modTrack(t, {
                     ...makeTrack(value as Instrument),
+                    orbit: undefined,
+                    macroX: undefined,
+                    macroY: undefined,
                     program: undefined,
                     sampler: undefined,
+                    pads: undefined,
+                    kitName: undefined,
                     mapping: undefined,
                     id,
                     name,
@@ -226,7 +249,7 @@ function Oscillator({ s }: S) {
             ))}
         </Menu>
       </div>
-      <div className="osc-display">
+      <div className="osc-display" onDoubleClick={() => s.orbit()}>
         <svg viewBox="0 0 279 52" preserveAspectRatio="none">
           <line x1={0} x2={279} y1={26} y2={26} stroke="#c0fa6944" strokeDasharray="3 4" />
           <polyline
@@ -237,8 +260,25 @@ function Oscillator({ s }: S) {
             strokeWidth={1.6}
           />
         </svg>
+        {synth && !orbit && (
+          <button
+            className="osc-try"
+            title="Switch instrument to Orbit wavetable synth"
+            aria-label="Switch to Orbit"
+            onClick={() => s.orbit()}
+          >
+            <Orbit size={12} /> Orbit
+          </button>
+        )}
       </div>
-      {patch ? (
+      {orbit ? (
+        <div className="wave-select">
+          <button className="osc-edit" onClick={() => s.orbit()} aria-label="Open Orbit">
+            <Orbit size={13} />
+            Orbit <span>Open synth ↗</span>
+          </button>
+        </div>
+      ) : patch ? (
         <div className="wave-select">
           <Btn icon={ChevronLeft} size={13} label="Previous instrument" onClick={() => browsePatch(-1)} />
           <button onClick={() => s.openSounds('Instruments')}>FluidR3 · {patch.program + 1}</button>
@@ -382,47 +422,6 @@ function Effects({ s }: S) {
   )
 }
 
-function Mixer({ s }: S) {
-  return (
-    <div className="mixer">
-      {[...s.project.tracks, null].map((t) => {
-        const v = t ? t.volume : s.project.master
-        const name = t ? t.name : 'Master'
-        return (
-          <div
-            key={t?.id || 'master'}
-            className={'channel ' + (!t ? 'master' : '')}
-            style={css({ '--color': t?.color || 'var(--lime)' })}
-          >
-            <div className="chan-head">
-              <strong>{name}</strong>
-              {t && <TrackSwitches t={t} s={s} />}
-            </div>
-            <div className="chan-controls">
-              {t && <Dial t={t} s={s} field="pan" />}
-              <input
-                title={vol(v)}
-                aria-label={name + ' volume'}
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={v}
-                onChange={(e) => {
-                  const n = Number(e.target.value)
-                  if (t) s.modTrack(t, { volume: n }, t.id + 'volume')
-                  else s.patch({ master: n }, 'master')
-                }}
-              />
-              <Meter id={t?.id} />
-            </div>
-            <small>{vol(v)}</small>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
 function AudioEditor({ s }: S) {
   const c = s.clip,
     t = s.track
@@ -443,6 +442,17 @@ function AudioEditor({ s }: S) {
         </button>
         <Waveform peaks={c.peaks || []} reverse={c.reverse} />
         <div className="audio-ops">
+          <Btn
+            label="Audio repair"
+            icon={AudioWaveform}
+            active={!!c.repair?.length}
+            onClick={() => {
+              s.stop()
+              s.show('repair')
+            }}
+          >
+            Repair{c.repair?.length ? ' · ' + c.repair.length : ''}
+          </Btn>
           <Btn label="Play as instrument" icon={Piano} onClick={() => s.sampleClip()}>
             Sampler
           </Btn>
@@ -494,14 +504,18 @@ export default function Dock({ s }: S) {
         ['Flex', SlidersHorizontal],
         ['Takes', Copy],
         ['Mixer', SlidersVertical],
+        ['EQ', ChartNoAxesCombined],
         ['Effects', Activity],
       ]
     : [
+        ...(s.track.instrument === 'drums' ? [['Pads', Grid2x2] as [Panel, typeof Piano]] : []),
         ...(s.track.sampler ? [['Sampler', Piano] as [Panel, typeof Piano]] : []),
         ['Instrument', SlidersHorizontal],
         ['Piano Roll', Piano],
+        ['Score', Music2],
         ['MIDI FX', AudioLines],
         ['Mixer', SlidersVertical],
+        ['EQ', ChartNoAxesCombined],
         ['Effects', Activity],
       ]
   const panel: Panel = tabs.some(([k]) => k === s.panel) ? s.panel : tabs[0][0]
@@ -575,7 +589,11 @@ export default function Dock({ s }: S) {
       </div>
       <Suspense fallback={<div className="empty">Opening editor…</div>}>
         {!s.folded &&
-          (panel === 'Flex' ? (
+          (panel === 'Score' ? (
+            <Score s={s} />
+          ) : panel === 'Pads' ? (
+            <DrumMachine key={s.track.id} s={s} />
+          ) : panel === 'Flex' ? (
             <Flex s={s} />
           ) : panel === 'MIDI FX' ? (
             <MidiTools s={s} />
@@ -593,7 +611,9 @@ export default function Dock({ s }: S) {
           ) : panel === 'Piano Roll' ? (
             <PianoRoll s={s} />
           ) : panel === 'Mixer' ? (
-            <Mixer s={s} />
+            <Console s={s} />
+          ) : panel === 'EQ' ? (
+            <Equalizer s={s} />
           ) : panel === 'Effects' ? (
             <Effects s={s} />
           ) : (

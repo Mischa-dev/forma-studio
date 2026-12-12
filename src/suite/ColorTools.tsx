@@ -1,0 +1,439 @@
+import { useState, useEffect, useRef, useLayoutEffect } from 'react'
+import {
+  PanelTopClose,
+  PanelTopOpen,
+  Upload,
+  Download,
+  Trash2,
+  Save,
+  ChevronDown,
+  PaintBucket,
+  Info,
+} from 'lucide-react'
+import { type Grade, type Item, toneBands, hueFamilies, nano, round, gradeSchema, errorText } from './model'
+import { canvas, download, safeFilename } from './media'
+import {
+  Group,
+  IconButton,
+  Modal,
+  Popup,
+  Reset,
+  Tabs,
+  Help,
+  Num,
+  Select,
+  Slider,
+  trackPointer,
+} from './widgets'
+import { type Workbench } from './workbench'
+import { type Update } from './Inspector'
+import { type SavedLook, savedLooks, changeLook } from './storage'
+import { maxCubeBytes, parseCube } from './lut'
+import { cubeText } from './grade'
+import { type Scope, scopeNames, updateScope } from './scopes'
+import './color.css'
+
+const descriptions: Record<Scope, string> = {
+  Histogram:
+    'Dark tones are on the left and highlights on the right. Peaks at the ends can mean lost detail.',
+  Waveform: 'Luma by horizontal position. Black is 0 and white is 100 on this full-range display.',
+  'RGB parade': 'Red, green and blue levels side by side. Neutrals sit at the same height in all three.',
+  Vectorscope:
+    'The angle shows hue. Stronger colors extend from the neutral center. The dashed line is a skin tone reference.',
+}
+type ReadFrame = () => { source?: HTMLCanvasElement; stamp: unknown }
+export function Scopes({ frame, initial = 'Histogram' }: { frame: ReadFrame; initial?: Scope }) {
+  const [mode, choose] = useState<Scope>(initial),
+    [enabled, enable] = useState(true),
+    [help, toggle] = useState(false)
+  const ref = useRef<HTMLCanvasElement>(null),
+    levels = useRef<HTMLDivElement>(null)
+  const read = useRef(frame)
+  useLayoutEffect(() => {
+    read.current = frame
+  })
+  useEffect(() => {
+    if (!enabled) return
+    const screen = ref.current,
+      sample = canvas()
+    let stamp: unknown
+    function render() {
+      if (!screen || document.hidden || !screen.clientWidth) return
+      const frame = read.current()
+      if (!frame.source || frame.stamp === stamp || frame.source.width < 2 || frame.source.height < 2) return
+      stamp = frame.stamp
+      const [dark, white] = updateScope(mode, frame.source, sample, screen)
+      if (levels.current)
+        levels.current.textContent =
+          '0 · ' + (100 * dark).toFixed(1) + '%     255 · ' + (100 * white).toFixed(1) + '%'
+    }
+    const interval = window.setInterval(render, 165)
+    render()
+    return () => window.clearInterval(interval)
+  }, [enabled, mode])
+  return (
+    <div className="s-scopes">
+      <div className="s-strip">
+        <Select
+          label="Color scope"
+          hide
+          value={mode}
+          values={scopeNames}
+          set={(k) => {
+            choose(k)
+            enable(true)
+          }}
+        />
+        <span className="grow" />
+        <IconButton icon={Info} active={help} label="Read the scope" size={14} run={() => toggle(!help)} />
+        <IconButton
+          icon={enabled ? PanelTopClose : PanelTopOpen}
+          label={(enabled ? 'Hide' : 'Show') + ' scopes'}
+          size={14}
+          run={() => enable(!enabled)}
+        />
+      </div>
+      {enabled && (
+        <canvas ref={ref} className="s-hist" aria-label={mode === 'Histogram' ? 'RGB histogram' : mode} />
+      )}
+      {help && (
+        <>
+          <Help>{descriptions[mode]}</Help>
+          {enabled && (
+            <>
+              <div className="s-hist-value" ref={levels} />
+              <Help>Estimated share of preview pixels touching either channel limit.</Help>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+type GradeProps = { grade: Grade; apply: (g: Grade) => void }
+type Triple = [number, number, number]
+export function Balance({ grade, apply }: GradeProps) {
+  const [zone, select] = useState('Shadows')
+  const zones = ['Shadows', 'Midtones', 'Highlights']
+  const field = toneBands[zones.indexOf(zone)]
+  const [x, y, z] = grade[field] || [0, 0, 0]
+  function change(a: number, b: number, v = z) {
+    const m = Math.max(1, Math.hypot(a, b) / 100)
+    apply({ [field]: [round(a / m, 1), round(b / m, 1), v] })
+  }
+  const [hue, setHue] = useState<(typeof hueFamilies)[number]>('red')
+  const h = grade.hues?.[hue] || [0, 0, 0]
+  function mix(k: number, v: number) {
+    const values = h.slice() as Triple
+    values[k] = v
+    apply({ hues: { ...grade.hues, [hue]: values } })
+  }
+  return (
+    <>
+      <Group
+        title="Color wheels"
+        initial={false}
+        trail={
+          <Reset
+            label="Reset color wheels"
+            run={() => apply({ lowTone: undefined, midTone: undefined, highTone: undefined })}
+          />
+        }
+      >
+        <Tabs value={zone} options={zones} set={select} />
+        <div className="s-balance">
+          <div
+            role="group"
+            aria-label={zone + ' wheel'}
+            className="s-wheel"
+            tabIndex={0}
+            onDoubleClick={() => change(0, 0)}
+            onKeyDown={(e) => {
+              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home'].includes(e.key)) return
+              e.stopPropagation()
+              e.preventDefault()
+              const inc = e.shiftKey ? 10 : 1
+              if (e.key === 'Home') change(0, 0)
+              else
+                change(
+                  x + inc * (Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft')),
+                  y + inc * (Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp')),
+                )
+            }}
+            onPointerDown={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              const place = (a: number, b: number) =>
+                change(200 * ((a - r.left) / r.width - 0.5), 200 * ((b - r.top) / r.height - 0.5))
+              place(e.clientX, e.clientY)
+              trackPointer(e, (ev) => place(ev.clientX, ev.clientY))
+            }}
+          >
+            <i style={{ left: (x + 100) / 2 + '%', top: (y + 100) / 2 + '%' }} />
+          </div>
+          <div className="s-coord">
+            <Num
+              label={zone + ' horizontal'}
+              caption="X"
+              compact
+              value={x}
+              min={-100}
+              max={100}
+              step={0.1}
+              set={(v) => change(v, y)}
+            />
+            <Num
+              label={zone + ' vertical'}
+              caption="Y"
+              compact
+              value={y}
+              min={-100}
+              max={100}
+              step={0.1}
+              set={(v) => change(x, v)}
+            />
+            <button className="s-chip" onClick={() => change(0, 0, 0)}>
+              Reset
+            </button>
+          </div>
+        </div>
+        <Slider label={zone + ' level'} min={-100} max={100} value={z} set={(v) => change(x, y, v)} />
+      </Group>
+      <Group
+        title="Color mixer"
+        initial={false}
+        trail={<Reset label="Reset color mixer" run={() => apply({ hues: undefined })} />}
+      >
+        <div className="s-color-families">
+          {hueFamilies.map((v, k) => (
+            <button
+              key={v}
+              title={v}
+              aria-label={'Mix ' + v}
+              aria-pressed={v === hue}
+              style={{
+                background: [
+                  '#fa5555',
+                  '#ffa141',
+                  '#ffe563',
+                  '#5cd392',
+                  '#49d4da',
+                  '#5889ff',
+                  '#956aff',
+                  '#f865bc',
+                ][k],
+              }}
+              onClick={() => setHue(v)}
+            />
+          ))}
+        </div>
+        <Slider label="Hue shift" min={-100} max={100} value={h[0]} set={(n) => mix(0, n)} />
+        <Slider label="Color saturation" min={-100} max={100} value={h[1]} set={(n) => mix(1, n)} />
+        <Slider label="Luminance" min={-100} max={100} value={h[2]} set={(n) => mix(2, n)} />
+      </Group>
+    </>
+  )
+}
+
+type LibraryProps = GradeProps & { i: Item; w: Workbench; set: Update }
+export function LookActions({ i, w, grade, set }: LibraryProps) {
+  const [saved, show] = useState<SavedLook[]>([]),
+    [dialog, open] = useState<'' | 'new' | 'manage'>('')
+  const [name, write] = useState('')
+  const load = () =>
+    void savedLooks()
+      .then(show)
+      .catch((e) => w.s.tell(errorText(e)))
+  useEffect(() => {
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [])
+  const transferable = (g: Grade) => {
+    const { key, softness, tolerance, spill, ...colors } = g
+    return colors
+  }
+  const replace = (g: Grade, entry: Item = i) => ({
+    ...transferable(g),
+    key: entry.grade?.key,
+    softness: entry.grade?.softness,
+    tolerance: entry.grade?.tolerance,
+    spill: entry.grade?.spill,
+  })
+  const others = w.movable.filter((a) => a.id !== i.id && a.type !== 'audio')
+  function copy() {
+    const ids = new Set(others.map((o) => o.id))
+    w.s.edit(
+      { ...w.d, items: w.d.items.map((a) => (ids.has(a.id) ? { ...a, grade: replace(grade, a) } : a)) },
+      'Match selected colors',
+    )
+  }
+  async function save() {
+    const title = name.trim()
+    if (!title) return
+    const id = nano()
+    await w.s.task('Saving look…', async () => {
+      show(await changeLook(id, { id, name: title, grade: transferable(grade) }))
+      open('')
+      write('')
+      w.s.tell('Saved to My looks on this device')
+    })
+  }
+  return (
+    <>
+      <Popup
+        label="My looks"
+        align="right"
+        commands={[
+          {
+            name: 'Save current look',
+            run: () => {
+              write('')
+              open('new')
+            },
+            icon: Save,
+          },
+          { name: 'Manage my looks', run: () => open('manage'), disabled: !saved.length },
+          ...(others.length
+            ? [{ name: 'Match ' + others.length + ' selected', icon: PaintBucket, run: copy }]
+            : []),
+          ...saved.map((v) => ({
+            name: v.name,
+            id: v.id,
+            group: 'Device looks',
+            run: () => set({ grade: replace(gradeSchema.parse(v.grade)) }, 'Look · ' + v.name),
+          })),
+        ]}
+      >
+        My looks <ChevronDown size={12} />
+      </Popup>
+      {dialog === 'new' && (
+        <Modal title="Save a look" subtitle="Photo + Video" close={() => open('')} width={370}>
+          <form
+            className="s-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
+          >
+            <input
+              className="s-input"
+              autoFocus
+              value={name}
+              name="name"
+              placeholder="Look name"
+              aria-label="Look name"
+              maxLength={64}
+              onChange={(e) => write(e.target.value)}
+            />
+            <Help>
+              Reuse color, detail and effects in both editors on this device. Chroma keys stay with their
+              original layer.
+            </Help>
+            <button className="s-action" disabled={!name.trim()}>
+              Save look
+            </button>
+          </form>
+        </Modal>
+      )}
+      {dialog === 'manage' && (
+        <Modal title="My looks" subtitle="On this device" close={() => open('')} width={370}>
+          {saved.length ? (
+            saved.map((v) => (
+              <div className="s-strip" key={v.id}>
+                <button
+                  className="s-chip grow"
+                  onClick={() => {
+                    set({ grade: replace(v.grade) }, 'Look · ' + v.name)
+                    open('')
+                  }}
+                >
+                  {v.name}
+                </button>
+                <IconButton
+                  icon={Trash2}
+                  label={'Delete ' + v.name}
+                  run={() => {
+                    if (confirm('Delete “' + v.name + '” from this device?'))
+                      void changeLook(v.id)
+                        .then(show)
+                        .catch((e) => w.s.tell(errorText(e)))
+                  }}
+                />
+              </div>
+            ))
+          ) : (
+            <Help>No saved looks.</Help>
+          )}
+        </Modal>
+      )}
+    </>
+  )
+}
+export function LUTControls({ i, w, grade, apply }: LibraryProps) {
+  const file = useRef<HTMLInputElement>(null)
+  const read = async (f: File) => {
+    await w.s.task('Reading .cube…', async () => {
+      if (f.size > maxCubeBytes) throw Error('Choose a .cube file under 24 MB.')
+      const lut = parseCube(await f.text(), f.name)
+      if (w.record?.grade !== i.grade || w.record?.id !== i.id || !w.movable.some((a) => a.id === i.id))
+        throw Error('Selection or grade changed. Choose the LUT again.')
+      apply({ lut, lutMix: 100 })
+    })
+  }
+  return (
+    <Group
+      title="LUT"
+      initial={!!grade.lut}
+      trail={
+        grade.lut ? (
+          <Reset label="Remove LUT" run={() => apply({ lut: undefined, lutMix: undefined })} />
+        ) : undefined
+      }
+    >
+      {grade.lut && (
+        <>
+          <b className="s-lut-name">{grade.lut.name}</b>
+          <Slider
+            label="LUT strength"
+            value={grade.lutMix ?? 100}
+            reset={100}
+            unit="%"
+            set={(lutMix) => apply({ lutMix })}
+          />
+        </>
+      )}
+      <div className="s-grid2">
+        <button className="s-chip" onClick={() => file.current?.click()}>
+          <Upload size={13} /> Load .cube
+        </button>
+        <button
+          className="s-chip"
+          onClick={() =>
+            download(
+              new Blob([cubeText(grade, i.name)], { type: 'text/plain' }),
+              safeFilename(i.name).slice(0, 100) + '.cube',
+            )
+          }
+        >
+          <Download size={13} /> Export LUT
+        </button>
+      </div>
+      <input
+        hidden
+        type="file"
+        accept=".cube"
+        ref={file}
+        aria-label="Import LUT"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) void read(f)
+          e.target.value = ''
+        }}
+      />
+      <Help>
+        Import a 1D or 3D LUT as a 17³ color table. Export the current color treatment at 33³. Noise, keying
+        and spatial effects stay in Forma.
+      </Help>
+    </Group>
+  )
+}

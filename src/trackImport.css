@@ -1,0 +1,362 @@
+.tc-modal .s-modal-head {
+  padding: 16px 20px;
+}
+.tc-modal .s-modal-body {
+  padding: 15px 20px 20px;
+  gap: 13px;
+}
+.tc-modal .s-modal-body,
+.tc-source,
+.tc-layout,
+.tc-row,
+.tc-filter,
+.tc-track,
+.tc-dest,
+.tc-preview,
+.tc-options {
+  min-width: 0;
+}
+.tc-modal [role='alert'] {
+  color: #ffa596;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tc-source,
+.tc-filter,
+.tc-dest,
+.tc-options label,
+.tc-source label,
+.tc-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tc-source > svg,
+.tc-empty > svg {
+  color: var(--accent, var(--lime));
+  flex: none;
+}
+.tc-source > svg {
+  margin-right: 4px;
+}
+.tc-source b {
+  font-weight: 560;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tc-source small,
+.tc-dest small {
+  font: 11px var(--mono);
+  white-space: nowrap;
+  color: #b2b6be;
+}
+.tc-source small {
+  padding: 0 6px;
+}
+.tc-modal .tc-source select {
+  width: 100%;
+  height: 36px;
+  font-size: 13px;
+}
+.tc-source label {
+  position: relative;
+  overflow: hidden;
+}
+.tc-source label input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.tc-source label:focus-within {
+  outline: 1px solid var(--lime);
+}
+.tc-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 240px;
+  padding: 22px;
+  background: #17191d;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.tc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 19px;
+  border-top: 1px solid #393c41;
+  padding-top: 16px;
+}
+.tc-modal .s-modal-body > *,
+.tc-layout > *,
+.tc-right > * {
+  flex-shrink: 0;
+}
+.tc-left,
+.tc-right,
+.tc-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+.tc-left .s-tabs button,
+.tc-right .s-tabs button {
+  font-weight: 530;
+  height: 27px;
+}
+.tc-filter .s-find {
+  flex: 1;
+}
+.tc-left .tc-filter .s-find input {
+  min-width: 0;
+  height: 24px;
+}
+.tc-tracks {
+  background: #141518;
+  flex: 1;
+  overflow: auto;
+  border-radius: 8px;
+  padding: 5px;
+  max-height: clamp(200px, 100dvh - 369px, 385px);
+  min-height: 185px;
+}
+.tc-row {
+  gap: 2px;
+}
+.tc-row .s-btn {
+  min-width: 19px;
+  padding: 0 4px;
+}
+.tc-row .tc-open svg {
+  transform: rotate(90deg);
+}
+.tc-track {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  padding: 9px;
+  gap: 10px;
+  flex: 1;
+}
+.tc-track:hover:not(:disabled) {
+  background: #ffffff0a;
+}
+.tc-track[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent, var(--lime)) 9%, transparent);
+}
+.tc-track i {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  position: relative;
+  isolation: isolate;
+}
+.tc-track i:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0.11;
+  border-radius: inherit;
+  z-index: -1;
+}
+.tc-track > span {
+  font-size: 12px;
+  font-weight: 540;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+}
+.tc-track small {
+  font-size: 10.5px;
+  display: block;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: capitalize;
+  color: #a7aab2;
+  font-weight: 425;
+}
+.tc-track b {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid #52555d;
+  border-radius: 4px;
+}
+.tc-track[aria-pressed='true'] b {
+  color: #151619;
+  background: var(--accent, var(--lime));
+  border-color: transparent;
+}
+.tc-track b span {
+  height: 2px;
+  background: currentColor;
+  width: 9px;
+}
+.tc-track.tc-region {
+  padding: 5px 9px 5px 10px;
+  width: calc(100% - 65px);
+  margin-left: 65px;
+  gap: 8px;
+}
+.tc-track.tc-region > span {
+  font-size: 11.5px;
+  color: #cdcfd4;
+}
+.tc-track.tc-region small {
+  font: 10px var(--mono);
+  display: inline;
+  margin-left: 10px;
+  text-transform: none;
+}
+.tc-dest {
+  height: 33px;
+  justify-content: space-between;
+}
+.tc-dest span {
+  color: #a2a6b1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tc-dest strong {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 560;
+  color: #f5f6f8;
+}
+.tc-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 6px;
+  padding: 12px 0;
+  border-block: 1px solid #393c41;
+  color: #d4d7de;
+}
+.tc-options label {
+  font-size: 11.5px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.tc-options label:has(input:disabled) {
+  opacity: 0.48;
+  cursor: default;
+}
+.tc-options input {
+  flex: none;
+  margin: 0;
+}
+.tc-footer {
+  flex: 1;
+  justify-content: flex-end;
+}
+.tc-footer > strong {
+  font-weight: 535;
+  color: #edeff3;
+}
+.tc-preview audio {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 32px;
+}
+.tc-preview .s-tabs button {
+  padding-inline: 7px;
+}
+.tc-modal .tc-preview .s-secondary {
+  padding: 0 8px;
+}
+@media (max-width: 725px) {
+  .tc-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .tc-tracks {
+    flex: auto;
+    max-height: 28dvh;
+  }
+  .tc-left .s-tabs button,
+  .tc-right .s-tabs button {
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+  .tc-right {
+    border-top: 1px solid #383b40;
+    padding-top: 6px;
+  }
+  .tc-modal .s-modal-body {
+    padding: 12px;
+  }
+  .tc-modal .s-modal-head {
+    padding: 12px 14px;
+  }
+  .tc-modal .s-modal-head small {
+    display: none;
+  }
+  .tc-source {
+    flex-wrap: wrap;
+  }
+  .tc-source small {
+    order: 6;
+    width: 100%;
+    margin-left: 24px;
+  }
+  .tc-source .s-secondary {
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+  .tc-preview {
+    flex-wrap: wrap;
+  }
+  .tc-preview audio {
+    flex: 1 0 100%;
+  }
+  .tc-source select.grow {
+    max-width: 80%;
+  }
+  .tc-left .s-tabs,
+  .tc-right .s-tabs {
+    max-width: 100%;
+  }
+}
+@media (max-width: 375px) {
+  .tc-source > svg {
+    display: none;
+  }
+  .tc-source small {
+    margin-left: 0;
+  }
+  .tc-modal .s-tabs button {
+    padding-inline: 4px;
+    font-size: 10.5px;
+  }
+  .tc-modal .tc-options {
+    gap: 8px 4px;
+  }
+  .tc-preview .s-tabs {
+    width: 100%;
+  }
+  .tc-options label {
+    font-size: 11px;
+  }
+}

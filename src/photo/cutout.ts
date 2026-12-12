@@ -1,0 +1,309 @@
+import { expandAlpha } from './matte'
+
+export type Scribble = { keep: boolean; radius: number; path: [number, number][] }
+export type Raster = { width: number; height: number; data: Uint8ClampedArray }
+export type Settings = { marks: Scribble[]; bias: number; grow: number; detail: number }
+
+// A separate source and sink at the tail of the graph represent keep and
+// remove. Residual edges are next to their opposites so a reversal costs O(1).
+// Iterative Dinic avoids recursion on long paths through a detailed mask.
+class Cut {
+  readonly source: number
+  readonly sink: number
+  private next: Int32Array
+  private head: Int32Array
+  private to: Int32Array
+  private capacity: Int32Array
+  private count = 0
+  constructor(n: number) {
+    this.source = n
+    this.sink = n + 1
+    this.head = new Int32Array(n + 2).fill(-1)
+    this.next = new Int32Array(n * 6)
+    this.to = new Int32Array(n * 6)
+    this.capacity = new Int32Array(n * 6)
+  }
+  edge(a: number, b: number, weight: number, both = false) {
+    const idx = this.count
+    this.next[idx] = this.head[a]
+    this.to[idx] = b
+    this.capacity[idx] = weight
+    this.head[a] = idx
+    this.next[idx + 1] = this.head[b]
+    this.to[idx + 1] = a
+    if (both) this.capacity[idx + 1] = weight
+    this.head[b] = idx + 1
+    this.count += 2
+  }
+  solve() {
+    const { head, to, next, capacity, source, sink } = this
+    const n = head.length
+    const depth = new Int32Array(n),
+      queue = new Int32Array(n),
+      at = new Int32Array(n)
+    const path = new Int32Array(n)
+    for (;;) {
+      depth.fill(-1)
+      depth[source] = 0
+      queue[0] = source
+      let end = 1
+      for (let j = 0; j < end; j++) {
+        const p = queue[j]
+        if (depth[sink] !== -1 && depth[p] >= depth[sink]) break
+        for (let e = head[p]; e !== -1; e = next[e]) {
+          const target = to[e]
+          if (capacity[e] > 0 && depth[target] === -1) {
+            depth[target] = depth[p] + 1
+            queue[end++] = target
+          }
+        }
+      }
+      if (depth[sink] === -1) break
+      at.set(head)
+      let p = source,
+        used = 0
+      for (;;) {
+        if (p === sink) {
+          let amount = 1e9,
+            reset = 0
+          for (let j = 0; j < used; j++)
+            if (capacity[path[j]] < amount) {
+              amount = capacity[path[j]]
+              reset = j
+            }
+          for (let j = 0; j < used; j++) {
+            const e = path[j]
+            capacity[e] -= amount
+            capacity[e ^ 1] += amount
+          }
+          used = reset
+          p = to[path[reset] ^ 1]
+          continue
+        }
+        let e = at[p]
+        while (e !== -1 && (capacity[e] === 0 || depth[to[e]] !== depth[p] + 1)) e = next[e]
+        at[p] = e
+        if (e === -1) {
+          if (p === source) break
+          depth[p] = -1
+          p = to[path[--used] ^ 1]
+        } else {
+          path[used++] = e
+          p = to[e]
+        }
+      }
+    }
+    const out = new Uint8Array(source)
+    for (let i = 0; i < source; i++) if (depth[i] !== -1) out[i] = 255
+    return out
+  }
+}
+function difference(a: Uint8ClampedArray, m: number, b: Uint8ClampedArray, n: number) {
+  const x = 4 * m,
+    y = 4 * n
+  const r = a[x] - b[y],
+    g = a[x + 1] - b[y + 1],
+    blue = a[x + 2] - b[y + 2],
+    alpha = a[x + 3] - b[y + 3]
+  return r * r + g * g + blue * blue + alpha * alpha
+}
+export function smallRaster({ width: w, height: h, data }: Raster): Raster {
+  if (w < 1 || h < 1 || data.length !== w * h * 4 || w * h > 17e6)
+    throw Error('Choose an image up to 16 megapixels for the cutout mask.')
+  const s = Math.min(1, 460 / Math.max(w, h), Math.sqrt(115000 / (w * h)))
+  if (s === 1) return { width: w, height: h, data }
+  const width = Math.max(1, Math.round(w * s)),
+    height = Math.max(1, Math.round(h * s))
+  const pixel = new Uint8ClampedArray(width * height * 4)
+  for (let y = 0; y < height; y++) {
+    const top = Math.floor((y * h) / height),
+      bottom = Math.floor(((y + 1) * h) / height)
+    for (let x = 0; x < width; x++) {
+      const left = Math.floor((x * w) / width),
+        right = Math.floor(((x + 1) * w) / width)
+      let red = 0,
+        green = 0,
+        blue = 0,
+        opacity = 0
+      for (let i = top; i < bottom; i++) {
+        for (let j = (i * w + left) * 4; j < (i * w + right) * 4; j += 4) {
+          const a = data[j + 3]
+          red += a * data[j]
+          green += a * data[j + 1]
+          blue += a * data[j + 2]
+          opacity += a
+        }
+      }
+      const k = (y * width + x) * 4
+      if (opacity) {
+        pixel[k] = red / opacity
+        pixel[k + 1] = green / opacity
+        pixel[k + 2] = blue / opacity
+        pixel[k + 3] = opacity / ((bottom - top) * (right - left))
+      }
+    }
+  }
+  return { width, height, data: pixel }
+}
+function seeds(width: number, height: number, marks: Scribble[]) {
+  const out = new Int8Array(width * height)
+  for (const mark of marks) {
+    const r = Math.max(0.8, Math.min(width, height) * mark.radius)
+    function dot(x: number, y: number) {
+      for (let j = Math.max(0, Math.ceil(y - r)); j <= Math.min(height - 1, y + r); j++) {
+        const l = Math.sqrt(Math.max(0, r * r - (j - y) * (j - y)))
+        const start = Math.max(0, Math.ceil(x - l)),
+          end = Math.min(width, Math.floor(x + l) + 1)
+        out.fill(mark.keep ? 1 : -1, j * width + start, j * width + end)
+      }
+    }
+    let lastX = 0,
+      lastY = 0
+    mark.path.forEach(([u, v], i) => {
+      const x = u * width - 0.5,
+        y = v * height - 0.5
+      if (!i) dot(x, y)
+      else {
+        const n = Math.max(1, Math.ceil((Math.hypot(x - lastX, y - lastY) / r) * 1.6))
+        for (let j = 1; j <= n; j++) dot(lastX + ((x - lastX) * j) / n, lastY + ((y - lastY) * j) / n)
+      }
+      lastX = x
+      lastY = y
+    })
+  }
+  return out
+}
+
+// Multi-source geodesic distance. A stroke influences its neighborhood
+// along similar colors. Crossing a distinct boundary has a much higher cost.
+function mapCost(seed: Float32Array, w: number, h: number, x: Float32Array, y: Float32Array) {
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < w * h; i++) {
+      if (seed[i] === 0) continue
+      if (i % w) seed[i] = Math.min(seed[i], seed[i - 1] + x[i])
+      if (i >= w) seed[i] = Math.min(seed[i], seed[i - w] + y[i])
+    }
+    for (let i = w * h - 1; i >= 0; i--) {
+      if (seed[i] === 0) continue
+      if (i % w < w - 1) seed[i] = Math.min(seed[i], seed[i + 1] + x[i + 1])
+      if (i < w * (h - 1)) seed[i] = Math.min(seed[i], seed[i + w] + y[i + w])
+    }
+  }
+}
+export function segment(
+  { width: w, height: h, data }: Raster,
+  marks: Scribble[],
+  bias = 0,
+  initial?: Uint8Array,
+) {
+  const n = w * h
+  if (n > 120000 || data.length !== 4 * n) throw Error('The cutout guide is too large.')
+  const graph = new Cut(n)
+  const hints = seeds(w, h, marks)
+  const keep = new Float32Array(n).fill(1e7),
+    remove = new Float32Array(n).fill(1e7)
+  const left = new Float32Array(n),
+    up = new Float32Array(n)
+  const manualKeep = hints.includes(1),
+    manualRemove = hints.includes(-1)
+  // A remove-only correction can only subtract from the initial matte. The
+  // central prior must not force a removed area back into the cutout.
+  const subtract =
+    manualRemove && !manualKeep ? initial || segment({ width: w, height: h, data }, [], bias) : undefined
+  function link(i: number, j: number) {
+    const d = difference(data, i, data, j)
+    const amount = Math.round(1 + 1050 / (1 + d / 430))
+    graph.edge(i, j, amount, true)
+    return 1 + Math.min(550, d * (subtract ? 0.041 : 0.012))
+  }
+  for (let i = 0; i < n; i++) {
+    const x = i % w,
+      y = (i / w) | 0
+    if (x) left[i] = link(i, i - 1)
+    if (y) up[i] = link(i, i - w)
+    if (data[4 * i + 3] < 6) {
+      hints[i] = -1
+      if (subtract) continue
+    }
+    if (hints[i] === 1) keep[i] = 0
+    else if (hints[i] === -1) remove[i] = 0
+    else {
+      if (subtract) continue
+      if (!manualKeep && Math.hypot((x + 0.5) / w - 0.5, (y + 0.5) / h - 0.49) < 0.11) keep[i] = 0
+      if (!x || x === w - 1 || !y || y === h - 1) remove[i] = manualRemove ? Math.min(w, h) * 0.08 : 0
+    }
+  }
+  if (!subtract) mapCost(keep, w, h, left, up)
+  mapCost(remove, w, h, left, up)
+  for (let i = 0; i < n; i++) {
+    const cutoff = 22 + Math.min(w, h) * 0.255
+    const score = subtract
+      ? Math.min(1, ((remove[i] - cutoff) / cutoff) * 2.5)
+      : (remove[i] - keep[i]) / (keep[i] + remove[i] + 1)
+    const value = hints[i]
+      ? hints[i] * 1e6
+      : subtract && !subtract[i]
+        ? -1e6
+        : Math.round(145 * (score + bias * 0.008))
+    if (value > 0) graph.edge(graph.source, i, value)
+    else if (value < 0) graph.edge(i, graph.sink, -value)
+  }
+  return graph.solve()
+}
+
+// Joint bilateral upsampling uses the source pixels at the final resolution
+// to recover thin edges that were averaged away in the smaller graph.
+export function refineCutout(source: Raster, guide: Raster, mask: Uint8Array, detail: number, grow: number) {
+  const { data, width: w, height: h } = source,
+    { data: low, width, height } = guide
+  const alpha = new Uint8Array(w * h)
+  const boundary = new Uint8Array(width * height)
+  if (mask.length !== boundary.length) throw Error('Mask size does not match the image.')
+  const sx = width / w,
+    sy = height / h
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      for (let b = Math.max(0, y - 2); b <= Math.min(height - 1, y + 2) && !boundary[i]; b++)
+        for (let a = Math.max(0, x - 2); a <= Math.min(width - 1, x + 2); a++)
+          if (mask[b * width + a] !== mask[i]) {
+            boundary[i] = 1
+            break
+          }
+    }
+  const strength = detail * 0.01
+  const spatial = 1.3 + 0.6 * strength,
+    color = 0.00025 + strength * strength * 0.0013
+  for (let y = 0; y < h; y++) {
+    const py = (y + 0.5) * sy - 0.5,
+      cy = Math.round(py)
+    for (let x = 0; x < w; x++) {
+      const px = (x + 0.5) * sx - 0.5,
+        cx = Math.round(px)
+      const i = y * w + x,
+        k = cy * width + cx
+      if (data[i * 4 + 3] === 0) continue
+      if (!boundary[k]) {
+        alpha[i] = mask[k]
+        continue
+      }
+      let weights = 0,
+        total = 0
+      for (let b = Math.max(0, cy - 2); b <= Math.min(height - 1, cy + 2); b++)
+        for (let a = Math.max(0, cx - 2); a <= Math.min(width - 1, cx + 2); a++) {
+          const j = b * width + a
+          const d = (px - a) * (px - a) + (py - b) * (py - b)
+          const dist = 1 + d * spatial,
+            range = 1 + difference(data, i, low, j) * color
+          const weight = 1 / (dist * dist * range * range)
+          total += mask[j] * weight
+          weights += weight
+        }
+      alpha[i] = Math.min(
+        255,
+        Math.max(0, Math.round((total / Math.max(1e-12, weights) - 127.5) * (1 + strength * 1.55) + 127.5)),
+      )
+    }
+  }
+  return grow ? expandAlpha(alpha, w, h, grow) : alpha
+}

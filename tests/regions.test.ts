@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { blank, makeTrack, demo } from '../src/music'
+import { type Clip, type Project, type Track } from '../src/model'
+import { validateProject } from '../src/validate'
+import { applyDelta, projectDelta } from '../src/delta'
+import {
+  regions,
+  resolve,
+  selectionOf,
+  refOf,
+  duplicateRegions,
+  placeRegions,
+  pasteRegions,
+  mergeMidi,
+  quantize,
+  transpose,
+  cutAt,
+  updateRegions,
+} from '../src/regions'
+import { editRange, loopProject } from '../src/range'
+import { initial, lanes, toValue, scheduleCurve, valueAt, shapeCurve } from '../src/automation'
+
+const part = (id: string, start: number, duration = 2): Clip => ({
+  id,
+  name: id,
+  start,
+  duration,
+  notes: [{ id: 'n', start: 0.125, duration: 0.5, pitch: 60, velocity: 0.9 }],
+})
+function song() {
+  const p = blank(),
+    piano = makeTrack('piano'),
+    pad = makeTrack('pad', 1),
+    audio = makeTrack('audio', 2)
+  piano.clips = [part('a', 0), part('b', 4), part('c', 6)]
+  pad.clips = [part('a', 1, 4)]
+  audio.clips = [
+    {
+      ...part('sample', 1, 8),
+      notes: [],
+      audio: '/loops/drums.wav',
+      reverse: true,
+      sourceBpm: 60,
+      fadeIn: 1,
+      fadeOut: 0.2,
+    },
+  ]
+  p.tracks = [piano, pad, audio]
+  p.loopStart = 2
+  p.loopEnd = 6
+  p.markers = [
+    { id: 'm', name: 'Verse', beat: 0, color: '#ffffff' },
+    { id: 'm2', name: 'Break', beat: 3, color: '#ffffff' },
+    { id: 'm3', name: 'Outro', beat: 6, color: '#ffffff' },
+  ]
+  p.tracks[0].curves = {
+    cutoff: [
+      { beat: 0, value: 0.12 },
+      { beat: 8, value: 0.92 },
+    ],
+  }
+  p.tracks[0].automation = [
+    { beat: 0, value: 0 },
+    { beat: 16, value: 2 },
+  ]
+  return validateProject(p)
+}
+test('A multi-region selection keeps track-local IDs, one offset, compatible lanes and unchanged rows', () => {
+  const p = song(),
+    all = regions(p),
+    block = [all[0], all[3]]
+  assert.deepEqual(resolve(p, selectionOf(block.map(refOf), '')), block)
+  const r = placeRegions(p, block, 3, 1)
+  assert.deepEqual(r.selection, block.map(refOf))
+  assert.equal(r.project.tracks[2], p.tracks[2])
+  assert.equal(r.project.tracks[1].clips[0].start, 4)
+  assert.equal(r.project.tracks[0].clips.find((c) => c.id === 'a')!.start, 3)
+  const newLane = placeRegions(p, [all[0]], 8, 1)
+  assert.equal(newLane.project.tracks[1].clips.length, 2)
+  assert.notEqual(newLane.selection[0].clipId, 'a')
+  validateProject(newLane.project)
+  assert.deepEqual(applyDelta(p, projectDelta(p, r.project)!), r.project)
+  const left = placeRegions(p, [all[2], all[3]], -99)
+  assert.equal(left.project.tracks[1].clips[0].start, 0)
+  assert.equal(left.project.tracks[0].clips.at(-1)!.start, 5)
+})
+test('Duplicate clears occupied material and paste preserves relative distances', () => {
+  const p = song(),
+    all = regions(p)
+  const copy = duplicateRegions(p, [all[0], all[3]])
+  assert.deepEqual(
+    copy.project.tracks.slice(0, 2).map((t) => t.clips.at(-1)!.start),
+    [8, 9],
+  )
+  const inserted = pasteRegions(p, [all[0], all[1]], p.tracks[1], 6)
+  assert.deepEqual(
+    inserted.project.tracks[1].clips.map((c) => c.start),
+    [1, 6, 10],
+  )
+  assert.throws(() => pasteRegions(p, [all[0]], p.tracks[2], 8), /instrument/)
+  assert.throws(() => pasteRegions(p, [all[0]], p.tracks[0], 0), /empty/)
+  assert.equal(updateRegions(p, [all[1], all[3]], () => null).tracks[1].clips.length, 0)
+})
+test('Grouped MIDI edits respect kit mappings, clip boundaries and local note ids', () => {
+  const p = song(),
+    all = regions(p)
+  p.tracks[1].instrument = 'drums'
+  const up = transpose(p, all, 3)
+  assert.equal(up.tracks[1], p.tracks[1])
+  assert.equal(up.tracks[0].clips[0].notes[0].pitch, 63)
+  assert.equal(up.tracks[2].clips[0].pitch, 3)
+  const flat = quantize(p, all, 0.5)
+  assert.equal(flat.tracks[0].clips[0].notes[0].start, 0)
+  const r = validateProject(mergeMidi(p, all.slice(0, 3)).project)
+  assert.equal(r.tracks[0].clips.length, 1)
+  assert.equal(r.tracks[0].clips[0].duration, 8)
+  assert.deepEqual(
+    r.tracks[0].clips[0].notes.map((n) => n.start),
+    [0.125, 4.125, 6.125],
+  )
+  assert.throws(() => mergeMidi(p, [all[0], all[3]]), /one track/)
+  const cut = cutAt(p, all, 4)
+  assert.deepEqual(
+    cut.tracks[2].clips.map((c) => c.offset),
+    [5, 0],
+  )
+  assert.equal(cut.tracks[2].clips[1].fadeIn, 0)
+  assert.equal(cut.tracks[2].clips[0].fadeOut, 0)
+})
+test('Range edits split reversed audio, carry markers and interpolate every automation lane', () => {
+  const p = song()
+  const r = validateProject(editRange(p, 'duplicate'))
+  assert.deepEqual(
+    r.markers?.map((m) => m.beat),
+    [0, 3, 7, 10],
+  )
+  assert.deepEqual([r.loopStart, r.loopEnd], [6, 10])
+  assert.deepEqual(
+    r.tracks[2].clips.map((c) => [c.start, c.duration, c.offset]),
+    [
+      [1, 5, 3],
+      [6, 4, 3],
+      [10, 3, 0],
+    ],
+  )
+  assert.ok(Math.abs(valueAt(r.tracks[0].curves!.cutoff!, 7) - 0.42) < 1e-7)
+  const section = validateProject(loopProject(p))
+  assert.ok(Math.abs(section.tracks[0].curves!.cutoff![0].value - 0.32) < 1e-7)
+  assert.deepEqual(
+    section.tracks[2].clips.map((c) => [c.start, c.duration, c.offset]),
+    [[0, 4, 3]],
+  )
+  const insert = validateProject(editRange(p, 'insert'))
+  assert.deepEqual(
+    insert.markers?.map((m) => m.beat),
+    [0, 7, 10],
+  )
+  assert.deepEqual(
+    insert.tracks[2].clips.map((c) => [c.start, c.duration, c.offset]),
+    [
+      [1, 1, 7],
+      [6, 7, 0],
+    ],
+  )
+  const remove = validateProject(editRange(p, 'remove'))
+  assert.deepEqual(
+    remove.markers?.map((m) => m.beat),
+    [0, 2],
+  )
+  assert.deepEqual(
+    remove.tracks[0].clips.map((c) => c.start),
+    [0, 2],
+  )
+  assert.equal(valueAt(remove.tracks[0].automation!, 2), 0.75)
+  const split = validateProject(editRange(p, 'split'))
+  assert.deepEqual(
+    split.tracks[2].clips.map((c) => c.offset),
+    [7, 3, 0],
+  )
+  const lift = validateProject(editRange(p, 'lift'))
+  assert.deepEqual(
+    lift.tracks[2].clips.map((c) => c.start),
+    [1, 6],
+  )
+  assert.equal(p.tracks[2].clips.length, 1)
+  assert.deepEqual(
+    p.markers?.map((m) => m.beat),
+    [0, 3, 6],
+  )
+})
+test('Automation schedules an interpolated chase and ends a ramp one sample before loop reset', () => {
+  const t = song().tracks[0]
+  for (const k of lanes)
+    if (k !== 'volume' && t[k] !== undefined) assert.ok(Math.abs(toValue(k, initial(t, k)) - t[k]!) < 0.00001)
+  const calls: number[][] = []
+  const param = {
+    cancelScheduledValues() {},
+    setValueAtTime: (...args: number[]) => calls.push(args),
+    exponentialRampToValueAtTime: (...args: number[]) => calls.push(args),
+  }
+  scheduleCurve(
+    param as unknown as AudioParam,
+    [
+      { beat: 0, value: 0 },
+      { beat: 4, value: 1 },
+    ],
+    1,
+    3,
+    0.5,
+    2,
+    48000,
+    (v) => 100 * 4 ** v,
+    true,
+  )
+  assert.ok(Math.abs(calls[0][0] - Math.sqrt(20000)) < 1e-6)
+  assert.equal(calls[1][0], 200)
+  assert.equal(calls[1][1], 3.5 - 1 / 48000)
+  const p = song()
+  Object.assign(p.tracks[0], shapeCurve(t, 'pan', 1, 8, 'swell', 4))
+  assert.equal(valueAt(validateProject(p).tracks[0].curves!.pan!, 4.5), 1)
+  p.tracks[0].curves!.pan![0].value = -1
+  assert.throws(() => validateProject(p), /pan/)
+})

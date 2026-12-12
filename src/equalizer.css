@@ -1,0 +1,251 @@
+.eq-view {
+  background: #1b1d21;
+}
+.eq-middle {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.eq-view .cs-tools select {
+  width: 152px;
+  flex: none;
+}
+.eq-pane {
+  flex: 1;
+  background: #111316;
+  min-width: 0;
+  padding: 15px 16px 23px 35px;
+  display: flex;
+}
+.eq-graph {
+  position: relative;
+  flex: 1;
+  cursor: crosshair;
+  touch-action: none;
+  min-width: 0;
+  border-block: 1px solid #34383f;
+}
+.eq-vertical,
+.eq-horizontal {
+  position: absolute;
+  pointer-events: none;
+  display: block;
+  background: #ffffff0b;
+}
+.eq-vertical {
+  height: 100%;
+  top: 0;
+  width: 1px;
+}
+.eq-horizontal {
+  width: 100%;
+  left: 0;
+  height: 1px;
+  background: #ffffff14;
+}
+.eq-vertical.eq-major {
+  background: #ffffff16;
+}
+.eq-horizontal.eq-major {
+  background: #ffffff25;
+}
+.eq-graph small {
+  position: absolute;
+  color: #8c939f;
+  font: 9px var(--mono);
+  font-style: normal;
+}
+.eq-vertical small {
+  top: calc(100% + 5px);
+  transform: translateX(-50%);
+}
+.eq-horizontal small {
+  right: calc(100% + 7px);
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+.eq-spectrum,
+.eq-response {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+}
+.eq-graph button.eq-handle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--hue);
+  border-radius: 50%;
+  font: 10px var(--mono);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: color-mix(in srgb, var(--hue) 18%, #111317);
+  color: var(--hue);
+  cursor: grab;
+  box-shadow: 0 2px 4px #08091266;
+  touch-action: none;
+}
+.eq-graph .eq-handle.off {
+  background: #1b1c20;
+  border-color: #6e747d;
+  color: #8f959f;
+}
+.eq-graph .eq-handle[aria-pressed='true'] {
+  outline: 3px solid color-mix(in srgb, var(--hue) 20%, transparent);
+  border-color: var(--hue);
+  z-index: 3;
+}
+.eq-graph .eq-handle[aria-pressed='true']:not(.off),
+.eq-graph button.eq-handle:hover {
+  background: var(--hue);
+  color: #121316;
+}
+.eq-graph .eq-handle:active {
+  cursor: grabbing;
+}
+.eq-readout {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  font: 10px var(--mono);
+  color: #999daa;
+  pointer-events: none;
+  white-space: pre;
+}
+.eq-band,
+.eq-nums,
+.eq-number,
+.eq-stereo > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.eq-band {
+  height: 44px;
+  gap: 8px;
+  overflow: auto;
+  padding: 0 14px;
+  flex: none;
+  border-top: 1px solid #30343a;
+  scrollbar-width: none;
+}
+.eq-band > * {
+  flex: none;
+}
+.eq-number,
+.eq-band select {
+  height: 26px;
+  border-radius: 5px;
+  background: #121416;
+  border: 1px solid #34373e;
+  color: #ebecf0;
+  gap: 2px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.eq-nums {
+  gap: 4px;
+}
+.eq-nums button {
+  border: 1px solid #36383d;
+  width: 21px;
+  height: 23px;
+  font-size: 11px;
+  color: var(--hue);
+  padding: 0;
+  background: #141519;
+  border-radius: 4px;
+}
+.eq-nums [aria-pressed='true'] {
+  background: var(--hue);
+  color: #141519;
+}
+.eq-number span {
+  color: #a2a7b2;
+  cursor: ew-resize;
+  padding-right: 4px;
+  touch-action: none;
+}
+.eq-number input {
+  color: #eee;
+  border: 0;
+  width: 44px;
+  text-align: right;
+  background: none;
+  outline: none;
+  font: 11px var(--mono);
+  user-select: text;
+}
+.eq-band .btn.active {
+  color: var(--band);
+}
+
+@container mix (max-width:720px) {
+  .eq-gradient {
+    opacity: 0.6;
+  }
+  .eq-band {
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .eq-stereo {
+    width: 115px;
+    padding: 7px 4px;
+  }
+  .eq-stereo > div {
+    padding-inline: 1px;
+  }
+  .eq-graph .eq-vertical:nth-child(2n + 3) small {
+    display: none;
+  }
+  .eq-view .cs-tools select {
+    width: 98px;
+  }
+}
+@container mix (max-width:520px) {
+  .eq-band .eq-nums {
+    display: none;
+  }
+  .eq-band {
+    height: 70px;
+    flex-wrap: wrap;
+    align-content: center;
+  }
+  .eq-pane {
+    padding-inline: 27px 13px;
+  }
+  .eq-stereo {
+    width: 104px;
+  }
+  .eq-graph .eq-vertical small {
+    font-size: 8px;
+  }
+  .eq-band .eq-number {
+    padding-inline: 4px;
+  }
+  .eq-graph button.eq-handle {
+    height: 15px;
+    width: 15px;
+    font-size: 9px;
+  }
+}
+@container mix (max-height:235px) {
+  .eq-band {
+    flex-wrap: nowrap;
+    height: 35px;
+    align-items: center;
+  }
+  .eq-pane {
+    padding-block: 10px 17px;
+  }
+  .eq-readout {
+    display: none;
+  }
+  .eq-horizontal:nth-child(2n) > small {
+    display: none;
+  }
+}

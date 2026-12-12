@@ -1,3 +1,4 @@
+import { linkBend } from './bend'
 import { clamp, type Instrument, type Project, type Track } from './model'
 
 // GM programs are zero-based in the MIDI stream. Keep the table in bank order
@@ -20,7 +21,16 @@ const families: [string, Instrument, string[]][] = [
   [
     'Mallets',
     'pluck',
-    ['Celesta', 'Glockenspiel', 'Music Box', 'Vibraphone', 'Marimba', 'Xylophone', 'Tubular Bells', 'Dulcimer'],
+    [
+      'Celesta',
+      'Glockenspiel',
+      'Music Box',
+      'Vibraphone',
+      'Marimba',
+      'Xylophone',
+      'Tubular Bells',
+      'Dulcimer',
+    ],
   ],
   [
     'Organ',
@@ -349,6 +359,7 @@ function play(
   }
   const src = ctx.createBufferSource()
   src.buffer = buffer
+  linkBend(out, src)
   src.playbackRate.value = speed
   if (loop) {
     src.loop = true

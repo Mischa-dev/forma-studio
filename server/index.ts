@@ -1,3 +1,5 @@
+import { pipeline } from 'node:stream/promises'
+import { rangeFor } from './stream'
 import { api, identity } from './home'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, resolve, sep } from 'node:path'
@@ -15,6 +17,11 @@ const types: Record<string, string> = {
   '.json': 'application/json',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
+  '.wasm': 'application/wasm',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.bin': 'application/octet-stream',
+  '.webm': 'video/webm',
+  '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
@@ -60,18 +67,19 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string) {
   const handle = await open(file, 'r')
   try {
     const { size } = await handle.stat()
-    res.writeHead(200, {
+    const range = /^(audio|video)\//.test(type) ? req.headers.range : undefined
+    const bytes = rangeFor(res, size, range)
+    if (!bytes || res.destroyed) return
+    res.writeHead(range ? 206 : 200, {
       'Content-Type': type,
-      'Content-Length': size,
       'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     })
     if (req.method === 'HEAD') return res.end()
-    const stream = handle.createReadStream()
-    stream.on('error', () => res.destroy())
-    res.once('close', () => stream.destroy())
-    stream.pipe(res)
+    // Scrubbing or closing a tab may abandon a range response before the
+    // file opens. Await the stream and release the handle on every path.
+    await pipeline(handle.createReadStream(range ? bytes : undefined), res)
   } finally {
-    if (req.method === 'HEAD' || !res.headersSent) await handle.close()
+    await handle.close()
   }
 }
 
@@ -101,11 +109,17 @@ server.on('request', (req, res) => {
     return
   }
   if (
+    path.startsWith('/api/covers/') ||
+    path.startsWith('/api/files/') ||
     [
+      '/api/docs',
+      '/api/shelf',
+      '/api/song',
       '/auth/oidc/start',
       '/auth/oidc/callback',
       '/api/library',
       '/api/notes',
+      '/api/review',
       '/api/home',
       '/api/login',
       '/api/signup',
@@ -131,4 +145,8 @@ attachRooms(server)
 const port = Number(process.env.PORT ?? 3000)
 server.listen(port, process.env.HOST ?? '0.0.0.0', () => {
   console.log('Forma Studio is listening on port ' + port)
+  if (!process.env.FORMA_DATA)
+    console.log(
+      'Open http://localhost:' + port + ' in Chrome or Edge. Leave this window open. To stop, press Ctrl+C.',
+    )
 })

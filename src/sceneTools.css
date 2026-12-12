@@ -1,0 +1,348 @@
+.set-modal .s-modal-head {
+  padding: 16px 20px;
+}
+.set-modal .s-modal-body {
+  padding: 15px 20px 19px;
+  gap: 12px;
+}
+.set-modal .s-modal-body > * {
+  flex-shrink: 0;
+}
+.set-modal [role='alert'] {
+  line-height: 1.5;
+  color: #ffac99;
+}
+.set-config {
+  display: grid;
+  gap: 12px;
+}
+.set-name input[name='name'] {
+  height: 36px;
+  font-size: 14px;
+  font-weight: 570;
+}
+.set-name .s-strip {
+  flex: none;
+}
+.set-name b {
+  font: 12px var(--mono);
+}
+.set-color {
+  gap: 9px;
+}
+.set-color button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #202226;
+}
+.set-color button:hover,
+.set-color button[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px #eee;
+}
+.set-follow {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 18px;
+}
+.set-follow select {
+  min-width: 80px;
+}
+.set-follow .s-num {
+  min-width: 0;
+}
+.set-section {
+  border-top: 1px solid #3b3e42;
+  padding-top: 12px;
+  color: #b8bdc6;
+  font-size: 11.5px;
+}
+.set-section button {
+  height: 24px;
+  padding: 0 6px;
+  gap: 5px;
+}
+.set-section strong {
+  font-size: 13px;
+  color: white;
+  font-weight: 560;
+}
+.set-cells {
+  max-height: clamp(180px, 100dvh - 400px, 420px);
+  min-height: 60px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #151619;
+  border-radius: 8px;
+}
+.set-cell {
+  padding: 4px 5px 4px 12px;
+  border-radius: 5px;
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 32px 32px;
+  background: color-mix(in srgb, var(--tone) 6%, #17191d);
+}
+.set-cell.focus,
+.set-cell:focus-within {
+  box-shadow: inset 3px 0 0 var(--tone);
+}
+.set-cell b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 560;
+  color: var(--tone);
+}
+.set-cell .set-once,
+.set-audio {
+  position: relative;
+  overflow: hidden;
+  width: 32px;
+  height: 30px;
+  display: grid;
+  place-content: center;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  border-radius: 5px;
+}
+.set-cell .set-once[aria-pressed='true'] {
+  color: #111215;
+  background: var(--tone);
+}
+.set-audio input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.set-actions,
+.take-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+}
+.set-actions {
+  justify-content: flex-end;
+}
+.set-actions > button {
+  padding-inline: 9px;
+  min-width: 28px;
+}
+.set-actions > .s-action {
+  padding-inline: 14px;
+}
+.take-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.take-options input {
+  margin: 0;
+}
+.set-arrangement {
+  display: grid;
+  background: #131518;
+  border-radius: 6px;
+  position: relative;
+  isolation: isolate;
+  overflow: auto;
+  max-height: 28dvh;
+  padding-bottom: 5px;
+  gap: 3px;
+}
+.set-arrangement > div {
+  position: relative;
+  overflow: hidden;
+  height: 12px;
+}
+.set-arrangement .take-bars {
+  display: flex;
+  height: 25px;
+  color: #bbbfc7;
+  font: 10px var(--mono);
+  margin-bottom: 3px;
+}
+.take-bars button {
+  border-left: 1px solid #2e3036;
+  height: 25px;
+  border-radius: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: visible;
+  text-align: left;
+  z-index: 1;
+}
+.take-bars button[aria-pressed='true'] {
+  color: var(--lime);
+}
+.set-arrangement i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: currentColor;
+  border: 1px solid #131518;
+  border-radius: 3px;
+}
+.set-arrangement .take-window {
+  height: auto;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #c0fa7211;
+  box-shadow: 0 0 0 2000px #151619aa;
+  border-inline: 1px solid var(--lime);
+  pointer-events: none;
+}
+.take-info b {
+  font-weight: 580;
+  color: #f0f0f3;
+  font-size: 14px;
+}
+.take-info {
+  color: #a5abb6;
+  font-size: 12px;
+}
+.take-cues {
+  overflow: auto;
+  max-height: 160px;
+  background: #16171a;
+  border-radius: 6px;
+  padding: 5px;
+}
+.take-cues button {
+  width: 100%;
+  justify-content: start;
+  gap: 12px;
+  padding: 8px 9px;
+  min-height: 26px;
+}
+.take-cues span {
+  flex: 1;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.take-cues small {
+  font: 11px var(--mono);
+  color: #a2a5ab;
+}
+.take-cues .off {
+  opacity: 0.5;
+}
+.set-listen {
+  flex: 1;
+  display: grid;
+  min-width: 210px;
+  gap: 6px;
+}
+.set-listen button {
+  justify-self: start;
+}
+.set-listen audio {
+  height: 31px;
+  width: 100%;
+}
+@media (max-width: 550px) {
+  .set-modal .s-modal-head,
+  .set-modal .s-modal-body {
+    padding: 13px;
+  }
+  .set-modal .s-modal-head small {
+    display: none;
+  }
+  .set-modal .s-modal-body {
+    gap: 11px;
+  }
+  .set-row {
+    gap: 3px;
+  }
+  .set-follow {
+    gap: 8px;
+  }
+  .set-follow .s-num input {
+    width: 42px;
+  }
+  .set-modal .s-property select {
+    max-width: 110px;
+  }
+  .set-cell {
+    gap: 4px;
+    padding: 4px;
+    grid-template-columns: minmax(0, 1fr) 32px 32px;
+  }
+  .set-cell b {
+    grid-column: 1/-1;
+    font-size: 11px;
+  }
+  .set-cells {
+    max-height: max(220px, 100dvh - 370px);
+  }
+  .set-actions {
+    gap: 5px;
+  }
+  .set-actions .grow {
+    display: none;
+  }
+  .set-actions > button {
+    padding-inline: 7px;
+    font-size: 11px;
+  }
+  .set-actions > .s-action,
+  .set-listen button {
+    width: 100%;
+    flex: 1;
+  }
+  .take-cues {
+    max-height: 120px;
+  }
+  .set-actions .set-listen {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 550px) {
+  .set-modal .set-cells {
+    max-height: max(185px, 100dvh - 418px);
+  }
+  .set-actions {
+    position: sticky;
+    bottom: -1px;
+    margin: 0 -13px -13px;
+    background: #202226;
+    z-index: 2;
+    padding: 10px 12px 13px;
+    border-top: 1px solid #3a3d42;
+  }
+  .set-modal .s-modal-body {
+    padding-bottom: 13px;
+  }
+  .set-actions .s-action {
+    white-space: normal;
+  }
+}
+@media (max-width: 365px) {
+  .set-actions:has(.s-btn) > .s-action {
+    flex-basis: 100%;
+  }
+  .set-modal .set-cells {
+    max-height: max(166px, 100dvh - 470px);
+  }
+  .set-follow {
+    grid-template-columns: 1.33fr 1fr;
+    gap: 10px;
+  }
+  .take-modal .set-follow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .set-follow .s-num input {
+    width: 39px;
+  }
+}

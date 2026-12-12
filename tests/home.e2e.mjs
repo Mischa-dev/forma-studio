@@ -201,6 +201,7 @@ try {
   await click(c, 'Create folder')
   await c.locator('.lib-folders button').filter({ hasText: 'Sketches' }).click()
   await click(c, 'New project')
+  await click(c, 'Create in Music')
   await click(c, 'Create project')
   await c.getByText('1 live').waitFor()
   const d = await login('one')

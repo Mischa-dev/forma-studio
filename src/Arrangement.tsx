@@ -1,11 +1,11 @@
-import { useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
+import { chordName, songChords, chordEnd } from './chords'
+import { useRef, useEffect, useMemo, type PointerEvent } from 'react'
 import {
+  Piano,
   LayoutGrid,
   Rows3,
   Flag,
   AudioLines,
-  Play,
-  Square,
   MousePointer2,
   Pencil,
   Scissors,
@@ -28,9 +28,20 @@ import {
 import { clamp, uid, endBeat, type Track, type Clip, type Note } from './model'
 import { type S, Btn, Menu, instrumentIcon, css, Meter } from './ui'
 import { type Tool, useBeat } from './studio'
-import { ordered, scene } from './scenes'
+import { LiveGrid, SceneControls } from './LiveGrid'
 import { dropSound } from './soundDrag'
 import './scenes.css'
+import {
+  ArrangeMenu,
+  ArrangementContext,
+  Automation,
+  marquee,
+  moveSelection,
+  placements,
+} from './ArrangeTools'
+import { keyOf } from './regions'
+import { MapStrip, BarGrid } from './BarGrid'
+import { meter } from './conductor'
 import { Undo } from './Header'
 import { drag, beatAt, vol, sliceClip } from './utils'
 
@@ -80,6 +91,7 @@ function Toolbar({ s }: S) {
               />
             ))}
           </div>
+          <ArrangeMenu s={s} />
           <Btn label="Add marker (M)" icon={Flag} size={15} onClick={() => s.marker()} />
           <div className="grow" />
           <Menu
@@ -127,137 +139,31 @@ function Toolbar({ s }: S) {
   )
 }
 
-function SceneControls({ s }: S) {
-  const [bars, set] = useState(4)
-  return (
-    <div className="tools scene-tools">
-      <Btn
-        label="Clear cells"
-        icon={Square}
-        size={13}
-        onClick={() => {
-          s.stop(true)
-          s.launch({}, true)
-        }}
-      >
-        Clear
-      </Btn>
-      <span>Next bar · Local preview</span>
-      <div className="grow" />
-      <select aria-label="Scene length" value={bars} onChange={(e) => set(+e.target.value)}>
-        {[1, 2, 4, 8, 16, 32].map((n) => (
-          <option key={n} value={n}>
-            {n} {n === 1 ? 'bar' : 'bars'}
-          </option>
-        ))}
-      </select>
-      <Btn icon={Plus} size={14} label="Append scene" onClick={() => s.capture(bars)}>
-        Append scene
-      </Btn>
-    </div>
-  )
-}
-function PlayingCell({ s, t, c }: { t: Track; c: Clip } & S) {
-  const beat = useBeat(),
-    cell = s.cells[t.id]
-  const waiting = cell && cell.at > beat
-  const will = cell?.clip === c.id
-  const audible = (waiting ? cell.previous : cell?.clip) === c.id
-  const progress =
-    audible && s.playing
-      ? ((beat - (waiting ? cell.priorAt || 0 : cell.at)) %
-          (c.duration < 0.5 ? s.project.beats : c.duration)) /
-        c.duration
-      : 0
-  const state = waiting && will ? 'pending' : audible ? 'live' : ''
-  const Icon = will && s.playing ? Square : Play
-  return (
-    <button
-      className={'perform-cell ' + state}
-      title={c.name + ' · Click to launch or stop · Right-click to edit'}
-      aria-label={'Launch ' + c.name}
-      aria-pressed={will}
-      onClick={() => {
-        s.choose(t, c)
-        const id = will && s.playing ? '' : c.id
-        s.launch({ [t.id]: { clip: id, at: 0 } }, false)
-      }}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        s.choose(t, c)
-        s.openPanel(c.audio ? 'Audio' : 'Piano Roll')
-      }}
-    >
-      <i style={{ width: Math.min(100, progress * 100) + '%' }} />
-      <Icon size={12} fill="currentColor" />
-      <b>{c.name}</b>
-      {c.audio ? (
-        <Waveform peaks={c.peaks || []} reverse={c.reverse} />
-      ) : (
-        <Pattern notes={c.notes} duration={c.duration} />
-      )}
-    </button>
-  )
-}
-function LiveGrid({ s }: S) {
+function ChordStrip({ s, total }: S & { total: number }) {
   const p = s.project
-  const cols = Math.max(4, ...p.tracks.map((t) => t.clips.length))
-  const solo = p.tracks.some((t) => t.solo)
-  const indices = Array.from({ length: cols }, (_, i) => i)
   return (
-    <div className="arrange-scroll">
-      <div
-        className="lines scenes"
-        style={css({
-          '--length': Math.max(6, p.tracks.length),
-          '--cols': cols,
-          minWidth: 'calc(var(--side) + ' + cols * 143 + 'px)',
-        })}
-      >
-        <div className="ruler-row">
-          <div className="ruler-label">LAUNCH SCENE</div>
-          <div className="scene-row">
-            {indices.map((i) => (
-              <button
-                key={i}
-                disabled={p.tracks.every((t) => !t.clips[i])}
-                onClick={() => s.launch(scene(p, i))}
-              >
-                <Play size={11} fill="currentColor" /> Scene {String(i + 1).padStart(2, '0')}
-              </button>
-            ))}
-          </div>
-        </div>
-        {p.tracks.map((t, i) => (
-          <div
-            key={t.id}
-            style={css({ '--color': t.color })}
-            className={
-              'track ' + (s.track === t ? 'current ' : '') + (t.mute || (solo && !t.solo) ? 'quiet' : '')
-            }
+    <div className="marker-row chord-strip">
+      <button className="marker-title" aria-label="Edit chord track" onClick={() => s.show('harmony')}>
+        <Piano size={12} /> CHORDS <Plus size={12} />
+      </button>
+      <div>
+        {songChords(p).map((c) => (
+          <button
+            className="marker"
+            key={c.id}
+            title={chordName(c, p.key) + ' · Click to edit'}
+            onClick={() => {
+              s.seek(c.beat)
+              s.show('harmony')
+            }}
+            style={css({
+              '--tone': '#b1a7ff',
+              left: (100 * c.beat) / total + '%',
+              width: (100 * c.duration) / total + '%',
+            })}
           >
-            <TrackHeader s={s} t={t} i={i} />
-            <div className="scene-row">
-              {ordered(t).map((c) => (
-                <PlayingCell s={s} t={t} c={c} key={c.id} />
-              ))}
-              {t.clips.length < cols && (
-                <button
-                  className="scene-add"
-                  title="Add a region to the arrangement"
-                  onClick={() => {
-                    s.choose(t)
-                    s.addClip(
-                      t,
-                      Math.ceil(Math.max(0, ...t.clips.map((c) => c.start + c.duration)) / p.beats) * p.beats,
-                    )
-                  }}
-                >
-                  <Plus size={15} />
-                </button>
-              )}
-            </div>
-          </div>
+            {chordName(c, p.key)}
+          </button>
         ))}
       </div>
     </div>
@@ -276,13 +182,22 @@ function Markers({ s, total }: S & { total: number }) {
           <button
             className="marker"
             key={m.id}
-            onClick={() => s.seek(m.beat)}
+            onClick={(e) => {
+              if (e.shiftKey) {
+                const end = list[i + 1]?.beat ?? total
+                if (end > m.beat) {
+                  s.patch({ loopStart: m.beat, loopEnd: end })
+                  s.setLoop(true)
+                }
+              }
+              s.seek(m.beat)
+            }}
             onContextMenu={(e) => {
               e.preventDefault()
               s.marker(m.id)
             }}
             onDoubleClick={() => s.marker(m.id)}
-            title={m.name + ' · Double-click to edit'}
+            title={m.name + ' · Shift-click to loop this section · Double-click to edit'}
             style={css({
               '--tone': m.color,
               left: (100 * m.beat) / total + '%',
@@ -316,7 +231,7 @@ export function Waveform({ peaks, reverse }: { peaks: number[]; reverse?: boolea
     </svg>
   )
 }
-function Pattern({ notes, duration }: { notes: Note[]; duration: number }) {
+export function Pattern({ notes, duration }: { notes: Note[]; duration: number }) {
   const min = Math.min(...notes.map((n) => n.pitch)),
     range = Math.max(6, Math.max(...notes.map((n) => n.pitch)) - min)
   return (
@@ -355,7 +270,7 @@ export function TrackSwitches({ s, t }: { t: Track } & S) {
     </div>
   )
 }
-function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
+export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
   const Icon = instrumentIcon(t)
   return (
     <div
@@ -433,8 +348,15 @@ function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
     </div>
   )
 }
-function Region({ s, t, c, total }: S & { t: Track; c: Clip; total: number }) {
-  const selected = c.id === s.clip?.id && s.track.id === t.id
+function Region({
+  s,
+  t,
+  c,
+  total,
+  level,
+}: S & { t: Track; c: Clip; total: number; level: { row: number; rows: number } }) {
+  const key = keyOf(t.id, c.id)
+  const selected = s.selectedKeys.has(key)
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button) return
     e.stopPropagation()
@@ -444,7 +366,11 @@ function Region({ s, t, c, total }: S & { t: Track; c: Clip; total: number }) {
       s.remove(t, c)
       return
     }
-    s.choose(t, c)
+    if (s.tool === 'Select' && (s.multi || e.shiftKey || e.ctrlKey || e.metaKey)) {
+      s.toggleRegion(t, c)
+      return
+    }
+    if (!selected || s.tool !== 'Select') s.choose(t, c)
     if (s.tool === 'Split') {
       s.split(t, c, beatAt(e, parent, total, s.snap))
       return
@@ -454,52 +380,59 @@ function Region({ s, t, c, total }: S & { t: Track; c: Clip; total: number }) {
       return
     }
     const trim = (e.target as HTMLElement).dataset.trim
-    const id = uid(),
-      snap = s.snap,
-      copy = e.altKey
-    let shift = 0
-    drag(e, (x, y) => {
-      if (Math.abs(x) + Math.abs(y) < 3 && !shift) return
-      const d = Math.round((x * total) / width / snap) * snap
-      if (trim) {
-        const left = trim === 'left'
-        const offset = left ? clamp(d, 0, c.duration - 0.0625) : 0
-        const duration = left
-          ? c.duration - offset
-          : clamp(c.duration + d, 0.0625, c.audio ? c.duration : 32768 - c.start)
-        const patch = c.audio
-          ? sliceClip(c, offset, duration, s.project.bpm)
-          : left
-            ? sliceClip(c, offset, duration, s.project.bpm)
-            : { ...c, duration }
-        s.modClip(t, c, patch, id)
-        return
-      }
-      shift = d
-      const target =
-        s.project.tracks[
-          clamp(
-            s.project.tracks.indexOf(t) + Math.round(y / parent.clientHeight),
-            0,
-            s.project.tracks.length - 1,
-          )
-        ]
-      const dest = (target.instrument === 'audio') === !!c.audio ? target : t
-      const newClip = { ...c, start: clamp(c.start + d, 0, 32768 - c.duration), id: copy ? id : c.id }
-      const tracks = s.current.current.tracks.map((a) => {
-        const clips = a.clips.filter((z) => z.id !== newClip.id)
-        if (a.id === dest.id) return { ...a, clips: [...clips, newClip] }
-        return clips.length === a.clips.length ? a : { ...a, clips }
-      })
-      s.patch({ tracks }, id)
-      s.choose(dest, newClip)
+    if (!trim) {
+      moveSelection(e, s, t, c, total, selected)
+      return
+    }
+    const id = uid()
+    const snap = s.snap
+    drag(e, (x, _, e) => {
+      const grid = e.shiftKey ? 0.01 : snap
+      const d = Math.round((x * total) / width / grid) * grid
+      const left = trim === 'left'
+      const min = Math.min(0.0625, c.duration)
+      const offset = left ? clamp(d, 0, c.duration - min) : 0
+      const duration = left
+        ? c.duration - offset
+        : clamp(c.duration + d, min, c.audio ? c.duration : 32768 - c.start)
+      const patch = c.audio || left ? sliceClip(c, offset, duration, s.project.bpm) : { ...c, duration }
+      s.modClip(t, c, patch, id)
     })
   }
   return (
     <div
-      className={'region ' + (selected ? 'chosen ' : '') + (c.muted ? 'muted' : '')}
-      style={{ left: (c.start / total) * 100 + '%', width: (c.duration / total) * 100 + '%' }}
-      title={c.name + ' · Double-click to edit · Right-click for options'}
+      data-region={key}
+      aria-label={t.name + ' · ' + c.name}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          if (e.shiftKey || s.multi) s.toggleRegion(t, c)
+          else {
+            s.choose(t, c)
+            s.openPanel(c.audio ? 'Audio' : 'Piano Roll')
+          }
+        }
+      }}
+      className={
+        'region ' +
+        (level.rows > 1 ? 'stacked ' : '') +
+        (selected ? 'chosen ' : '') +
+        (c.muted ? 'muted' : '')
+      }
+      style={{
+        left: (c.start / total) * 100 + '%',
+        width: (c.duration / total) * 100 + '%',
+        ...(level.rows > 1
+          ? {
+              top: 'calc(' + (level.row * 100) / level.rows + '% + 1px)',
+              height: 'calc(' + 100 / level.rows + '% - 2px)',
+            }
+          : {}),
+      }}
+      title={c.name + ' · Shift-click to select several · Alt-drag to copy · Right-click for options'}
       onPointerDown={onDown}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -528,64 +461,6 @@ function Region({ s, t, c, total }: S & { t: Track; c: Clip; total: number }) {
   )
 }
 
-function Automation({ s, t, total }: S & { t: Track; total: number }) {
-  const points = t.automation || []
-  const coords = (beat: number, value: number) => (100 * beat) / total + ',' + (100 - 50 * value)
-  function down(e: PointerEvent, index = -1) {
-    e.stopPropagation()
-    const r = e.currentTarget.closest('.automation')!.getBoundingClientRect()
-    const id = uid()
-    const update = (x: number, y: number) =>
-      s.modTrack(
-        t,
-        {
-          automation: [
-            ...points.filter((_, i) => i !== index),
-            {
-              beat: clamp(Math.round((((x - r.x) / r.width) * total) / s.snap) * s.snap, 0, total),
-              value: clamp(((r.bottom - y) * 2) / r.height, 0, 2),
-            },
-          ].sort((a, b) => a.beat - b.beat),
-        },
-        id,
-      )
-    update(e.clientX, e.clientY)
-    drag(e, (_, __, ev) => update(ev.clientX, ev.clientY))
-  }
-  return (
-    <div
-      className="automation"
-      onPointerDown={(e) => {
-        if (!e.button) down(e)
-      }}
-      title="Volume automation · click to add · right-click point to remove"
-    >
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polyline
-          vectorEffect="non-scaling-stroke"
-          points={[
-            coords(0, points[0]?.value ?? 1),
-            ...points.map((p) => coords(p.beat, p.value)),
-            coords(total, points.at(-1)?.value ?? 1),
-          ].join(' ')}
-        />
-      </svg>
-      {points.map((p, i) => (
-        <b
-          key={i}
-          onPointerDown={(e) => {
-            if (!e.button) down(e, i)
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            s.modTrack(t, { automation: points.filter((_, j) => j !== i) })
-          }}
-          style={{ left: (p.beat / total) * 100 + '%', bottom: p.value * 50 + '%' }}
-        />
-      ))}
-    </div>
-  )
-}
 function Playhead({ s, total }: S & { total: number }) {
   const pos = useBeat(),
     el = useRef<HTMLDivElement>(null)
@@ -608,13 +483,19 @@ function Playhead({ s, total }: S & { total: number }) {
 export default function Arrangement({ s }: S) {
   const p = s.project,
     scroll = useRef<HTMLDivElement>(null)
+  const grid = meter(p)
+  const hasMap = !!(p.tempos?.length || p.meters?.length)
+  const harmony = !!p.chords?.length
   const bars = Math.max(
     16,
-    Math.ceil(endBeat(p) / p.beats),
-    ...(p.markers?.map((m) => Math.floor(m.beat / p.beats) + 1) || []),
+    ...(p.chords || []).map((c) => Math.ceil(grid.barsAt(chordEnd(c)))),
+    Math.ceil(grid.barsAt(endBeat(p)) - 1e-8),
+    ...[...(p.markers || []), ...(p.tempos || []), ...(p.meters || [])].map((m) => grid.bar(m.beat) + 1),
   )
-  const total = bars * p.beats
+  const total = grid.start(bars)
+  const stride = Math.ceil(bars / 2048)
   const solo = p.tracks.some((t) => t.solo)
+  const levels = useMemo(() => p.tracks.map((t) => placements(t.clips)), [p.tracks])
   function rulerDown(e: PointerEvent) {
     const el = e.currentTarget,
       snap = s.snap
@@ -633,19 +514,32 @@ export default function Arrangement({ s }: S) {
   return (
     <section className="arrangement">
       <Toolbar s={s} />
+      {!s.grid && <ArrangementContext s={s} />}
       {s.grid ? (
         <LiveGrid s={s} />
       ) : (
         <div className="arrange-scroll" ref={scroll}>
           <div
-            className={'lines tool-' + s.tool + (p.markers?.length ? ' marked' : '')}
+            className={
+              'lines tool-' +
+              s.tool +
+              (p.markers?.length ? ' marked' : '') +
+              (hasMap || harmony ? ' with-map' : '') +
+              (p.meters?.length ? ' var-meter' : '')
+            }
             style={css({
+              '--global': (hasMap ? 29 : 0) + (harmony ? 23 : 0) + (p.markers?.length ? 23 : 0) + 'px',
+              '--chordtop': (hasMap ? 29 : 0) + 'px',
+              '--marktop': (hasMap ? 29 : 0) + (harmony ? 23 : 0) + 'px',
               '--bars': bars,
               '--beats': p.beats,
               '--length': Math.max(p.tracks.length, 6),
               width: 'calc(var(--side) + (100% - var(--side)) * ' + s.zoom + ')',
             })}
           >
+            {hasMap && <MapStrip s={s} total={total} />}
+            {!!p.meters?.length && <BarGrid grid={grid} to={total} />}
+            {harmony && <ChordStrip s={s} total={total} />}
             {!!p.markers?.length && <Markers s={s} total={total} />}
             <div className="ruler-row">
               <div className="ruler-label">
@@ -661,11 +555,22 @@ export default function Arrangement({ s }: S) {
                 onPointerDown={rulerDown}
                 title="Click to seek · Shift-drag for loop range"
               >
-                {Array.from({ length: Math.min(2048, bars) }, (_, i) => (
-                  <div key={i}>
-                    {bars / s.zoom <= 20 || i % Math.ceil(bars / s.zoom / 16) === 0 ? i + 1 : ''}
-                  </div>
-                ))}
+                {Array.from({ length: Math.ceil(bars / stride) }, (_, k) => {
+                  const i = k * stride,
+                    a = grid.start(i),
+                    b = grid.start(Math.min(i + stride, bars))
+                  return (
+                    <div
+                      key={i}
+                      style={css({
+                        flex: '0 0 ' + (100 * (b - a)) / total + '%',
+                        '--beats': (b - a) / grid.at(a).tick,
+                      })}
+                    >
+                      {bars / s.zoom <= 20 || k % Math.ceil(bars / stride / s.zoom / 16) === 0 ? i + 1 : ''}
+                    </div>
+                  )
+                })}
                 {s.loop && (
                   <span
                     className="loop-line"
@@ -709,6 +614,10 @@ export default function Arrangement({ s }: S) {
                   }}
                   onPointerDown={(e) => {
                     if (e.button) return
+                    if (s.tool === 'Select') {
+                      marquee(e, s, t, total)
+                      return
+                    }
                     s.choose(t)
                     const beat = beatAt(e, e.currentTarget, total, s.snap)
                     if (s.tool === 'Draw') s.addClip(t, beat)
@@ -727,7 +636,7 @@ export default function Arrangement({ s }: S) {
                     </span>
                   )}
                   {t.clips.map((c) => (
-                    <Region key={c.id} s={s} t={t} c={c} total={total} />
+                    <Region key={c.id} s={s} t={t} c={c} total={total} level={levels[i].get(c)!} />
                   ))}
                   {s.tool === 'Automate' && <Automation s={s} t={t} total={total} />}
                 </div>

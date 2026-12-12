@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import {
   ChartNoAxesColumn,
   ChevronDown,
@@ -11,6 +18,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { clamp, noteName, uid, type Clip, type Note } from './model'
+import { meter } from './conductor'
+import { BarGrid } from './BarGrid'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
 import { drag } from './utils'
@@ -66,7 +75,8 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const rel = (beats: number) => (beats / clip.duration) * 100 + '%'
   const beatPx = () => grid.current!.clientWidth / clip.duration
   const snap = (n: number) => Math.round(n / step) * step
-  const onset = (x: number) => clamp(Math.floor(x / beatPx() / step) * step, 0, Math.max(0, clip.duration - 0.01))
+  const onset = (x: number) =>
+    clamp(Math.floor(x / beatPx() / step) * step, 0, Math.max(0, clip.duration - 0.01))
   const pitchAt = (y: number) => clamp(127 - Math.floor(y / row), 0, 127)
   const cap = (v: number) => clamp(v, Math.min(step, clip.duration), clip.duration)
   const noteLength = step === 0.01 ? 0.25 : step
@@ -74,8 +84,14 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const isDrum = track.instrument === 'drums'
   const keyWidth = isDrum ? 92 : keyboard
   const keyName = (pitch: number) => (isDrum ? drumName(pitch) : noteName(pitch))
-  const count = Math.ceil(clip.duration / project.beats)
-  const firstBar = Math.floor(clip.start / project.beats)
+  const measure = meter(project)
+  const firstBar = measure.bar(clip.start)
+  const count = Math.ceil(measure.barsAt(clip.start + clip.duration) - firstBar - 1e-9)
+  const variable =
+    !!project.meters?.length ||
+    !!(project.beatUnit && project.beatUnit !== 4) ||
+    clip.start !== measure.floor(clip.start)
+  const bars = variable ? <BarGrid grid={measure} from={clip.start} to={clip.start + clip.duration} /> : null
   const unit = Math.max(1, Math.ceil(count / (zoom * 25)))
 
   // Fit once per clip or panel resize. Never scroll away from a note being dragged.
@@ -84,7 +100,10 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     const view = viewport.current!
     const focus = primary ? group : notes
     const middle = isDrum ? 42 : 64
-    span.current = { min: focus.length ? low(focus) : middle - 5, max: focus.length ? high(focus) : middle + 5 }
+    span.current = {
+      min: focus.length ? low(focus) : middle - 5,
+      max: focus.length ? high(focus) : middle + 5,
+    }
     const fit = () =>
       setRow(
         clamp(
@@ -425,13 +444,13 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       </div>
       <div
         ref={viewport}
-        className="pr-viewport"
+        className={'pr-viewport' + (variable ? ' var-meter' : '')}
         style={css({
           '--pr-row': row + 'px',
           '--pr-keys': keyWidth + 'px',
           '--pr-ruler': ruler + 'px',
           '--pr-beat': rel(1),
-          '--pr-bar': rel(project.beats),
+          '--pr-bar': rel(measure.at(clip.start).size),
           '--pr-sub': rel(step === 0.01 ? 0.25 : step),
         })}
       >
@@ -465,8 +484,12 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
                 drag(e, (_, __, ev) => seek(ev.clientX))
               }}
             >
+              {bars}
               {Array.from({ length: Math.ceil(count / unit) }, (_, i) => (
-                <span key={i} style={{ left: rel(i * unit * project.beats) }}>
+                <span
+                  key={i}
+                  style={{ left: rel(Math.max(0, measure.start(firstBar + i * unit) - clip.start)) }}
+                >
                   {firstBar + 1 + i * unit}
                 </span>
               ))}
@@ -525,7 +548,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
                   }
                 />
               ))}
-              <div className="pr-lines" />
+              <div className="pr-lines">{bars}</div>
               {notes.map((n) => (
                 <div
                   role="button"
@@ -571,6 +594,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
                 VEL
               </div>
               <div className="pr-levels">
+                {bars}
                 {notes.map((n) => (
                   <button
                     key={n.id}
@@ -595,17 +619,16 @@ export default function PianoRoll({ s }: S) {
   if (!s.clip || s.clip.audio) {
     const audio = s.track.instrument === 'audio'
     const clips = s.track.clips.filter((c) => !c.audio)
-    const start = Math.max(
-      Math.floor(s.beat() / s.project.beats) * s.project.beats,
-      ...clips.map((c) => c.start + c.duration),
-    )
+    const start = Math.max(meter(s.project).floor(s.beat()), ...clips.map((c) => c.start + c.duration))
     return (
       <div className="pr-empty">
         {audio ? (
           <button onClick={() => s.openPanel('Audio')}>Open audio editor</button>
         ) : (
           <>
-            {clips.length > 0 && <button onClick={() => s.choose(s.track, clips[0])}>Edit {clips[0].name}</button>}
+            {clips.length > 0 && (
+              <button onClick={() => s.choose(s.track, clips[0])}>Edit {clips[0].name}</button>
+            )}
             <button onClick={() => s.addClip(s.track, start)}>
               <Plus size={15} /> New MIDI clip
             </button>
@@ -634,7 +657,11 @@ export default function PianoRoll({ s }: S) {
         {track.clips
           .filter((c) => !c.audio)
           .map((c) => (
-            <button key={c.id} className={c.id === clip.id ? 'picked' : ''} onClick={() => s.choose(track, c)}>
+            <button
+              key={c.id}
+              className={c.id === clip.id ? 'picked' : ''}
+              onClick={() => s.choose(track, c)}
+            >
               {c.name}
             </button>
           ))}

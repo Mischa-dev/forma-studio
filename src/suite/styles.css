@@ -1,0 +1,148 @@
+.style-selector,
+.style-custom {
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.style-selector b {
+  font-weight: 550;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.style-selector .s-strip select {
+  width: 46%;
+  font-size: 11px;
+}
+.style-presets {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.style-presets button {
+  display: grid;
+  gap: 8px;
+  border-radius: 7px;
+  text-align: left;
+  border: 1px solid #ffffff14;
+  position: relative;
+  min-width: 0;
+  padding: 11px;
+}
+.style-presets button:hover {
+  outline: 1px solid var(--hint);
+}
+.style-presets button[aria-pressed='true'] {
+  outline: 2px solid var(--accent, var(--lime));
+  outline-offset: 1px;
+}
+.style-presets svg {
+  position: absolute;
+  right: 9px;
+  top: 10px;
+}
+.style-presets strong {
+  font-size: 17px;
+  line-height: 1.2;
+}
+.style-presets i {
+  display: flex;
+  border-radius: 2px;
+  height: 5px;
+  flex: 1;
+  overflow: hidden;
+}
+.style-presets i i {
+  border-radius: 0;
+}
+.style-presets.small button {
+  padding: 8px;
+  gap: 6px;
+}
+.style-presets.small strong {
+  font-size: 15px;
+}
+.style-presets.small i {
+  height: 4px;
+}
+.style-presets.small svg {
+  right: 5px;
+  top: 7px;
+}
+.style-selector summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c1c3cd;
+  cursor: pointer;
+  font-size: 11px;
+  width: fit-content;
+}
+.style-selector summary:hover {
+  color: white;
+}
+.style-selector details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.style-custom {
+  margin-top: 12px;
+}
+.style-custom > div:not(.s-property) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 177px), 1fr));
+  gap: 6px 12px;
+}
+.style-custom > .s-property input:not([type='range']),
+.style-custom > .s-property select {
+  max-width: 64%;
+}
+.style-sample {
+  padding: 18px 20px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: grid;
+  gap: 8px;
+  position: relative;
+  border: 1px solid #ffffff08;
+}
+.style-sample span {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.style-sample strong {
+  font-size: 34px;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.style-sample div {
+  display: flex;
+  position: absolute;
+  right: 19px;
+  top: 15px;
+}
+.style-sample i {
+  width: 15px;
+  height: 15px;
+  border: 1px solid #ffffff40;
+  border-radius: 100%;
+  margin-left: -2px;
+}
+@media (max-width: 430px) {
+  .style-presets button {
+    padding: 9px;
+  }
+  .style-presets strong {
+    font-size: 15px;
+  }
+  .style-presets svg {
+    right: 5px;
+    top: 8px;
+  }
+  .style-presets.small svg {
+    display: none;
+  }
+}

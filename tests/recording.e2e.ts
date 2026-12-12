@@ -28,7 +28,7 @@ try {
   await page.getByTitle('Tempo', { exact: true }).click()
   await page.locator('[name=bpm]').fill('160')
   await page.locator('[name=loopEnd]').fill('1')
-  await page.locator('.dialog button[type=submit]').click()
+  await click('Apply settings')
   await click('Record (R)')
   await page.getByLabel('Count-in').selectOption('1')
   await page.getByLabel('Record range').selectOption('1')

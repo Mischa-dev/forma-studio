@@ -1,0 +1,81 @@
+import { strict as assert } from 'node:assert'
+import { readFile } from 'node:fs/promises'
+import { runHosted } from './hostedHarness.mjs'
+
+await runHosted(36644, async ({ client, btn, click, label, text, restart, shot }) => {
+  const a = await client('echo'),
+    b = await client('rain')
+  await click(a, 'Try Neon Drift')
+  await click(a, 'Open demo')
+  await text(a, '1 live').waitFor()
+  const url = a.url()
+  await click(a, 'Share')
+  await click(a, 'Share with rain')
+  await text(a, 'Shared with rain').waitFor()
+  await click(a, 'Close dialog')
+  await b.goto(url)
+  await text(a, '2 live').waitFor()
+  await text(b, '2 live').waitFor()
+  const lead = (p) => p.locator('.region').filter({ hasText: 'Glass Hook' }).first()
+  await lead(a).click()
+  await lead(b).click()
+  const song = async (p) => {
+    const [f] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+s')])
+    return JSON.parse(await readFile(await f.path(), 'utf8'))
+  }
+  const write = async (kind) => {
+    await a.keyboard.press('Alt+a')
+    await label(a, 'Parameter for lane 1').selectOption(kind)
+    await click(a, 'Record pass')
+    await a.locator('.ar-clock[data-run=Record]').waitFor()
+    await a.waitForTimeout(140)
+    const box = await a.locator('.ar-slide input').first().boundingBox()
+    const x = box.x,
+      y = box.y + 0.5 * box.height,
+      w = box.width
+    await a.mouse.move(x + 0.66 * w, y)
+    await a.mouse.down()
+    await a.mouse.move(x + 0.18 * w, y, { steps: 12 })
+    await a.mouse.up()
+    await click(a, 'Stop pass')
+    await text(a, '1 pass').waitFor()
+  }
+  const old = await song(b)
+  await write('pan')
+  assert.deepEqual((await song(b)).tracks, old.tracks)
+  await click(b, 'Mute Air Pad')
+  await a.locator('.ar-hint').filter({ hasText: 'The project changed' }).waitFor()
+  await click(a, 'Keep automation')
+  await a.locator('.ar-sheet').waitFor({ state: 'detached' })
+  await click(b, 'Automate')
+  await label(b, 'Automation parameter').selectOption('pan')
+  await b.locator('.automation.drawn').first().waitFor()
+  const merged = await song(b)
+  assert.equal(merged.tracks[4].mute, true)
+  assert.ok(merged.tracks[0].curves.pan.length > 2)
+  await write('volume')
+  await b.locator('.track-name strong').filter({ hasText: 'Glass Lead' }).first().click()
+  await label(b, 'Automation parameter').selectOption('volume')
+  await click(b, 'Automation shapes')
+  await click(b, 'Rise')
+  await a.locator('.ar-hint').filter({ hasText: 'The project changed' }).waitFor()
+  await click(a, 'Keep automation')
+  await text(a, 'Another edit overlaps this pass').waitFor()
+  await shot(a, 'rides-conflict')
+  await click(a, 'Use my moves')
+  await a.locator('.ar-sheet').waitFor({ state: 'detached' })
+  await b.waitForFunction(() => document.querySelectorAll('.automation.drawn b').length > 3)
+  const final = await song(b)
+  assert.deepEqual(final.tracks[0].curves.pan, merged.tracks[0].curves.pan)
+  assert.equal(final.tracks[4].mute, true)
+  assert.ok(final.tracks[0].automation.some((p) => p.value > 1))
+  assert.equal(final.tracks[0].automation.at(-1).value, 1)
+  await restart()
+  const fresh = await client('echo', false)
+  await fresh.goto(url)
+  await text(fresh, '1 live').waitFor()
+  assert.deepEqual((await song(fresh)).tracks, final.tracks)
+  console.log(
+    'PASS · private rehearsal, collaborative automation, keep remote edits, overlap review and verified fresh load.',
+  )
+})

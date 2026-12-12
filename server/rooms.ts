@@ -1,4 +1,5 @@
-import { identity, restore, save, canOpen, exists, onAccessChange } from './home'
+import { watch, reviewWatchers } from './visual'
+import { identity, restore, save, canOpen, exists, visualID, onAccessChange } from './home'
 import type { Server } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 import { applyDelta, projectDelta } from '../src/delta'
@@ -49,10 +50,12 @@ export function attachRooms(server: Server) {
   const rooms = new Map<string, Room>()
   const identities = new WeakMap<WebSocket, () => string>()
   onAccessChange(() => {
+    reviewWatchers()
     for (const [id, room] of rooms)
       for (const ws of room.peers.keys())
         if (!canOpen(id, identities.get(ws)?.() || '')) ws.close(4003, 'Access ended')
   })
+  const updates = new WebSocketServer({ noServer: true, maxPayload: 128 })
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES })
   // Measure both network legs with one monotonic clock on this server.
   // Keep timing per connection, never the playback state of the room.
@@ -72,7 +75,7 @@ export function attachRooms(server: Server) {
   heartbeat.unref()
 
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/api/session') {
+    if (req.url !== '/api/session' && req.url !== '/api/updates') {
       if (req.headers['sec-websocket-protocol'] !== 'vite-hmr') socket.destroy()
       return
     }
@@ -87,12 +90,23 @@ export function attachRooms(server: Server) {
       socket.destroy()
       return
     }
+    if (req.url === '/api/updates') {
+      if (!process.env.FORMA_DATA || updates.clients.size >= 64) return socket.destroy()
+      return updates.handleUpgrade(req, socket, head, (ws) =>
+        watch(
+          ws,
+          () => identity(req),
+          (id, user) => visualID(id) && canOpen(id, user),
+        ),
+      )
+    }
     if (wss.clients.size >= 64) return socket.destroy()
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req))
   })
   server.once('close', () => {
     clearInterval(heartbeat)
     for (const room of rooms.values()) clearTimeout(room.expiry)
+    updates.close()
     wss.close()
   })
 
@@ -145,7 +159,7 @@ export function attachRooms(server: Server) {
           if (!id && msg.type === 'join' && validRoom(msg.room) && typeof msg.name === 'string') {
             id = msg.room
             name = process.env.FORMA_DATA ? identity(req) : msg.name.trim().slice(0, 40) || 'Musician'
-            if (exists(id) && !canOpen(id, name)) return ws.close(4003, 'Unavailable')
+            if (visualID(id) || (exists(id) && !canOpen(id, name))) return ws.close(4003, 'Unavailable')
             pending = msg.pending
             if (!rooms.has(id)) {
               if (rooms.size >= 16) {

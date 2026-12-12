@@ -635,7 +635,7 @@ function SoundBrowser({ s }: S) {
                 stop()
                 setDrag((studio, lane, pos) => {
                   insert(studio, e, sync, 'lane', pos, lane).catch((err) => studio.tell(err.message))
-                })
+                }, e)
                 ev.dataTransfer.effectAllowed = 'copy'
                 ev.dataTransfer.setData('application/x-forma', e.id)
               }}

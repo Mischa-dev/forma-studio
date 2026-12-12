@@ -1,0 +1,170 @@
+import { home } from './home'
+import { musicCover, previewBlob, sendPreview } from './suite/covers'
+import { lazy, Suspense, useEffect } from 'react'
+import { useStudio } from './studio'
+import Header from './Header'
+import Arrangement from './Arrangement'
+import Dock from './Dock'
+import Assistant from './AssistantPanel'
+import './dock.css'
+import './compact.css'
+import './musicBridge.css'
+const Rides = lazy(() => import('./rides/Panel'))
+const Orbit = lazy(() => import('./orbit/Editor'))
+const MusicReview = lazy(() => import('./review/Music'))
+const TrackImport = lazy(() => import('./TrackImport'))
+const MusicRepair = lazy(() => import('./repair/Bridge').then((m) => ({ default: m.MusicRepair })))
+const Release = lazy(() => import('./release/Release'))
+const MusicBridge = lazy(() => import('./MusicBridge'))
+const MidiPanel = lazy(() => import('./MidiPanel'))
+const Harmony = lazy(() => import('./ChordEditor'))
+const TempoEditor = lazy(() => import('./TempoEditor'))
+const Picture = lazy(() => import('./Picture'))
+const Dialogs = lazy(() => import('./Dialogs'))
+const SoundBrowser = lazy(() => import('./SoundBrowser'))
+export default function Music() {
+  const s = useStudio()
+  useEffect(() => {
+    const id = home.hosted
+      ? s.status === 'Live'
+        ? s.room
+        : ''
+      : !s.room && s.saved === 'Saved'
+        ? s.deviceId
+        : ''
+    if (!s.ready || !id || s.loadError) return
+    let live = true
+    const timer = window.setTimeout(() => {
+      const art = musicCover(s.project)
+      if (art)
+        void previewBlob(art)
+          .then((file) => (live ? sendPreview(id, 'auto', file) : undefined))
+          .catch(() => {})
+    }, 450)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [s.project, s.status, s.room, s.ready, s.saved, s.deviceId, s.loadError])
+  if (s.loadError)
+    return (
+      <div className="overlay">
+        <div className="dialog">
+          <h2>Unable to open song</h2>
+          <p>{s.loadError}</p>
+          <button className="primary" onClick={() => location.assign('/')}>
+            Studio home
+          </button>
+        </div>
+      </div>
+    )
+  if (!s.ready)
+    return (
+      <div className="overlay">
+        <div className="busy">Opening Music…</div>
+      </div>
+    )
+  return (
+    <div
+      className="shell"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault()
+        const file = e.dataTransfer.files[0]
+        if (file) s.importFile(file)
+      }}
+    >
+      <Header s={s} />
+      <main>
+        <div className="workspace">
+          <Arrangement s={s} />
+          <Dock s={s} />
+        </div>
+        <Assistant s={s} />
+        {s.monitor && (
+          <Suspense fallback={<aside className="assistant" />}>
+            <Picture s={s} />
+          </Suspense>
+        )}
+        {s.sounds && (
+          <Suspense fallback={<aside className="assistant" />}>
+            <SoundBrowser s={s} />
+          </Suspense>
+        )}
+      </main>
+      <input
+        type="file"
+        hidden
+        ref={s.fileInput}
+        accept=".mid,.midi,.musicxml,.xml,.mxl,.json,.forma,audio/*"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) s.importFile(file)
+          e.target.value = ''
+        }}
+      />
+      {s.dialog && (
+        <Suspense fallback={null}>
+          {s.dialog === 'rides' ? (
+            <Rides s={s} />
+          ) : s.dialog === 'orbit' ? (
+            <Orbit key={s.track.id} s={s} />
+          ) : s.dialog === 'review' ? (
+            <MusicReview s={s} />
+          ) : s.dialog === 'copyTracks' ? (
+            <TrackImport s={s} />
+          ) : s.dialog === 'repair' ? (
+            <MusicRepair s={s} />
+          ) : s.dialog === 'release' ? (
+            <Release
+              current={{
+                music: s.project,
+                id: home.hosted
+                  ? s.status === 'Live'
+                    ? s.room
+                    : undefined
+                  : s.room
+                    ? undefined
+                    : s.deviceId,
+              }}
+              navigate={s.navigate}
+              close={() => s.show('')}
+            />
+          ) : s.dialog === 'midi' ? (
+            <MidiPanel s={s} />
+          ) : s.dialog === 'harmony' ? (
+            <Harmony s={s} />
+          ) : s.dialog === 'tempoMap' ? (
+            <TempoEditor s={s} />
+          ) : ['find', 'linkVideo', 'transfer', 'shelf', 'send'].includes(s.dialog) ? (
+            <MusicBridge key={s.dialog} s={s} />
+          ) : (
+            <Dialogs key={s.dialog} s={s} />
+          )}
+        </Suspense>
+      )}
+      {s.toast && (
+        <div className="toast" role="status">
+          {s.toast}
+        </div>
+      )}
+      {home.hosted && s.room && s.status === 'Connecting' && (
+        <div className="overlay">
+          <div className="busy">Connecting to studio…</div>
+        </div>
+      )}
+      {s.busy && (
+        <div className="overlay">
+          <div className="busy">
+            {s.busy}
+            {s.cancelExport && (
+              <button className="inline" style={{ marginLeft: 18 }} onClick={s.cancelExport}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,14 +1,25 @@
-# Forma Studio 3
+# Forma Studio 4
+
+Make a song, design its cover, cut a video and plan the shoot in one browser studio. [Follow the four-workspace walkthrough](SUITE.md) or choose **Release kit** on the home screen to create three connected projects from your track.
+
+| Workspace | Try this |
+| --- | --- |
+| Music | Record a MIDI part, arrange chords and tempo changes, automate a mix, print a score or export stems |
+| Photo | Develop a RAW file, mask a subject, add vector artwork and lay out cover type |
+| Video | Cut to the beat, draw animation curves, track a mask, mix dialogue and time captions |
+| Boards | Gather references, record ideas, storyboard to music and assign shots with due dates |
+
+Use **Ctrl / Cmd + K** to find a command. Use the Forma menu to switch workspaces.
 
 **Hosting on Red Hat?** Follow [the website setup guide](RED-HAT.md) for accounts, persistent shared projects, HTTPS and model API access. The temporary sessions described below apply when FORMA_DATA is unset.
 
-Forma is a browser music studio for writing, recording and arranging songs together. The instruments and effects run on your computer. You can make music and host a shared session without buying a subscription or providing an API key.
+Playback, editing and export run on each person's device. The host stores shared projects, checks access and relays edits. You can run the suite without a subscription or an API key.
 
 **Using the download?** Unzip it and open START-HERE.txt. Only the host computer needs [Node.js 24](https://nodejs.org/en/download). Run the launcher or type `node studio.mjs` in the extracted folder, then open [Forma in Chrome or Edge](http://localhost:3000).
 
 ## Start here
 
-Try the playable synth on the homepage, then choose **Open studio**. In hosted mode, sign in or create an account with your private studio code. Choose an accent color on the homepage or in the project menu. The choice stays on this browser.
+Try the playable synth on the homepage, then choose **Music**. In hosted mode, sign in or create an account with your private studio code. Choose an accent color on the homepage or in the project menu. The choice stays on this browser.
 
 [Studio guide](STUDIO.md) covers the new sound browser, song templates, sampler, live grid, markers, recording and mixing. Open **New project → Start with** and try **Candy Circuit** for hyperpop or **Front Porch** for acoustic music.
 
@@ -53,14 +64,14 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, [444 original M
 | Volume automation | Select the line with points. Click to add, drag to adjust and right-click to remove |
 | In-app guide | ? |
 
-**Project versions** are snapshots stored on the current device. Opening another song from a solo session also keeps an automatic snapshot. The current solo draft is saved in browser storage. Clearing site data removes those copies. Shared sessions use server memory and expire after everyone disconnects. Keep a downloaded project for anything you care about.
+**Project versions** are snapshots stored on the current device. Opening another song from a solo session also keeps an automatic snapshot. The current solo draft is saved in browser storage. Clearing site data removes those copies. Temporary music sessions use server memory and expire after everyone disconnects. Hosted songs persist on the server. Keep a downloaded project for anything you care about.
 
 ## Scope and limits
 
 - Instruments use synthesis, the compact FluidR3 GM sample set or your sampler sources. Pitch correction works best on one clear voice at a time. Forma does not load desktop AU or VST plugins.
-- One global tempo and quarter-note meter per project. MIDI import uses the first tempo and meter. MIDI export omits audio. Audio import depends on browser codecs. Stereo WAV export supports 44.1 or 48 kHz with 16-bit or 24-bit PCM or 32-bit float. The 20-minute export limit includes tails. Stems use 44.1 kHz and 16-bit PCM. Stem ZIPs can contain up to 512 MiB of uncompressed audio. Monitor mutes and solos are ignored on stems, and clip mutes are preserved.
-- Project files are limited to 200 MiB. Shared sessions accept up to 32 MiB of distinct encoded audio plus 15 MiB of metadata. Audio takes are sent after recording ends. Follow playback relays transport controls. Network delay and browser scheduling can affect timing.
-- The built-in [assistant](ASSISTANT.md) interprets supported English requests and produces editable patterns. An optional local Ollama model can interpret broader prompts. The assistant uses project data and cannot hear a recording. A separate MCP server exposes editing tools to a trusted client.
+- The Music tempo map supports ramps and meter changes. Standard MIDI export approximates ramps with tempo events and omits audio. Audio import depends on browser codecs. Stereo WAV export supports 44.1 or 48 kHz with 16-bit or 24-bit PCM or 32-bit float. The 20-minute export limit includes tails. Stem ZIPs use the selected format and can contain up to 512 MiB of uncompressed audio. Dry and processed track stems ignore mixer mutes and solos. Group and return stems respect them.
+- Music project files are limited to 200 MiB. Shared sessions accept up to 32 MiB of distinct encoded audio plus 15 MiB of metadata. Audio takes are sent after recording ends. Follow playback relays transport controls. Network delay and browser scheduling can affect timing.
+- The built-in [assistant](ASSISTANT.md) interprets supported English requests and produces editable patterns. Optional Ollama and hosted model providers can interpret broader prompts. The assistant uses project data and cannot hear a recording. A separate MCP server exposes editing tools to a trusted client.
 - The desktop layout provides the full editing controls. Compact screens support touch keys, scrolling, editing and playback. Hardware permissions generally require HTTPS or localhost.
 
 ## Working from source
@@ -73,7 +84,11 @@ If you extracted the source ZIP, run `node restore-public.mjs` inside Forma-sour
 | `npm run build` | Check TypeScript and build the client |
 | `npm start` | Serve the production build |
 | `npm test` | Test the engine, assistant, formats, collaboration and MCP |
-| `npm run test:studio` | Build and run the Chromium studio, library and recording workflows on port 34678 |
+| `npm run test:studio` | Build and run the Chromium suite, including temporary hosted servers and two-user workflows |
 | `npm run release` | Build the portable ZIP including source and licenses |
+
+The browser tests use Chromium, FFmpeg and ffprobe. For a subset after building, run `node scripts/studio-tests.mjs motion planner`. To include real local transcription, run `npm run speech -- base` **after** building, then `FORMA_TEST_SPEECH=1 node scripts/studio-tests.mjs` with an FFmpeg build that includes Flite. Vite clears dist on each rebuild.
+
+Only the portable release step fetches additional upstream source archives from GitHub. It verifies the pinned SHA-256 digests in `scripts/upstream.mjs`. To reuse the files in an extracted release, set `FORMA_SOURCES` to the absolute path of its `Source/Upstream` folder. See [source and license notes](third-party/SOURCES.txt).
 
 Set `CHROMIUM_PATH` if Chromium is installed somewhere other than /usr/bin/chromium. See [HOSTING.md](HOSTING.md) for network and Quick Tunnel options and [ASSISTANT.md](ASSISTANT.md) for example prompts and MCP configuration.

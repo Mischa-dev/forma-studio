@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect } from 'react'
-import { ArrowUpRight, AudioLines, Users, WandSparkles, Minus, Plus, Check } from 'lucide-react'
+import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { Disc3, ArrowUpRight, AudioLines, Minus, Plus, Check } from 'lucide-react'
 import { home } from './home'
+import { Tiles, LocalProjects, Credits } from './suite/Workspaces'
 import { SignIn } from './House'
 
 const tones = { Lime: '#c0fa69', Sky: '#80d6ff', Iris: '#beacff', Rose: '#ffa1be', Mango: '#ffac6c' }
@@ -182,16 +183,27 @@ function Synth() {
     </div>
   )
 }
+const Release = lazy(() => import('./release/Release'))
 export function Landing() {
+  const [release, showRelease] = useState(false)
   const locked = home.hosted && !home.user
   return (
-    <div className="landing">
+    <div className={'landing creative' + (locked ? ' locked' : '')}>
       <div className="front">
         <nav>
           <b>
             <i className="logomark" />
             Forma
           </b>
+          <span className="suite-edition">Creative suite</span>
+          {!locked && (
+            <button
+              className="s-my-projects"
+              onClick={() => document.getElementById('recent')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              My projects
+            </button>
+          )}
           <Palette />
         </nav>
         <section className="lead">
@@ -201,16 +213,16 @@ export function Landing() {
             ) : (
               <>
                 <small>
-                  <i /> BROWSER STUDIO
+                  <i /> IN YOUR BROWSER
                 </small>
                 <h1>
-                  Make music.
+                  Create.
                   <br />
                   <em>Together.</em>
                 </h1>
                 <p>
-                  Record, arrange and mix in your browser. Share a session and build a song together, wherever
-                  you are.
+                  Make the music, design the cover and cut the video. One shared studio, from the first idea
+                  to the final mix.
                 </p>
                 <button
                   className="primary launch"
@@ -223,23 +235,25 @@ export function Landing() {
           </div>
           <Synth />
         </section>
-        <section className="details">
-          <div>
-            <AudioLines />
-            <h3>Record & arrange</h3>Plug in a MIDI keyboard, record a vocal or start with a loop from the
-            sound library.
+        <section className="s-hub">
+          <div className="s-home-line">
+            <h2>Workspaces</h2>
+            {!locked && (
+              <button type="button" className="s-release-link" onClick={() => showRelease(true)}>
+                <Disc3 size={15} />
+                Release kit <ArrowUpRight size={13} />
+              </button>
+            )}
           </div>
-          <div>
-            <Users />
-            <h3>Work in sync</h3>Edit the same timeline, follow playback and hear each other’s notes in real
-            time.
-          </div>
-          <div>
-            <WandSparkles />
-            <h3>Ask Forma</h3>Select a clip and describe an edit. Try a new key, a bass line or a different
-            mix.
-          </div>
+          <Tiles locked={locked} />
         </section>
+        {!locked && <LocalProjects key={Number(release)} />}
+        <Credits />
+        {release && (
+          <Suspense fallback={null}>
+            <Release close={() => showRelease(false)} />
+          </Suspense>
+        )}
       </div>
     </div>
   )

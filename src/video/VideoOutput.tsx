@@ -1,0 +1,298 @@
+import { useState } from 'react'
+import { projects } from '../suite/links'
+import { Download, HardDrive, ArrowUpRight, Music, Clapperboard, Image, PanelsTopLeft } from 'lucide-react'
+import { type DeskProps } from './TimelineView'
+import { type Workspace, getTime, timecode, sizeText, errorText } from '../suite/model'
+import { download, mini, encode, safeFilename } from '../suite/media'
+import { Help, Slider, Num, Select, Tabs } from '../suite/widgets'
+import { passOn } from '../suite/ImageOutput'
+import { masterWav } from '../mastering'
+import { subtitles, formats as textFormats, mime, type TextFormat } from './timedText'
+import { mix, audioInRange } from './mix'
+import type { OutputConfig } from './encode'
+
+const formats = ['MP4', 'WebM', 'WAV', 'Frame', 'SRT'] as const
+const resolutions = ['Source', '2160p', '1080p', '720p', '540p', '360p'] as const
+export default function VideoOutput({ desk, send = false }: { send?: boolean } & DeskProps) {
+  const { w, player: p, d } = desk
+  const [format, choose] = useState<(typeof formats)[number]>('MP4')
+  const [subFormat, chooseText] = useState<TextFormat>('SRT')
+  const [resolution, scale] = useState<(typeof resolutions)[number]>('Source'),
+    [rate, fps] = useState(d.fps)
+  const [mbps, setQuality] = useState(Math.max(4, Math.round((d.width * d.height * d.fps) / 6e6)))
+  const [audio, sound] = useState(true),
+    [bits, precision] = useState('24')
+  const [range, setRange] = useState<'Entire movie' | 'In to out'>(
+    p.snapshot().to || p.snapshot().from ? 'In to out' : 'Entire movie',
+  )
+  const [error, warn] = useState('')
+  const [start, stop] = p.range
+  const [a, b] = range === 'Entire movie' ? [0, getTime(d)] : [start, stop]
+  const hasSound = audioInRange(d, a, b).length > 0
+  function dimensions(res: string) {
+    const k = res === 'Source' ? 1 : parseInt(res, 10) / Math.min(d.width, d.height)
+    return {
+      width: Math.max(2, Math.round((d.width * k) / 2) * 2),
+      height: Math.max(2, Math.round((d.height * k) / 2) * 2),
+    }
+  }
+  const { width, height } = dimensions(resolution)
+  const movie = format === 'MP4' || format === 'WebM'
+  const size = movie
+    ? ((mbps * 1e6) / 8 + (hasSound && audio ? 24000 : 0)) * (b - a)
+    : format === 'WAV'
+      ? (48000 * (b - a) * 2 * Number(bits)) / 8
+      : 0
+  const name = safeFilename(d.name)
+  const isEmpty = getTime(d) <= 0
+  async function process(out: 'download' | 'shelf' | 'sound' | 'photo' | 'board' | 'score') {
+    const target: Workspace | undefined =
+      out === 'photo' || out === 'board' ? out : out === 'score' || out === 'sound' ? 'studio' : undefined
+    const type =
+      out === 'score'
+        ? 'MP4'
+        : out === 'photo' || out === 'board'
+          ? 'Frame'
+          : out === 'sound'
+            ? 'WAV'
+            : format
+    warn('')
+    const ctrl = new AbortController()
+    w.abort = ctrl
+    const ok = await w.s.task('Preparing ' + type + '…', async () => {
+      try {
+        let file: Blob, filename: string, thumb: string | undefined
+        if (type === 'WAV') {
+          w.s.setBusy('Mixing 48 kHz stereo…')
+          const buffer = await mix(w.media, d, a, b - a, ctrl.signal)
+          file = await masterWav(buffer, { bits: Number(bits) as 16 | 24 | 32 })
+          filename = name + '.wav'
+        } else if (type === 'Frame') {
+          const c = await (await import('./encode')).still(w.media, d, desk.time)
+          file = await encode(c)
+          thumb = mini(c, c.width, c.height)
+          filename = name + ' ' + timecode(desk.time, d.fps).replaceAll(':', '-') + '.png'
+        } else if (type === 'SRT') {
+          const srt = subtitles(d, subFormat)
+          if (!srt) throw Error('Add captions to export a subtitle file.')
+          file = new Blob([srt], { type: mime[subFormat] })
+          filename = name + '.' + subFormat.toLowerCase()
+        } else {
+          const proxy = out === 'score'
+          const cfg: OutputConfig = {
+            ...dimensions(proxy ? '540p' : resolution),
+            audio: audio && hasSound,
+            format: type,
+            mbps: proxy ? 3 : mbps,
+            fps: proxy ? Math.min(30, d.fps) : rate,
+            from: a,
+            to: b,
+          }
+          const { encodeMovie } = await import('./encode')
+          const result = await encodeMovie(w.media, d, cfg, ctrl.signal, (percent, text) =>
+            w.s.setBusy(Math.floor(percent * 100) + '%  ·  ' + text),
+          )
+          file = result.blob
+          thumb = result.thumb
+          filename = name + (proxy ? ' · Reference' : '') + '.' + type.toLowerCase()
+        }
+        ctrl.signal.throwIfAborted()
+        if (out === 'download') download(file, filename)
+        else {
+          let sourceVideo
+          if (out === 'score' && a === 0 && b === getTime(d)) {
+            if (w.s.dirty) await w.s.flush()
+            if (w.s.revision > 0 && w.d === d) {
+              const row = (await projects()).find((r) => r.id === w.s.id)
+              if (row && w.d === d) sourceVideo = { id: row.id, version: row.version }
+            }
+          }
+          await passOn(
+            w,
+            file,
+            filename,
+            thumb,
+            target,
+            d.bpm,
+            out === 'score' || out === 'sound'
+              ? {
+                  sourceVideo,
+                  fps: d.fps,
+                  cues: d.markers
+                    .filter((m) => m.at >= a && m.at < b)
+                    .map((m) => ({ name: m.name, color: m.color, at: m.at - a })),
+                  seconds: b - a,
+                }
+              : undefined,
+          )
+        }
+        return true
+      } catch (e) {
+        warn(ctrl.signal.aborted ? 'Export cancelled.' : errorText(e))
+        return false
+      } finally {
+        w.abort = undefined
+      }
+    })
+    if (ok) {
+      w.close()
+      w.s.tell(out === 'shelf' ? 'Added to the media shelf' : 'Rendered ' + type)
+    }
+  }
+  if (isEmpty) return <Help>Add a clip to the timeline to export a movie.</Help>
+  const clipRange = (
+    <>
+      {(start > 0 || stop < getTime(d)) && (
+        <Tabs options={['Entire movie', 'In to out']} value={range} set={setRange} label="Export range" />
+      )}
+      <div className="vo-line">
+        <span>
+          {timecode(a, d.fps)} — {timecode(b, d.fps)}
+        </span>
+        <span>{timecode(b - a, d.fps)}</span>
+      </div>
+    </>
+  )
+  return (
+    <>
+      <div className="s-preview">
+        <img src={p.canvas?.toDataURL('image/webp', 0.75)} alt="Sequence preview" />
+      </div>
+      {send ? (
+        <>
+          {clipRange}
+          <Help>Save a local copy on the media shelf and open it in another workspace.</Help>
+          <button className="s-action" onClick={() => process('score')}>
+            <Clapperboard size={16} /> Score this movie in Music <ArrowUpRight size={14} />
+          </button>
+          <button className="s-secondary" disabled={!hasSound} onClick={() => process('sound')}>
+            <Music size={16} /> Open soundtrack in Music
+          </button>
+          <div className="s-grid2">
+            <button className="s-secondary" onClick={() => process('photo')}>
+              <Image size={15} /> Frame to Photo
+            </button>
+            <button className="s-secondary" onClick={() => process('board')}>
+              <PanelsTopLeft size={15} /> Frame to Boards
+            </button>
+          </div>
+          <Help>
+            Scoring uses a 540p MP4 reference at the sequence tempo. Sending an entire saved movie also links
+            the original for later updates. Still frames use the playhead position at full resolution.
+          </Help>
+        </>
+      ) : (
+        <>
+          <Tabs value={format} options={formats} set={choose} label="Format" />
+          {format !== 'Frame' && format !== 'SRT' && clipRange}
+          {movie && (
+            <>
+              <Select
+                label="Frame size"
+                value={resolution}
+                set={scale}
+                values={resolutions}
+                format={(res) => {
+                  const n = dimensions(res)
+                  return res + ' · ' + n.width + ' × ' + n.height
+                }}
+              />
+              <div className="s-grid2">
+                <Num
+                  label="Frame rate"
+                  value={rate}
+                  min={1}
+                  max={120}
+                  step={1}
+                  unit="fps"
+                  set={(v) => fps(Math.round(v))}
+                />
+                <label className="vo-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={audio && hasSound}
+                    onChange={(e) => sound(e.target.checked)}
+                    disabled={!hasSound}
+                  />{' '}
+                  Include audio
+                </label>
+              </div>
+              <Slider
+                label="Video bitrate"
+                min={1}
+                max={100}
+                value={mbps}
+                unit="Mbps"
+                set={setQuality}
+                reset={10}
+              />
+              <Help>
+                {format === 'MP4' ? 'H.264 · AAC' : 'VP9 or VP8 · Opus'} · {width} × {height}. Encoding runs
+                in this browser. Keep this tab open.
+              </Help>
+            </>
+          )}
+          {format === 'WAV' && (
+            <Select
+              label="Stereo · 48 kHz"
+              values={['16', '24', '32']}
+              value={bits}
+              set={precision}
+              format={(v) => v + (v === '32' ? ' bit float' : ' bit PCM')}
+            />
+          )}
+          {format === 'Frame' && (
+            <Help>
+              PNG still at {timecode(desk.time, d.fps)} · {d.width} × {d.height} pixels.
+            </Help>
+          )}
+          {format === 'SRT' && (
+            <>
+              <Select
+                label="Caption file"
+                values={textFormats}
+                value={subFormat}
+                set={chooseText}
+                format={(v) =>
+                  ({
+                    SRT: 'SubRip · SRT',
+                    VTT: 'WebVTT · VTT',
+                    LRC: 'Synced lyrics · LRC',
+                    TXT: 'Plain text · TXT',
+                  })[v]
+                }
+              />
+              <Help>Export visible captions. WebVTT and LRC include word timing when available.</Help>
+            </>
+          )}
+          {!!size && (
+            <div className="vo-line">
+              <span>Estimated size</span>
+              <strong>{sizeText(size)}</strong>
+            </div>
+          )}
+          <div className="s-strip">
+            {format !== 'SRT' && (
+              <button
+                className="s-secondary"
+                onClick={() => process('shelf')}
+                disabled={format === 'WAV' && !hasSound}
+              >
+                <HardDrive size={15} /> Add to shelf
+              </button>
+            )}
+            <button
+              className="s-action grow"
+              onClick={() => process('download')}
+              disabled={format === 'WAV' && !hasSound}
+            >
+              <Download size={16} />
+              Export {format === 'SRT' ? subFormat : format}
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}

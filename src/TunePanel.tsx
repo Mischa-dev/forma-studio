@@ -1,9 +1,12 @@
+import { timing, meter } from './conductor'
+import { sourceMap } from './tempoEdits'
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { ArrowDown, ArrowUp, Headphones, Minus, Play, Plus, Power, RotateCcw, Square, X } from 'lucide-react'
 import { type S, Btn, css } from './ui'
 import { useBeat } from './studio'
 import { clamp, noteName, type Clip } from './model'
 import { drag } from './utils'
+import { repaired } from './repair/cache'
 import { sourceBuffer, prepareClip } from './audioBuffers'
 import { pitchAnalysis } from './tuneCache'
 import {
@@ -158,7 +161,8 @@ function TuneGraph({
   }, [])
   const { notes, adjusted } = useMemo(() => tuningPlan(analysis, settings), [settings, analysis])
   const offset = clip.offset ?? 0
-  const length = (clip.duration * 60) / (clip.sourceBpm ?? s.project.bpm)
+  const original = sourceMap(clip, s.project.bpm),
+    length = original.seconds(clip.duration)
   const visible = notes.filter((n) => n.start < offset + length && n.end > offset)
   const chosen = visible.find((n) => n.start === selected)
   const { pitch, hop } = analysis
@@ -186,8 +190,14 @@ function TuneGraph({
   low -= pad
   const rows = high - low + 1
   const rowHeight = height / rows
-  const barStep = s.project.beats * Math.max(1, Math.ceil(clip.duration / s.project.beats / 64))
-  const x = (time: number) => (clip.reverse ? 1 - (time - offset) / length : (time - offset) / length)
+  const grid = meter(s.project),
+    bar = grid.bar(clip.start),
+    bars = grid.barsAt(clip.start + clip.duration) - bar
+  const barStep = Math.max(1, Math.ceil(bars / 64))
+  const x = (time: number) => {
+    const n = original.beat(time - offset) / clip.duration
+    return clip.reverse ? 1 - n : n
+  }
   const y = (v: number) => (high - v + 0.5) / rows
   const pct = (value: number) => value * 100 + '%'
   function path(data: Float32Array) {
@@ -276,8 +286,12 @@ function TuneGraph({
                 style={{ top: pct(i / rows), height: pct(1 / rows) }}
               />
             ))}
-            {Array.from({ length: Math.ceil(clip.duration / barStep) }, (_, i) => (
-              <div key={i} className="tune-bar" style={{ left: pct((i * barStep) / clip.duration) }} />
+            {Array.from({ length: Math.ceil(bars / barStep) }, (_, i) => (
+              <div
+                key={i}
+                className="tune-bar"
+                style={{ left: pct((grid.start(bar + i * barStep) - clip.start) / clip.duration) }}
+              />
             ))}
             {visible.map((note) => {
               const active = selected === note.start
@@ -300,7 +314,7 @@ function TuneGraph({
                   className={'tune-note' + (active ? ' chosen' : '') + (note.manual ? ' fixed' : '')}
                   style={{
                     left: pct(Math.min(x(note.start), x(note.end))),
-                    width: pct((note.end - note.start) / length),
+                    width: pct(Math.abs(x(note.end) - x(note.start))),
                     top: pct(y(v)),
                     height: Math.max(7, Math.min(24, rowHeight * 0.95)),
                   }}
@@ -417,6 +431,7 @@ function TuneEditor({ s }: S) {
     setAnalysis(undefined)
     setError('')
     sourceBuffer(new OfflineAudioContext(1, 1, 44100), audio)
+      .then((raw) => repaired(raw, clip.repair))
       .then(pitchAnalysis)
       .then((value) => {
         if (!canceled) setAnalysis(value)
@@ -427,7 +442,7 @@ function TuneEditor({ s }: S) {
     return () => {
       canceled = true
     }
-  }, [clip?.audio])
+  }, [clip?.audio, clip?.repair])
   useEffect(
     () => () => {
       void context.current?.close()
@@ -440,7 +455,18 @@ function TuneEditor({ s }: S) {
   }, [s.playing, s.recording])
   useEffect(() => {
     stop()
-  }, [clip?.audio, clip?.duration, clip?.pitch, clip?.reverse, clip?.offset, s.project.bpm, settings])
+  }, [
+    clip?.audio,
+    clip?.repair,
+    clip?.duration,
+    clip?.pitch,
+    clip?.reverse,
+    clip?.offset,
+    clip?.start,
+    s.project.bpm,
+    s.project.tempos,
+    settings,
+  ])
   async function listen(next: Mode) {
     stop()
     if (!clip || mode === next || s.recording) return
@@ -450,19 +476,24 @@ function TuneEditor({ s }: S) {
     setMode(next)
     try {
       await ctx.resume()
-      const { buffer, rate, stretch } = await prepareClip(
+      const prepared = await prepareClip(
         ctx,
         { ...clip, tuning: next === 'Tuned' ? settings : undefined },
-        s.project.bpm,
+        s.project,
       )
+      const { buffer, rate, stretch } = prepared
       if (context.current !== ctx) return
       const voice = ctx.createBufferSource(),
         gain = ctx.createGain()
       voice.buffer = buffer
       voice.playbackRate.value = rate
-      const length = (clip.duration * 60) / s.project.bpm
-      let start = (clip.offset ?? 0) * stretch
-      if (clip.reverse) start = Math.max(0, buffer.duration - start - length * rate)
+      const map = timing(s.project),
+        origin = clip.start,
+        size = clip.duration,
+        length = map.span(origin, origin + size)
+      let start = 'region' in prepared ? 0 : (clip.offset ?? 0) * stretch
+      if (clip.reverse && !('region' in prepared))
+        start = Math.max(0, buffer.duration - start - length * rate)
       const duration = Math.min(length, (buffer.duration - start) / rate)
       if (duration <= 0) throw new Error('No audio in this selection.')
       const at = ctx.currentTime
@@ -479,7 +510,8 @@ function TuneEditor({ s }: S) {
       function tick() {
         if (context.current !== ctx) return
         if (cursor.current)
-          cursor.current.style.left = clamp(((ctx.currentTime - at) / length) * 100, 0, 100) + '%'
+          cursor.current.style.left =
+            clamp((100 * (map.advance(origin, ctx.currentTime - at) - origin)) / size, 0, 100) + '%'
         requestAnimationFrame(tick)
       }
       tick()

@@ -95,3 +95,28 @@ Start with read-only access. Ask your client to inspect the project and suggest 
 MCP times use quarter-note beats starting at zero. A note start is relative to its clip. MIDI pitches range from 0 to 127. Velocity and volume range from 0 to 1. Pan ranges from −1 for full left to 1 for full right.
 
 The search tool reads the local catalog. Every other tool joins the room, reads its project, waits for any edits to be acknowledged, and disconnects. The MCP process receives the project including embedded audio during sync. The tools expose metadata and MIDI notes to the client. Use a trusted client and machine. If a call times out, check the project before repeating it to avoid duplicating an edit.
+
+## Photo, Video and Boards
+
+Open **Ask Forma** with **Ctrl / Cmd + J**. Select a layer, clip or card for context. Local commands work without a model. Try “Crop to a square”, “Use Snap easing for scale”, “Build a 4 shot storyboard” or “Assign task 2 to Sam due 2030-02-21”. Compare the preview and the proposed steps. Applying the group creates one undo step.
+
+For broader requests choose a configured provider or Ollama. See [host configuration](RED-HAT.md). The model gets your prompt and a bounded outline of up to 48 items with the selection prioritized. The outline can include names, dimensions, colors, timing, marker labels and mix settings. **Include text from items and captions** opts in to excerpts. Keep identifying information out of names and prompts. The model cannot see pixels or listen to recordings. It proposes supported operations, with at most 24 per plan. It cannot publish, invite users or run system commands. Review its choices before applying them.
+
+### Visual project tools for MCP
+
+Use **File → Download project** in a visual workspace. In your MCP client's private server configuration, reuse the command and arguments from the Music example above and replace its environment with the following. Use absolute paths on the machine running the MCP process.
+
+```json
+{
+  "FORMA_VISUAL_INPUT": "/path/to/cover.forma.zip",
+  "FORMA_VISUAL_OUTPUT": "/path/to/cover-alternate.forma.zip"
+}
+```
+
+The input enables visual tools. The output must be a new filename. Omit it or use `FORMA_READ_ONLY=1` to inspect and preview only. Set `FORMA_VISUAL_TEXT=1` only if you want the client to receive excerpts of item text. The client may forward results to its model provider.
+
+1. Call `visual_outline` for numbered items. An optional `selection` array uses one-based numbers. For video, `time` is in seconds.
+2. Call `visual_preview` with a local `prompt` or a list of `actions`. Review the steps and resulting outline. Only the most recent preview can be saved.
+3. Call `visual_save_copy` with the returned `preview` ID. Reopen the new archive in Forma. A change to the original invalidates the preview. Saving never overwrites an existing file.
+
+The tools operate on this local archive. They have no live connection to your visual library. Keep media and both ZIPs private. The Music room settings are independent.

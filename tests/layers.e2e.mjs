@@ -1,0 +1,110 @@
+import { strict as assert } from 'node:assert'
+import { runHosted } from './hostedHarness.mjs'
+
+await runHosted(
+  36306,
+  async ({ client, post, click, text, label, home, library, shot, dimensions, saved, url, restart }) => {
+    const a = await client('north'),
+      b = await client('south')
+    const doc = async (p, id) => (await (await post(p, 'docs', { id, action: 'load' })).json()).doc
+    const finish = async () => {
+      await b.locator('dialog[open]').waitFor({ state: 'detached' })
+      await saved(b)
+    }
+    const id = (p) => p.url().split('=').pop()
+    await click(a, 'Open Photo')
+    await click(a, 'Noir')
+    await saved(a)
+    const source = id(a)
+    await a.locator('.suite>input[type=file]').setInputFiles(['public/art/board.png', 'public/art/photo.png'])
+    await a.locator('.s-layer').nth(11).waitFor()
+    await saved(a)
+    const photo = await doc(a, source)
+    const board = photo.sources.find((s) => s.name === 'board.png'),
+      unused = photo.sources.find((s) => s.name === 'photo.png')
+    const media = (id, s) => url + '/api/files/' + id + '/' + s.id
+    await click(b, 'New Video project')
+    await label(b, 'Project name').fill('Motion copy')
+    await click(b, 'Create project')
+    await saved(b)
+    const film = b.url(),
+      video = id(b)
+    await click(b, 'Project links')
+    await click(b, 'Copy layers')
+    await text(b, 'Save a project in Photo, Video or Boards to copy its layers here.').waitFor()
+    await click(b, 'Close')
+    await click(a, 'Share project')
+    await click(a, 'Share with south')
+    await text(a, 'Shared with south').waitFor()
+    await click(a, 'Close')
+    const upload = []
+    b.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('/api/files/')) upload.push(r.url())
+    })
+    await click(b, 'Project links')
+    await click(b, 'Copy layers')
+    await click(b, 'Copy Afterglow')
+    await click(b, 'Copy board.png')
+    await label(b, 'Start at').fill('2')
+    await label(b, 'Duration').fill('7')
+    await label(b, 'Duration').press('Enter')
+    await b.locator('.lr-compose img[alt="Selected artwork"]').waitFor()
+    await shot(b, 'copy-layers')
+    await b.setViewportSize({ width: 340, height: 730 })
+    assert.ok(await dimensions(b))
+    assert.ok(await b.locator('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await shot(b, 'copy-layers-phone')
+    await b.setViewportSize({ width: 1440, height: 900 })
+    await click(b, 'Copy selected layers')
+    await finish()
+    assert.deepEqual(upload, [], 'Originals should not be uploaded again.')
+    const copy = await doc(b, video)
+    assert.deepEqual(
+      copy.items.map((i) => i.type),
+      ['text', 'image'],
+    )
+    assert.equal(copy.sources.length, 1)
+    assert.equal(copy.items[0].start, 2)
+    assert.equal(copy.items[0].duration, 7)
+    assert.equal(copy.items[0].font, 'Bodoni Moda Variable')
+    assert.equal(copy.sources[0].project, undefined)
+    assert.ok(!JSON.stringify(copy).includes(source))
+    assert.equal((await a.request.get(media(video, board))).status(), 403)
+    assert.equal((await b.request.get(media(video, unused))).status(), 404)
+    await b.keyboard.press('Control+z')
+    await saved(b)
+    assert.equal((await doc(b, video)).items.length, 0)
+    await b.keyboard.press('Control+Shift+z')
+    await saved(b)
+    assert.equal((await doc(b, video)).items.length, 2)
+    await click(a, 'Share project')
+    await click(a, 'Stop sharing')
+    await text(a, 'Share with south').waitFor()
+    assert.equal((await b.request.get(media(source, board))).status(), 403)
+    assert.equal((await b.request.get(media(video, board))).status(), 200)
+    await home(b)
+    await click(b, 'New Boards project')
+    await label(b, 'Project name').fill('Artboard')
+    await click(b, 'Create project')
+    await saved(b)
+    const boardID = id(b)
+    await click(b, 'Project links')
+    await click(b, 'Copy layers')
+    await click(b, 'Copy Afterglow')
+    await click(b, 'Copy selected layers')
+    await finish()
+    const artwork = await doc(b, boardID)
+    assert.equal(artwork.items[0].type, 'text')
+    assert.equal(artwork.items[0].lane, undefined)
+    assert.equal(artwork.sources.length, 0)
+    await restart()
+    const fresh = await client('south', false)
+    await fresh.goto(film)
+    await fresh.locator('.vt-clip').first().waitFor()
+    assert.deepEqual((await library(fresh)).songs.map((q) => q.name).sort(), ['Artboard', 'Motion copy'])
+    assert.equal((await fresh.request.get(media(video, board))).status(), 200)
+    console.log(
+      'PASS · Editable project layers, original media reuse, account isolation, source revocation, Video → Boards and restart.',
+    )
+  },
+)

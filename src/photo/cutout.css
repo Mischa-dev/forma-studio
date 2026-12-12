@@ -1,0 +1,76 @@
+.ct-preview {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+.wr-work.ct-image {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+.ct-preview .wr-stage span {
+  pointer-events: none;
+}
+.ct-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ct-panel .s-grid2 .s-chip {
+  font-size: 12px;
+  height: 34px;
+}
+.ct-panel .s-chip[aria-pressed='true'] svg {
+  color: currentColor;
+}
+.ct-hud {
+  gap: 3px;
+}
+.ct-hud small,
+.ct-size {
+  font:
+    11px 'IBM Plex Mono',
+    monospace;
+  color: var(--muted, #adafb6);
+}
+.ct-toolbar .s-tabs {
+  width: min(340px, 60%);
+}
+@media (max-width: 700px) {
+  .ct-toolbar .s-tabs {
+    width: auto;
+    flex: 1;
+  }
+  .ct-toolbar .s-tabs button {
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+  .ct-toolbar .s-strip .s-btn {
+    padding: 0;
+    width: 24px;
+  }
+  .ct-size {
+    display: none;
+  }
+  .ct-panel {
+    gap: 8px;
+  }
+  .ct-preview .wr-stage {
+    height: min(31dvh, 300px);
+  }
+}
+@media (max-width: 405px) {
+  .ct-toolbar {
+    flex-wrap: wrap;
+  }
+  .ct-toolbar .grow {
+    display: none;
+  }
+  .ct-toolbar .s-tabs {
+    min-width: 100%;
+  }
+  .ct-toolbar .s-tabs button {
+    font-size: 11px;
+  }
+}

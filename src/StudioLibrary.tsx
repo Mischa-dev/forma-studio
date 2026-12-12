@@ -1,5 +1,8 @@
+import { Tiles, apps, appIcons, description, route, Credits } from './suite/Workspaces'
+import { type Workspace, names, accents, projectURL } from './suite/model'
+import { customCover, sendPreview, previewURL } from './suite/covers'
 import { Access, partner, type FolderInfo } from './Access'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, lazy, Suspense } from 'react'
 import {
   LockKeyhole,
   ArrowUpRight,
@@ -14,15 +17,36 @@ import {
   MessageSquare,
   Pencil,
   X,
+  CalendarDays,
   Clock3,
   Trash2,
+  Disc3,
   HardDrive,
+  LibraryBig,
+  FolderOpen,
+  Image,
+  Ellipsis,
+  LayoutGrid,
+  List,
+  Copy,
+  RotateCcw,
+  ImageUp,
+  ArrowDownWideNarrow,
+  Check,
+  Grid2X2,
   Link,
 } from 'lucide-react'
 import { home, request } from './home'
 import { Palette } from './Landing'
 import './library.css'
+const Agenda = lazy(() => import('./board/planner/Agenda'))
+const Release = lazy(() => import('./release/Release'))
+const HomeShelf = lazy(() => import('./suite/Shelf'))
 type Song = {
+  cover?: string
+  customCover?: number
+  kind: Workspace
+  dimensions?: string
   owner: string | null
   guest: string | null
   id: string
@@ -35,9 +59,10 @@ type Song = {
   editor: string
   pinned: number
   comments: number
+  unread?: number
 }
 type Data = { songs: Song[]; folders: FolderInfo[] }
-type Note = { seq: number; created: number; author: string; message: string }
+const ReviewPanel = lazy(() => import('./review/Panel'))
 const date = (n: number) =>
   new Date(n).toLocaleString(undefined, {
     month: 'short',
@@ -46,7 +71,7 @@ const date = (n: number) =>
     hour: 'numeric',
     minute: '2-digit',
   })
-const url = (id: string) => location.origin + '/?studio#room=' + id
+const url = (song: Song) => projectURL(song.kind || 'studio', song.id)
 function Art({ seed = 4 }: { seed?: number }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 480 240" preserveAspectRatio="xMidYMid slice">
@@ -67,6 +92,25 @@ function Art({ seed = 4 }: { seed?: number }) {
   )
 }
 export default function Library() {
+  const preference = 'forma:home-layout:' + home.user
+  const [cards, grid] = useState(() => {
+    try {
+      return localStorage.getItem(preference) !== 'rows'
+    } catch {
+      return true
+    }
+  })
+  const [order, sort] = useState('Recent')
+  function layout(cards: boolean) {
+    grid(cards)
+    try {
+      localStorage.setItem(preference, cards ? 'cards' : 'rows')
+    } catch {}
+  }
+  const [schedule, openPlan] = useState(false)
+  const [release, showRelease] = useState(false)
+  const [shelf, openShelf] = useState<number>()
+  const [kind, selectKind] = useState<Workspace | 'all'>('all')
   const [data, set] = useState<Data>({ songs: [], folders: [] })
   const [filter, choose] = useState(
       () => Number(new URLSearchParams(location.hash.slice(1)).get('folder')) || -1,
@@ -89,16 +133,29 @@ export default function Library() {
   const selected = data.songs.find((x) => x.id === panel)
   const current = data.folders.find((x) => x.id === filter)
   const accessSong = data.songs.find((x) => 'access-' + x.id === panel)
+  const info = data.songs.find((s) => 'info-' + s.id === panel)
   const managing = panel === 'folder-access' || panel.startsWith('access-')
   function shared(x: Song) {
     return x.owner !== home.user || x.guest || partner(data.folders.find((f) => f.id === x.folder))
   }
   const first = data.songs[0]
+  const include = (x: Song, n: number) =>
+    n === -1 ||
+    (n === -2 && x.pinned) ||
+    (n === -3 && shared(x)) ||
+    (n === -4 && !shared(x)) ||
+    x.folder === n
   const visible = data.songs.filter(
     (x) =>
-      (filter === -1 || (filter === -2 && x.pinned) || x.folder === filter) &&
-      x.name.toLowerCase().includes(query.trim().toLowerCase()),
+      include(x, filter) &&
+      (kind === 'all' || (x.kind || 'studio') === kind) &&
+      [x.name, x.editor || '', x.owner || '', names[x.kind], x.scale || '', x.bpm || '']
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   )
+  if (order === 'Name') visible.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+  if (order === 'Oldest') visible.reverse()
   async function refresh(change?: object) {
     const n = ++seq.current
     const result: Data = await request('library', change)
@@ -107,8 +164,8 @@ export default function Library() {
       loaded(true)
       if (
         panel &&
-        (selected || accessSong) &&
-        !result.songs.some((x) => x.id === (selected || accessSong)?.id)
+        (selected || accessSong || info) &&
+        !result.songs.some((x) => x.id === (selected || accessSong || info)?.id)
       )
         show('')
       if (filter > 0 && !result.folders.some((x) => x.id === filter)) select(-1)
@@ -145,6 +202,20 @@ export default function Library() {
       lock(false)
     }
   }
+  async function detailsTask(fn: () => Promise<void>) {
+    if (busy) return
+    warn('')
+    lock(true)
+    try {
+      await fn()
+      await refresh()
+      show('')
+    } catch (e) {
+      warn((e as Error).message)
+    } finally {
+      lock(false)
+    }
+  }
   function select(n: number) {
     choose(n)
     search('')
@@ -169,7 +240,11 @@ export default function Library() {
     </p>
   )
   const meta = (x: Song) =>
-    x.bpm ? [x.bpm + ' BPM', x.scale, x.tracks + ' tracks'].join('  ·  ') : 'Shared project'
+    x.dimensions
+      ? names[x.kind] + ' · ' + x.dimensions
+      : x.bpm
+        ? [x.bpm + ' BPM', x.scale, x.tracks + ' tracks'].join('  ·  ')
+        : 'Shared project'
   return (
     <div className="library">
       <div className="lib-inner">
@@ -197,30 +272,43 @@ export default function Library() {
         </nav>
         <section className="lib-heading">
           <h1>Studio home</h1>
-          <button className="secondary" onClick={() => location.assign('/?studio')}>
-            <HardDrive />
-            Local draft
+          <button className="secondary" onClick={() => openPlan(true)}>
+            <CalendarDays />
+            Schedule
           </button>
-          <button
-            className="primary"
-            onClick={() => location.assign('/?studio&new&folder=' + Math.max(0, filter))}
-          >
+          <button className="secondary" onClick={() => showRelease(true)}>
+            <Disc3 />
+            Release kit
+          </button>
+          <button className="secondary" onClick={() => openShelf(0)}>
+            <LibraryBig />
+            Media shelf
+          </button>
+          <button className="primary" onClick={() => open('new')}>
             <Plus />
             New project
           </button>
         </section>
+        <Tiles folder={Math.max(0, filter)} />
         {ended && <p role="status">This project is no longer available to your account.</p>}
         {!panel && notice}
         {ready && (
-          <section className="lib-hero">
-            <Art />
+          <section
+            className="lib-hero lib-continue"
+            style={{ '--hero-accent': accents[first?.kind || 'studio'] } as React.CSSProperties}
+          >
+            {first?.cover ? (
+              <img className="lib-banner" alt="" src={previewURL(first.id, first.cover)} />
+            ) : (
+              <Art />
+            )}
             <small>
               <Clock3 />
               {first ? 'LAST EDITED' : 'YOUR FIRST SESSION'}
             </small>
             <h2>{first?.name || 'Start with a sound'}</h2>
             <p>{first ? meta(first) : 'Try a private demo. Your changes save automatically.'}</p>
-            <button onClick={() => location.assign(first ? url(first.id) : '/?studio&demo')}>
+            <button onClick={() => location.assign(first ? url(first) : '/?studio&demo')}>
               {first ? 'Resume project' : 'Try Neon Drift'}
               <ArrowUpRight />
             </button>
@@ -240,11 +328,17 @@ export default function Library() {
               {[
                 { id: -1, title: 'All projects' },
                 { id: -2, title: 'My favorites' },
+                { id: -4, title: 'Private' },
+                { id: -3, title: 'Shared projects' },
                 ...data.folders,
                 { id: 0, title: 'Unfiled' },
               ].map((f) => (
                 <button aria-pressed={filter === f.id} key={f.id} onClick={() => select(f.id)}>
-                  {f.id === -2 ? (
+                  {f.id === -4 ? (
+                    <LockKeyhole />
+                  ) : f.id === -3 ? (
+                    <Users />
+                  ) : f.id === -2 ? (
                     <Star />
                   ) : 'owner' in f ? (
                     f.owner === home.user && !f.guest ? (
@@ -256,12 +350,7 @@ export default function Library() {
                     <Folder />
                   )}
                   <span>{f.title}</span>
-                  <small>
-                    {
-                      data.songs.filter((x) => f.id === -1 || (f.id === -2 && x.pinned) || x.folder === f.id)
-                        .length
-                    }
-                  </small>
+                  <small>{data.songs.filter((x) => include(x, f.id)).length}</small>
                 </button>
               ))}
             </div>
@@ -270,7 +359,15 @@ export default function Library() {
             <div>
               <h3>
                 {current?.title ||
-                  (filter === 0 ? 'Unfiled' : filter === -2 ? 'My favorites' : 'Recent projects')}
+                  (filter === 0
+                    ? 'Unfiled'
+                    : filter === -2
+                      ? 'My favorites'
+                      : filter === -3
+                        ? 'Shared projects'
+                        : filter === -4
+                          ? 'Private projects'
+                          : 'Recent projects')}
               </h3>
               {current && (
                 <>
@@ -285,12 +382,20 @@ export default function Library() {
                   <button title="Copy folder link" aria-label="Copy folder link" onClick={shareFolder}>
                     {copied === 'folder' ? 'Copied' : <Link />}
                   </button>
+                  <button
+                    aria-label="Folder media"
+                    className="lib-folder-files"
+                    title="Open the media shelf for this folder"
+                    onClick={() => openShelf(current.id)}
+                  >
+                    <Image /> Media{current.mediaCount ? ' · ' + current.mediaCount : ''}
+                  </button>
                   {current.owner === home.user && (
                     <>
                       <button aria-label="Rename folder" title="Rename folder" onClick={() => open('rename')}>
                         <Pencil />
                       </button>
-                      {!data.songs.some((x) => x.folder === filter) && (
+                      {!current.mediaCount && !data.songs.some((x) => x.folder === filter) && (
                         <button
                           title="Remove empty folder"
                           aria-label="Remove empty folder"
@@ -313,89 +418,151 @@ export default function Library() {
                 />
               </label>
             </div>
-            {visible.map((x) => (
-              <article key={x.id}>
-                <button className="lib-song" onClick={() => location.assign(url(x.id))}>
-                  <i
-                    style={{
-                      color: ['#bd9eff', '#f9a27a', '#83d4ff', '#ff9bb8', 'var(--lime)'][
-                        parseInt(x.id[0], 16) % 5
-                      ],
+            <nav className="lib-kinds" aria-label="Filter by workspace">
+              <button aria-pressed={kind === 'all'} onClick={() => selectKind('all')}>
+                All
+              </button>
+              {apps.map((a) => {
+                const Icon = appIcons[a]
+                return (
+                  <button key={a} aria-pressed={kind === a} onClick={() => selectKind(a)}>
+                    <Icon color={accents[a]} />
+                    {names[a]}
+                  </button>
+                )
+              })}
+              <div className="lib-view">
+                <label className="lib-sort">
+                  <ArrowDownWideNarrow />
+                  <select aria-label="Sort projects" value={order} onChange={(e) => sort(e.target.value)}>
+                    <option value="Recent">Recent</option>
+                    <option value="Name">A – Z</option>
+                    <option value="Oldest">Oldest</option>
+                  </select>
+                </label>
+                <button
+                  aria-pressed={cards}
+                  aria-label="Grid view"
+                  title="Grid view"
+                  onClick={() => layout(true)}
+                >
+                  <LayoutGrid />
+                </button>
+                <button
+                  aria-pressed={!cards}
+                  aria-label="List view"
+                  title="List view"
+                  onClick={() => layout(false)}
+                >
+                  <List />
+                </button>
+              </div>
+            </nav>
+            <section className={cards ? 'lib-cards' : 'lib-rows'} aria-label="Project results">
+              {visible.map((x) => (
+                <article key={x.id} style={{ '--kind': accents[x.kind] } as React.CSSProperties}>
+                  <button className="lib-song" onClick={() => location.assign(url(x))}>
+                    <i className={x.cover ? 'lib-preview' : 'lib-fallback'}>
+                      <img
+                        loading="lazy"
+                        src={x.cover ? previewURL(x.id, x.cover) : '/art/' + (x.kind || 'studio') + '.png'}
+                        alt=""
+                      />
+                      {cards && <b>{names[x.kind]}</b>}
+                    </i>
+                    <span>
+                      <strong>{x.name}</strong>
+                      <small>
+                        {!cards && names[x.kind || 'studio'] + ' · '}
+                        {x.editor || 'Studio'} ·{' '}
+                        {cards
+                          ? new Date(x.updated).toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })
+                          : date(x.updated)}
+                      </small>
+                    </span>
+                    <ChevronRight />
+                  </button>
+                  <select
+                    aria-label={'Folder for ' + x.name}
+                    disabled={busy || x.owner !== home.user}
+                    value={x.folder}
+                    onChange={(e) => {
+                      const id = +e.target.value
+                      const guest = partner(data.folders.find((f) => f.id === id))
+                      if (
+                        !guest ||
+                        guest === x.guest ||
+                        window.confirm('Move this project and share its media and notes with ' + guest + '?')
+                      )
+                        void update('move', x.id, id)
                     }}
                   >
-                    <Art seed={parseInt(x.id[1], 16)} />
-                  </i>
-                  <span>
-                    <strong>{x.name}</strong>
-                    <small>
-                      {x.editor || 'Studio'} · {date(x.updated)}
-                    </small>
-                  </span>
-                  <ChevronRight />
-                </button>
-                <select
-                  aria-label={'Folder for ' + x.name}
-                  disabled={busy || x.owner !== home.user}
-                  value={x.folder}
-                  onChange={(e) => {
-                    const id = +e.target.value
-                    const guest = partner(data.folders.find((f) => f.id === id))
-                    if (
-                      !guest ||
-                      guest === x.guest ||
-                      window.confirm('Move this project and share its audio and notes with ' + guest + '?')
-                    )
-                      void update('move', x.id, id)
-                  }}
-                >
-                  <option value={0}>Unfiled</option>
-                  {data.folders
-                    .filter((f) => f.owner || f.id === x.folder)
-                    .map((f) => (
-                      <option value={f.id} key={f.id}>
-                        {f.title}
-                        {partner(f) ? ' · Shared' : ''}
-                      </option>
-                    ))}
-                </select>
-                <button
-                  className={'access-button ' + (shared(x) ? 'shared' : '')}
-                  aria-label={'Access for ' + x.name}
-                  title={shared(x) ? 'Shared · Manage access' : 'Private · Manage access'}
-                  onClick={() => open('access-' + x.id)}
-                >
-                  {shared(x) ? <Users /> : <LockKeyhole />}
-                  <span>{shared(x) ? 'Shared' : 'Private'}</span>
-                </button>
-                <button title="Project notes" aria-label={'Notes for ' + x.name} onClick={() => open(x.id)}>
-                  <MessageSquare />
-                  {x.comments || ''}
-                </button>
-                <button
-                  aria-label={'Favorite ' + x.name}
-                  title="Favorite"
-                  aria-pressed={!!x.pinned}
-                  onClick={() => update(x.pinned ? 'unpin' : 'pin', x.id)}
-                >
-                  <Star fill={x.pinned ? 'currentColor' : 'none'} />
-                </button>
-                <button
-                  title="Copy project link"
-                  aria-label={'Copy link to ' + x.name}
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(url(x.id))
-                      copy(x.id)
-                      setTimeout(() => copy(''), 1800)
-                    } catch {
-                      warn('Could not copy. Open the song and use Share.')
-                    }
-                  }}
-                >
-                  {copied === x.id ? 'Copied' : <Link />}
-                </button>
-              </article>
-            ))}
+                    <option value={0}>Unfiled</option>
+                    {data.folders
+                      .filter((f) => f.owner || f.id === x.folder)
+                      .map((f) => (
+                        <option value={f.id} key={f.id}>
+                          {f.title}
+                          {partner(f) ? ' · Shared' : ''}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    className={'access-button ' + (shared(x) ? 'shared' : '')}
+                    aria-label={'Access for ' + x.name}
+                    title={shared(x) ? 'Shared · Manage access' : 'Private · Manage access'}
+                    onClick={() => open('access-' + x.id)}
+                  >
+                    {shared(x) ? <Users /> : <LockKeyhole />}
+                    <span>{shared(x) ? 'Shared' : 'Private'}</span>
+                  </button>
+                  <button
+                    className={x.unread ? 'lib-unread' : ''}
+                    title={x.unread ? x.unread + ' new messages' : 'Project notes'}
+                    aria-label={'Notes for ' + x.name}
+                    onClick={() => open(x.id)}
+                  >
+                    <MessageSquare />
+                    {x.comments || ''}
+                  </button>
+                  <button
+                    className="lib-star"
+                    aria-label={'Favorite ' + x.name}
+                    title="Favorite"
+                    aria-pressed={!!x.pinned}
+                    onClick={() => update(x.pinned ? 'unpin' : 'pin', x.id)}
+                  >
+                    <Star fill={x.pinned ? 'currentColor' : 'none'} />
+                  </button>
+                  <button
+                    title="Copy project link"
+                    aria-label={'Copy link to ' + x.name}
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(url(x))
+                        copy(x.id)
+                        setTimeout(() => copy(''), 1800)
+                      } catch {
+                        warn('Could not copy. Open the project and use Share.')
+                      }
+                    }}
+                  >
+                    {copied === x.id ? <Check /> : <Link />}
+                  </button>
+                  <button
+                    aria-label={'Options for ' + x.name}
+                    title="Project details and cover"
+                    onClick={() => open('info-' + x.id)}
+                  >
+                    <Ellipsis />
+                  </button>
+                </article>
+              ))}
+            </section>
             {!visible.length && (
               <p>
                 {!ready
@@ -403,7 +570,7 @@ export default function Library() {
                   : query
                     ? 'No matching projects.'
                     : current
-                      ? 'Start a new song here or move one from All projects.'
+                      ? 'Start a new project here or move one from All projects.'
                       : filter === -2
                         ? 'Star a project to keep it here.'
                         : 'No projects here yet.'}
@@ -416,17 +583,109 @@ export default function Library() {
             <X />
           </button>
           <h2>
-            {managing
-              ? accessSong?.name || current?.title || 'Access'
-              : selected?.name ||
-                (panel === 'create'
-                  ? 'New private folder'
-                  : panel === 'rename'
-                    ? 'Rename folder'
-                    : 'Remove empty folder?')}
+            {panel === 'new'
+              ? 'New project'
+              : info
+                ? info.name
+                : managing
+                  ? accessSong?.name || current?.title || 'Access'
+                  : selected?.name ||
+                    (panel === 'create'
+                      ? 'New private folder'
+                      : panel === 'rename'
+                        ? 'Rename folder'
+                        : 'Remove empty folder?')}
           </h2>
           {notice}
-          {managing ? (
+          {info ? (
+            <div className="lib-details">
+              {info.cover && <img src={previewURL(info.id, info.cover)} alt={info.name + ' cover'} />}
+              <p>
+                {meta(info)}
+                <br />
+                Edited by {info.editor || 'Studio'} · {date(info.updated)}
+              </p>
+              {info.owner === home.user && (
+                <>
+                  <label>
+                    <ImageUp />
+                    Choose cover image
+                    <input
+                      type="file"
+                      aria-label="Project cover image"
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
+                      hidden
+                      disabled={busy}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (file) void detailsTask(() => customCover(info.id, file))
+                      }}
+                    />
+                  </label>
+                  {!!info.customCover && (
+                    <button disabled={busy} onClick={() => detailsTask(() => sendPreview(info.id, 'reset'))}>
+                      <RotateCcw />
+                      Use automatic preview
+                    </button>
+                  )}
+                  <p>
+                    {info.customCover
+                      ? 'A custom cover is set. Automatic previews refresh when you open the editor.'
+                      : 'The preview updates from your project. A custom cover replaces it for everyone with access.'}
+                  </p>
+                </>
+              )}
+              <button
+                disabled={busy}
+                onClick={() =>
+                  detailsTask(async () => {
+                    const copy = await request('library', { action: 'copy', id: info.id })
+                    select(-1)
+                    selectKind('all')
+                    sort('Recent')
+                    location.assign(projectURL(copy.kind || 'studio', copy.id))
+                  })
+                }
+              >
+                <Copy />
+                Open a private copy
+              </button>
+            </div>
+          ) : panel === 'new' ? (
+            <>
+              <p>
+                {current?.owner
+                  ? 'Start in “' +
+                    current.title +
+                    '”' +
+                    (partner(current) ? ' · Shared with ' + partner(current) : ' · Private')
+                  : 'Choose a workspace. New projects start private.'}
+              </p>
+              <div className="lib-choices">
+                {apps.map((a) => (
+                  <button
+                    aria-label={'Create in ' + names[a]}
+                    key={a}
+                    onClick={() =>
+                      location.assign(route(a, 'new' + (current?.owner ? '&folder=' + filter : '')))
+                    }
+                  >
+                    <img src={'/art/' + a + '.png'} alt="" />
+                    <span>
+                      {names[a]}
+                      <small>{description[a]}</small>
+                    </span>
+                    <ChevronRight />
+                  </button>
+                ))}
+                <button className="lib-draft" onClick={() => location.assign('/?studio')}>
+                  <HardDrive />
+                  Open local Music draft
+                </button>
+              </div>
+            </>
+          ) : managing ? (
             <Access
               key={panel}
               song={accessSong?.id}
@@ -465,72 +724,42 @@ export default function Library() {
             </form>
           )}
         </dialog>
+        <Credits />
       </div>
+      {schedule && (
+        <Suspense fallback={null}>
+          <Agenda index={data.songs} close={() => openPlan(false)} />
+        </Suspense>
+      )}
+      {release && (
+        <Suspense fallback={null}>
+          <Release
+            close={() => {
+              showRelease(false)
+              void refresh().catch((e) => warn(e.message))
+            }}
+          />
+        </Suspense>
+      )}
+      {shelf !== undefined && (
+        <Suspense fallback={null}>
+          <HomeShelf
+            folder={shelf}
+            close={() => {
+              openShelf(undefined)
+              void refresh().catch((e) => warn(e.message))
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
 
 export function ProjectNotes({ id, posted }: { id: string; posted?: () => void }) {
-  const [notes, list] = useState<Note[]>([])
-  const [draft, write] = useState(''),
-    [error, warn] = useState(''),
-    [pending, lock] = useState(false)
-  const seq = useRef(0)
-  async function read() {
-    const n = ++seq.current
-    try {
-      const rows = await request('notes', { id })
-      if (seq.current === n) list(rows)
-    } catch (e) {
-      warn((e as Error).message)
-    }
-  }
-  useEffect(() => {
-    void read()
-    const timer = setInterval(() => {
-      if (!document.hidden) void read()
-    }, 8000)
-    return () => {
-      clearInterval(timer)
-      seq.current++
-    }
-  }, [id])
-  async function post() {
-    if (!draft.trim() || pending) return
-    lock(true)
-    warn('')
-    try {
-      await request('library', { action: 'note', id, text: draft })
-      write('')
-      posted?.()
-      await read()
-    } catch (e) {
-      warn((e as Error).message)
-    } finally {
-      lock(false)
-    }
-  }
   return (
-    <div className="project-notes">
-      <p>Project notes · Visible to project editors</p>
-      <textarea
-        maxLength={500}
-        aria-label="Project note"
-        disabled={pending}
-        value={draft}
-        onChange={(e) => write(e.target.value)}
-        placeholder="What should we try next?"
-      />
-      <button type="button" className="primary" onClick={post} disabled={pending || !draft.trim()}>
-        Post note
-      </button>
-      {error && <p role="alert">{error}</p>}
-      {notes.map((n) => (
-        <article key={n.seq}>
-          <strong>{n.author}</strong> · {date(n.created)}
-          <p>{n.message}</p>
-        </article>
-      ))}
-    </div>
+    <Suspense fallback={<p>Opening notes…</p>}>
+      <ReviewPanel key={id} id={id} posted={posted} />
+    </Suspense>
   )
 }

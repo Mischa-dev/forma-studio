@@ -1,0 +1,251 @@
+import { inputFile, videoFile } from './source'
+import {
+  Input,
+  CanvasSink,
+  CanvasSource,
+  AudioBufferSource,
+  Output,
+  BufferTarget,
+  Mp4OutputFormat,
+  WebMOutputFormat,
+  canEncodeVideo,
+  canEncodeAudio,
+  type WrappedCanvas,
+  type VideoCodec,
+} from 'mediabunny'
+import { type Doc, type Item, type Source, clamp, getTime } from '../suite/model'
+import { type Resources, canvas, mini } from '../suite/media'
+import { type Image, Painter } from '../suite/render'
+import { spectrumAt } from '../suite/analysis'
+import { audioInRange, mix, mixRate } from './mix'
+import { movieFrame } from './composite'
+import { sourceTime, stack, active, end } from './timeline'
+
+export type OutputConfig = {
+  width: number
+  height: number
+  fps: number
+  format: 'MP4' | 'WebM'
+  mbps: number
+  audio: boolean
+  from: number
+  to: number
+}
+type FrameIterator = AsyncGenerator<WrappedCanvas | null, void, unknown>
+let aac: Promise<void> | undefined
+async function audioEncoder(codec: 'aac' | 'opus') {
+  const options = { sampleRate: mixRate, numberOfChannels: 2, bitrate: 192000 }
+  if (codec === 'aac' && !(await canEncodeAudio('aac', options))) {
+    await (aac ??= import('@mediabunny/aac-encoder').then((m) => m.registerAacEncoder()))
+  }
+  if (!(await canEncodeAudio(codec, options)))
+    throw Error(
+      'This browser cannot encode ' +
+        codec.toUpperCase() +
+        ' audio. Try another container or export WAV separately.',
+    )
+  return new AudioBufferSource({ codec, bitrate: options.bitrate })
+}
+class Frames {
+  private inputs = new Map<string, Input>()
+  private readers = new Map<string, FrameIterator>()
+  constructor(
+    private r: Resources,
+    private d: Doc,
+    private from: number,
+    private fps: number,
+    private count: number,
+  ) {}
+  private async iterator(i: Item, index: number) {
+    const src = this.d.sources.find((s) => s.id === i.source)!
+    let input = this.inputs.get(src.id)
+    if (!input) {
+      input = inputFile(await videoFile(this.r.files, src))
+      this.inputs.set(src.id, input)
+    }
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !(await track.canDecode()))
+      throw Error('Could not decode ' + src.name + ' for export. Try H.264 MP4 or VP9 WebM.')
+    const first = await track.getFirstTimestamp(),
+      origin = await input.getFirstTimestamp()
+    const time = (n: number) => this.from + n / this.fps
+    const to = Math.min(this.count, Math.ceil((end(i) - this.from) * this.fps - 0.0000001))
+    function* stamps() {
+      for (let k = index; k < to; k++) yield Math.max(first, origin + sourceTime(i, time(k)) + 0.000001)
+    }
+    const sink = new CanvasSink(track, { poolSize: 3, alpha: true })
+    const iterator = sink.canvasesAtTimestamps(stamps())
+    this.readers.set(i.id, iterator)
+    return iterator
+  }
+  async read(index: number) {
+    const t = this.from + index / this.fps,
+      visible = stack(this.d, t).filter((i) => i.type === 'video'),
+      wanted = new Set(visible.map((i) => i.id))
+    for (const [id, iterator] of this.readers)
+      if (!wanted.has(id)) {
+        await iterator.return()
+        this.readers.delete(id)
+      }
+    const media = new Map<string, Image>()
+    for (const i of visible) {
+      const iterator = this.readers.get(i.id) || (await this.iterator(i, index))
+      const value = (await iterator.next()).value
+      if (!value)
+        throw Error(
+          'Missing video frame in “' +
+            i.name +
+            '” at ' +
+            t.toFixed(3) +
+            ' s. Check the trim and the source file.',
+        )
+      media.set(i.id, value.canvas)
+    }
+    return media
+  }
+  async close() {
+    for (const iterator of this.readers.values()) await iterator.return().catch(() => {})
+    for (const input of this.inputs.values()) input.dispose()
+    this.readers.clear()
+    this.inputs.clear()
+  }
+}
+export async function still(r: Resources, d: Doc, t: number, scale = 1) {
+  const time = clamp(t, 0, Math.max(0, getTime(d) - 1 / d.fps))
+  const media = new Frames(r, d, time, d.fps, 1),
+    painter = new Painter(r)
+  try {
+    await r.ready(d)
+    const target = canvas(d.width * scale, d.height * scale)
+    const sound = d.items.some((i) => i.type === 'motion' && active(i, time))
+      ? await mix(r, d, Math.max(0, time - 0.05), 0.12)
+      : undefined
+    movieFrame(
+      painter,
+      d,
+      time,
+      await media.read(0),
+      target,
+      sound ? spectrumAt(sound, Math.min(0.05, time)) : undefined,
+    )
+    return target
+  } finally {
+    await media.close()
+  }
+}
+export async function encodeMovie(
+  r: Resources,
+  d: Doc,
+  cfg: OutputConfig,
+  signal: AbortSignal,
+  progress: (value: number, message: string) => void,
+) {
+  const { width, height, fps, format, mbps, from, to } = cfg
+  const count = Math.max(1, Math.round((to - from) * fps))
+  const estimate = ((count / fps) * mbps * 1e6) / 8
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 2 ||
+    height < 2 ||
+    width % 2 ||
+    height % 2 ||
+    width * height > 16777216
+  )
+    throw Error('Use even frame dimensions up to 16 megapixels.')
+  if (estimate > 800 * 1024 ** 2)
+    throw Error('This export may exceed 800 MB. Select a shorter range or lower the bitrate.')
+  const mp4 = format === 'MP4',
+    bitrate = Math.round(mbps * 1e6)
+  const candidates: VideoCodec[] = mp4 ? ['avc'] : ['vp9', 'vp8']
+  let codec: VideoCodec | undefined
+  for (const c of candidates)
+    if (await canEncodeVideo(c, { width, height, bitrate, frameRate: fps })) {
+      codec = c
+      break
+    }
+  if (!codec)
+    throw Error(
+      'Your browser cannot encode ' +
+        format +
+        ' at this size. Try a smaller frame or another format in an up-to-date Chromium browser over HTTPS.',
+    )
+  progress(0, 'Loading sources…')
+  const sound = audioInRange(d, from, to).length > 0
+  const audio = sound && cfg.audio ? await audioEncoder(mp4 ? 'aac' : 'opus') : undefined
+  const motion = sound && d.items.some((i) => i.type === 'motion' && !i.hidden)
+  const target = canvas(width, height),
+    paint = new Painter(r)
+  const output = new Output({
+    format: mp4 ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(),
+    target: new BufferTarget(),
+  })
+  const video = new CanvasSource(target, { codec, bitrate, keyFrameInterval: 2 })
+  output.addVideoTrack(video, { frameRate: fps })
+  if (audio) output.addAudioTrack(audio)
+  const frames = new Frames(r, d, from, fps, count)
+  let thumb = ''
+  try {
+    await r.ready(d)
+    signal.throwIfAborted()
+    await output.start()
+    const batch = fps * 3
+    let last = 0
+    for (let first = 0; first < count; first += batch) {
+      signal.throwIfAborted()
+      const next = Math.min(count, first + batch),
+        offset = first / fps
+      const samples =
+        audio || motion ? await mix(r, d, from + offset, (next - first) / fps, signal) : undefined
+      async function writeVideo() {
+        for (let n = first; n < next; n++) {
+          signal.throwIfAborted()
+          const media = await frames.read(n),
+            t = from + n / fps
+          const data = motion && samples ? spectrumAt(samples, n / fps - offset) : undefined
+          movieFrame(paint, d, t, media, target, data)
+          if (n === Math.min(Math.round(0.75 * fps), count - 1)) thumb = mini(target, width, height)
+          await video.add(n / fps, 1 / fps)
+          if (performance.now() - last > 100 || n === count - 1) {
+            last = performance.now()
+            progress((n + 1) / count, 'Frame ' + (n + 1) + ' / ' + count)
+            await new Promise<void>((resolve) => setTimeout(resolve, 0))
+          }
+        }
+      }
+      // Keep the two encoders close together in time for bounded muxer buffering.
+      await Promise.all([audio && samples ? audio.add(samples) : Promise.resolve(), writeVideo()])
+    }
+    video.close()
+    audio?.close()
+    progress(1, 'Finalizing ' + format + '…')
+    await output.finalize()
+    const blob = new Blob([output.target.buffer!], { type: mp4 ? 'video/mp4' : 'video/webm' })
+    return { blob, thumb }
+  } catch (e) {
+    if (output.state === 'started') await output.cancel().catch(() => {})
+    throw e
+  } finally {
+    await frames.close()
+    paint.clear()
+  }
+}
+
+// A freeze is an independent still of the ungraded source, so all clip
+// transforms and adjustments stay editable and resolution is retained.
+export async function sourceStill(r: Resources, src: Source, t: number) {
+  const input = inputFile(await videoFile(r.files, src))
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !(await track.canDecode())) throw Error('This browser cannot decode the source frame.')
+    const first = await track.getFirstTimestamp(),
+      start = await input.getFirstTimestamp()
+    const hit = await new CanvasSink(track, { alpha: true }).getCanvas(Math.max(first, start + t + 0.000001))
+    if (!hit) throw Error('Frame missing. Try moving the playhead one frame earlier.')
+    const c = canvas(hit.canvas.width, hit.canvas.height)
+    c.getContext('2d')!.drawImage(hit.canvas, 0, 0)
+    return c
+  } finally {
+    input.dispose()
+  }
+}

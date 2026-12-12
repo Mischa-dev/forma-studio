@@ -1,0 +1,570 @@
+import type { Project } from '../model'
+import { home } from '../home'
+import { docSchema, validID, nano, type Doc, type Source, type Workspace, builtins } from './model'
+import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
+
+export type Saved = { revision: number; doc: Doc; id: string; updated: number }
+export type Version = { title: string; author: string; created: number; seq: number }
+export type ShelfItem = {
+  id: string
+  name: string
+  app: Workspace
+  mime: string
+  bytes: number
+  created: number
+  thumb?: string
+  bpm?: number
+}
+const stores = ['docs', 'files', 'versions', 'shelf', 'handoffs', 'index']
+type Store = (typeof stores)[number]
+let opened: Promise<IDBDatabase> | undefined
+function database() {
+  return (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open('forma-suite-v1-' + (home.hosted ? 'user-' + home.user : 'local'), 1)
+    r.onupgradeneeded = () => stores.forEach((name) => r.result.createObjectStore(name))
+    r.onerror = () => reject(r.error)
+    r.onsuccess = () => resolve(r.result)
+  }))
+}
+async function useDB<T>(
+  stores: Store[],
+  write: boolean,
+  fn: (tx: IDBTransaction, done: (value: T) => void) => void,
+) {
+  const db = await database()
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(stores, write ? 'readwrite' : 'readonly')
+    let result: T
+    tx.oncomplete = () => resolve(result)
+    tx.onabort = () => reject(tx.error || new Error('Storage unavailable. Check your browser space.'))
+    fn(tx, (value) => (result = value))
+  })
+}
+function read<T>(store: Store, key?: string) {
+  return useDB<T>([store], false, (tx, done) => {
+    const obj = tx.objectStore(store),
+      r = key === undefined ? obj.getAll() : obj.get(key)
+    r.onsuccess = () => done(r.result)
+  })
+}
+async function put(store: Store, key: string, value: unknown) {
+  return useDB<void>([store], true, (tx, done) => {
+    tx.objectStore(store).put(value, key)
+    done()
+  })
+}
+// Playback caches share the device namespace and deletion scope of a project,
+// but are not sources. Archives and project saves enumerate only doc.sources.
+export function previewFile(id: string, source: string) {
+  const key = id + ':proxy:' + source
+  return {
+    get: () => read<import('../video/proxyData').PreviewVideo | undefined>('files', key),
+    set: (value: import('../video/proxyData').PreviewVideo) => put('files', key, value),
+    remove: () =>
+      useDB<void>(['files'], true, (tx, done) => {
+        tx.objectStore('files').delete(key)
+        done()
+      }),
+  }
+}
+export type LocalEntry = {
+  id: string
+  kind: Workspace
+  name: string
+  width?: number
+  height?: number
+  updated: number
+}
+export async function localList() {
+  await migrateDraft()
+  return (await read<LocalEntry[]>('index')).sort((a, b) => b.updated - a.updated)
+}
+type SongRecord = { music: Project; revision: number }
+export async function songSource(id: string) {
+  if (!validID(id)) throw Error('Choose an available song.')
+  if (home.hosted) {
+    const response = await fetch('/api/song', {
+      method: 'POST',
+      headers: { 'X-Forma': 'studio', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    })
+    if (!response.ok) throw Error('Song unavailable. Check your access or open the original.')
+    const { decodePacket } = await import('../syncPacket')
+    return decodePacket(await response.text()) as { updated: number; music: Project }
+  }
+  const [entry, row] = await Promise.all([read<LocalEntry>('index', id), read<SongRecord>('docs', id)])
+  if (!row?.music || entry?.kind !== 'studio') throw Error('Song not found on this device.')
+  return { updated: entry.updated, music: row.music }
+}
+export const deviceURL = (id: string) => '/?studio#song=' + id
+
+// The original single-song slot is imported at most once. Retain the old
+// database for users who still use an older build in another tab.
+async function migrateDraft() {
+  if (home.hosted || (await read('handoffs', 'music-migrated'))) return
+  const { persist } = await import('../utils')
+  const music = await persist<Project>('local')
+  await useDB<void>(['handoffs', 'index', 'docs'], true, (tx, done) => {
+    const flags = tx.objectStore('handoffs')
+    const check = flags.get('music-migrated')
+    check.onsuccess = () => {
+      if (!check.result) {
+        if (music?.tracks?.length) {
+          const id = nano()
+          tx.objectStore('index').put({ id, name: music.name, kind: 'studio', updated: Date.now() }, id)
+          tx.objectStore('docs').put({ music, revision: 1 }, id)
+        }
+        flags.put(true, 'music-migrated')
+      }
+      done()
+    }
+  })
+}
+export class DeviceSong {
+  id = nano()
+  private revision = 0
+  private queue = Promise.resolve()
+  private stored?: Project
+  forked = false
+  async open(id?: string | null) {
+    if (home.hosted) return
+    await migrateDraft()
+    if (!id) id = (await localList()).find((a) => a.kind === 'studio')?.id
+    if (!id) return
+    if (!validID(id)) throw Error('The local song link is incomplete.')
+    const row = await read<SongRecord>('docs', id)
+    if (!row?.music) throw Error('Song missing. Open the song on the device where you saved it.')
+    this.id = id
+    this.revision = row.revision
+    this.stored = row.music
+    return row.music
+  }
+  save(music: Project) {
+    const result = this.queue.then(async () => {
+      if (home.hosted || this.stored === music) return
+      const saved = await useDB<{ id: string; revision: number }>(['docs', 'index'], true, (tx, done) => {
+        const docs = tx.objectStore('docs')
+        const check = docs.get(this.id)
+        check.onsuccess = () => {
+          const same = ((check.result as SongRecord)?.revision || 0) === this.revision
+          // Another tab edited or deleted this song. Keep its work and save this
+          // editor's competing changes as a separate project.
+          const id = same ? this.id : nano()
+          const revision = same ? this.revision + 1 : 1
+          docs.put({ music, revision }, id)
+          tx.objectStore('index').put({ id, name: music.name, kind: 'studio', updated: Date.now() }, id)
+          done({ revision, id })
+        }
+      })
+      this.forked ||= this.id !== saved.id
+      this.id = saved.id
+      this.revision = saved.revision
+      this.stored = music
+    })
+    this.queue = result.catch(() => {})
+    return result
+  }
+}
+export const savePreview = (id: string, file: Blob) => put('files', id + ':cover', file)
+export const localPreview = (id: string) => read<Blob | undefined>('files', id + ':cover')
+export async function localDelete(id: string) {
+  return useDB<void>(['docs', 'versions', 'index', 'files'], true, (tx, done) => {
+    if (!validID(id)) throw Error('This project id is incomplete.')
+    tx.objectStore('files').delete(IDBKeyRange.bound(id + ':', id + ':\uffff'))
+    for (const key of ['docs', 'versions', 'index']) tx.objectStore(key).delete(id)
+    done()
+  })
+}
+export async function toShelf(blob: Blob, name: string, app: Workspace, bpm?: number, thumb?: string) {
+  const id = nano()
+  const item: ShelfItem = {
+    id,
+    name,
+    app,
+    mime: blob.type,
+    created: Date.now(),
+    bytes: blob.size,
+    thumb,
+    bpm,
+  }
+  await useDB<void>(['files', 'shelf'], true, (tx, done) => {
+    tx.objectStore('files').put(blob, id)
+    tx.objectStore('shelf').put(item, id)
+    done()
+  })
+  return item
+}
+export async function shelfList() {
+  return (await read<ShelfItem[]>('shelf')).sort((a, b) => b.created - a.created)
+}
+export async function shelfFile(id: string) {
+  const [blob, meta] = await Promise.all([read<Blob>('files', id), read<ShelfItem>('shelf', id)])
+  if (!blob || !meta) throw Error('This item is no longer on this device.')
+  return new File([blob], meta.name, { type: meta.mime })
+}
+export async function forgetShelf(id: string) {
+  return useDB<void>(['files', 'shelf'], true, (tx, done) => {
+    for (const key of ['files', 'shelf']) tx.objectStore(key).delete(id)
+    done()
+  })
+}
+export type Handoff = {
+  sourceVideo?: import('../model').VideoRef
+  story?: import('./shotPlan').ShotPlan
+  files: string[]
+  name: string
+  seconds?: number
+  bpm?: number
+  fps?: number
+  cues?: { name: string; color: string; at: number }[]
+  design?: 'release' | 'cover' | 'score' | 'plain'
+  videoOffset?: number
+}
+export async function linkPicture(key: string, fileId: string) {
+  await put('handoffs', 'picture:' + key, fileId)
+}
+export const linkedPicture = (key: string) => read<string | undefined>('handoffs', 'picture:' + key)
+export type Transfer = Awaited<ReturnType<typeof receive>>
+export async function sendTo(app: Workspace, data: Handoff) {
+  const id = nano()
+  await put('handoffs', id, data)
+  location.assign('/?' + app + '&transfer=' + id)
+}
+export async function receive(id: string) {
+  if (!validID(id)) throw Error('This media transfer is unavailable.')
+  const data = await read<Handoff>('handoffs', id)
+  if (!data) throw Error('This transfer is unavailable. Open the media shelf on the original device.')
+  return { ...data, ids: data.files, files: await Promise.all(data.files.map(shelfFile)) }
+}
+type Result = { revision: number; doc?: Doc; conflict?: boolean }
+export class AccessLost extends Error {}
+async function api<T>(data: object): Promise<T> {
+  const r = await fetch('/api/docs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forma': 'studio' },
+    body: JSON.stringify(data),
+  })
+  if (r.status === 403 || r.status === 401) throw new AccessLost('Sign in again or request access.')
+  if (!r.ok) {
+    const info = await r.json().catch(() => ({}))
+    throw Error(info.error || 'Unable to reach the server. Retry or save a copy.')
+  }
+  return r.json()
+}
+export async function load(id: string, rev = -1): Promise<Result> {
+  if (home.hosted) return api({ id, action: 'load', revision: rev })
+  const row = await read<Saved>('docs', id)
+  if (!row) throw Error('Project not found on this device.')
+  return rev === row.revision ? { revision: rev } : row
+}
+export async function save(
+  id: string,
+  revision: number,
+  doc: Doc,
+  folder: number,
+  imports?: Record<string, string>,
+): Promise<Result> {
+  if (home.hosted) return api({ id, action: 'save', doc, folder, revision, imports })
+  return useDB<Result>(['docs', 'index'], true, (tx, done) => {
+    const store = tx.objectStore('docs'),
+      get = store.get(id)
+    get.onsuccess = () => {
+      const row = get.result as Saved | undefined
+      if ((row?.revision ?? 0) !== revision) {
+        if (!row) {
+          tx.abort()
+          return
+        }
+        done({ ...row, conflict: true })
+        return
+      }
+      const updated = Date.now()
+      const { width, height, name, kind } = doc
+      store.put({ doc, id, revision: revision + 1, updated }, id)
+      tx.objectStore('index').put({ id, updated, kind, name, width, height }, id)
+      done({ revision: revision + 1 })
+    }
+  })
+}
+export async function versions(id: string, title?: string): Promise<Version[]> {
+  if (home.hosted) return api({ action: title ? 'snapshot' : 'versions', id, title })
+  const list = (await read<(Version & { doc: Doc })[]>('versions', id)) || []
+  if (title) {
+    const { doc } = await load(id)
+    if (!doc) throw Error('Save the project first.')
+    list.unshift({ seq: Date.now(), author: 'Local', title, created: Date.now(), doc })
+    list.splice(20)
+    await put('versions', id, list)
+  }
+  return list.map(({ doc, ...v }) => v)
+}
+export async function readVersion(id: string, seq: number): Promise<Doc> {
+  if (home.hosted) return api({ id, seq, action: 'readVersion' })
+  const row = (await read<(Version & { doc: Doc })[]>('versions', id))?.find((v) => v.seq === seq)
+  if (!row) throw Error('This version is no longer available.')
+  return row.doc
+}
+export async function upload(
+  src: Pick<Source, 'id' | 'mime' | 'name'>,
+  file: Blob,
+  onProgress: (n: number) => void,
+  signal?: AbortSignal,
+) {
+  let offset = 0,
+    retries = 0
+  while (offset < file.size) {
+    const chunk = file.slice(offset, offset + 4 * 1024 * 1024)
+    const res = await fetch('/api/files/' + src.id, {
+      method: 'POST',
+      headers: {
+        'X-Forma': 'studio',
+        'X-File-Size': String(file.size),
+        'X-File-Offset': String(offset),
+        'X-File-Mime': src.mime,
+      },
+      body: chunk,
+      signal,
+    })
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw new AccessLost()
+      const message = await res.json().catch(() => ({}))
+      throw Error(message.error || 'Upload failed for ' + src.name + '. Retry the save.')
+    }
+    const next = Number((await res.json()).received)
+    if (!Number.isSafeInteger(next) || (next <= offset && ++retries > 2))
+      throw Error('Upload stalled. Retry the save.')
+    offset = next
+    onProgress(next)
+  }
+}
+
+export class Files {
+  // Temporary source addresses only last until the first successful save.
+  // They are absent from archives and from the document shared with peers.
+  private origins = new Map<string, string>()
+  async borrow(sources: Source[], from: string, signal: AbortSignal) {
+    if (home.hosted) {
+      for (const src of sources) if (!src.builtin) this.origins.set(src.id, from)
+      return
+    }
+    const original = new Files(from)
+    try {
+      for (const src of sources) {
+        signal.throwIfAborted()
+        if (!src.builtin) this.add(src, await original.blob(src))
+      }
+    } finally {
+      original.dispose()
+    }
+  }
+  imports(sources: Source[]) {
+    if (!this.origins.size) return undefined
+    return Object.fromEntries(
+      sources.filter((s) => this.origins.has(s.id)).map((s) => [s.id, this.origins.get(s.id)!]),
+    )
+  }
+  attached(sources: Source[]) {
+    for (const src of sources) this.origins.delete(src.id)
+  }
+  private blobs = new Map<string, Blob>()
+  private urls = new Map<string, string>()
+  private uploaded = new Set<string>()
+  private disposed = false
+  constructor(readonly id: string) {}
+  add(src: Source, blob: Blob) {
+    this.blobs.set(src.id, blob)
+  }
+  discard(id: string) {
+    const url = this.urls.get(id)
+    if (url) URL.revokeObjectURL(url)
+    this.urls.delete(id)
+    this.blobs.delete(id)
+  }
+  async url(src: Source) {
+    if (src.builtin) return builtins[src.builtin]
+    const cached = this.urls.get(src.id)
+    if (cached) return cached
+    if (!this.blobs.has(src.id) && home.hosted)
+      return '/api/files/' + (this.origins.get(src.id) || this.id) + '/' + src.id
+    const file = await this.blob(src)
+    if (this.disposed) throw Error('Project closed')
+    const again = this.urls.get(src.id)
+    if (again) return again
+    const url = URL.createObjectURL(file)
+    this.urls.set(src.id, url)
+    return url
+  }
+  async blob(src: Source): Promise<Blob> {
+    if (this.blobs.has(src.id)) return this.blobs.get(src.id)!
+    if (src.builtin || home.hosted) {
+      const r = await fetch(
+        src.builtin
+          ? builtins[src.builtin]
+          : '/api/files/' + (this.origins.get(src.id) || this.id) + '/' + src.id,
+      )
+      if (!r.ok) throw Error('Could not load ' + src.name)
+      return r.blob()
+    }
+    const blob = await read<Blob>('files', this.id + ':' + src.id)
+    if (!blob) throw Error('Media file missing. Open a portable project to recover it.')
+    return blob
+  }
+  async persist(sources: Source[], progress: (p: number) => void) {
+    const pending = sources.filter((s) => !s.builtin && this.blobs.has(s.id) && !this.uploaded.has(s.id))
+    const size = pending.reduce((n, s) => n + s.bytes, 0)
+    let done = 0
+    for (const src of pending) {
+      const file = this.blobs.get(src.id)!
+      if (home.hosted) await upload(src, file, (n) => progress((done + n) / size))
+      else await put('files', this.id + ':' + src.id, file)
+      this.uploaded.add(src.id)
+      done += file.size
+      progress(done / size)
+    }
+  }
+  dispose() {
+    this.disposed = true
+    for (const url of this.urls.values()) URL.revokeObjectURL(url)
+    this.blobs.clear()
+    this.urls.clear()
+  }
+}
+
+export async function archive(doc: Doc, files: Files) {
+  const data: Record<string, Uint8Array> = {}
+  const copy = { ...doc, sources: [...doc.sources] }
+  let size = 0
+  for (const [i, src] of doc.sources.entries()) {
+    const file = await files.blob(src)
+    size += file.size
+    if (size > 512 * 1024 * 1024) throw Error('Portable archives support up to 512 MB of source media.')
+    data['media/' + src.id] = new Uint8Array(await file.arrayBuffer())
+    copy.sources[i] = { ...src, bytes: file.size, builtin: undefined, project: undefined }
+  }
+  data['project.json'] = strToU8(JSON.stringify(copy))
+  return new Blob([zipSync(data, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
+}
+export async function unarchive(file: File, files: Files) {
+  if (file.size > 528 * 1024 * 1024) throw Error('Archive is too large.')
+  let bytes = 0
+  const bundle = unzipSync(new Uint8Array(await file.arrayBuffer()), {
+    filter: (x) => {
+      if (x.name !== 'project.json' && !/^media\/[0-9a-f]{32}$/.test(x.name)) return false
+      bytes += x.originalSize
+      if (bytes > 528 * 1024 * 1024 || (x.name === 'project.json' && x.originalSize > 12 * 1024 * 1024))
+        throw Error('Unpacked project exceeds size limit.')
+      return true
+    },
+  })
+  if (!bundle['project.json']) throw Error('Not a Forma visual project.')
+  const doc = docSchema.parse(JSON.parse(strFromU8(bundle['project.json'])))
+  const ids = new Map<string, string>()
+  for (const src of doc.sources) {
+    if (!validID(src.id) || !bundle['media/' + src.id] || bundle['media/' + src.id].length !== src.bytes)
+      throw Error('Missing media in archive.')
+    const id = nano()
+    ids.set(src.id, id)
+    const blob = new Blob([bundle['media/' + src.id] as Uint8Array<ArrayBuffer>], { type: src.mime })
+    src.id = id
+    delete src.builtin
+    files.add(src, blob)
+  }
+  for (const x of doc.items) {
+    if (x.source) x.source = ids.get(x.source)
+    if (x.maskSource) x.maskSource = ids.get(x.maskSource)
+    if (x.develop) x.develop.negative = ids.get(x.develop.negative)!
+  }
+  return doc
+}
+
+export type SavedLook = { id: string; name: string; grade: import('./model').Grade }
+export async function savedLooks() {
+  return (await read<SavedLook[]>('handoffs', 'color:looks')) || []
+}
+export async function changeLook(id: string, entry?: SavedLook) {
+  return useDB<SavedLook[]>(['handoffs'], true, (tx, done) => {
+    const store = tx.objectStore('handoffs'),
+      req = store.get('color:looks')
+    req.onsuccess = () => {
+      const list: SavedLook[] = (req.result || []).filter((v: SavedLook) => v.id !== id)
+      if (entry) list.unshift(entry)
+      store.put(list, 'color:looks')
+      done(list)
+    }
+  })
+}
+
+// A release creates several related projects. Publish the index, media
+// references and documents in a single transaction. The server validates
+// the chosen folder and every source for the signed-in user.
+export async function saveCollection(
+  entries: { id: string; doc: Doc }[],
+  folder: number,
+  files: Map<string, Blob>,
+  signal: AbortSignal,
+  onProgress: (fraction: number) => void,
+) {
+  const rows = entries.map(({ id, doc }) => ({ id, doc: docSchema.parse(doc) }))
+  const sources = new Map(
+    rows.flatMap((row) => row.doc.sources.filter((s) => !s.builtin).map((s) => [s.id, s] as const)),
+  )
+  let total = 0,
+    done = 0
+  for (const s of sources.values()) {
+    if (files.get(s.id)?.size !== s.bytes) throw Error('Missing source for ' + s.name)
+    total += s.bytes
+  }
+  signal.throwIfAborted()
+  if (home.hosted) {
+    for (const s of sources.values()) {
+      await upload(s, files.get(s.id)!, (n) => onProgress((done + n) / total), signal)
+      done += s.bytes
+    }
+    signal.throwIfAborted()
+    await api({ action: 'release', entries: rows, folder })
+    return
+  }
+  const updated = Date.now()
+  // References within the new batch should start at the same saved revision.
+  for (const { doc } of rows)
+    for (const source of doc.sources) {
+      const ref = source.project
+      if (ref && rows.some((entry) => entry.id === ref.id)) ref.version = updated
+    }
+  await useDB<void>(['docs', 'index', 'files'], true, (tx, finish) => {
+    for (const { id, doc } of rows) {
+      const { kind, name, width, height } = doc
+      tx.objectStore('docs').add({ doc, id, revision: 1, updated }, id)
+      tx.objectStore('index').add({ id, updated, kind, name, width, height }, id)
+      for (const s of doc.sources)
+        if (!s.builtin) tx.objectStore('files').add(files.get(s.id)!, id + ':' + s.id)
+    }
+    finish()
+  })
+}
+
+// Read, apply and replace in a single transaction. Another tab posting on
+// the same project can never clobber an in-flight local conversation.
+export function deviceReview<T>(
+  id: string,
+  mutate: (previous: import('../review/model').Note[]) => {
+    rows?: import('../review/model').Note[]
+    result: T
+  },
+) {
+  if (!validID(id)) throw Error('Open a saved project to leave notes.')
+  return useDB<T>(['files'], true, (tx, done) => {
+    const store = tx.objectStore('files'),
+      key = id + ':review'
+    const request = store.get(key)
+    request.onsuccess = () => {
+      try {
+        const next = mutate(request.result || [])
+        if (next.rows) store.put(next.rows, key)
+        done(next.result)
+      } catch {
+        tx.abort()
+      }
+    }
+  })
+}

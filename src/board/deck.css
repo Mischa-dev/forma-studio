@@ -1,0 +1,441 @@
+.br-player .s-modal-head,
+.bd-voice .s-modal-head {
+  padding: 15px 20px;
+}
+.br-player .s-modal-body {
+  padding: 16px 20px 19px;
+  gap: 13px;
+}
+.br-player .s-modal-body > * {
+  flex-shrink: 0;
+}
+.br-player [role='alert'],
+.bd-voice [role='alert'] {
+  color: #ffa999;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.br-player video {
+  display: block;
+  width: 100%;
+  height: clamp(180px, 100dvh - 496px, 365px);
+  border-radius: 7px;
+  background: #0d0f12;
+  cursor: pointer;
+}
+.br-select svg {
+  color: var(--accent);
+  flex: none;
+}
+.br-select small,
+.br-transport small,
+.br-transport b,
+.br-cuts small {
+  font: 11px var(--mono);
+  color: #a8acb7;
+  white-space: nowrap;
+}
+.br-select select {
+  flex: 1;
+  height: 33px;
+}
+.br-wave {
+  position: relative;
+  background: #121417;
+  height: 74px;
+  border: 1px solid #384248;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.br-player:has(audio):not(.br-timing) .br-wave {
+  height: 122px;
+}
+.br-wave canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: crosshair;
+}
+.br-wave .br-range,
+.br-wave .br-needle,
+.br-wave .br-hit {
+  position: absolute;
+  height: auto;
+  top: 0;
+  bottom: 0;
+  background: #79d4f608;
+  pointer-events: none;
+}
+.br-wave .br-range {
+  box-shadow: inset 0 0 0 1px #9bdcf9;
+}
+.br-wave .br-needle {
+  border-right: 2px solid #fff;
+  width: 2px;
+  margin-left: -1px;
+  box-shadow: 0 0 3px #1115;
+  z-index: 4;
+}
+.br-wave .br-cut,
+.br-wave .br-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  width: 13px;
+  margin: 0;
+  z-index: 3;
+}
+.br-wave .br-handle {
+  background: #a5deef;
+  opacity: 0.84;
+}
+.br-wave .br-handle.in {
+  border-radius: 4px 0 0 4px;
+}
+.br-wave .br-handle.out {
+  border-radius: 0 4px 4px 0;
+  transform: translateX(-100%);
+}
+.br-wave .br-handle:before {
+  content: '';
+  width: 2px;
+  height: 15px;
+  background: #22334488;
+}
+.br-wave .br-cut {
+  margin-left: -7px;
+  justify-content: center;
+  top: 0;
+  background: none;
+}
+.br-wave .br-cut b {
+  position: absolute;
+  top: 0;
+  font: 11px var(--mono);
+  background: #b3a1ff;
+  padding: 2px 5px;
+  min-width: 17px;
+  color: #131518;
+  border-radius: 0 0 3px 3px;
+}
+.br-wave .br-cut:before {
+  content: '';
+  height: 100%;
+  background: #b3a1ff;
+  width: 2px;
+  box-shadow: 0 0 4px #16191d;
+}
+.br-wave .br-cut:hover {
+  background: #ffffff24;
+  z-index: 5;
+}
+.br-wave .br-hit {
+  width: 1px;
+  background: #d4f67d63;
+}
+.br-transport {
+  min-height: 30px;
+  gap: 6px;
+}
+.br-transport b {
+  color: #e3e6ed;
+  font-size: 13px;
+  margin-left: 6px;
+}
+.br-transport .s-btn {
+  background: #2d3034;
+}
+.br-transport .s-btn.is-active,
+.br-transport .s-btn[aria-label='Play reference'],
+.br-transport .s-btn[aria-label='Play music'] {
+  background: var(--accent);
+  color: #102027;
+}
+.br-in,
+.br-film,
+.br-sound {
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 14px;
+  padding: 12px;
+  background: #191b1f;
+  border-radius: 7px;
+}
+.br-in .s-slider input[type='range'] {
+  height: 4px;
+}
+.br-sound {
+  grid-template-columns: minmax(0, 1fr);
+}
+.br-sound .s-strip,
+.br-end {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.br-sound .s-strip button {
+  flex: 1;
+}
+.br-sound .s-secondary[aria-pressed='true'] {
+  background: #293c38;
+  color: #8ee6c2;
+  border: 1px solid #435b57;
+}
+.br-sound .br-in {
+  grid-template-columns: 1fr 1fr;
+  padding: 0;
+}
+.br-film {
+  grid-template-columns: 1fr 1fr 0.85fr 1.35fr;
+  background: none;
+  padding: 0;
+  gap: 7px;
+}
+.br-film select {
+  height: 35px;
+}
+.br-timing-top {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+.br-still {
+  display: flex;
+  position: relative;
+  border-radius: 6px;
+  background: #111316;
+  min-height: 156px;
+  height: clamp(200px, 100dvh - 470px, 318px);
+  overflow: hidden;
+}
+.br-still b {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  z-index: 1;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #131417be;
+  color: #fbfbfb;
+  border-radius: 5px;
+  font-size: 11.5px;
+  padding: 5px 9px;
+  font-weight: 520;
+}
+.br-cuts {
+  display: flex;
+  gap: 11px;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.br-cuts strong {
+  font-size: 16px;
+  font-weight: 565;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.br-cuts .s-num {
+  gap: 6px;
+}
+.br-cuts .s-num input {
+  max-width: 65px;
+}
+.br-cuts .s-secondary {
+  flex: none;
+  padding-inline: 9px;
+}
+.br-shots {
+  display: flex;
+  gap: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 0 0 3px;
+}
+.br-shots button {
+  display: grid;
+  background: #141619;
+  padding: 5px;
+  flex: none;
+  border: 1px solid #34363c;
+  border-radius: 6px;
+  justify-content: center;
+  gap: 4px;
+}
+.br-shots button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #203138;
+  color: var(--accent);
+}
+.br-shots .bd-thumb {
+  width: 107px;
+}
+.br-shots small {
+  font: 10px var(--mono);
+  text-align: left;
+}
+.br-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #3a3e45;
+  padding-top: 13px;
+}
+.br-end p {
+  max-width: 440px;
+}
+.br-end .s-action {
+  min-width: 168px;
+}
+.bd-voice .bd-mic {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  color: var(--accent);
+  gap: 14px;
+  border-radius: 8px;
+  background: #141618;
+  padding: 25px;
+}
+.bd-voice .bd-mic.active {
+  color: #f99883;
+}
+.bd-mic b {
+  font: 500 29px var(--mono);
+  letter-spacing: -0.07em;
+}
+.bd-mic span {
+  font-size: 12px;
+  color: #a4a7b0;
+}
+.bd-voice audio {
+  height: 34px;
+  width: 100%;
+}
+.bd-watch .bd-audio-error {
+  position: absolute;
+  z-index: 3;
+  bottom: 0;
+  background: #16171a;
+  color: #faad93;
+  padding: 8px 12px;
+}
+@media (max-width: 700px) {
+  .br-player .s-modal-head,
+  .br-player .s-modal-body,
+  .bd-voice .s-modal-head {
+    padding: 12px 14px;
+  }
+  .br-player .s-modal-head small,
+  .bd-voice .s-modal-head small {
+    display: none;
+  }
+  .br-in,
+  .br-film {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .br-timing-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 11px;
+  }
+  .br-player .s-modal-body {
+    gap: 10px;
+  }
+  .br-timing-top .br-still {
+    height: clamp(134px, 25dvh, 210px);
+    min-height: 134px;
+  }
+  .br-cuts {
+    gap: 7px;
+  }
+  .br-cuts .s-tabs button {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .br-cuts strong,
+  .br-transport small {
+    display: none;
+  }
+  .br-end .s-action {
+    flex: 1;
+  }
+  .br-shots .bd-thumb {
+    width: 80px;
+  }
+  .br-player .br-transport {
+    gap: 4px;
+  }
+  .br-player .br-transport b {
+    font-size: 11px;
+    margin: 0;
+  }
+  .br-transport .s-btn {
+    min-width: 24px;
+    width: 26px;
+  }
+  .br-transport .s-secondary {
+    font-size: 11px;
+    padding: 0 6px;
+    min-height: 29px;
+  }
+  .br-select small {
+    font-size: 10px;
+  }
+  .br-player .s-num input {
+    max-width: 54px;
+  }
+  .br-player video {
+    height: clamp(139px, 28dvh, 275px);
+  }
+  .br-player .s-chip,
+  .br-player .br-film button {
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+  .br-sound .br-in {
+    grid-template-columns: 1fr;
+  }
+  .br-player .s-secondary,
+  .br-player .s-action {
+    white-space: normal;
+  }
+}
+@media (max-width: 399px) {
+  .br-player .s-modal-body {
+    padding: 10px;
+  }
+  .br-in {
+    padding: 8px;
+    gap: 5px;
+  }
+  .br-player .s-num input {
+    max-width: 43px;
+  }
+  .br-transport .s-btn {
+    min-width: 22px;
+    width: 23px;
+  }
+  .br-transport .s-secondary svg,
+  .br-player .s-chip svg {
+    display: none;
+  }
+  .br-transport .s-chip {
+    min-width: 0;
+    padding-inline: 3px;
+    font-size: 10.5px;
+  }
+}

@@ -1,3 +1,5 @@
+import { linkBend } from './bend'
+import { sourceMap } from './tempoEdits'
 import { clamp, type Clip, type Project, type SampleSettings, type SampleSource, type Track } from './model'
 import { sourceBuffer } from './audioBuffers'
 import { makeTrack } from './music'
@@ -29,7 +31,8 @@ async function prepare(ctx: BaseAudioContext, s: SampleSource) {
   return p
 }
 export async function loadSamplers(ctx: BaseAudioContext, p: Project) {
-  await Promise.all(p.tracks.map((t) => (t.sampler ? prepare(ctx, t.sampler) : null)))
+  const sources = p.tracks.flatMap((t) => [t.sampler, ...(t.pads || []).map((q) => q.sample)])
+  await Promise.all(sources.map((s) => (s ? prepare(ctx, s) : null)))
 }
 export const defaultMap = (): SampleSettings => ({
   root: 60,
@@ -45,7 +48,7 @@ export function makeSampler(c: Clip, bpm: number, index: number) {
   const sampler: SampleSource = {
     name: c.name,
     audio: c.audio,
-    length: (c.duration * 60) / (c.sourceBpm || bpm),
+    length: sourceMap(c, bpm).seconds(c.duration),
     offset: c.offset || 0,
     peaks: c.peaks?.length ? c.peaks : [0],
     origin: c.origin,
@@ -146,6 +149,7 @@ export function sampleVoice(
     const start = Math.max(ctx.currentTime, at)
     const src = ctx.createBufferSource()
     src.buffer = buffer
+    linkBend(out, src)
     src.playbackRate.value = speed
     if (loop) {
       src.loop = true

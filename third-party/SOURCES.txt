@@ -1,0 +1,48 @@
+Forma · Creative suite
+Credits and corresponding source
+
+The open-source licenses and credits below cover the listed components. You can
+replace dependencies and rebuild using the project source and package lock.
+The offline release includes the original C and C++ sources in Source/Upstream
+and the application sources and build scripts in Source/Forma-source.zip.
+
+Video
+Mediabunny 1.66.7 and @mediabunny/aac-encoder 1.66.7, MPL 2.0
+https://github.com/Vanilagy/mediabunny/tree/58f25e184a75d9a83406c5d2e5c20d385aee325f
+
+The optional AAC-LC encoder uses an unmodified WebAssembly build of FFmpeg,
+LGPL 2.1 or later. No GPL or nonfree codecs are enabled in this build.
+https://github.com/FFmpeg/FFmpeg/tree/60a2818f76dcd1fee3155b1791304af104a0fc1b
+
+Use the build instructions in Source/Upstream/aac-encoder/README.md and the
+matching Emscripten toolchain. To use a different build, replace the encoder
+in node_modules/@mediabunny/aac-encoder after npm ci and rebuild Forma with
+npm run build. The encoder is loaded separately from Forma. You may modify,
+reverse engineer for debugging and relink the LGPL components as provided in
+their licenses.
+
+Camera RAW
+@colorhythm/libraw-wasm 1.1.1, MIT bindings
+https://github.com/colorhythm/libraw-wasm/tree/9b0f59a5e0f6d3d12a8f6fa594015ef4f30a6e95
+
+LibRaw, available under CDDL 1.0 or LGPL 2.1
+https://github.com/LibRaw/LibRaw/tree/b860248a89d9082b8e0a1e202e516f46af9adb29
+
+Unpack the LibRaw tree at packages/libraw.wasm/LibRaw in the libraw-wasm
+sources. Follow the project's build instructions, replace the binding in
+node_modules/@colorhythm/libraw-wasm after npm ci and rebuild Forma.
+
+Local speech recognition
+The third-party licensing files for ONNX Runtime Web 1.31.1 are from
+https://github.com/microsoft/onnxruntime/tree/v1.31.1
+
+Whisper is optional. The application download does not include model weights.
+The conversion of Whisper to ONNX format is provided by onnx-community.
+https://github.com/openai/whisper
+https://huggingface.co/onnx-community/whisper-tiny/tree/ff4177021cc41f7db950912b73ea4fdf7d01d8e7
+https://huggingface.co/onnx-community/whisper-base/tree/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c
+
+Sound library
+See the credits at the end of this file for recordings and instruments.
+Individual sample credits are also shown in the library. If you connect an
+external service, check the license on each sound before distributing it.

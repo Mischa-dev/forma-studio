@@ -1,0 +1,496 @@
+import { useEffect, useState, useRef, useLayoutEffect, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  Check,
+  Minus,
+  Plus,
+  Undo2,
+  Redo2,
+  RotateCcw,
+  Paintbrush,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+} from 'lucide-react'
+import type { WorkProps } from '../suite/workbench'
+import { clamp, type Item, errorText } from '../suite/model'
+import { draw, canvas } from '../suite/media'
+import { Help, Slider, Tabs, IconButton, trackPointer, cx } from '../suite/widgets'
+import { asSource } from './operations'
+import { fromAlpha } from './pixels'
+import type { Raster, Settings, Scribble } from './cutout'
+import type { Reply, Request } from './cutout.worker'
+import '../suite/warp.css'
+import './cutout.css'
+
+type Mode = 'Overlay' | 'Cutout' | 'Mask' | 'Original'
+const pixelData = (c: HTMLCanvasElement): Raster => draw(c, true).getImageData(0, 0, c.width, c.height)
+const color = (keep: boolean) => (keep ? '#65efac' : '#ff7469')
+function mark(g: CanvasRenderingContext2D, m: Scribble) {
+  const { width: w, height: h } = g.canvas
+  const size = Math.min(w, h) * m.radius
+  g.save()
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  g.lineWidth = size * 2
+  g.strokeStyle = g.fillStyle = color(m.keep)
+  g.shadowColor = '#0008'
+  g.shadowBlur = 2
+  g.beginPath()
+  for (const [u, v] of m.path) g.lineTo(u * w, v * h)
+  if (m.path.length === 1) {
+    const [u, v] = m.path[0]
+    g.arc(u * w, v * h, size, 0, Math.PI * 2)
+    g.fill()
+  } else g.stroke()
+  g.restore()
+}
+function Cutout({ w, i }: WorkProps & { i: Item }) {
+  const [mode, show] = useState<Mode>('Overlay')
+  const [keep, tool] = useState(true),
+    [lines, visible] = useState(true)
+  const [marks, set] = useState<Scribble[]>(i.cutout?.marks || []),
+    [future, redo] = useState<Scribble[]>([])
+  const [size, radius] = useState(5)
+  const [grow, expand] = useState(i.cutout?.grow ?? 0),
+    [detail, refine] = useState(i.cutout?.detail ?? 65),
+    [bias, balance] = useState(i.cutout?.bias ?? 0),
+    [feather, soften] = useState(i.cutout ? Math.min(20, i.maskFeather || 0) : 0.6)
+  const [surface, preview] = useState<HTMLCanvasElement>(),
+    [mask, result] = useState<HTMLCanvasElement>()
+  const [area, coverage] = useState(0),
+    [busy, working] = useState(true),
+    [final, applying] = useState(false),
+    [message, warn] = useState('')
+  const [space, resize] = useState({ w: 500, h: 360 })
+  const [zoom, scale] = useState(1),
+    [pan, move] = useState({ x: 0, y: 0 })
+  const [hand, hold] = useState(false)
+  const stage = useRef<HTMLDivElement>(null),
+    target = useRef<HTMLCanvasElement>(null),
+    brush = useRef<HTMLCanvasElement>(null),
+    circle = useRef<HTMLElement>(null)
+  const worker = useRef<Worker>(null),
+    first = useRef(true),
+    id = useRef(0)
+  const data = useRef<{ options: Settings; current: number }>({
+    options: { marks, bias, detail, grow },
+    current: 0,
+  })
+  const native = w.d.sources.find((q) => q.id === i.source)
+  const k = Math.min(
+    16384 / Math.max(i.w, i.h),
+    Math.sqrt(16e6 / (i.w * i.h)),
+    Math.max(1, (native?.width || 0) / i.w, (native?.height || 0) / i.h),
+  )
+  const fullW = Math.max(1, Math.round(i.w * k)),
+    fullH = Math.max(1, Math.round(i.h * k))
+  const fit = Math.min((space.w - 22) / i.w, (space.h - 22) / i.h)
+  const width = Math.max(2, i.w * fit * zoom),
+    height = Math.max(2, i.h * fit * zoom)
+  const diameter = (size / 100) * Math.min(width, height)
+  const panLimit = (pos: { x: number; y: number }) => ({
+    x: clamp(pos.x, -Math.max(0, (width - space.w) / 2), Math.max(0, (width - space.w) / 2)),
+    y: clamp(pos.y, -Math.max(0, (height - space.h) / 2), Math.max(0, (height - space.h) / 2)),
+  })
+  const offset = panLimit(pan)
+  const outdated = () => !w.d.items.some((q) => q.id === i.id && JSON.stringify(q) === JSON.stringify(i))
+  const stale = outdated()
+  const previous =
+    i.maskSource || i.maskInverted || i.strokes?.some((q) => q.mode === 'hide' || q.mode === 'show')
+  const unmasked = { ...i, maskDisabled: true }
+  function source(z: number) {
+    return w.paint.layer(unmasked, z, i.source ? w.media.images.get(i.source) : undefined)
+  }
+  function history(forward = false) {
+    if (final) return
+    if (forward && future.length) {
+      set([...marks, future.at(-1)!])
+      redo(future.slice(0, -1))
+    } else if (!forward && marks.length) {
+      redo([...future, marks.at(-1)!])
+      set(marks.slice(0, -1))
+    }
+  }
+  function reset() {
+    set([])
+    redo([])
+    expand(0)
+    refine(65)
+    balance(0)
+    soften(0.6)
+    scale(1)
+    move({ x: 0, y: 0 })
+    tool(true)
+    visible(true)
+    show('Overlay')
+  }
+  useEffect(() => {
+    const el = stage.current!
+    const measure = () => resize({ w: el.clientWidth, h: el.clientHeight })
+    const observe = new ResizeObserver(measure)
+    observe.observe(el)
+    measure()
+    const thread = new Worker(new URL('./cutout.worker.ts', import.meta.url), { type: 'module' })
+    worker.current = thread
+    thread.onerror = (e) => {
+      warn(e.message || 'Unable to process this image.')
+      working(false)
+      applying(false)
+    }
+    w.media
+      .ready({ ...w.d, items: [i] })
+      .then(() => {
+        if (worker.current === thread) preview(source(Math.min(k, 1380 / Math.max(i.w, i.h))))
+      })
+      .catch((e) => warn(errorText(e)))
+    return () => {
+      observe.disconnect()
+      worker.current = null
+      thread.terminate()
+      first.current = true
+    }
+  }, [i])
+  useEffect(() => {
+    if (!surface || !worker.current || final) return
+    const thread = worker.current
+    const current = ++id.current
+    working(true)
+    warn('')
+    const options: Settings = { marks, bias, detail, grow: Math.round((grow * surface.width) / i.w) }
+    data.current = { options, current }
+    const timer = setTimeout(
+      () => {
+        if (!worker.current) return
+        const pixels = first.current ? pixelData(surface) : undefined
+        first.current = false
+        const req: Request = { id: current, preview: pixels, options }
+        thread.onmessage = ({ data: q }: MessageEvent<Reply>) => {
+          if (q.id !== id.current || worker.current !== thread) return
+          working(false)
+          if (!q.mask || q.error) {
+            warn(q.error || 'Unable to preview the mask.')
+            return
+          }
+          coverage(q.visible / q.mask.length)
+          result(fromAlpha(surface.width, surface.height, q.mask))
+        }
+        thread.postMessage(req, pixels ? [pixels.data.buffer] : [])
+      },
+      first.current ? 0 : 80,
+    )
+    return () => clearTimeout(timer)
+  }, [surface, marks, bias, grow, detail, final])
+  useLayoutEffect(() => {
+    if (!surface || !target.current) return
+    const c = target.current
+    c.width = surface.width
+    c.height = surface.height
+    const g = draw(c)
+    if (!mask || mode === 'Original') {
+      g.drawImage(surface, 0, 0)
+      return
+    }
+    const cut = canvas(c.width, c.height),
+      m = draw(cut)
+    if (feather) m.filter = 'blur(' + (feather * c.width) / i.w + 'px)'
+    m.drawImage(mask, 0, 0)
+    if (mode === 'Mask') {
+      g.fillStyle = '#010101'
+      g.fillRect(0, 0, c.width, c.height)
+      g.drawImage(cut, 0, 0)
+    } else {
+      g.drawImage(surface, 0, 0)
+      if (mode === 'Overlay') {
+        m.filter = 'none'
+        m.globalCompositeOperation = 'source-out'
+        m.fillStyle = '#e7416f'
+        m.fillRect(0, 0, c.width, c.height)
+        g.globalAlpha = 0.59
+      } else g.globalCompositeOperation = 'destination-in'
+      g.drawImage(cut, 0, 0)
+    }
+  }, [surface, mask, mode, feather])
+  const strokes = (temp?: Scribble) => {
+    if (!surface || !brush.current) return
+    const c = brush.current
+    if (c.width !== surface.width) c.width = surface.width
+    if (c.height !== surface.height) c.height = surface.height
+    const g = draw(c)
+    g.clearRect(0, 0, c.width, c.height)
+    if (lines && mode === 'Overlay') for (const m of marks) mark(g, m)
+    if (temp) mark(g, temp)
+  }
+  useLayoutEffect(() => strokes(), [lines, marks, mode, surface])
+  useEffect(() => {
+    function handle(e: KeyboardEvent) {
+      if ((e.target instanceof HTMLInputElement && e.target.type === 'text') || final) return
+      const key = e.key.toLowerCase()
+      if ((e.ctrlKey || e.metaKey) && key === 'z') {
+        e.preventDefault()
+        history(e.shiftKey)
+      } else if (e.ctrlKey || e.metaKey || e.altKey) return
+      else if (key === '[' || key === ']') {
+        e.preventDefault()
+        radius((n) => clamp(n + (key === ']' ? 1 : -1), 1, 30))
+      } else if (key === 'k' || key === 'r') tool(key === 'k')
+      else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        hold(true)
+      }
+    }
+    const clear = (e: KeyboardEvent) => {
+      if (e.key === ' ') hold(false)
+    }
+    const blur = () => hold(false)
+    window.addEventListener('keydown', handle)
+    window.addEventListener('keyup', clear)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', handle)
+      window.removeEventListener('keyup', clear)
+      window.removeEventListener('blur', blur)
+    }
+  })
+  function pointer(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!surface || final || e.button > 1) return
+    e.currentTarget.focus({ preventScroll: true })
+    const box = e.currentTarget.getBoundingClientRect()
+    if (hand || e.button === 1) {
+      trackPointer(e, (_, dx, dy) => move(panLimit({ x: offset.x + dx, y: offset.y + dy })))
+      return
+    }
+    if (marks.length >= 512) {
+      warn('Use Undo or Reset before adding more marks.')
+      return
+    }
+    const m: Scribble = { keep: e.altKey ? !keep : keep, radius: size / 200, path: [] }
+    function point(ev: PointerEvent) {
+      const u = clamp((ev.clientX - box.left) / box.width, 0, 1),
+        v = clamp((ev.clientY - box.top) / box.height, 0, 1)
+      const last = m.path.at(-1)
+      if (last && Math.hypot((last[0] - u) * width, (last[1] - v) * height) < 0.8) return
+      if (m.path.length >= 8000) return
+      m.path.push([Math.round(u * 100000) / 100000, Math.round(v * 100000) / 100000])
+      strokes(m)
+    }
+    point(e.nativeEvent)
+    trackPointer(e, point, () => {
+      set([...marks, m])
+      redo([])
+      strokes()
+    })
+  }
+  function apply() {
+    const thread = worker.current
+    if (!surface || !thread || final || stale || busy || !area) return
+    if (w.d.sources.length >= 500) {
+      warn('Reduce the number of media files first.')
+      return
+    }
+    applying(true)
+    warn('')
+    const current = ++id.current
+    const fail = (e: unknown) => {
+      if (worker.current === thread) {
+        applying(false)
+        warn(errorText(e))
+      }
+    }
+    const commit = async (reply: Reply) => {
+      if (reply.id !== current || worker.current !== thread) return
+      if (!reply.mask || !reply.visible)
+        throw Error(reply.error || 'The mask is empty. Mark part of the image to keep.')
+      const c = fromAlpha(fullW, fullH, reply.mask)
+      const src = await asSource(w, c, 'Cutout · ' + i.name)
+      if (worker.current !== thread) return
+      if (outdated()) throw Error('This layer changed. Reopen Cutout and try again.')
+      const items = w.d.items.map((q) =>
+        q.id !== i.id
+          ? q
+          : {
+              ...q,
+              cutout: { marks, bias, grow, detail },
+              maskSource: src.id,
+              maskInverted: false,
+              maskDisabled: false,
+              maskDensity: 1,
+              maskFeather: feather,
+              strokes: q.strokes?.filter((t) => t.mode !== 'hide' && t.mode !== 'show'),
+            },
+      )
+      w.s.update({ items, sources: [...w.d.sources, src] }, 'Cut out subject')
+      w.close()
+      w.s.tell('Mask added · Press M to paint corrections.')
+    }
+    requestAnimationFrame(() => {
+      if (worker.current !== thread) return
+      try {
+        const output = pixelData(surface.width === fullW && surface.height === fullH ? surface : source(k))
+        const req: Request = {
+          id: current,
+          output,
+          options: { ...data.current.options, grow: Math.round(grow * k) },
+        }
+        thread.onmessage = ({ data }: MessageEvent<Reply>) => void commit(data).catch(fail)
+        thread.postMessage(req, [output.data.buffer])
+      } catch (e) {
+        fail(e)
+      }
+    })
+  }
+
+  const setZoom = (n: number) => {
+    if (n <= 1) hold(false)
+    scale(clamp(n, 1, 8))
+    move({ x: 0, y: 0 })
+  }
+  return (
+    <>
+      <div className="wr-bar ct-toolbar">
+        <div className="s-strip">
+          <IconButton
+            label="Undo mark"
+            disabled={final || !marks.length}
+            icon={Undo2}
+            run={() => history()}
+          />
+          <IconButton
+            label="Redo mark"
+            disabled={final || !future.length}
+            icon={Redo2}
+            run={() => history(true)}
+          />
+          <IconButton label="Reset cutout" disabled={final} icon={RotateCcw} run={reset} />
+        </div>
+        <div className="grow" />
+        <Tabs
+          label="Cutout view"
+          options={['Overlay', 'Cutout', 'Mask', 'Original']}
+          value={mode}
+          set={show}
+        />
+      </div>
+      <div className="wr-wrap">
+        <div className="ct-preview">
+          <div className="wr-stage" ref={stage}>
+            <div
+              className={cx('wr-work', 'checker', 'ct-image', !hand && 'paint')}
+              tabIndex={-1}
+              style={{
+                width,
+                height,
+                transform: 'translate(calc(-50% + ' + offset.x + 'px),calc(-50% + ' + offset.y + 'px))',
+                cursor: hand ? 'grab' : 'crosshair',
+              }}
+              onPointerDown={pointer}
+              onPointerMove={(e) => {
+                if (!circle.current) return
+                const box = e.currentTarget.getBoundingClientRect()
+                circle.current.style.left = e.clientX - box.left + 'px'
+                circle.current.style.top = e.clientY - box.top + 'px'
+                circle.current.style.borderColor = color(e.altKey ? !keep : keep)
+              }}
+            >
+              <canvas aria-label="Cutout preview" ref={target} />
+              <canvas aria-hidden="true" ref={brush} />
+              <i ref={circle} style={{ width: diameter, height: diameter, borderColor: color(keep) }} />
+            </div>
+            {(final || (busy && !message)) && (
+              <span role="status">{final ? 'Saving mask…' : 'Tracing edges…'}</span>
+            )}
+          </div>
+          <div className="wr-bar ct-hud">
+            <IconButton label="Zoom out" icon={ZoomOut} disabled={zoom <= 1} run={() => setZoom(zoom / 2)} />
+            <IconButton label="Fit cutout" icon={Maximize2} run={() => setZoom(1)} />
+            <IconButton label="Zoom in" icon={ZoomIn} disabled={zoom >= 8} run={() => setZoom(zoom * 2)} />
+            {zoom > 1 && (
+              <button className="s-chip" aria-pressed={hand} onClick={() => hold(!hand)}>
+                {hand ? 'Paint' : 'Pan'}
+              </button>
+            )}
+            <div className="grow" />
+            <small>{mask ? Math.round(area * 100) + '% kept' : ''}</small>
+            <IconButton
+              label="Show marks on overlay"
+              icon={Paintbrush}
+              active={lines && mode === 'Overlay'}
+              run={() => {
+                visible(mode !== 'Overlay' || !lines)
+                show('Overlay')
+              }}
+            />
+          </div>
+        </div>
+        <fieldset className="wr-controls ct-panel" disabled={final}>
+          <div className="s-grid2">
+            <button
+              className="s-chip"
+              aria-pressed={keep}
+              onClick={() => {
+                tool(true)
+                hold(false)
+              }}
+            >
+              <Plus size={16} color={color(true)} /> Keep
+            </button>
+            <button
+              className="s-chip"
+              aria-pressed={!keep}
+              onClick={() => {
+                tool(false)
+                hold(false)
+              }}
+            >
+              <Minus size={16} color={color(false)} /> Remove
+            </button>
+          </div>
+          <Help>
+            Paint inside the subject to keep it. Mark unwanted areas to remove them. A few short strokes are
+            enough.
+          </Help>
+          <Slider label="Brush size" value={size} min={1} max={30} reset={5} set={radius} unit="%" />
+          <Slider label="Balance" value={bias} min={-100} set={balance} />
+          <Slider label="Edge detail" value={detail} reset={65} set={refine} unit="%" />
+          <Slider label="Shift edge" value={grow} min={-32} max={32} set={expand} unit="px" />
+          <Slider label="Feather" value={feather} step={0.1} max={20} set={soften} unit="px" />
+          <div className="grow" />
+          {message || stale ? (
+            <p role="alert">
+              {stale ? 'The layer changed. Reopen Cutout to use its current version.' : message}
+            </p>
+          ) : mask && !area && !busy ? (
+            <Help>Mark the area to keep with the green brush.</Help>
+          ) : (
+            <Help>
+              {previous
+                ? 'Applying replaces the current mask. Undo restores it.'
+                : 'K to keep, R to remove. Hold Alt to swap. Use [ and ] to adjust brush size.'}
+            </Help>
+          )}
+        </fieldset>
+      </div>
+      <div className="wr-bar">
+        <strong title={i.name}>
+          {i.name}
+          <small className="ct-size">
+            {' '}
+            · {fullW} × {fullH}
+          </small>
+        </strong>
+        <button className="s-chip" onClick={w.close}>
+          Cancel
+        </button>
+        <button className="s-action" disabled={busy || final || stale || !area} onClick={apply}>
+          <Check size={14} />
+          {previous ? 'Replace mask' : 'Apply mask'}
+        </button>
+      </div>
+    </>
+  )
+}
+export default function CutoutPanel({ w }: WorkProps) {
+  const [layer] = useState(() => w.record)
+  if (!layer || layer.locked || layer.type !== 'image')
+    return <Help>Select an unlocked image to cut out a subject.</Help>
+  return <Cutout w={w} i={layer} />
+}

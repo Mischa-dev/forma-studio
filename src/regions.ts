@@ -1,0 +1,201 @@
+import { clamp, uid, type Project, type Track, type Clip, type Note, type Selection } from './model'
+import { sliceClip } from './utils'
+
+/** Region ids are unique within a track. Keep the track id with every reference. */
+export type Ref = { trackId: string; clipId: string }
+export type Region = { track: Track; clip: Clip }
+export type Edits = { project: Project; selection: Ref[] }
+export const refOf = ({ track, clip }: Region): Ref => ({ trackId: track.id, clipId: clip.id })
+export const keyOf = (t: string, c: string) => t + ':' + c
+export const regionKey = ({ track, clip }: Region) => keyOf(track.id, clip.id)
+export const lastBeat = (c: Clip) => c.start + c.duration
+export const available = (c: Clip, t: Track) => !!c.audio === (t.instrument === 'audio')
+export function bounds(rows: Region[]) {
+  const start = Math.min(...rows.map(({ clip: c }) => c.start))
+  const end = Math.max(...rows.map(({ clip: c }) => lastBeat(c)))
+  return { start, end, span: end - start }
+}
+export function regions(p: Project) {
+  return p.tracks.flatMap((track) => track.clips.map((clip) => ({ track, clip })))
+}
+export function resolve(p: Project, selection: Selection) {
+  if (!selection.clipId) return []
+  const refs: Ref[] = [{ trackId: selection.trackId, clipId: selection.clipId }, ...(selection.also || [])]
+  if (refs.length === 1) {
+    const track = p.tracks.find((t) => t.id === selection.trackId)
+    const clip = track?.clips.find((c) => c.id === selection.clipId)
+    return track && clip ? [{ track, clip }] : []
+  }
+  const found = new Map(regions(p).map((r) => [regionKey(r), r]))
+  return refs.map(({ trackId, clipId }) => found.get(keyOf(trackId, clipId))).filter((r) => !!r)
+}
+export function selectionOf(items: Ref[], fallback: string): Selection {
+  if (!items.length) return { trackId: fallback }
+  return { ...items[0], also: items.length > 1 ? items.slice(1) : undefined }
+}
+export function updateRegions(
+  p: Project,
+  rows: Region[],
+  fn: (clip: Clip, track: Track) => Clip | Clip[] | null,
+): Project {
+  if (!rows.length) return p
+  const keys = new Set(rows.map(regionKey))
+  let changed = false
+  const tracks = p.tracks.map((t) => {
+    let edited = false
+    const clips = t.clips.flatMap((c) => {
+      if (!keys.has(keyOf(t.id, c.id))) return c
+      const r = fn(c, t)
+      if (r !== c) changed = edited = true
+      return r || []
+    })
+    return edited ? { ...t, clips } : t
+  })
+  return changed ? { ...p, tracks } : p
+}
+export function cutAt(p: Project, rows: Region[], beat: number) {
+  return updateRegions(p, rows, (c) => {
+    if (beat <= c.start + 0.000001 || beat >= lastBeat(c) - 0.000001) return c
+    const left = sliceClip(c, 0, beat - c.start, p.bpm)
+    const right = sliceClip(c, beat - c.start, lastBeat(c) - beat, p.bpm)
+    return [left, { ...right, id: uid() }]
+  })
+}
+export function transpose(p: Project, rows: Region[], amount: number) {
+  const melodic = rows.some((r) => r.track.instrument !== 'drums')
+  return updateRegions(p, rows, (c, t) =>
+    melodic && t.instrument === 'drums'
+      ? c
+      : c.audio
+        ? { ...c, pitch: clamp((c.pitch || 0) + amount, -48, 48) }
+        : { ...c, notes: c.notes.map((n) => ({ ...n, pitch: clamp(n.pitch + amount, 0, 127) })) },
+  )
+}
+export function quantize(p: Project, rows: Region[], snap: number, strength = 1) {
+  return updateRegions(p, rows, (c) =>
+    c.audio
+      ? c
+      : {
+          ...c,
+          notes: c.notes.map((n) => {
+            const pos = Math.round(n.start / snap) * snap
+            const start = clamp(
+              n.start + (pos - n.start) * strength,
+              0,
+              Math.max(0, c.duration - Math.min(n.duration, 1 / 64)),
+            )
+            return { ...n, start, duration: Math.min(n.duration, c.duration - start) }
+          }),
+        },
+  )
+}
+export function mergeMidi(p: Project, rows: Region[]): Edits {
+  if (rows.length < 2 || rows.some((x) => x.track.id !== rows[0].track.id || x.clip.audio))
+    throw Error('Choose two or more MIDI regions on one track.')
+  const { track, clip } = rows[0],
+    { start, end } = bounds(rows)
+  if (rows.some((r) => !!r.clip.muted !== !!clip.muted || (r.clip.gain ?? 1) !== (clip.gain ?? 1)))
+    throw Error('Match the region gains and mute switches before joining.')
+  const notes: Note[] = []
+  for (const { clip: c } of rows)
+    for (const note of c.notes) {
+      if (note.start >= c.duration) continue
+      notes.push({
+        ...note,
+        id: uid(),
+        start: note.start + c.start - start,
+        duration: Math.min(note.duration, c.duration - note.start),
+      })
+    }
+  if (notes.length > 32768) throw Error('The joined region would be too large.')
+  notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
+  const joined = { ...clip, start, duration: end - start, notes }
+  const project = updateRegions(p, rows, (c) => (c.id === clip.id ? joined : null))
+  return { project, selection: [{ trackId: track.id, clipId: clip.id }] }
+}
+
+/** A rigid block can only change lanes when every destination is compatible. */
+export function placeRegions(
+  p: Project,
+  rows: Region[],
+  delta: number,
+  lanes = 0,
+  copy = false,
+  ids?: string[],
+): Edits {
+  const { start, end } = bounds(rows)
+  if (!rows.length) return { project: p, selection: [] }
+  if (end - start > 32768) throw Error('Choose a shorter selection.')
+  const move = clamp(delta, -start, 32768 - end)
+  const byId = new Map(p.tracks.map((t, j) => [t.id, j]))
+  const next = rows.map(({ track }) => byId.get(track.id))
+  if (next.some((k) => k === undefined)) throw Error('The original track was removed.')
+  const change =
+    lanes &&
+    rows.every(({ clip }, j) => {
+      const t = p.tracks[next[j]! + lanes]
+      return t && available(clip, t)
+    })
+      ? lanes
+      : 0
+  const selection: Ref[] = []
+  const add = new Map<string, Clip[]>(),
+    removed = new Set<string>()
+  if (!copy) rows.forEach((r) => removed.add(regionKey(r)))
+  const taken = new Set<string>()
+  for (const t of p.tracks)
+    for (const c of t.clips) {
+      const key = keyOf(t.id, c.id)
+      if (!removed.has(key)) taken.add(key)
+    }
+  rows.forEach(({ clip }, j) => {
+    const trackId = p.tracks[next[j]! + change].id
+    let id = copy ? ids?.[j] || uid() : clip.id
+    if (taken.has(keyOf(trackId, id))) id = uid()
+    taken.add(keyOf(trackId, id))
+    if (!add.has(trackId)) add.set(trackId, [])
+    add.get(trackId)!.push({ ...clip, start: Math.max(0, clip.start + move), id })
+    selection.push({ trackId, clipId: id })
+  })
+  const tracks = p.tracks.map((track) => {
+    const keep = track.clips.filter((c) => !removed.has(keyOf(track.id, c.id)))
+    if (keep.length === track.clips.length && !add.has(track.id)) return track
+    const clips = [...keep, ...(add.get(track.id) || [])]
+    if (clips.length > 2048) throw Error('One track would exceed the 2,048 region limit.')
+    return { ...track, clips }
+  })
+  return { project: { ...p, tracks }, selection }
+}
+export function duplicateRegions(p: Project, rows: Region[]) {
+  const { start, end } = bounds(rows)
+  let delta = end - start
+  // Find the first empty placement that preserves every beat and lane offset.
+  const blocked = rows.flatMap(({ track, clip }) =>
+    track.clips
+      .filter((c) => lastBeat(c) > clip.start + delta)
+      .map((c) => [c.start - lastBeat(clip), lastBeat(c) - clip.start]),
+  )
+  for (const [a, b] of blocked.sort((x, y) => x[0] - y[0])) {
+    if (a >= delta - 0.0000001) break
+    delta = Math.max(delta, b)
+  }
+  if (end + delta > 32768) throw Error('No space after the selection. Choose an earlier position and paste.')
+  return placeRegions(p, rows, delta, 0, true)
+}
+export function pasteRegions(p: Project, rows: Region[], focus: Track, at: number) {
+  if (!rows.length) throw Error('Copy a region first.')
+  const { start, span } = bounds(rows)
+  if (at + span > 32768) throw Error('Paste closer to the start of the project.')
+  const one = rows.every((x) => x.track === rows[0].track)
+  const source = one ? rows.map((x) => ({ ...x, track: focus })) : rows
+  for (const { track, clip } of source) {
+    if (!available(clip, track))
+      throw Error('Select an ' + (clip.audio ? 'audio' : 'instrument') + ' track first.')
+    const dest = p.tracks.find((t) => t.id === track.id)
+    if (!dest) throw Error('The original track was removed. Copy again.')
+    const a = clip.start - start + at
+    if (dest.clips.some((x) => x.start < a + clip.duration - 1e-6 && lastBeat(x) > a + 1e-6))
+      throw Error('Choose an empty space in the timeline, then paste.')
+  }
+  return placeRegions(p, source, at - start, 0, true)
+}

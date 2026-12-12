@@ -142,7 +142,10 @@ async function analyze(buffer: Signal) {
   return { peakDb: 20 * Math.log10(peak), loudness }
 }
 
-async function gainReport(buffer: Signal, target: MasterOptions['target']): Promise<MasterReport> {
+export async function gainReport(
+  buffer: Signal,
+  target: MasterOptions['target'] | -18 | -20 | -23 | -24,
+): Promise<MasterReport> {
   const { loudness, peakDb } = await analyze(buffer)
   const inputLufs = loudness()
   const requested = target != null && Number.isFinite(inputLufs) ? target - inputLufs : 0

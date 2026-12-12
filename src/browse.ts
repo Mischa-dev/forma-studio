@@ -1,3 +1,5 @@
+import { meter, timing } from './conductor'
+import { captureTiming } from './tempoEdits'
 import { catalog } from './instruments'
 import { loops, presets, loopTrack, presetTrack, type Loop, type Preset } from './packs'
 import { fetchSound, type Sound } from './soundSources'
@@ -156,13 +158,11 @@ export async function buildTrack(e: Entry, p: Project, start: number, sync: bool
     if (blob.size <= 2 * 1024 * 1024) audioClips.set(e, c)
   }
   const locked = !!e.bpm && sync
-  const duration = locked ? c.duration : (c.duration * p.bpm) / c.sourceBpm!
   const clip: Clip = {
     ...c,
     id: uid(),
     start,
-    duration,
-    sourceBpm: locked ? e.bpm : p.bpm,
+    ...(!locked ? captureTiming(p, start, (c.duration * 60) / c.sourceBpm!) : {}),
     pitch: e.key && sync ? pitchDistance(e.key, p.key) : 0,
   }
   return { ...makeTrack('audio', p.tracks.length), name: clip.name, clips: [clip] }
@@ -185,6 +185,9 @@ export async function listen(entry: Entry, p: Project, sync: boolean, done: () =
     key: sync ? p.key : entry.key || p.key,
     bpm: sync ? p.bpm : entry.bpm || 120,
     beats: p.beats,
+    beatUnit: p.beatUnit,
+    meters: sync ? p.meters : undefined,
+    tempos: sync ? p.tempos : undefined,
     tracks: [] as Track[],
   }
   // Resume the audio context on the initiating click, before any fetch.
@@ -218,7 +221,7 @@ export async function listen(entry: Entry, p: Project, sync: boolean, done: () =
         done()
       }
     },
-    Math.min(20000, (track.clips[0].duration * 60000) / song.bpm + 180),
+    Math.min(20000, timing(song).seconds(track.clips[0].duration) * 1000 + 180),
   )
 }
 export type InsertMode = 'new' | 'replace' | 'sampler' | 'lane'
@@ -232,7 +235,7 @@ export async function insert(
 ) {
   const p = s.current.current
   const t = lane || s.track
-  const pos = start ?? Math.floor(s.beat() / p.beats) * p.beats
+  const pos = start ?? meter(p).floor(s.beat())
   const track = await buildTrack(e, p, pos, sync)
   if (s.current.current !== p) throw new Error('Your arrangement changed. Add the sound again.')
   if (e.kind === 'Instruments') {
@@ -251,6 +254,8 @@ export async function insert(
         clips,
         program: track.program,
         sampler: undefined,
+        pads: undefined,
+        kitName: undefined,
         mapping: undefined,
       })
       s.choose(lane, clips[0])

@@ -1,3 +1,4 @@
+import { trimSource } from './tempoEdits'
 import { clamp, uid, type Clip, type Track, type Project } from './model'
 
 export function download(file: Blob, name: string) {
@@ -51,7 +52,11 @@ export function sliceClip(c: Clip, offset: number, duration: number, bpm: number
     duration,
     peaks,
     notes,
-    ...(c.audio ? { offset: (c.offset || 0) + (source * 60) / (c.sourceBpm || bpm) } : {}),
+    ...(c.fadeIn ? { fadeIn: Math.min(duration, Math.max(0, c.fadeIn - offset)) } : {}),
+    ...(c.fadeOut
+      ? { fadeOut: Math.min(duration, Math.max(0, c.fadeOut - (c.duration - offset - duration))) }
+      : {}),
+    ...(c.audio ? trimSource(c, source, duration, bpm) : {}),
   }
 }
 export function splitClip(t: Track, c: Clip, beat: number, p: Project): Track {

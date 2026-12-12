@@ -1,0 +1,291 @@
+import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit } from '../suite/model'
+import { encode, canvas, draw, rgb, sourceItem } from '../suite/media'
+import { type Workbench } from '../suite/workbench'
+import { type Box, move, enclose, bounds, toLocal } from '../suite/geometry'
+
+export function cropDoc(d: Doc, b: Box) {
+  const x = Math.round(b.x),
+    y = Math.round(b.y)
+  const width = Math.max(1, Math.round(b.w)),
+    height = Math.max(1, Math.round(b.h))
+  if (width * height > 64 * 1024 * 1024 || width > 16384 || height > 16384)
+    throw Error('Choose a smaller crop.')
+  return {
+    ...d,
+    width,
+    height,
+    items: d.items.map((i) =>
+      i.type === 'adjust' ? { ...i, w: width, h: height, x: width / 2, y: height / 2 } : move(i, -x, -y),
+    ),
+  }
+}
+export function rotateDoc(d: Doc, left = false) {
+  const items = d.items.map((i) =>
+    i.type === 'adjust'
+      ? { ...i, w: d.height, h: d.width, x: d.height / 2, y: d.width / 2 }
+      : {
+          ...i,
+          rotation: (i.rotation + (left ? -90 : 90)) % 360,
+          x: left ? i.y : d.height - i.y,
+          y: left ? d.width - i.x : i.x,
+        },
+  )
+  return { ...d, width: d.height, height: d.width, items }
+}
+export function vectorPath(
+  points: Point[],
+  color: string,
+  outline: number,
+  closed: boolean,
+  smooth: boolean,
+) {
+  const pad = Math.max(1, outline)
+  const b = enclose(points.map((p) => ({ x: p.x - pad, y: p.y - pad, w: pad * 2, h: pad * 2 })))
+  return item('path', 'Pen path', {
+    x: b.x + b.w / 2,
+    y: b.y + b.h / 2,
+    w: b.w,
+    h: b.h,
+    closed,
+    smooth,
+    outline,
+    color,
+    strokeColor: color,
+    path: points.map((p) => ({ x: p.x - b.x, y: p.y - b.y })),
+  })
+}
+export function paintLayer(d: Doc) {
+  return item('draw', 'Paint ' + (d.items.filter((i) => i.type === 'draw').length + 1), {
+    x: d.width / 2,
+    y: d.height / 2,
+    w: d.width,
+    h: d.height,
+    strokes: [],
+  })
+}
+export function titleLayer(d: Doc, p?: Point) {
+  const n = Math.min(d.width, d.height)
+  return item('text', 'New title', {
+    text: 'New title',
+    x: p?.x ?? d.width / 2,
+    y: p?.y ?? d.height / 2,
+    w: d.width * 0.68,
+    h: n * 0.19,
+    size: clamp(n * 0.094, 1, 8192),
+    weight: 650,
+    font: 'Space Grotesk Variable',
+  })
+}
+export async function asSource(w: Workbench, c: HTMLCanvasElement, name: string) {
+  const blob = await encode(c)
+  return w.media.add(new File([blob], name.slice(0, 220) + '.png', { type: blob.type }))
+}
+export async function flatten(w: Workbench, all = false) {
+  const original = w.d
+  const include = all ? original.items : w.movable
+  if (!include.length) throw Error('Select a layer first.')
+  await w.media.ready(original)
+  const b = all ? { x: 0, y: 0, w: original.width, h: original.height } : enclose(include.map(bounds))
+  const width = Math.max(1, Math.ceil(b.w)),
+    height = Math.max(1, Math.ceil(b.h))
+  if (width * height > 64 * 1024 * 1024 || Math.max(width, height) > 16384)
+    throw Error('Selection too large to merge.')
+  const list = include.map((i) => move(i, -b.x, -b.y))
+  const c = w.paint.render({
+    ...original,
+    width,
+    height,
+    items: list,
+    background: all ? original.background : 'transparent',
+  })
+  const name = all ? 'Composite' : list.length > 1 ? 'Merged layers' : list[0].name
+  const source = await asSource(w, c, name)
+  const layer = sourceItem(source, original, {
+    name,
+    x: b.x + width / 2,
+    y: b.y + height / 2,
+    w: width,
+    h: height,
+  })
+  const merged = new Set(include.map((i) => i.id))
+  const items: Item[] = []
+  const top = original.items.findLast((i) => merged.has(i.id))!
+  for (const i of original.items) {
+    if (!merged.has(i.id)) items.push(i)
+    if (i === top) items.push(layer)
+  }
+  if (w.d !== original) throw Error('The document changed. Try merging again.')
+  w.s.update(
+    { items, sources: [...original.sources, source], ...(all ? { background: 'transparent' } : {}) },
+    all ? 'Flatten image' : 'Rasterize selection',
+  )
+  w.s.select(layer.id)
+}
+export function selectRegion(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  tolerance: number,
+  contiguous = true,
+) {
+  const count = width * height,
+    seen = new Uint8Array(count),
+    selected = new Uint8Array(count)
+  const at = clamp(Math.floor(y), 0, height - 1) * width + clamp(Math.floor(x), 0, width - 1)
+  const target = at * 4
+  const threshold = (tolerance * 4.42) ** 2
+  const match = (k: number) => {
+    const j = k * 4
+    if (!pixels[j + 3] && !pixels[target + 3]) return true
+    let d = 0
+    for (let n = 0; n < 4; n++) d += (pixels[j + n] - pixels[target + n]) ** 2
+    return d <= threshold
+  }
+  if (contiguous) {
+    const queue = new Uint32Array(count)
+    let first = 0,
+      last = 1
+    queue[0] = at
+    seen[at] = 1
+    function visit(p: number) {
+      if (!seen[p]) {
+        queue[last++] = p
+        seen[p] = 1
+      }
+    }
+    while (first < last) {
+      const k = queue[first++]
+      if (!match(k)) continue
+      selected[k] = 1
+      if (k % width) visit(k - 1)
+      if (k % width !== width - 1) visit(k + 1)
+      if (k >= width) visit(k - width)
+      if (k + width < count) visit(k + width)
+    }
+  } else for (let k = 0; k < count; k++) if (match(k)) selected[k] = 1
+  return selected
+}
+export async function flood(
+  w: Workbench,
+  i: Item,
+  p: Point,
+  color: string,
+  tolerance: number,
+  contiguous: boolean,
+  erase: boolean,
+) {
+  if (i.locked || i.type === 'adjust') throw Error('Select an unlocked image, shape or paint layer.')
+  if (i.w * i.h > 25e6 || Math.max(i.w, i.h) > 16384)
+    throw Error('Resize to under 25 megapixels to use Color selection.')
+  await w.media.ready(w.d)
+  const raw = w.paint.layer(i, 1, i.source ? w.media.images.get(i.source) : undefined)
+  const c = canvas(raw.width, raw.height),
+    ctx = draw(c, true)
+  ctx.drawImage(raw, 0, 0)
+  const q = toLocal(i, p)
+  if (q.x < 0 || q.y < 0 || q.x > i.w || q.y > i.h) throw Error('Click inside the selected layer.')
+  const pixels = ctx.getImageData(0, 0, c.width, c.height),
+    data = pixels.data
+  const selected = selectRegion(data, c.width, c.height, q.x, q.y, tolerance, contiguous)
+  const [r, g, b] = rgb(color)
+  for (let j = 0; j < selected.length; j++) {
+    if (!selected[j]) continue
+    const at = j * 4
+    if (erase) data[at + 3] = 0
+    else {
+      data[at] = r
+      data[at + 1] = g
+      data[at + 2] = b
+      data[at + 3] = 255
+    }
+  }
+  ctx.putImageData(pixels, 0, 0)
+  const src = await asSource(w, c, i.name)
+  if (!w.d.items.includes(i)) throw Error('This layer changed. Please try again.')
+  const next = item('image', i.name, {
+    id: i.id,
+    x: i.x,
+    y: i.y,
+    w: i.w,
+    h: i.h,
+    rotation: i.rotation,
+    opacity: i.opacity,
+    scale: i.scale,
+    source: src.id,
+    group: i.group,
+    flipX: i.flipX,
+    flipY: i.flipY,
+    shadow: i.shadow,
+    shadowColor: i.shadowColor,
+    shadowX: i.shadowX,
+    shadowY: i.shadowY,
+    clipBelow: i.clipBelow,
+    blend: i.blend,
+  })
+  w.s.update(
+    { sources: [...w.d.sources, src], items: w.d.items.map((a) => (a.id === i.id ? next : a)) },
+    erase ? 'Remove color' : 'Flood fill',
+  )
+}
+export async function addPictures(w: Workbench, files: File[], at?: Point, flatten = false) {
+  const sources: Source[] = [],
+    layers: Item[] = []
+  const d = w.d
+  if (files.some((file) => /\.svg$/i.test(file.name) || file.type === 'image/svg+xml')) {
+    if (files.length !== 1) throw Error('Place one SVG at a time.')
+    return (await import('../vector/readSvg')).placeSvg(w, files[0], at)
+  }
+  if (files.length === 1 && /\.psd$/i.test(files[0].name)) {
+    const { readLayers } = await import('./psd')
+    const { doc, skipped, type, masks } = await readLayers(files[0], w.media, flatten)
+    if (w.d !== d) throw Error('The canvas changed during import. Try again.')
+    if (d.sources.length + doc.sources.length > 500 || d.items.length + doc.items.length > 3000)
+      throw Error('This PSD has too many layers for this project. Open a blank image first.')
+    if (!w.d.items.length) {
+      w.s.edit(doc, 'Import PSD')
+      w.s.select(doc.items.at(-1)!.id)
+    } else {
+      const dx = (at?.x ?? d.width / 2) - doc.width / 2,
+        dy = (at?.y ?? d.height / 2) - doc.height / 2
+      const group = nano()
+      w.add(
+        doc.items.map((i) => ({
+          ...move(i, dx, dy),
+          group: i.group || group,
+          groupName: i.groupName || doc.name,
+        })),
+        'Place PSD',
+        { sources: [...w.d.sources, ...doc.sources] },
+      )
+    }
+    w.s.tell(
+      [
+        'PSD imported',
+        type ? type + ' editable text' : '',
+        masks ? masks + ' masks' : '',
+        skipped ? skipped + ' unsupported layers skipped' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    )
+    return
+  }
+  for (const file of files) {
+    const src = await w.media.add(file)
+    if (!src.mime.startsWith('image/')) throw Error('Use a photo or a PSD. For movies and sound, open Video.')
+    sources.push(src)
+    const dims = fit(src.width, src.height, d.width, d.height)
+    const size = d.items.length || sources.length > 1 ? Math.min(1, dims.w / src.width) : dims.w / src.width
+    layers.push(
+      sourceItem(src, d, {
+        x: (at?.x ?? d.width / 2) + (layers.length % 8) * 14,
+        y: (at?.y ?? d.height / 2) + (layers.length % 8) * 14,
+        w: src.width * size,
+        h: src.height * size,
+      }),
+    )
+  }
+  w.add(layers, 'Import photos', { sources: [...w.d.sources, ...sources] })
+}

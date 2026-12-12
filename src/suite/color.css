@@ -1,0 +1,101 @@
+.s-scopes {
+  padding: 5px 13px 9px;
+  border-bottom: 1px solid var(--edge);
+}
+.s-scopes > .s-strip {
+  gap: 3px;
+}
+.s-scopes .s-hist {
+  width: 100%;
+  height: auto;
+  margin: 3px 0 0;
+}
+.s-scopes .s-help {
+  margin-top: 6px;
+  font-size: 11px;
+}
+.s-scopes .s-property select {
+  font-size: 11px;
+  background-color: transparent;
+  padding-left: 0;
+}
+.s-scopes .s-hist-value {
+  font: 11px var(--mono);
+  color: var(--accent);
+  white-space: pre;
+  margin-top: 9px;
+}
+.s-balance {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  justify-content: center;
+  margin: 5px 0;
+}
+.s-wheel {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+  border-radius: 50%;
+  width: min(56%, 160px);
+  aspect-ratio: 1;
+  box-shadow:
+    0 0 0 1px #ffffff30,
+    0 0 0 5px #0e0f11,
+    0 0 0 6px #ffffff13;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 0.5px), #1115 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(0deg, transparent calc(50% - 0.5px), #1115 50%, transparent calc(50% + 0.5px)),
+    radial-gradient(circle, #8a8b90 0%, transparent 70%),
+    conic-gradient(from 90deg, #fd4c40, #ea57bd, #4840ff, #29c0ca, #58df77, #fcdd53, #fd4c40);
+}
+.s-wheel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.s-wheel i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 1.5px #141518,
+    0 2px 7px #14151866,
+    inset 0 0 0 1px #0008;
+  border-radius: 50%;
+  border: 2px solid #fff;
+}
+.s-coord {
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.s-color-families {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px;
+  padding: 6px 0;
+}
+.s-color-families button {
+  width: 8.1%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+}
+.s-color-families [aria-pressed='true'] {
+  outline: 1px solid #eee;
+  outline-offset: 3px;
+}
+.s-lut-name {
+  font-size: 12px;
+  font-weight: 500;
+  word-break: break-word;
+}
+.s-fold-head .s-strip > .s-btn {
+  font-size: 11px;
+  height: 26px;
+}

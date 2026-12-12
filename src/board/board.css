@@ -1,0 +1,568 @@
+.bd-chips {
+  display: flex;
+  gap: 6px;
+  height: 24px;
+  align-items: stretch;
+}
+.bd-chips button {
+  flex: 1;
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+.bd-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.bd-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.bd-checklist input:checked + span {
+  color: var(--hint);
+  text-decoration: line-through;
+}
+.bd-frame .s-chip {
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bd-export {
+  display: grid;
+  gap: 11px;
+  border-radius: 8px;
+  padding: 14px;
+  background: #ffffff07;
+}
+.board-editor .bd-nav {
+  position: absolute;
+  width: clamp(130px, 14vw, 240px);
+  height: 110px;
+  bottom: 47px;
+  left: 14px;
+  background: #151619b8;
+  border: 1px solid #46484e;
+  padding: 8px;
+  border-radius: 9px;
+  cursor: crosshair;
+}
+.bd-presenting .s-main .s-rail,
+.bd-presenting .s-main .s-status,
+.bd-presenting .s-main .s-inspector,
+.bd-presenting .s-main .s-dismiss {
+  display: none;
+}
+.bd-presenting .s-stage {
+  pointer-events: none;
+}
+.board-editor .s-stage {
+  background: #1e2025;
+}
+@media (max-width: 540px) {
+  .board-editor .s-context-scroll > span:not(.s-tool-name) {
+    font-size: 10px;
+  }
+}
+
+.bd-formats,
+.bd-option,
+.bd-overview,
+.bd-actions,
+.bd-filter,
+.bd-log-bar,
+.bd-shot,
+.bd-shot > button:first-child,
+.bd-transport,
+.bd-filmstrip,
+.bd-screening header,
+.bd-templates button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bd-formats > * {
+  flex: 1 !important;
+  padding-inline: 6px !important;
+  font-size: 11px;
+  min-width: 0;
+}
+.bd-formats .s-action {
+  flex: 1.4 !important;
+}
+.bd-option {
+  gap: 8px;
+  color: #c4c7cd;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bd-overview {
+  justify-content: space-between;
+  color: #d0d3dc;
+  font: 11px 'IBM Plex Mono';
+}
+.bd-rows,
+.bd-log-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(250px, 29vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.bd-shot {
+  flex: none;
+  border-radius: 6px;
+  background: #222428;
+  gap: 1px;
+  border: 1px solid transparent;
+  padding-right: 3px;
+}
+.bd-shot[data-current='true'] {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, #191b1f);
+}
+.bd-shot:hover {
+  background-color: #30343a;
+}
+.bd-shot > button:first-child {
+  flex: 1;
+  padding: 6px 4px 6px 6px;
+  color: #d8dae1;
+  text-align: left;
+  gap: 9px;
+}
+.bd-thumb {
+  width: 55px;
+  aspect-ratio: 16/9;
+  border-radius: 3px;
+  flex: none;
+  background: #161719;
+}
+.bd-shot > button:first-child span,
+.bd-templates span {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.bd-shot strong,
+.bd-shot small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 11px;
+}
+.bd-shot small,
+.bd-templates small {
+  font-size: 10px;
+  color: #a5abb3;
+}
+.bd-shot .s-btn {
+  padding: 3px;
+  min-width: 19px;
+}
+.bd-templates {
+  display: grid;
+  gap: 7px;
+}
+.bd-templates button {
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  background: #25272c;
+  color: #e1e4e8;
+  border-radius: 8px;
+  line-height: 1.35;
+  text-align: left;
+}
+.bd-templates button:hover:enabled {
+  border-color: var(--accent);
+}
+.bd-templates button svg:first-child {
+  color: var(--accent);
+}
+.bd-templates button:nth-child(2) svg:first-child {
+  color: #f4977b;
+}
+.bd-templates button:nth-child(3) svg:first-child {
+  color: #b99ff1;
+}
+.bd-templates button:nth-child(4) svg:first-child {
+  color: #cced8d;
+}
+.bd-templates b {
+  font-size: 14px;
+}
+.bd-templates small {
+  font-size: 12px;
+}
+.bd-log .s-modal-body {
+  padding: 0;
+  gap: 0;
+}
+.bd-log-bar {
+  padding: 10px 22px;
+  gap: 16px;
+  color: #b3b8c1;
+  background: #1c1d21;
+  border-bottom: 1px solid var(--edge);
+}
+.bd-log-bar b {
+  font: 12px 'IBM Plex Mono';
+  color: var(--accent);
+}
+.bd-log-bar .bd-formats {
+  margin-left: auto;
+}
+.bd-log-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 33%);
+  height: min(64dvh, 700px);
+}
+.bd-log-left {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 15px 12px 15px 20px;
+  min-width: 0;
+  min-height: 0;
+}
+.bd-filter .s-property {
+  width: 123px;
+  flex: none;
+}
+.bd-filter select {
+  max-width: 100%;
+  width: 100%;
+}
+.bd-log-rows {
+  max-height: none;
+  flex: 1;
+  gap: 8px;
+  padding-right: 5px;
+}
+.bd-wide {
+  background: #1b1d20;
+  padding-right: 8px;
+}
+.bd-wide .bd-thumb {
+  width: clamp(82px, 10vw, 116px);
+}
+.bd-wide > button:first-child {
+  gap: 15px;
+  padding: 10px 7px 10px 10px;
+}
+.bd-wide strong {
+  font-size: 13px;
+}
+.bd-wide small {
+  font-size: 11px;
+  color: #afb3bc;
+}
+.bd-wide small:first-of-type {
+  font-family: 'IBM Plex Mono';
+}
+.bd-badge {
+  display: block;
+  padding: 5px 9px;
+  line-height: 1;
+  font-size: 10px;
+  border-radius: 20px;
+  font-style: normal;
+  background: #35373d;
+  color: #d5d6dc;
+}
+.bd-badge[data-status='Approved'],
+.bd-badge[data-status='Filmed'] {
+  background: #173a30;
+  color: #9ce1be;
+}
+.bd-badge[data-status='Reshoot'] {
+  background: #4d2729;
+  color: #f5b39c;
+}
+.bd-badge[data-status='Ready'] {
+  background: #203d57;
+  color: #9bdaf6;
+}
+.bd-log-detail {
+  border-left: 1px solid var(--edge);
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  background: #1c1e22;
+}
+.bd-actions {
+  padding: 13px;
+}
+.bd-actions .s-chip {
+  flex: 1;
+  font-size: 11px;
+  padding-inline: 6px;
+}
+.bd-screening {
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  padding: 0;
+  margin: auto;
+  border: none;
+  color: #d4d9e4;
+  background: #0e0f12;
+  font:
+    12px 'Inter Variable',
+    sans-serif;
+  overflow: hidden;
+}
+.bd-screening[open] {
+  display: grid;
+  grid-template-rows: 49px minmax(0, 1fr) 53px auto;
+}
+.bd-screening header {
+  background: #1a1b1e;
+  gap: 18px;
+  padding: 0 18px;
+}
+.bd-screening header span,
+.bd-transport b,
+.bd-transport small {
+  font: 12px 'IBM Plex Mono';
+  color: var(--accent);
+  white-space: nowrap;
+  flex: none;
+}
+.bd-screening header strong {
+  font-size: 14px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bd-watch {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.bd-watch aside {
+  background: #18191c;
+  padding: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  flex: none;
+  width: min(245px, 40vw);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.bd-watch small {
+  display: block;
+  color: var(--accent);
+}
+.bd-watch p {
+  white-space: pre-wrap;
+}
+.bd-display {
+  container-type: size;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  grid-template-columns: 100%;
+  overflow: hidden;
+}
+.bd-display > div {
+  display: block;
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+.bd-display canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  will-change: transform;
+}
+.bd-display strong,
+.bd-display p {
+  position: absolute;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 84%;
+  width: max-content;
+  max-height: 54%;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: center;
+  color: white;
+  text-shadow: 0 2px 6px #000;
+  background: #1011146e;
+  padding: 0.16em 0.45em;
+  border-radius: 0.3em;
+  font-size: clamp(11px, min(4.5cqh, 3.3cqw), 52px);
+}
+.bd-transport {
+  background: #1a1b1e;
+  gap: 8px;
+  padding: 0 18px;
+  justify-content: center;
+}
+.bd-transport input[type='range'] {
+  width: 100%;
+  min-width: 35px;
+  max-width: 810px;
+  cursor: ew-resize;
+  accent-color: var(--accent);
+}
+.bd-transport small {
+  color: #a7acb4;
+}
+.bd-filmstrip {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 10px 16px;
+  gap: 7px;
+  border-top: 1px solid #2f3339;
+  background: #151619;
+}
+.bd-filmstrip button {
+  padding: 5px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  flex: none;
+  display: grid;
+  gap: 6px;
+}
+.bd-filmstrip button[aria-current='step'] {
+  background: #282f36;
+  border-color: var(--accent);
+}
+.bd-filmstrip button span {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 3px;
+  font: 11px 'IBM Plex Mono';
+}
+.bd-filmstrip small {
+  font: inherit;
+  color: #bcbfc7;
+}
+.bd-filmstrip .bd-thumb {
+  width: 105px;
+}
+@media (max-width: 780px) {
+  .bd-log-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(136px, 38%) minmax(0, 1fr);
+    height: min(71dvh, 950px);
+  }
+  .bd-log-left {
+    padding: 11px;
+    gap: 8px;
+  }
+  .bd-log-detail {
+    border-top: 1px solid var(--edge);
+  }
+  .bd-log-bar {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 9px 12px;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+  .bd-log-bar .bd-formats {
+    width: 100%;
+  }
+  .bd-wide > button:first-child {
+    gap: 8px;
+    padding: 6px;
+  }
+  .bd-wide .bd-thumb {
+    width: 68px;
+  }
+  .bd-wide .bd-badge,
+  .bd-wide small:last-child {
+    display: none;
+  }
+  .bd-wide strong {
+    font-size: 11px;
+  }
+  .bd-wide small {
+    font-size: 10px;
+  }
+  .bd-transport,
+  .bd-screening header {
+    padding-inline: 9px;
+    gap: 4px;
+  }
+  .bd-transport small {
+    display: none;
+  }
+  .bd-transport .s-btn {
+    padding: 4px;
+  }
+  .bd-filmstrip .bd-thumb {
+    width: 73px;
+  }
+  .bd-watch {
+    flex-direction: column;
+  }
+  .bd-watch aside {
+    width: 100%;
+    max-height: 24%;
+    padding: 8px 14px;
+  }
+}
+@media (max-height: 520px) {
+  .bd-screening[open] {
+    grid-template-rows: 34px minmax(0, 1fr) 38px;
+  }
+  .bd-filmstrip {
+    display: none;
+  }
+  .bd-log-grid {
+    height: 350px;
+  }
+}
+
+.bd-log-bar > .s-property {
+  flex: none;
+  width: 95px;
+}
+.bd-log-bar .bd-formats {
+  gap: 8px;
+}
+.bd-log-bar .bd-formats .s-chip {
+  padding-inline: 10px !important;
+  flex: 1 0 auto !important;
+}
+.bd-log .s-modal-head > div {
+  min-width: 0;
+}
+.bd-log .s-modal-head small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
+}
+@media (max-width: 780px) {
+  .bd-log-bar .bd-formats .s-chip {
+    padding-inline: 4px !important;
+  }
+  .bd-log-bar > .s-property {
+    width: 85px;
+  }
+}
+.bd-screening header {
+  height: 100%;
+  min-height: 0;
+}

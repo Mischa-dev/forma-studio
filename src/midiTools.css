@@ -227,7 +227,6 @@
   position: relative;
   flex: 1;
   background:
-    linear-gradient(to right, #ffffff14 1px, transparent 1px) 0 0 / var(--bar) 100%,
     linear-gradient(to right, #ffffff06 1px, transparent 1px) 0 0 / var(--step) 100%,
     linear-gradient(to bottom, #ffffff08 1px, transparent 1px) 0 0 / 100% var(--row);
 }

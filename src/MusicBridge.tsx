@@ -1,0 +1,535 @@
+import { timing } from './conductor'
+import { useEffect, useState } from 'react'
+import {
+  HardDrive,
+  Film,
+  Music,
+  Clapperboard,
+  LoaderCircle,
+  AudioLines,
+  ArrowUpRight,
+  Command as Key,
+  FilePlus,
+} from 'lucide-react'
+import { type S } from './ui'
+import { type Dialog, type Panel } from './studio'
+import { home } from './home'
+import { blank, makeTrack } from './music'
+import { loopProject } from './range'
+import { engine } from './audio'
+import { uid, clamp } from './model'
+import { importAudio } from './media'
+import { LOCAL_LIMIT, validateProject } from './validate'
+import { saveVersion } from './library'
+import {
+  type ShelfItem,
+  type Transfer,
+  type Handoff,
+  linkPicture,
+  linkedPicture,
+  receive,
+  sendTo,
+  shelfList,
+  toShelf,
+} from './suite/storage'
+import { nano, sizeText, errorText, timecode } from './suite/model'
+import { safeFilename, when, openVideo, releaseMedia } from './suite/media'
+import { Modal, Select, Tabs, Help, SearchCommands, type Command } from './suite/widgets'
+import ScoreLink from './ScoreLink'
+import { Shelf } from './suite/Shelf'
+import './suite/workspace.css'
+import './musicBridge.css'
+
+async function movieLength(file: File) {
+  const src = URL.createObjectURL(file)
+  const video = openVideo(src)
+  try {
+    if (video.readyState < 1) await when(video, 'loadedmetadata')
+    const duration = video.duration
+    if (!duration || !Number.isFinite(duration) || duration > 86400)
+      throw Error('Choose a movie with a fixed duration under 24 hours.')
+    return duration
+  } finally {
+    releaseMedia(video)
+    URL.revokeObjectURL(src)
+  }
+}
+function commands(s: S['s']): Command[] {
+  const action = (name: string, run: () => void, keys?: string, group?: string) => ({
+    name,
+    run,
+    keys,
+    group,
+  })
+  const dialog = (name: string, key: Dialog, keys?: string) =>
+    action(name, () => s.show(key), keys, 'Project')
+  const panel = (name: Panel) => action(name, () => s.openPanel(name), undefined, 'Editor')
+  const audio = s.track.instrument === 'audio'
+  return [
+    dialog('New music project', 'new'),
+    dialog('Project settings · tempo, meter and key', 'timing'),
+    dialog('Tempo map and time signatures', 'tempoMap'),
+    dialog('Chord track · progression, detection and accompaniment', 'harmony'),
+    dialog('Rename project', 'project'),
+    dialog('Share project', 'share'),
+    dialog('Save or open a version', 'versions'),
+    dialog('Media shelf', 'shelf'),
+    action(
+      'Release kit',
+      () => {
+        s.stop()
+        s.show('release')
+      },
+      undefined,
+      'Project',
+    ),
+    dialog('Send mix to Video', 'send'),
+    dialog('Export mix, stems, MIDI or project', 'export'),
+    dialog('Link Video project to score', 'linkVideo'),
+    action(
+      'Project notes',
+      () => {
+        s.stop(false, false)
+        s.show('review')
+      },
+      '⌘ ⌥ M',
+      'Project',
+    ),
+    action(
+      'Import tracks',
+      () => {
+        s.stop(false, false)
+        s.show('copyTracks')
+      },
+      undefined,
+      'Project',
+    ),
+    action(
+      'Audio repair',
+      () => {
+        s.stop()
+        s.show('repair')
+      },
+      undefined,
+      'Editor',
+    ),
+    action('Show picture monitor', () => s.showPicture(), undefined, 'Studio'),
+    action('Ask the assistant', () => s.setAi(true), undefined, 'Studio'),
+    action('Find sounds and instruments', () => s.openSounds(), 'B', 'Studio'),
+    action('Import audio, MIDI or MusicXML', () => s.fileInput.current?.click(), undefined, 'Studio'),
+    action(s.grid ? 'Show arrangement' : 'Live grid', () => s.setGrid(!s.grid), undefined, 'Studio'),
+    action('Add Orbit wavetable synth track', () => s.orbit(true), undefined, 'Studio'),
+    ...(!audio && s.track.instrument !== 'drums'
+      ? [
+          action(
+            s.track.orbit ? 'Open Orbit synthesizer' : 'Switch instrument to Orbit',
+            () => s.orbit(),
+            undefined,
+            'Editor',
+          ),
+        ]
+      : []),
+    action('Add track', () => s.show('add'), undefined, 'Studio'),
+    action('Record a take', () => s.show('record'), 'R', 'Studio'),
+    action('Connect MIDI keyboard', () => s.show('midi'), undefined, 'Studio'),
+    action('Add marker', () => s.marker(), 'M', 'Studio'),
+    ...(audio
+      ? (['Audio', 'Pitch', 'Flex', 'Takes'] as Panel[])
+      : ([
+          'Instrument',
+          'Piano Roll',
+          'Score',
+          'MIDI FX',
+          ...(s.track.sampler ? ['Sampler' as const] : []),
+        ] as Panel[])
+    ).map(panel),
+    panel('Mixer'),
+    panel('EQ'),
+    panel('Effects'),
+    action('Select all regions', () => s.selectRegions('all'), '⌘ A', 'Arrange'),
+    action('Select track regions', () => s.selectRegions('track'), '⇧ ⌘ A', 'Arrange'),
+    action('Select regions in loop', () => s.selectRegions('loop'), undefined, 'Arrange'),
+    action('Repeat loop section', () => s.section('duplicate'), undefined, 'Arrange'),
+    action('Insert silence', () => s.section('insert'), undefined, 'Arrange'),
+    action('Write automation pass', s.openRides, '⌥ A', 'Arrange'),
+    action('Draw automation', () => s.setTool('Automate'), undefined, 'Arrange'),
+    ...(s.selected.length
+      ? [
+          action('Duplicate selected regions', () => s.duplicate(), '⌘ D', 'Arrange'),
+          action('Split regions at playhead', () => s.split(), '⌘ B', 'Arrange'),
+          action('Loop selected regions', s.cycleSelection, '⌘ L', 'Arrange'),
+          action('Mute or unmute regions', s.muteRegions, '⌘ M', 'Arrange'),
+          action('Transpose up one semitone', () => s.transpose(1), 'Alt ↑', 'Arrange'),
+          action('Transpose down one semitone', () => s.transpose(-1), 'Alt ↓', 'Arrange'),
+          ...(!audio ? [action('Quantize MIDI', () => s.quantizeRegions(), 'Q', 'Arrange')] : []),
+        ]
+      : []),
+    action('Bounce track to audio', () => void s.bounce(s.track), undefined, 'Arrange'),
+    action('Studio guide', () => s.show('help'), '?', 'Help'),
+  ]
+}
+type Done = { close: () => void }
+async function attach(s: S['s'], data: Transfer, mode: 'new' | 'add', name = data.name) {
+  if (s.recording || s.grid) throw Error('Finish recording and return to the arrangement first.')
+  const file = data.files[0],
+    video = file.type.startsWith('video/')
+  if (!video && !file.type.startsWith('audio/')) throw Error('Choose an audio or video file.')
+  const before = s.current.current
+  const fresh = mode === 'new'
+  const project = fresh ? blank() : { ...before }
+  if (fresh) {
+    project.name = (name.trim() || 'New score').slice(0, 180)
+    project.bpm = clamp(data.bpm || before.bpm, 20, 400)
+  }
+  const rate = project.bpm / 60
+  const at = fresh ? 0 : s.beat()
+  if (video) {
+    const duration = await movieLength(file)
+    const existing = project.picture
+    const id = existing?.id || nano()
+    if (existing && Math.abs(duration - existing.duration) > Math.max(0.5, 1 / existing.fps)) {
+      throw Error('This movie has a different duration. Unlink the current picture first to replace it.')
+    }
+    await linkPicture(id, data.ids[0])
+    project.picture = existing || { id, fps: data.fps || 24, duration, start: 0, video: data.sourceVideo }
+  } else {
+    const source = await importAudio(file, file.name, data.bpm ? project.bpm : project, at)
+    if (data.bpm && data.bpm !== project.bpm && !fresh) {
+      source.sourceBpm = data.bpm
+      source.duration = (source.duration * data.bpm) / project.bpm
+    }
+    if (source.start + source.duration > 32768) throw Error('The track is too long for this tempo.')
+    const track = {
+      ...makeTrack('audio', project.tracks.length),
+      clips: [source],
+      volume: 1,
+      name: source.name.slice(0, 70),
+    }
+    project.tracks = fresh ? [track, ...project.tracks] : [...project.tracks, track]
+  }
+  if (fresh) {
+    const seconds = project.picture?.duration || data.seconds || project.tracks[0].clips[0]?.duration / rate
+    if (seconds * rate > 32768) throw Error('Choose a shorter sequence.')
+    project.loopEnd = clamp(seconds * rate, 0.25, 32768)
+    project.markers = (data.cues || [])
+      .slice(0, 1024)
+      .map((m) => ({
+        id: uid(),
+        beat: clamp(m.at * rate, 0, 32768),
+        color: m.color,
+        name: m.name.slice(0, 180),
+      }))
+  }
+  validateProject(project, home.hosted || s.room ? undefined : LOCAL_LIMIT, before)
+  if (s.current.current !== before) throw Error('The arrangement changed during import. Please try again.')
+  if (fresh) {
+    if (!s.room && before.tracks.some((t) => t.clips.length))
+      await saveVersion(before, 'Before ' + project.name)
+    if (s.current.current !== before) throw Error('The project changed during import. Try again.')
+    s.load(project, 0, true)
+  } else s.edit(project)
+  if (video) {
+    s.showPicture(true)
+    s.refreshPicture()
+    if (fresh) {
+      s.setLoop(false)
+      s.seek(0)
+    }
+  } else {
+    const t = fresh ? project.tracks[0] : project.tracks.at(-1)!
+    s.choose(t, t.clips[0])
+    s.scrollTrack(t.id)
+    s.openPanel('Audio')
+  }
+}
+function TransferPrompt({ s, close }: S & Done) {
+  const [data, show] = useState<Transfer>(),
+    [error, warn] = useState(''),
+    [name, title] = useState(''),
+    [busy, working] = useState(false)
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('transfer')
+    if (!id) {
+      warn('Open the media shelf to choose a file.')
+      return
+    }
+    receive(id)
+      .then((x) => {
+        show(x)
+        title(
+          (
+            x.name.replace(/ · Reference$/, '') + (x.files[0]?.type.startsWith('video/') ? ' · Score' : '')
+          ).slice(0, 180),
+        )
+      })
+      .catch((e) => warn(errorText(e)))
+  }, [])
+  async function open(kind: 'new' | 'add') {
+    if (!data || busy) return
+    working(true)
+    warn('')
+    try {
+      await attach(s, data, kind, name)
+      close()
+    } catch (e) {
+      warn(errorText(e))
+    } finally {
+      working(false)
+    }
+  }
+  const file = data?.files[0],
+    video = file?.type.startsWith('video/')
+  return (
+    <Modal
+      title={video ? 'Score to picture' : 'Bring audio into Music'}
+      subtitle="FORMA  /  MUSIC"
+      close={() => !busy && close()}
+    >
+      {file && data ? (
+        <>
+          <div className="mb-file">
+            {video ? <Film /> : <Music />}
+            <span>
+              {file.name}
+              <small>
+                {[
+                  data.seconds ? timecode(data.seconds, data.fps) : '',
+                  data.bpm ? data.bpm + ' BPM' : '',
+                  sizeText(file.size),
+                ]
+                  .filter(Boolean)
+                  .join('  ·  ')}
+              </small>
+            </span>
+          </div>
+          <Help>
+            {video
+              ? 'The movie will follow your playhead. Only timing information and cue markers are saved with the song. The reference stays on this device.'
+              : 'Start with the original tempo or add a tempo-matched audio track at the current playhead.'}
+          </Help>
+          <label className="s-property">
+            Project name
+            <input name="name" value={name} maxLength={180} onChange={(e) => title(e.target.value)} />
+          </label>
+          <button className="s-action" disabled={busy} onClick={() => open('new')}>
+            {busy ? <LoaderCircle size={16} /> : <FilePlus size={16} />}
+            {video ? 'Create new score' : 'Create new song'}
+          </button>
+          <Help>
+            {home.hosted
+              ? 'New projects are private.'
+              : 'Your current draft will be saved as a version before switching.'}
+          </Help>
+          {(!home.hosted || s.room) && (
+            <button className="s-secondary" disabled={busy} onClick={() => open('add')}>
+              {video ? 'Attach to ' : 'Add to '}
+              {s.project.name}
+            </button>
+          )}
+        </>
+      ) : (
+        !error && <Help>Opening transfer…</Help>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <button
+        className="s-chip"
+        disabled={busy}
+        onClick={() => {
+          close()
+          s.show('shelf')
+        }}
+      >
+        Open media shelf instead
+      </button>
+    </Modal>
+  )
+}
+
+function Send({ s, close }: S & Done) {
+  const p = s.project
+  const [images, set] = useState<ShelfItem[]>([]),
+    [image, choose] = useState(''),
+    [picture, ref] = useState('')
+  const [error, warn] = useState(''),
+    [busy, working] = useState(false)
+  const [mode, select] = useState<'Visualizer' | 'Cover' | 'Score' | 'Audio only'>(
+    p.picture ? 'Score' : 'Visualizer',
+  )
+  const [range, scope] = useState<'Full mix' | 'Loop'>('Full mix')
+  const art = images.find((a) => a.id === image)
+  useEffect(() => {
+    shelfList()
+      .then(async (rows) => {
+        const photos = rows.filter((i) => i.mime.startsWith('image/'))
+        set(photos)
+        choose(photos[0]?.id || '')
+        if (p.picture) {
+          const id = await linkedPicture(p.picture.id)
+          if (id && rows.some((r) => r.id === id)) ref(id)
+          else select('Visualizer')
+        }
+      })
+      .catch((e) => warn(errorText(e)))
+  }, [p.picture?.id])
+  const score = mode === 'Score',
+    fixed = range === 'Loop' && !score
+  const span = fixed ? timing(p).span(p.loopStart, p.loopEnd) : undefined
+  async function bounce(send: boolean) {
+    if (busy) return
+    working(true)
+    warn('')
+    try {
+      if (s.recording) throw Error('Finish recording before sending a mix.')
+      if (send) s.allowNavigation()
+      s.stop()
+      const project = fixed ? loopProject(p) : p
+      const blob = await engine.render(project, { rate: 48000, bits: 24, fixed })
+      const seconds = (blob.size - 44) / (2 * 3 * 48000)
+      const filename = safeFilename(p.name) + (fixed ? ' · Loop' : '') + '.wav'
+      const audio = await toShelf(blob, filename, 'studio', project.tempos?.length ? undefined : project.bpm)
+      if (!send) {
+        s.tell('Stereo mix added to the media shelf')
+        close()
+        return
+      }
+      s.allowNavigation()
+      const design: Handoff['design'] = score
+        ? 'score'
+        : mode === 'Visualizer'
+          ? 'release'
+          : mode === 'Cover'
+            ? 'cover'
+            : 'plain'
+      const files = score
+        ? [picture, audio.id]
+        : mode === 'Cover' || (mode === 'Visualizer' && art)
+          ? [image, audio.id]
+          : [audio.id]
+      const cues = project.markers?.map((m) => ({
+        color: m.color,
+        name: m.name,
+        at: timing(project).seconds(m.beat),
+      }))
+      await sendTo('video', {
+        name: p.name,
+        design,
+        seconds,
+        bpm: project.bpm,
+        fps: score ? p.picture?.fps : 30,
+        files,
+        cues,
+        videoOffset: score ? p.picture?.start : 0,
+      })
+    } catch (e) {
+      warn(errorText(e))
+    } finally {
+      working(false)
+    }
+  }
+  return (
+    <Modal title="Send a mix" subtitle="FORMA  /  MUSIC" width={491} close={() => !busy && close()}>
+      <div className="mb-file">
+        <AudioLines size={22} />
+        <span>
+          {p.name}
+          <small>48 kHz · 24-bit WAV · {p.bpm} BPM · Stereo</small>
+        </span>
+      </div>
+      {!score && <Tabs value={range} set={scope} label="Mix range" options={['Full mix', 'Loop']} />}
+      {span !== undefined && (
+        <Help>Loop length {span.toFixed(2)} s. Effects tails are trimmed at the loop end.</Help>
+      )}
+      <button className="s-secondary" disabled={busy} onClick={() => bounce(false)}>
+        <HardDrive size={15} /> Add WAV to media shelf
+      </button>
+      <div className="mb-section">
+        <Clapperboard size={16} />
+        Create an editable video
+      </div>
+      <Tabs
+        label="Video design"
+        options={
+          picture ? ['Visualizer', 'Cover', 'Score', 'Audio only'] : ['Visualizer', 'Cover', 'Audio only']
+        }
+        value={mode}
+        set={select}
+      />
+      {mode === 'Visualizer' || mode === 'Cover' ? (
+        <>
+          {!!images.length && (
+            <div className="mb-art">
+              {art?.thumb && <img alt="" src={art.thumb} />}
+              <Select
+                label="Artwork"
+                value={image}
+                set={choose}
+                values={['', ...images.map((a) => a.id)]}
+                format={(v) => (v ? images.find((a) => a.id === v)!.name : 'No image')}
+              />
+            </div>
+          )}
+          <Help>
+            {mode === 'Visualizer'
+              ? 'Build a title and audio-reactive graphics above the mix. '
+              : 'Keep the image on screen for the length of the song. '}
+            {!images.length ? 'Save a PNG from Photo to use your own artwork here.' : ''}
+          </Help>
+        </>
+      ) : (
+        <Help>
+          {score
+            ? 'Reunite the music with the linked movie at its current sync offset. This uses the local preview file and mutes the guide sound.'
+            : 'Start with the song and cue markers on a clean timeline.'}
+        </Help>
+      )}
+      <button
+        className="s-action"
+        disabled={busy || (mode === 'Cover' && !image) || (score && !picture)}
+        onClick={() => bounce(true)}
+      >
+        {busy ? (
+          <>
+            <LoaderCircle size={16} />
+            Rendering stereo mix…
+          </>
+        ) : (
+          <>
+            Create in Video <ArrowUpRight size={15} />
+          </>
+        )}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      <Help>
+        A copy of the mix stays in this browser’s local media shelf. You can also open a saved Video project
+        and add this WAV from the shelf.
+      </Help>
+    </Modal>
+  )
+}
+export default function MusicBridge({ s }: S) {
+  const close = () => {
+    if (location.search.includes('transfer='))
+      window.history.replaceState(null, '', '/?studio' + location.hash)
+    s.show('')
+  }
+  if (s.dialog === 'find') return <SearchCommands commands={commands(s)} close={close} />
+  if (s.dialog === 'linkVideo') return <ScoreLink s={s} close={close} />
+  if (s.dialog === 'send') return <Send s={s} close={close} />
+  if (s.dialog === 'transfer') return <TransferPrompt s={s} close={close} />
+  return (
+    <Modal title="Media shelf" subtitle="FORMA  /  MUSIC" width={690} close={close}>
+      <Shelf
+        app="studio"
+        beforeSwitch={async () => s.allowNavigation()}
+        close={close}
+        bring={(file, entry) =>
+          attach(
+            s,
+            { files: [file], ids: [entry.id], name: entry.name.replace(/\.[^.]*$/, ''), bpm: entry.bpm },
+            'add',
+          )
+        }
+      />
+    </Modal>
+  )
+}

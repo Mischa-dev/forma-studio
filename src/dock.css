@@ -680,3 +680,46 @@
     display: block;
   }
 }
+
+.osc-display {
+  position: relative;
+}
+.osc-display .osc-try {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #ffffff1a;
+  background: #1c211de8;
+  border-radius: 4px;
+  color: #c6cdca;
+  font-size: 10px;
+  line-height: 1.1;
+  padding: 3px 5px;
+}
+.osc-display .osc-try:hover {
+  background: var(--lime);
+  color: #181a18;
+}
+.osc-display .osc-try svg {
+  width: 12px;
+  height: 12px;
+  filter: none;
+}
+.wave-select .osc-edit {
+  color: var(--lime);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.wave-select .osc-edit span {
+  margin-left: auto;
+  color: #d3d5d9;
+  text-transform: none;
+}
+.wave-select .osc-edit:hover span {
+  color: var(--lime);
+}

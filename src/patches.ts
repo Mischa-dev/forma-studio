@@ -174,3 +174,27 @@ bank('drums','Room Mics','Drums',[
  ['Stadium Kit','sine',6,271,86,211,14000,13,32,22,0,57,[2,3,1250,0],'rock punk metal heavy'],
  ['Submerged Kit','sine',14,250,64,262,5700,17,21,31,20,62,[1,-1,810,-1],'ambient dub spacious'],
 ])
+
+import { factory } from './orbit/presets'
+import { presetPatch } from './orbit/schema'
+for (const { category, tags, preset } of factory) {
+  const instrument: Instrument =
+    category === 'Plucks' ? 'pluck' : category === 'Bass' ? 'bass' : category === 'Pads' ? 'pad' : 'lead'
+  sounds.push({
+    name: preset.orbit.name,
+    pack: 'Orbit',
+    category,
+    instrument,
+    tags,
+    patch: {
+      wave: 'sine',
+      cutoff: 19000,
+      resonance: 0.02,
+      detune: 0,
+      drive: 0,
+      delay: 0.03,
+      reverb: instrument === 'bass' ? 0 : 0.11,
+      ...presetPatch(preset),
+    },
+  })
+}

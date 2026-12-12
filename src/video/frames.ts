@@ -1,0 +1,110 @@
+import { inputFile, videoFile } from './source'
+import { Input, CanvasSink } from 'mediabunny'
+import { type Item, type Source, type MaskWindow, type WindowKey, clamp } from '../suite/model'
+import { canvas, draw, type Resources } from '../suite/media'
+import { type Image, drawSource } from '../suite/render'
+import { type Match, type Motion } from './tracker'
+import type { Request, Result } from './tracker.worker'
+
+export async function openClip(source: Source, i: Item, media: Resources) {
+  let input: Input | undefined, sink: CanvasSink | undefined, image: Image | undefined
+  let first = 0,
+    start = 0
+  const time = (at: number) =>
+    Math.max(
+      first,
+      start + clamp(i.offset + i.speed * at, 0, Math.max(0, source.duration - 0.0002)) + 0.000001,
+    )
+  const close = () => input?.dispose()
+  function render(img: Image, limit: number) {
+    const k = Math.min(1, limit / Math.max(i.w, i.h)),
+      out = canvas(i.w * k, i.h * k)
+    const g = draw(out, true)
+    g.scale(out.width / i.w, out.height / i.h)
+    g.imageSmoothingQuality = 'high'
+    drawSource(g, i, img)
+    return out
+  }
+  try {
+    if (i.type === 'video') {
+      input = inputFile(await videoFile(media.files, source))
+      const track = await input.getPrimaryVideoTrack()
+      if (!track || !(await track.canDecode()))
+        throw Error('The clip needs browser video decoding for this tool.')
+      first = await track.getFirstTimestamp()
+      start = await input.getFirstTimestamp()
+      sink = new CanvasSink(track, { width: Math.min(source.width || 1200, 1450), alpha: true, poolSize: 3 })
+    } else {
+      await media.load(source)
+      image = media.images.get(source.id)
+      if (!image) throw Error('Image unavailable.')
+    }
+  } catch (e) {
+    close()
+    throw e
+  }
+  return {
+    close,
+    async frame(at: number) {
+      const picture = image || (await sink!.getCanvas(time(at)))?.canvas
+      if (!picture) throw Error('Missing frame. Step back one frame.')
+      return render(picture, 1000)
+    },
+    async *read(times: number[], signal: AbortSignal) {
+      if (!sink) throw Error('Select a moving picture.')
+      let n = 0
+      for await (const picture of sink.canvasesAtTimestamps(times.map(time))) {
+        if (signal.aborted) return
+        if (!picture) throw Error('Could not read the next frame.')
+        yield { at: times[n++], img: render(picture.canvas, 540) }
+      }
+    },
+  }
+}
+export type Reader = Awaited<ReturnType<typeof openClip>>
+export async function runTrack(
+  reader: Reader,
+  mask: MaskWindow,
+  from: WindowKey,
+  motion: Motion,
+  times: number[],
+  signal: AbortSignal,
+  update: (match: Match, frame: HTMLCanvasElement, n: number) => void,
+) {
+  const worker = new Worker(new URL('./tracker.worker.ts', import.meta.url), { type: 'module' })
+  let key = from
+  // Only send the mask geometry needed for the region of interest. A long
+  // track can have thousands of keys, unrelated to the current frame pair.
+  const shape = { ...mask, keys: [from] }
+  try {
+    let index = 0
+    for await (const { at, img } of reader.read(times, signal)) {
+      if (signal.aborted) return
+      const { width, height } = img
+      const pixels = draw(img, true).getImageData(0, 0, width, height).data
+      const data: Request = { pixels, width, height, at, key, mask: shape, motion }
+      const reply = await new Promise<Result>((resolve, reject) => {
+        const stop = () => resolve({})
+        signal.addEventListener('abort', stop, { once: true })
+        worker.onerror = (e) => {
+          signal.removeEventListener('abort', stop)
+          reject(Error(e.message || 'Tracking worker unavailable.'))
+        }
+        worker.onmessage = ({ data: q }: MessageEvent<Result>) => {
+          signal.removeEventListener('abort', stop)
+          resolve(q)
+        }
+        worker.postMessage(data, [pixels.buffer])
+      })
+      if (signal.aborted) return
+      if (reply.error) throw Error(reply.error)
+      if (!index++) continue
+      if (!reply.match) return false
+      key = reply.match.key
+      update(reply.match, img, index - 1)
+    }
+    return true
+  } finally {
+    worker.terminate()
+  }
+}

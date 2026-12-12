@@ -1,6 +1,6 @@
 # Forma on Red Hat Enterprise Linux
 
-Run one private family studio. Only the host needs server software. Both players use desktop Chrome or Edge. Instruments, sample decoding, pitch editing, playback and WAV rendering run in each browser. The server handles logins, files, WebSocket edits, SQLite and optional AI requests. It needs no GPU. Use one process and one persistent database.
+Run one private family studio for [Music, Photo, Video and Boards](SUITE.md). Only the host needs server software. Both editors use desktop Chrome or Edge. Instruments, sample decoding, pitch editing, photo development, playback and movie rendering run in each browser. The server handles logins, files, WebSocket edits, SQLite and optional AI requests. It needs no GPU. Use one process and one persistent database.
 
 ## Install once
 
@@ -21,23 +21,44 @@ Rerun the gate command to rotate the code. Without FORMA_INVITE_CODE, self-regis
 
 The installer pulls Node 24, copies the prebuilt website and server, and starts a user service called forma. The listener is bound to the server's loopback address. Test it with `curl http://127.0.0.1:3000/api/home`. It should report hosted mode and an empty user. Use `systemctl --user status forma.service` or `journalctl --user -u forma.service` for startup errors. The app and database have separate directories. Keep the original ZIP for upgrades and recovery.
 
+## Upgrade an existing installation
+
+Use the same Linux account. Wait for all edits to save and ask everyone to close the app. Keep the previous installer. Stop the service and make a private backup of the **entire** data directory, including media, plus the separate settings. Save any external Home identity configuration and custom Quadlet settings separately.
+
+```bash
+umask 077
+systemctl --user stop forma.service
+backup="$(mktemp -d "$HOME/forma-backup-XXXXXXXX")"
+cp -a "$HOME/.local/share/forma/db" "$backup/"
+cp -a "$HOME/.config/forma/server.env" "$backup/"
+cp -a "$HOME/.config/containers/systemd/forma.container" "$backup/"
+```
+
+Extract the new release in a fresh folder, then run `bash forma-host.sh install` from **Forma Studio**. This refreshes the app and Quadlet and reuses the existing data and server.env. Keep any custom volume mappings or service overrides in place, including access to a configured Home file. Avoid running **gate** again unless changing the origin or code. The first startup adds tables for the new workspaces. Confirm gated mode, sign in on each account, reopen a saved song, share a new folder and check both editing and revocation after a restart. For rollback, stop the service and restore the matched backup and old app together. Keep a separate copy of any newer edits first.
+
 ## Get a browser link
 
 Before publishing, confirm that `curl -fsS http://127.0.0.1:3000/api/home` returns hosted and gated both true. Check settings in `~/.config/forma/server.env` if either is false. Keep this file private. Run one [named Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) connector as a service on the host. Route your public hostname to `http://127.0.0.1:3000`. Leave port 3000 closed to the internet. Use HTTPS, enable WebSockets, bypass caching of /api/* and HTML and leave Cloudflare Access off. Forma handles sign-in. Keep tunnel credentials outside the project. Use the same hostname as PUBLIC_ORIGIN.
 
 Test /api/home over the public HTTPS address. In a private browser window the projects endpoint should return HTTP 401 until sign-in. Verify live edits from two separate networks and check that the song persists after a service restart. Avoid restarting during a recording.
 
+Route both WebSocket paths `/api/session` and `/api/updates` to this same process. Preserve cookies, the original Origin and byte-range requests. Forward `/api/docs` and `/api/files/*` without caching and allow bodies of at least 13 MiB for visual projects. The client sends media in 4 MiB chunks and can resume partial uploads. Keep the **media** subfolder with the SQLite data on a local writable filesystem. Monitor free space for retained attachments and versions. Back up files and database together with the service stopped.
+
+For optional local transcription, use Node.js 24 on the host and run `node speech-cache.mjs tiny` or `node speech-cache.mjs tiny base` in the extracted release **before** installing. This downloads and verifies the chosen model assets from Hugging Face into dist/speech. In Video open **Lyrics & captions** and choose **This server only**. Without the optional files, users can still enter captions manually or opt in to downloading a model directly. Audio processing stays in the browser.
+
 ## Studio home
 
 After sign-in, **Studio home** lists your private and shared projects by last edit, with search and a per-account favorites list. Click the Forma logo in the editor to return. **Local draft** opens the browser draft on this device. Use the cloud button to save that draft to the server.
 
-- New songs, imports, demos and folders start private. The **Save to** picker shows who can edit a new project. Creating or moving a project inside a shared folder grants access to its editors.
+- New projects, imports, demos and folders start private. The **Save to** picker shows who can edit a new project. Creating or moving a project inside a shared folder grants access to its editors.
 - Choose the lock on a project row or **Share** in the editor, then **Share with** the other account. To share a folder, select it and click **Private** beside its name. This includes present and future songs, audio and notes. Both people can add songs. Sharing one song keeps the other songs and the private folder name hidden.
 - The link button copies an address. A recipient needs permission and a signed-in account. Only the creator controls sharing and location. Each song and folder supports one direct collaborator.
 - Use **Stop sharing** to revoke a direct invitation. A separate folder grant or direct project invitation still applies. To make your song private, move it to **Unfiled** and remove any direct grant. When a folder stops being shared, the collaborator's contributions return to their own Unfiled list. Existing downloads and copies stay with the recipient.
 - Permissions apply between studio accounts. Administrators with database or backup access can still read the songs. Use separate browser profiles on shared devices for local downloads and drafts.
 - Click the speech bubble next to a project or open **Share → Project notes** in the editor. Post a note for the next session. The latest 100 notes are shown with timestamps and authors. The project list refreshes on focus and every 12 seconds while visible.
 - Existing folders and songs from the original shared library retain studio-wide access. The old database cannot identify their creators. Use **Open a private copy** to work independently. Copies include music and recordings and start without project notes. Tempo, key, track count and last editor appear after the next edit. Back up the database with the service stopped before upgrading. Install the new package with the same user and data directory. Existing accounts, settings and songs are retained.
+
+The same private folders and direct invitations work for Photo, Video and Boards. Use the **+** on a workspace tile for a blank project. Check the destination on creation and wait for uploads to finish. A shared board's tasks can appear in the collaborator's **Schedule**. Project notes support pinned discussions. Visual version history retains up to 20 saved checkpoints per document. A download includes embedded media, independent of access to the source. See the [suite walkthrough](SUITE.md) for sizes and transfer behavior.
 
 ## Make a song together
 
@@ -64,7 +85,7 @@ For a third OpenAI-compatible Chat Completions service, set `FORMA_COMPAT_URL` t
 
 Try “Write an eight-bar syncopated bass line in the song key. Leave a gap before each downbeat and put a soft chorus on it.” The model can write original notes, replace selected MIDI, draw gain automation, adjust channel settings, create insert chains and invoke the studio command library. Each accepted group is one undoable edit. The model cannot execute host commands. Double-check its musical choices. Some requests may be unsupported or too long for a single response.
 
-Using hosted models sends the prompt, up to four recent exchanges for that model, song and track names, mix details and up to 180 notes from the selection. No raw audio or recordings are sent to the model. Avoid identifying material. Check provider age and privacy terms before enabling access for younger players. API charges are separate from chat subscriptions. The daily limit counts requests per account in memory, resets on restart or a new UTC day, and is not a spending cap. Set provider billing limits where available. Leave keys unset for local use.
+For Photo, Video and Boards see the [assistant outline and text settings](ASSISTANT.md). In Music, using hosted models sends the prompt, up to four recent exchanges for that model, song and track names, mix details and up to 180 notes from the selection. No raw audio or recordings are sent to the model. Avoid identifying material. Check provider age and privacy terms before enabling access for younger players. API charges are separate from chat subscriptions. The daily limit counts requests per account in memory, resets on restart or a new UTC day, and is not a spending cap. Set provider billing limits where available. Leave keys unset for local use.
 
 Optional MCP access requires a separate random `FORMA_MCP_TOKEN` of at least 32 characters in both server settings and the trusted MCP client environment. The token can join legacy studio-wide rooms. It has no automatic access to newly owned projects. Leave it unset to disable hosted MCP access. Use HTTPS for remote connections. See ASSISTANT.md.
 

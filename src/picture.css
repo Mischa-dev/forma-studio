@@ -1,0 +1,115 @@
+.pic-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.pic-panel .assist-head {
+  height: var(--tools);
+  font-size: 13px;
+}
+.pic-view {
+  width: 100%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #090a0d;
+  min-height: 148px;
+}
+.pic-view video {
+  width: 100%;
+  max-height: 46vh;
+  display: block;
+  cursor: pointer;
+}
+.pic-view > div {
+  font-size: 13px;
+  padding: 20px;
+  text-align: center;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.pic-view > span {
+  position: absolute;
+  bottom: 8px;
+  background: #191b1fbc;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  pointer-events: none;
+}
+.pic-data {
+  display: grid;
+  gap: 10px;
+  padding: 14px 15px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: #bdbfc6;
+}
+.pic-data p {
+  font-size: 12px;
+  line-height: 1.48;
+  color: #a8aab2;
+  margin: 0;
+}
+.pic-data strong,
+.pic-cue > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  color: #ededf1;
+  min-width: 0;
+}
+.pic-info,
+.pic-buttons,
+.pic-cue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pic-info b {
+  color: #ebeced;
+  font-weight: 550;
+}
+.pic-info > span,
+.pic-cue small {
+  font: 10px var(--mono);
+}
+.pic-data input {
+  width: 100%;
+  min-width: 0;
+}
+.pic-data button:not(.btn) {
+  background: #2e3035;
+  font-size: 12px;
+  padding: 7px;
+  gap: 6px;
+  flex: 1;
+}
+.pic-data button:not(.btn):hover {
+  background: #383b41;
+  color: white;
+}
+.pic-data button.pic-cue {
+  min-width: 0;
+  background: transparent;
+  padding: 3px;
+}
+.pic-cue span {
+  flex: 1;
+}
+.pic-data button svg {
+  flex: none;
+}
+.pic-info button:not(.btn) {
+  flex: none;
+}
+.pic-play.btn {
+  background: var(--lime);
+  color: #111215;
+}
+.pic-data .btn {
+  height: 29px;
+  min-width: 29px;
+}
