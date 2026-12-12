@@ -1,0 +1,185 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { connectMidi, exportMidi, importMidi, readProject, writeProject } from '../src/media'
+import { demo, makeTrack, blank } from '../src/music'
+import { validateProject } from '../src/validate'
+import type { Clip, Project } from '../src/model'
+
+function projectWithNotes(): Project {
+  const tracks = [makeTrack('piano'), makeTrack('drums'), makeTrack('bass')]
+  tracks.forEach((t, i) => {
+    t.name = 'Part ' + i
+    t.pan = i - 1
+    t.volume = 0.6
+    t.automation = [
+      { beat: 0, value: 1 },
+      { beat: 8.5, value: 0.4 },
+    ]
+    const clip: Clip = {
+      id: 'phrase',
+      start: 6,
+      duration: 3,
+      name: t.name,
+      notes: [
+        { id: 'a', start: 0, pitch: 36 + i, duration: 0.5, velocity: 1 },
+        { id: 'b', start: 2.25, pitch: 40 + i, duration: 1, velocity: 0.5 },
+        { id: 'c', start: 4, pitch: 45 + i, duration: 0.5, velocity: 0.9 },
+      ],
+    }
+    t.clips = [clip, { ...clip, id: 'silent', muted: true, start: 0 }]
+  })
+  return { ...blank(), tracks, bpm: 133, beats: 3 }
+}
+
+test('MIDI round-trip preserves instruments, tempo, meter, timing, trim and velocity', async () => {
+  const project = projectWithNotes()
+  const blob = exportMidi(project)
+  assert.equal(blob.type, 'audio/midi')
+  assert.equal(await blob.slice(0, 4).text(), 'MThd')
+  const { tracks, bpm, beats } = await importMidi(blob)
+  assert.equal(bpm, project.bpm)
+  assert.equal(beats, project.beats)
+  assert.equal(tracks.length, project.tracks.length)
+  tracks.forEach((track, index) => {
+    const before = project.tracks[index]
+    assert.equal(track.instrument, before.instrument)
+    assert.equal(track.name, before.name)
+    assert.ok(Math.abs(track.pan - before.pan) < 0.02)
+    assert.ok(Math.abs(track.volume - before.volume) < 0.01)
+    assert.equal(track.automation?.length, 2)
+    assert.equal(track.automation?.[1].beat, 8.5)
+    assert.ok(Math.abs(track.automation![1].value - 0.4) < 0.01)
+    const [clip] = track.clips
+    assert.equal(clip.start, 6)
+    assert.equal(clip.duration, 3)
+    assert.equal(clip.notes.length, 2)
+    assert.equal(clip.notes[0].pitch, 36 + index)
+    assert.equal(clip.notes[0].duration, 0.5)
+    assert.equal(clip.notes[1].start, 2.25)
+    assert.equal(clip.notes[1].duration, 0.75)
+    assert.ok(Math.abs(clip.notes[1].velocity - 0.5) < 0.01)
+  })
+  validateProject({ ...project, tracks })
+})
+
+test('MIDI import sustains notes until the pedal lifts or the key is played again', async () => {
+  // Format 0, 96 ticks per quarter. Two half-beat C4 notes while CC64 is down.
+  const midi = new Blob([
+    Uint8Array.from([
+      77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, 77, 84, 114, 107, 0, 0, 0, 28, 0, 0xb0, 64, 127, 0, 0x90,
+      60, 127, 48, 0x80, 60, 0, 48, 0x90, 60, 127, 48, 0x80, 60, 0, 96, 0xb0, 64, 0, 0, 0xff, 47, 0,
+    ]),
+  ])
+  const { tracks } = await importMidi(midi)
+  assert.deepEqual(
+    tracks[0].clips[0].notes.map((n) => n.duration),
+    [1, 1.5],
+  )
+})
+
+test('empty and malformed MIDI files get actionable errors', async () => {
+  assert.throws(() => exportMidi(blank()), /Add MIDI notes/)
+  await assert.rejects(importMidi(new Blob(['malformed'])), /valid MIDI/)
+})
+
+test('built-in projects and embedded audio survive a file round-trip', () => {
+  for (const p of [demo(), blank()]) {
+    const json = JSON.stringify(p)
+    assert.deepEqual(readProject(json), JSON.parse(json))
+  }
+  const project = projectWithNotes()
+  project.tracks[0].clips[0].audio = 'data:audio/webm;base64,UklGRg=='
+  const reopened = readProject(JSON.stringify(project))
+  assert.equal(reopened.tracks[0].clips[0].audio, project.tracks[0].clips[0].audio)
+  assert.throws(() => validateProject(project, 16), /size limit/)
+})
+
+test('project file stores a split recording once and restores independent trims', async () => {
+  const p = blank()
+  const audio = 'data:audio/wav;base64,UklGRg=='
+  const clip: Clip = { id: 'a', name: 'Mic', audio, notes: [], start: 0, duration: 4 }
+  p.tracks[0].clips = [clip, { ...clip, id: 'b', start: 4, offset: 2 }]
+  const json = await writeProject(p).text()
+  assert.equal(json.split(audio).length, 2)
+  assert.deepEqual(readProject(json), p)
+  assert.throws(() => readProject(json.replace('sample:0', 'sample:4')), /Missing audio/)
+  assert.throws(() => readProject(json.replace(audio, 'https://example.com')), /audio/)
+})
+
+test('invalid projects fail before use in the audio engine or session', () => {
+  assert.throws(() => readProject('{'), /valid Forma/)
+  const p = projectWithNotes()
+  for (const data of [
+    { tracks: [] },
+    { tracks: [p.tracks[0], p.tracks[0]] },
+    { bpm: 0 },
+    { loopEnd: p.loopStart },
+    { master: Infinity },
+  ])
+    assert.throws(() => validateProject({ ...p, ...data }))
+  const clip = p.tracks[0].clips[0]
+  for (const audio of [
+    'https://example.com/song.wav',
+    '/loops/../other.wav',
+    'data:text/html;base64,SGV5',
+    'data:audio/wav;base64,???',
+  ]) {
+    clip.audio = audio
+    assert.throws(() => readProject(JSON.stringify(p)), /audio/)
+  }
+  delete clip.audio
+  clip.notes[0].pitch = 128
+  assert.throws(() => validateProject(p), /pitch/)
+  clip.notes[0].pitch = 60
+  clip.notes[0].id = clip.notes[1].id
+  assert.throws(() => validateProject(p), /notes/)
+})
+
+test('keyboard input handles CC64 sustain, all notes off, detach and device changes', async (t) => {
+  const device = Object.assign(new EventTarget(), { state: 'connected', name: 'Keyboard' })
+  const access = Object.assign(new EventTarget(), { inputs: new Map([[1, device]]) })
+  t.mock.method(Object.assign(navigator, { requestMIDIAccess: async () => access }), 'requestMIDIAccess')
+  t.after(() => {
+    Reflect.deleteProperty(navigator, 'requestMIDIAccess')
+  })
+  const notes: [number, number][] = []
+  const devices: string[][] = []
+  const detach = await connectMidi(
+    (n, v) => notes.push([n, v]),
+    (names) => devices.push(names),
+  )
+  const emit = (...bytes: number[]) =>
+    device.dispatchEvent(Object.assign(new Event('midimessage'), { data: new Uint8Array(bytes) }))
+  emit(0x90, 64, 127)
+  emit(0xb0, 64, 127)
+  emit(0x80, 64, 64)
+  assert.deepEqual(notes, [[64, 1]])
+  emit(0xb0, 64, 0)
+  emit(0x91, 65, 15)
+  emit(0xb1, 123, 0)
+  emit(0x92, 66, 127)
+  device.state = 'disconnected'
+  access.dispatchEvent(new Event('statechange'))
+  assert.deepEqual(notes, [
+    [64, 1],
+    [64, 0],
+    [65, 15 / 127],
+    [65, 0],
+    [66, 1],
+    [66, 0],
+  ])
+  device.state = 'connected'
+  access.dispatchEvent(new Event('statechange'))
+  assert.deepEqual(devices, [['Keyboard'], [], ['Keyboard']])
+  emit(0x90, 70, 127)
+  emit(0x90, 70, 0)
+  emit(0x90, 72, 127)
+  detach()
+  emit(0x90, 74, 127)
+  assert.deepEqual(notes.slice(6), [
+    [70, 1],
+    [70, 0],
+    [72, 1],
+    [72, 0],
+  ])
+})

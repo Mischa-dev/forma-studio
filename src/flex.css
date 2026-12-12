@@ -1,0 +1,341 @@
+.flex-time {
+  --fx-accent: #fdb673;
+  display: flex;
+  overflow: auto;
+  container-type: inline-size;
+  min-height: 0;
+  flex: 1;
+  color: #c3c6cd;
+  font-size: 11.5px;
+}
+.flex-setup {
+  flex: 0 0 max(225px, var(--side));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: center;
+  height: clamp(214px, 100%, 310px);
+  padding: 12px 17px;
+  gap: 6px;
+}
+.flex-time strong {
+  color: #f1f1f3;
+  font-size: 12px;
+}
+.flex-setup > label,
+.flex-number,
+.flex-number label,
+.flex-detected,
+.flex-top,
+.flex-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flex-number label,
+.flex-detected {
+  justify-content: space-between;
+}
+.flex-number label {
+  flex: 1;
+  min-width: 0;
+}
+.flex-number,
+.flex-detected {
+  height: 28px;
+}
+.flex-detected button,
+.flex-number input,
+.flex-number button,
+.flex-actions select,
+.flex-quantize {
+  font: 500 11px var(--mono);
+  background: #2a2c30;
+  border: 1px solid #393b40;
+  color: #e3e4ea;
+  height: 26px;
+  border-radius: 5px;
+}
+.flex-detected button {
+  min-width: 77px;
+  color: var(--lime);
+  padding: 0 7px;
+}
+.flex-detected button:disabled {
+  color: #c3c6cd;
+  opacity: 0.8;
+}
+.flex-number input {
+  width: 57px;
+  appearance: textfield;
+  text-align: center;
+  padding: 0 3px;
+  background: #161719;
+}
+.flex-number input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.flex-number button {
+  width: 23px;
+  height: 24px;
+}
+.flex-setup > label {
+  height: 23px;
+  cursor: pointer;
+}
+.flex-setup input[type='checkbox'] {
+  margin: 0 3px 0 0;
+  accent-color: var(--lime);
+}
+.flex-setup label small {
+  margin-left: auto;
+  color: #afb2bb;
+}
+.flex-time .flex-apply {
+  background: var(--lime);
+  color: #182111;
+  padding: 7px 11px;
+  font-weight: 630;
+}
+.flex-time .flex-apply:hover:not(:disabled) {
+  background: #d1ff8c;
+  color: #182111;
+}
+.flex-draft {
+  flex: 1;
+  min-width: 0;
+  min-height: 200px;
+  padding: 0 17px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+}
+.flex-top {
+  flex: none;
+  height: 44px;
+  gap: 8px;
+}
+.flex-top strong {
+  max-width: 32%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flex-top small,
+.flex-actions small {
+  color: #9fa3ac;
+  white-space: nowrap;
+}
+.flex-time .btn {
+  min-width: 24px;
+  height: 25px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+.flex-top .btn:has(+ .btn:last-child),
+.flex-top .btn:last-child {
+  padding: 0 3px;
+}
+.flex-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: #141517;
+  border-radius: 6px;
+}
+.flex-wave {
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+}
+.flex-wave > *:not(button) {
+  pointer-events: none;
+}
+.flex-axis {
+  position: absolute;
+  height: 100%;
+  border-left: 1px solid #ffffff21;
+}
+.flex-axis small {
+  position: absolute;
+  left: 5px;
+  top: 3px;
+  color: #adb1b8;
+}
+.flex-axis div {
+  position: absolute;
+  height: 100%;
+  top: 20px;
+  border-left: 1px solid #ffffff0e;
+}
+.flex-wave:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 20px;
+  height: 1px;
+  background: #ffffff13;
+}
+.flex-segment {
+  position: absolute;
+  top: 24px;
+  bottom: 8px;
+  color: var(--color);
+  opacity: 0.86;
+  overflow: hidden;
+}
+.flex-segment .waveform {
+  width: 100%;
+  height: 100%;
+  color: inherit;
+}
+.flex-onset {
+  position: absolute;
+  bottom: 1px;
+  height: 11%;
+  min-height: 6px;
+  width: 1px;
+  background: #dfe8fa77;
+}
+.flex-cursor {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: #fff;
+  z-index: 4;
+}
+.flex-wave .flex-pin {
+  position: absolute;
+  border-radius: 0;
+  width: 12px;
+  transform: translateX(-50%);
+  height: 100%;
+  touch-action: none;
+  cursor: ew-resize;
+  color: var(--fx-accent);
+}
+.flex-wave .flex-pin::after {
+  position: absolute;
+  top: 2px;
+  width: 10px;
+  height: 14px;
+  background: currentColor;
+  content: '';
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 50% 100%, 0 65%);
+}
+.flex-wave .flex-pin::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: 0;
+  width: 1.4px;
+  background: currentColor;
+}
+.flex-wave .flex-pin.selected {
+  color: var(--lime);
+  z-index: 2;
+  background: #c0fa6919;
+}
+.flex-actions {
+  height: 39px;
+  flex: none;
+  gap: 7px;
+}
+.flex-actions select {
+  font-size: 10px;
+  padding: 0 4px;
+}
+.flex-actions .flex-quantize {
+  font-family: inherit;
+  padding: 0 10px;
+}
+.flex-actions input[type='range'] {
+  width: min(14cqw, 102px);
+}
+.flex-hint {
+  height: 26px;
+  font-size: 11px;
+  color: #a9adb5;
+}
+.flex-hint.warning {
+  color: var(--fx-accent);
+}
+@container (max-width:740px) {
+  .flex-setup {
+    padding-inline: 11px;
+    flex-basis: 207px;
+  }
+  .flex-draft {
+    padding-inline: 9px;
+  }
+  .flex-actions {
+    gap: 3px;
+  }
+  .flex-actions input[type='range'] {
+    width: 55px;
+  }
+  .flex-actions .btn {
+    padding: 0 4px;
+  }
+  .flex-top {
+    gap: 2px;
+  }
+  .flex-top small {
+    display: none;
+  }
+  .flex-hint {
+    font-size: 10px;
+  }
+}
+@container (max-width:605px) {
+  .flex-actions .grow + small,
+  .flex-actions input[type='range'] + small {
+    display: none;
+  }
+  .flex-actions .btn {
+    padding: 0 2px;
+  }
+  .flex-actions .flex-quantize {
+    padding: 0 6px;
+  }
+  .flex-hint {
+    height: 31px;
+  }
+}
+@media (max-width: 534px) {
+  .flex-time {
+    flex-direction: column;
+  }
+  .flex-setup {
+    padding: 7px 10px;
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 27px 27px 27px;
+    gap: 6px 10px;
+    flex: 0 0 auto;
+    height: auto;
+  }
+  .flex-number,
+  .flex-number label {
+    gap: 3px;
+    font-size: 10px;
+  }
+  .flex-number input {
+    width: 50px;
+  }
+  .flex-number button {
+    width: 19px;
+  }
+  .flex-draft {
+    min-height: 183px;
+  }
+  .flex-setup label {
+    font-size: 10px;
+  }
+}

@@ -1,0 +1,56 @@
+# Making a song in Forma 2
+
+**Open the project menu beside Forma → New project → Start with**. Choose a blank song or one of 37 editable arrangements. The demo is **Neon Drift**. Choose **Open demo** to get it back. Download a copy of important work before changing projects.
+
+## A first session together
+
+**Candy Circuit** is a fast hyperpop track in F♯ minor. Start with the Drop marker. One person can open the Hook track’s **Effects** tab and use the XY pad while the other plays a harmony. For a different direction, choose **Front Porch** in G major. It uses sampled nylon and steel guitars, upright bass and a grand piano. Try recording a melody over the Intro. Each song has a spare Vocal track.
+
+The two listening examples in the download were exported from these templates using 16-bit WAV at 44.1 kHz, with a −14 LUFS target. A loud peak can reduce the applied gain. Use the editable .forma files or choose the template in the studio to change the mix.
+
+Use **Share → Start session** on your own host. Keep the link private. Each browser can move around the song independently. Enable **Follow playback** in Share for linked transport. The [hosting guide](HOSTING.md) covers trusted Wi-Fi and temporary HTTPS. Save the song as a .forma project before closing the host.
+
+## Find a part
+
+The offline browser contains **2,727 sounds**. It includes 2,007 individual samples, 52 recorded loops, 444 MIDI loops, 128 sampled instruments and 96 instrument presets. The recording zones inside an instrument count as one instrument here.
+
+- **B** opens or closes Sounds. Type a few words such as `nylon guitar`, `808 kick` or `hyperpop bass`. Click **View all** above the artwork to browse the MIDI packs. The filter button narrows results by collection, family, key or tempo within 5 BPM. Hearts save favorites on this device.
+- Click a triangle to listen. Click the title to see the source and insertion options. The **+** button adds a track at the current bar. Drag the row onto a free part of a compatible lane for precise placement. An incompatible or occupied destination gets a separate track.
+- **Sync** adapts MIDI phrases to the project key and meter. It stretches audio with known tempo and shifts pitched sounds to the project root when tagged. It cannot change individual chord tones inside recorded audio.
+- **Files** adds personal audio to this browser visit. Only inserted material travels with the project. An optional online search uses CC0 previews through the host. See [audio collections, terms and setup](SOUNDS.md), [MIDI packs](PACKS.md) and [sampled instruments](INSTRUMENTS.md).
+
+## Make an instrument from a clip
+
+Select audio and choose **Audio → Sampler**, right-click the region and choose **Play in Sampler**, or click a result name in Sounds and choose **Play as instrument**. The original region stays in place. The new track uses the trimmed source and its direction. To print pitch correction, gain, fades or inserts first, choose **Bounce to audio** in the track’s three-dot menu. Bouncing adds a rendered track and mutes its source. Trim the bounced region before sampling it.
+
+| Mode | Keyboard behavior |
+| --- | --- |
+| Classic | Transposes around the root note. Release the key to end the note. |
+| One shot | Plays through to the end even after key release. |
+| Loop | Repeats the selected section while a key is held. |
+| Slice | Each consecutive semitone triggers a different slice at the source pitch. |
+
+Drag the two lime handles to trim. In Slice mode, choose even divisions or **Detect hits** for a transient-based starting point. Click the waveform to add a cut, drag a line to adjust it, or right-click to remove it. Up to 64 slices fit on successive keys from the root. Try the pads, a MIDI controller, or the computer keyboard starting with A at C4. The Instrument tab changes the envelope and filter. Recorded notes and sample mappings save together.
+
+## Record and edit
+
+1. Click the tempo readout and tap along to set the pace. Shift-drag on the ruler for a recording range. Choose a track and click its arm switch.
+2. Press **R**. Choose a one- or two-bar count-in for a cue. **From playhead** continues until you press Space. **Punch into loop** records one pass between the loop boundaries and stops. Stop during count-in to cancel. A take that overlaps existing material gets its own track.
+3. Record one voice at a time with headphones. Choose **Pitch** for key-aware correction, hard tune, manual note targets and optional [headphone monitoring](TUNING.md). The original performance remains available.
+4. Use [Flex](FLEX.md) to detect tempo, fit an audio region to bars, align transients or normalize it. Use [Takes](TAKES.md) to assemble a performance from the best phrases of multiple recordings.
+5. For keyboard parts, try the [MIDI FX](MIDI-TOOLS.md) preview before changing the notes. The piano roll and drum sequencer provide individual note editing.
+6. In [Effects](FX.md), choose the current track or Master and add up to 16 inserts per rack. Drag to reorder, bypass individual units or save a chain. **Channel** opens the EQ, sends and basic mix controls.
+
+## Try a different arrangement
+
+Press **M** at the desired bar to label a section. Click the marker to jump back. Double-click to rename it, change its color, move it or delete it.
+
+Click the grid beside **Tracks**. Each row lists a track’s clips in time order. A scene launches clips in the same column, so clips need not start at the same time in the original song. Use **Clear** to begin with silence. Launch a cell, then add more. During playback a flashing cell comes in on the next bar. Click an active cell to silence its row on that boundary. Right-click a cell to edit its source region.
+
+The grid rehearses locally in 64-bar cycles. It loops clips from the launch bar. Short hits under half a beat retrigger once per bar. The grid ignores arrangement volume automation and individual region mutes while auditioning. The mixer’s mute and solo buttons still apply. Editing a source clip or mixer setting changes the shared project.
+
+**Append scene** writes the selected combination, including queued cells, to the end of the song for the chosen number of bars. It sets the loop to the new section and returns to the timeline. This captures a repeating combination from its start. It does not record the history of your live switching. Undo removes the addition. Recording or exporting uses the arrangement.
+
+## Finish the song
+
+Use [Assistant](ASSISTANT.md) to try edits in plain English. For example, select a vocal and ask “Slice this into 8 pieces” or “Hard tune this to the song key”. Use **Undo edit** to reverse a change. **Export → Forma project** saves an editable copy. **Stereo WAV** renders a song with effect tails or an exact loop at 44.1 or 48 kHz. [Mastering and export](MASTERING.md) explains bit depth, loudness and peak protection. Keep a full project backup even when you export stems or MIDI.

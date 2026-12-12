@@ -1,0 +1,969 @@
+import { House } from './House'
+import { home } from './home'
+import { startSong, starters } from './templates'
+import { useState, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import {
+  AudioLines,
+  Mic,
+  KeyboardMusic,
+  Download,
+  FileMusic,
+  FolderOpen,
+  Copy,
+  Trash2,
+  Check,
+  Users,
+  Link,
+  VolumeX,
+  X,
+  Scissors,
+  Repeat2,
+  ChevronRight,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react'
+import { Btn, type S, instruments } from './ui'
+import { uid, type Instrument } from './model'
+import { deleteVersion, restoreVersion, saveVersion, listVersions, type Snapshot } from './library'
+import { type Dialog } from './studio'
+
+function Option({
+  label,
+  info,
+  icon: Icon,
+  run,
+  disabled,
+}: {
+  label: string
+  info: string
+  icon: LucideIcon
+  run: () => void
+  disabled?: boolean
+}) {
+  return (
+    <button type="button" className="option" onClick={run} disabled={disabled}>
+      <Icon size={20} />
+      <span>
+        <b>{label}</b>
+        <small>{info}</small>
+      </span>
+      <ChevronRight size={16} />
+    </button>
+  )
+}
+function Share({ s }: S) {
+  const [copied, set] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const [hosts, setHosts] = useState<string[]>([])
+  const [host, setHost] = useState('')
+  useEffect(() => {
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return
+    fetch('/api/lan')
+      .then((response) => response.json())
+      .then((data) => {
+        if (Array.isArray(data.hosts) && data.hosts.length) {
+          setHosts(data.hosts)
+          setHost(data.hosts[0])
+        }
+      })
+      .catch(() => {})
+  }, [])
+  const link = host ? 'http://' + host + location.pathname + location.search + location.hash : location.href
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link)
+      set(true)
+      setTimeout(() => set(false), 2400)
+    } catch {
+      input.current?.select()
+      s.tell('Link selected. Press Ctrl or ⌘ and C to copy.')
+    }
+  }
+  if (home.hosted && !s.room) return <House s={s} />
+  if (!s.room)
+    return (
+      <>
+        <p>
+          Work on the same song in real time. Everyone with access to the link can edit tracks and recordings,
+          and hear notes you play.
+        </p>
+        <label>
+          Your nickname
+          <input
+            maxLength={28}
+            value={s.name}
+            onChange={(e) => s.setName(e.target.value)}
+            onFocus={(e) => e.target.select()}
+          />
+        </label>
+        <div className="hint">
+          {location.hostname.endsWith('.preview.chatgpt.site')
+            ? 'This preview is private to your account. Run the downloaded studio on your computer to invite someone else. '
+            : ''}
+          Share only with people you trust. Sessions end 30 minutes after everyone leaves or when the server
+          stops. Export a project copy to keep your work.
+        </div>
+        <button type="button" className="primary" onClick={s.share} disabled={!s.name.trim()}>
+          <Users size={17} />
+          Start session
+        </button>
+      </>
+    )
+  const expired = ['Room full', 'Room not found', 'Sync error'].includes(s.status)
+  return (
+    <>
+      <div className="session-status">
+        <b>{s.status}</b>
+        {s.status === 'Live' && <span>{s.peers.length + 1} connected</span>}
+      </div>
+      {expired ? (
+        <p>
+          We couldn’t sync this session. Check the invite, room capacity and shared audio limit of 32 MiB.
+          Export any unsaved work before leaving.
+        </p>
+      ) : (
+        <>
+          <p>
+            Keep the invite private. Anyone who can open it can edit the song. Save a project copy before you
+            finish.
+          </p>
+          {hosts.length > 0 && (
+            <label>
+              Invite address
+              <select
+                value={host}
+                onChange={(e) => {
+                  setHost(e.target.value)
+                  set(false)
+                }}
+              >
+                {hosts.map((value) => (
+                  <option key={value} value={value}>
+                    Local network · {value}
+                  </option>
+                ))}
+                <option value="">This computer only</option>
+              </select>
+            </label>
+          )}
+          <div className="hbox">
+            <input
+              ref={input}
+              aria-label="Session link"
+              readOnly
+              onClick={(e) => e.currentTarget.select()}
+              value={link}
+            />
+            <button type="button" className="primary" onClick={copy} disabled={s.status !== 'Live'}>
+              {copied ? <Check size={15} /> : <Link size={15} />}
+              {copied ? 'Copied' : 'Copy link'}
+            </button>
+          </div>
+          <div className="hint">
+            {home.hosted
+              ? 'Send this link to another member of your studio. They need a local account.'
+              : host
+                ? 'Use this address only on trusted Wi-Fi. HTTP is unencrypted. Device permissions on a second computer require HTTPS.'
+                : location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+                  ? 'This link works on this computer. On a trusted Wi-Fi network, replace localhost with your host’s local IP. Use HTTPS for MIDI and microphones on both devices.'
+                  : location.hostname.endsWith('trycloudflare.com')
+                    ? 'Everyone needs access to this temporary tunnel.'
+                    : 'Both people need access to the server. An account-only preview link works only for the owner.'}
+          </div>
+          <div>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={s.follow}
+                disabled={s.status !== 'Live'}
+                onChange={s.toggleFollow}
+              />
+              Follow playback
+            </label>
+            <p className="follow-description">
+              When someone plays, pauses or stops, follow them here. Timing depends on your connection.
+            </p>
+          </div>
+          <p>
+            <strong>{s.name} (you)</strong>
+            {s.peers.map((name, i) => (
+              <span key={i}> · {name}</span>
+            ))}
+          </p>
+        </>
+      )}
+      <div className="actions">
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            s.leave()
+            s.show('')
+          }}
+        >
+          {s.guest ? 'Return to local draft' : 'Leave session'}
+        </button>
+        <button type="button" className="primary" onClick={() => s.saveFile('forma')}>
+          Save a copy
+        </button>
+      </div>
+    </>
+  )
+}
+function Versions({ s }: S) {
+  const [versions, update] = useState<Snapshot[]>([])
+  const [remove, setRemove] = useState('')
+  const [title, setTitle] = useState('')
+  const [saving, setSaving] = useState(false)
+  const error = () => s.tell('Could not access version storage on this device.')
+  const refresh = () => listVersions().then(update).catch(error)
+  useEffect(() => {
+    refresh()
+  }, [])
+  async function save() {
+    setSaving(true)
+    try {
+      await saveVersion(s.project, title.trim() || 'Snapshot')
+      setTitle('')
+      await refresh()
+      s.tell('Saved on this device')
+    } catch {
+      error()
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <>
+      <p>
+        Keep alternate arrangements here. These versions stay in this browser.{' '}
+        {s.room ? 'Opening a version leaves the session.' : 'Export a copy to use it on another device.'}
+      </p>
+      <div className="hbox">
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Version name"
+          maxLength={60}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              save()
+            }
+          }}
+        />
+        <button type="button" className="primary" onClick={save} disabled={saving}>
+          Save version
+        </button>
+      </div>
+      {versions.length === 0 ? (
+        <div className="hint">No saved versions on this device yet.</div>
+      ) : (
+        <div className="versions">
+          {versions.map((row) => (
+            <div key={row.id}>
+              <button
+                type="button"
+                onClick={() =>
+                  restoreVersion(row.id)
+                    .then((p) => (p ? s.load(p) : error()))
+                    .catch(error)
+                }
+              >
+                <strong>
+                  {row.project} · {row.title}
+                </strong>
+                <small>
+                  {new Date(row.saved).toLocaleString()} · {row.tracks} tracks
+                </small>
+              </button>
+              {remove === row.id ? (
+                <button type="button" onClick={() => deleteVersion(row.id).then(refresh).catch(error)}>
+                  Confirm delete
+                </button>
+              ) : (
+                <Btn label="Delete version" icon={Trash2} size={14} onClick={() => setRemove(row.id)} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+const titles: Record<Dialog, string> = {
+  '': '',
+  add: 'Add track',
+  record: 'Record a take',
+  midi: 'MIDI devices',
+  export: 'Export',
+  help: 'Studio guide',
+  project: 'Rename project',
+  new: 'New project',
+  demo: 'Open Neon Drift',
+  timing: 'Project settings',
+  track: 'Track settings',
+  clip: 'Clip settings',
+  house: 'Server projects',
+  share: 'Live session',
+  marker: 'Arrangement marker',
+  versions: 'Project versions',
+}
+export default function Dialogs({ s }: S) {
+  const close = () => s.show('')
+  const p = s.project,
+    t = s.track,
+    c = s.clip,
+    d = s.dialog
+  const [starter, selectStarter] = useState('')
+  const [pattern, setPattern] = useState(false)
+  const [count, countBars] = useState(0)
+  const [punch, punchMode] = useState(false)
+  const tapped = useRef<number[]>([])
+  const [tempo, setTempo] = useState(String(p.bpm))
+  const tap = () => {
+    const now = performance.now()
+    const times = tapped.current
+    if (now - (times.at(-1) || 0) > 3000) times.length = 0
+    times.push(now)
+    if (times.length > 8) times.shift()
+    if (times.length >= 2)
+      setTempo(
+        String(Math.min(400, Math.max(20, Math.round((60000 * (times.length - 1)) / (now - times[0]))))),
+      )
+    else s.tell('Tap again on the next beat')
+  }
+  const point = p.markers?.find((m) => m.id === s.markerId)
+  const [color, setColor] = useState(d === 'marker' ? point?.color || '#b09aff' : t.color)
+  const [busy, setBusy] = useState(false)
+  const [advanced, expand] = useState(false)
+  const [bits, depth] = useState<16 | 24 | 32>(24)
+  const [rate, hz] = useState<44100 | 48000>(44100)
+  const [target, loudness] = useState<-14 | -10 | -16 | null>(null)
+  const [fixed, range] = useState(false)
+  const recTrack = p.tracks.find((a) => a.id === s.arm) || t
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const value = (key: string) => String(form.get(key) || '').trim()
+    const name = value('name')
+    if (d === 'project' && name) s.patch({ name })
+    if (d === 'new' && name)
+      s.load(starter ? startSong(starter, name === 'Untitled' ? starter : name) : { ...s.blank(), name })
+    if (d === 'demo') s.load(s.demo())
+    if (d === 'track' && name) s.modTrack(t, { name, color })
+    if (d === 'clip' && c && name) s.modClip(t, c, { name })
+    if (d === 'marker' && name) {
+      const beat = (Number(value('bar')) - 1) * p.beats
+      const rest = (p.markers || []).filter((m) => m.id !== s.markerId)
+      if (rest.some((m) => m.beat === beat)) {
+        s.tell('That bar already has a marker.')
+        return
+      }
+      if (rest.length >= 1024) {
+        s.tell('The song already has 1,024 markers.')
+        return
+      }
+      s.patch({
+        markers: [...rest, { id: point?.id || uid(), name, color, beat }].sort((a, b) => a.beat - b.beat),
+      })
+    }
+    if (d === 'timing') {
+      const beats = Number(value('beats'))
+      const start = Number(value('loopStart')) - 1,
+        end = Number(value('loopEnd'))
+      if (end <= start) {
+        s.tell('The last bar must follow the start of the loop.')
+        return
+      }
+      const changes = { bpm: Number(value('bpm')), beats, key: value('key') }
+      if (beats !== p.beats || start !== p.loopStart / p.beats || end !== p.loopEnd / p.beats)
+        s.patch({ ...changes, loopStart: start * beats, loopEnd: end * beats })
+      else s.patch(changes)
+    }
+    close()
+  }
+  const name = (v: string) => (
+    <label>
+      Name
+      <input
+        name="name"
+        autoComplete="off"
+        required
+        maxLength={48}
+        defaultValue={v}
+        autoFocus
+        onFocus={(e) => e.target.select()}
+      />
+    </label>
+  )
+  const actions = (label: string) => (
+    <div className="actions">
+      <button type="button" className="secondary" onClick={close}>
+        Cancel
+      </button>
+      <button className="primary" type="submit">
+        {label}
+      </button>
+    </div>
+  )
+  const replace = (
+    <p>
+      {s.room
+        ? 'Opening another project leaves this live session. '
+        : 'The current song will be saved in Project versions on this device. '}
+      <button type="button" className="inline" onClick={() => s.saveFile('forma')}>
+        Download a copy
+      </button>{' '}
+      to keep this version.
+    </p>
+  )
+  let body: ReactNode
+  switch (d) {
+    case 'versions':
+      body = <Versions s={s} />
+      break
+    case 'house':
+      body = <House s={s} />
+      break
+    case 'share':
+      body = <Share s={s} />
+      break
+    case 'export':
+      body = (
+        <>
+          <div className="hbox">
+            <label>
+              WAV depth
+              <select value={bits} onChange={(e) => depth(+e.target.value as typeof bits)}>
+                <option value={16}>16-bit PCM</option>
+                <option value={24}>24-bit PCM</option>
+                <option value={32}>32-bit float</option>
+              </select>
+            </label>
+            <label>
+              Sample rate
+              <select value={rate} onChange={(e) => hz(+e.target.value as typeof rate)}>
+                <option value={44100}>44.1 kHz</option>
+                <option value={48000}>48 kHz</option>
+              </select>
+            </label>
+          </div>
+          <div className="hbox">
+            <label>
+              WAV loudness
+              <select
+                value={target ?? 0}
+                onChange={(e) => loudness((+e.target.value as -10 | -14 | -16) || null)}
+              >
+                <option value={0}>Keep mix level</option>
+                {[-16, -14, -10].map((n) => (
+                  <option key={n} value={n}>
+                    {n} LUFS
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              WAV range
+              <select value={fixed ? 1 : 0} onChange={(e) => range(e.target.value === '1')}>
+                <option value={0}>Song + tails</option>
+                <option value={1}>Loop only</option>
+              </select>
+            </label>
+          </div>
+          {target && (
+            <p>Gain adjusts toward the target with a peak ceiling of −1 dBTP. Dynamics stay intact.</p>
+          )}
+          <div className="options">
+            <Option
+              label="Stereo WAV"
+              info={
+                (fixed ? 'Loop' : 'Full mix with effects') + ' · ' + rate / 1000 + ' kHz, ' + bits + '-bit'
+              }
+              icon={AudioLines}
+              run={() => s.saveFile('wav', { bits, rate, target, fixed })}
+            />
+            <Option
+              label="WAV stems"
+              info="ZIP of aligned tracks · 44.1 kHz, 16-bit"
+              icon={Download}
+              run={() => s.saveFile('stems')}
+            />
+            <Option
+              label="MIDI file"
+              info="Instrument notes, tempo, meter and expression"
+              icon={KeyboardMusic}
+              run={() => s.saveFile('midi')}
+            />
+            <Option
+              label="Forma project"
+              info="Editable tracks, mix settings and recordings"
+              icon={FileMusic}
+              run={() => s.saveFile('forma')}
+            />
+          </div>
+        </>
+      )
+      break
+    case 'add':
+      body = (
+        <>
+          <button className="primary" type="button" onClick={() => s.openSounds('Instruments')}>
+            <KeyboardMusic size={17} />
+            Browse instrument library
+          </button>
+          <div className="options">
+            {Object.entries(instruments).map(([v, [label, icon, info]]) => (
+              <Option
+                key={v}
+                label={label}
+                info={info}
+                icon={icon}
+                run={() => s.addTrack(v as Instrument, pattern)}
+              />
+            ))}
+          </div>
+          <label className="checkbox">
+            <input type="checkbox" checked={pattern} onChange={(e) => setPattern(e.target.checked)} />
+            Start with a four-bar MIDI pattern
+          </label>
+          <button className="secondary" type="button" onClick={() => s.fileInput.current?.click()}>
+            <FolderOpen size={16} />
+            Import MIDI or audio
+          </button>
+        </>
+      )
+      break
+    case 'record':
+      body = (
+        <>
+          <p>
+            Press Space to finish. Overlapping takes get their own tracks. Combine the best passages in Takes.
+          </p>
+          <div className="hbox">
+            <label>
+              Count-in
+              <select value={count} onChange={(e) => countBars(+e.target.value)}>
+                <option value="0">Off</option>
+                <option value="1">1 bar</option>
+                <option value="2">2 bars</option>
+              </select>
+            </label>
+            <label>
+              Record range
+              <select value={punch ? 1 : 0} onChange={(e) => punchMode(e.target.value === '1')}>
+                <option value="0">From playhead</option>
+                <option value="1">Punch into loop</option>
+              </select>
+            </label>
+          </div>
+          {punch && (
+            <p>
+              Start at the loop’s first beat and stop automatically after one pass. Shift-drag the ruler to
+              change the range.
+            </p>
+          )}
+          <div className="options">
+            <Option
+              label="MIDI or computer keyboard"
+              info={
+                recTrack.instrument === 'audio'
+                  ? 'Record onto a new piano track'
+                  : 'Record on ' + recTrack.name
+              }
+              icon={KeyboardMusic}
+              run={() => s.record(false, count, punch)}
+            />
+            <Option
+              label="Microphone"
+              info={
+                recTrack.instrument !== 'audio' ? 'Create a new audio track' : 'Record on ' + recTrack.name
+              }
+              icon={Mic}
+              run={() => s.record(true, count, punch)}
+            />
+          </div>
+          <div className="hint">
+            Use headphones to keep the backing track out of your microphone.{' '}
+            {s.room && 'Completed takes are shared with everyone in the session.'}
+          </div>
+          <button className="secondary" type="button" onClick={() => s.show('midi')}>
+            MIDI devices
+          </button>
+        </>
+      )
+      break
+    case 'midi':
+      body = (
+        <>
+          <p>
+            Plug in a MIDI keyboard and allow access when prompted. Select an instrument track to play it. Use
+            Chrome or Edge on localhost or a secure HTTPS connection.
+          </p>
+          <div className="hint">
+            {s.midi === null
+              ? 'MIDI input is off.'
+              : s.midi.length
+                ? 'Listening to ' + s.midi.join(', ')
+                : 'Listening for devices. Connect your MIDI controller now.'}
+          </div>
+          <button
+            type="button"
+            className="primary"
+            onClick={async () => {
+              setBusy(true)
+              await s.toggleMidi()
+              setBusy(false)
+            }}
+            disabled={busy}
+          >
+            <KeyboardMusic size={17} />
+            {busy ? 'Waiting for permission…' : s.midi ? 'Disconnect MIDI' : 'Enable MIDI input'}
+          </button>
+        </>
+      )
+      break
+    case 'project':
+      body = (
+        <>
+          {name(p.name)}
+          {actions('Rename')}
+        </>
+      )
+      break
+    case 'new':
+      body = (
+        <>
+          {replace}
+          {name('Untitled')}
+          <label>
+            Start with
+            <select
+              aria-label="Song template"
+              value={starter}
+              onChange={(e) => selectStarter(e.target.value)}
+            >
+              <option value="">Blank project</option>
+              {starters.map((song) => (
+                <option key={song.pack} value={song.pack}>
+                  {song.tags[0]} · {song.pack} · {song.bpm} BPM
+                </option>
+              ))}
+            </select>
+          </label>
+          {starter && (
+            <p>
+              Includes editable MIDI, a starting mix, four marked song sections and a track for your voice.
+            </p>
+          )}
+          {actions('Create project')}
+        </>
+      )
+      break
+    case 'demo':
+      body = (
+        <>
+          {replace}
+          {actions('Open demo')}
+        </>
+      )
+      break
+    case 'timing':
+      body = (
+        <>
+          <div className="hbox">
+            <label>
+              Tempo (BPM)
+              <input
+                type="number"
+                min={20}
+                max={400}
+                step="any"
+                name="bpm"
+                required
+                value={tempo}
+                onChange={(e) => setTempo(e.target.value)}
+                autoFocus
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+            <label>
+              Meter
+              <select name="beats" defaultValue={p.beats}>
+                {Array.from({ length: 16 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}/4
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Song key
+              <select name="key" defaultValue={p.key}>
+                {['major', 'minor'].flatMap((mode) =>
+                  ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].map((key) => (
+                    <option key={key + mode}>{key + ' ' + mode}</option>
+                  )),
+                )}
+              </select>
+            </label>
+          </div>
+          <button type="button" className="secondary" onClick={tap}>
+            Tap tempo
+          </button>
+          <p>
+            The key guides new patterns. To change existing notes, ask the assistant to transpose the song.
+          </p>
+          <div className="hbox">
+            <label>
+              First loop bar
+              <input
+                type="number"
+                name="loopStart"
+                min="1"
+                step="any"
+                max="2048"
+                required
+                defaultValue={1 + p.loopStart / p.beats}
+              />
+            </label>
+            <label>
+              Last loop bar
+              <input
+                type="number"
+                name="loopEnd"
+                min="0.01"
+                step="any"
+                max="2048"
+                required
+                defaultValue={p.loopEnd / p.beats}
+              />
+            </label>
+          </div>
+          {actions('Apply settings')}
+        </>
+      )
+      break
+    case 'marker':
+    case 'track':
+      body = (
+        <>
+          {d === 'marker' ? (
+            <>
+              {name(point?.name || 'Section ' + ((p.markers?.length || 0) + 1))}
+              <label>
+                Start at bar
+                <input
+                  name="bar"
+                  type="number"
+                  min={1}
+                  max={Math.floor(32768 / p.beats) + 1}
+                  step={1}
+                  required
+                  defaultValue={Math.floor((point?.beat ?? s.beat()) / p.beats) + 1}
+                />
+              </label>
+              <p>Click a section to jump there. Double-click it to edit.</p>
+            </>
+          ) : (
+            name(t.name)
+          )}
+          <div className="swatches">
+            {[
+              '#b09aff',
+              '#67d2ee',
+              '#ff976e',
+              '#66dbad',
+              '#f390c4',
+              '#f4cb68',
+              '#9dc2ff',
+              '#e2b096',
+              '#eaeaec',
+            ].map((v) => (
+              <button
+                aria-label={'Set ' + d + ' color to ' + v}
+                type="button"
+                key={v}
+                style={{ background: v }}
+                onClick={() => setColor(v)}
+              >
+                {color === v && <Check size={15} />}
+              </button>
+            ))}
+          </div>
+          {d === 'marker' && point && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                s.patch({ markers: p.markers?.filter((m) => m !== point) })
+                close()
+              }}
+            >
+              Delete marker
+            </button>
+          )}
+          {actions(d === 'marker' ? 'Save marker' : 'Save track')}
+        </>
+      )
+      break
+    case 'clip':
+      body = c ? (
+        <>
+          {name(c.name)}
+          {c.audio && (
+            <>
+              <button className="secondary" type="button" onClick={() => s.sampleClip()}>
+                Play in Sampler
+              </button>
+              {c.origin && <p style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{c.origin}</p>}
+            </>
+          )}
+          <div className="clip-action">
+            <Btn
+              label="Duplicate"
+              icon={Copy}
+              onClick={() => {
+                s.duplicate()
+                close()
+              }}
+            >
+              Duplicate
+            </Btn>
+            <Btn
+              label="Split at playhead"
+              icon={Scissors}
+              onClick={() => {
+                s.split()
+                close()
+              }}
+            >
+              Split
+            </Btn>
+            <Btn
+              label="Mute clip"
+              icon={VolumeX}
+              active={!!c.muted}
+              onClick={() => {
+                s.modClip(t, c, { muted: !c.muted })
+                close()
+              }}
+            >
+              {c.muted ? 'Unmute' : 'Mute'}
+            </Btn>
+            <Btn
+              label="Loop clip"
+              icon={Repeat2}
+              onClick={() => {
+                s.patch({ loopStart: c.start, loopEnd: c.start + c.duration })
+                s.setLoop(true)
+                s.seek(c.start)
+                close()
+              }}
+            >
+              Loop
+            </Btn>
+            <Btn
+              label="Delete clip"
+              icon={Trash2}
+              onClick={() => {
+                s.remove()
+                close()
+              }}
+            >
+              Delete
+            </Btn>
+          </div>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              s.setAi(true)
+              close()
+              requestAnimationFrame(() => document.querySelector('textarea')?.focus())
+            }}
+          >
+            <Sparkles size={15} />
+            Ask about this clip
+          </button>
+          {actions('Save clip')}
+        </>
+      ) : null
+      break
+    case 'help':
+      body = (
+        <>
+          <div className="guide">
+            <b>Start with sound</b>
+            <p>
+              Press Space to play or pause. Select an instrument and use A through K for white keys, W E T Y U
+              for sharps, and Z or X to change octave. Use MIDI to connect a controller.
+            </p>
+            <b>Shape a part</b>
+            <p>
+              Double-click an empty lane to write notes. Double-click a clip to edit it. Drag the edges to
+              trim or Alt-drag to copy. Right-click for clip actions. Shift-drag the ruler to set the loop.
+            </p>
+            <b>Find sounds</b>
+            <p>
+              Press B for the library. Preview loops, drag to an empty space or use + for a new track. Pick a
+              sample name and Play as instrument to map it to your keys.
+            </p>
+            <b>Arrange and mix</b>
+            <p>
+              Press M for a marker. Use the grid beside Tracks to launch cells on the next bar. Append scene
+              writes your picks to the song. In Effects, stack inserts on a track or the master.
+            </p>
+            <b>Record a vocal</b>
+            <p>
+              Record with headphones. Select each take to tune in Pitch. Use Takes to combine the best
+              passages. Use the track options menu to bounce effects into audio.
+            </p>
+            <b>Ask the assistant</b>
+            <p>
+              Click a clip and try “transpose this up an octave onto a new track” or “add a hyperpop beat.”
+              Local commands also work with no language model. Hosts can enable Ollama for broader prompts.
+            </p>
+            <b>Keep a copy</b>
+            <p>
+              The last solo project saves on this device. Use Export to save a complete .forma file. Drag a
+              project, audio or MIDI file into the studio to open it.
+            </p>
+            <button type="button" className="inline" onClick={() => expand(!advanced)}>
+              {advanced ? 'Hide' : 'More'} shortcuts
+            </button>
+            {advanced && (
+              <p>
+                R starts recording setup. Home rewinds. Use Ctrl or ⌘ with Z to undo, Shift Z to redo, B to
+                split, C to copy, X to cut, V to paste, D to duplicate or S to save a copy. Choose the
+                automation tool to draw volume changes. Right-click a point to remove it.
+              </p>
+            )}
+          </div>
+          <button type="button" className="primary" onClick={close}>
+            Back to studio
+          </button>
+        </>
+      )
+      break
+  }
+  return (
+    <div
+      className="overlay"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <form role="dialog" aria-label={titles[d]} aria-modal="true" className="dialog" onSubmit={submit}>
+        <div className="dialog-title">
+          <h2>{titles[d]}</h2>
+          <button type="button" aria-label="Close dialog" onClick={close}>
+            <X size={18} />
+          </button>
+        </div>
+        {body}
+      </form>
+    </div>
+  )
+}

@@ -1,0 +1,416 @@
+import { home, request } from './home'
+import { memo, useState, useRef, useEffect } from 'react'
+import {
+  LibraryBig,
+  Play,
+  ArrowUp,
+  ArrowUpRight,
+  RotateCcw,
+  PanelRightClose,
+  X,
+  Drum,
+  Layers2,
+  Sparkles,
+  Music2,
+  Undo2,
+  AudioLines,
+  Lightbulb,
+  KeyboardMusic,
+  LoaderCircle,
+  SlidersHorizontal,
+} from 'lucide-react'
+import { makeSampler, equalCuts } from './samplerVoice'
+import { LogoIcon, Btn, type S } from './ui'
+import type { Project } from './model'
+const Ribbon = memo(function Ribbon() {
+  const curves = Array.from({ length: 50 }, (_, i) => {
+    const u = i / 49
+    const path = Array.from({ length: 171 }, (_, j) => {
+      const x = j / 170,
+        k = 2 * Math.PI
+      const y =
+        85 +
+        Math.sin(x * k * 1.86 - 1.4 + u * 3.75) * Math.sin(Math.PI * x) * 39 +
+        Math.sin(x * 17 + u * 1.1) * 13 +
+        Math.cos((x - 0.65) * 9 - u * 4.4) * Math.sin(x * 3.5) * 14 +
+        Math.sin(x * 10 + 2.6) * u * 16
+      return (j ? 'L' : 'M') + (x * 360).toFixed(1) + ',' + y.toFixed(2)
+    }).join('')
+    return <path d={path} key={i} strokeWidth={0.8} opacity={0.32 + Math.cos(u * 6.28) * 0.24 + u * 0.36} />
+  })
+  return (
+    <div className="ribbon">
+      <svg viewBox="0 0 360 170" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="lines" x1="0" x2="1">
+            <stop stopColor="#92d944" stopOpacity=".3" />
+            <stop offset=".23" stopColor="#c7ff70" />
+            <stop offset=".54" stopColor="#c0ff54" />
+            <stop offset=".83" stopColor="#d4ff8f" />
+            <stop offset="1" stopColor="#95df39" stopOpacity=".3" />
+          </linearGradient>
+        </defs>
+        <g fill="none" stroke="url(#lines)">
+          {curves}
+        </g>
+      </svg>
+    </div>
+  )
+})
+interface Entry {
+  prompt: string
+  answer: string
+  project?: Project
+  at?: number
+  source?: string
+  target: string
+}
+export default function Assistant({ s }: S) {
+  const [model, selectModel] = useState('')
+  const [prompt, type] = useState('')
+  const [entries, set] = useState<Entry[]>([])
+  const [busy, setBusy] = useState(false)
+  const log = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLTextAreaElement>(null)
+  const c = s.clip,
+    t = s.track
+  const target = c?.name || t.name
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [entries, busy])
+  async function submit(text: string) {
+    const prompt = text.trim()
+    if (!prompt || busy) return
+    type('')
+    setBusy(true)
+    const entry = { prompt, answer: '', target }
+    set([...entries, entry])
+    try {
+      const command = prompt.toLowerCase().replace(/[.!?]+$/, '')
+      const browse = command.match(
+        /^(?:please )?(?:find|browse|look for|search(?: for)?|show)(?: me)?(?: some| a| an| the)?(?: (.+?))? (samples?|sounds?|one[ -]shots?|loops?|instruments?)(?: for (.+))?$/,
+      )
+      if (!model && browse) {
+        const match = browse[3] || browse[1] || ''
+        const category = browse[2].startsWith('loop')
+          ? 'Loops'
+          : browse[2].startsWith('instrument')
+            ? 'Instruments'
+            : browse[2].startsWith('sound')
+              ? 'All'
+              : 'Samples'
+        set([
+          ...entries,
+          {
+            ...entry,
+            answer:
+              'Opened ' +
+              category.toLowerCase() +
+              (match ? ' matching “' + match + '”.' : '.') +
+              ' Preview with Play and use + to add a track.',
+          },
+        ])
+        s.openSounds(category, match)
+        return
+      }
+      const chop = command.match(
+        /^(?:please )?(?:chop|slice|cut) (?:this(?: clip| sample| vocal)?|it|the selection)(?: (?:up|evenly))?(?: (?:into|in) (\d+)(?: equal)?(?: pieces| slices| parts| chops)?)?$/,
+      )
+      const sample =
+        /^(?:please )?(?:(?:play|use|load|map) (?:this|it)(?: clip| sample)? (?:on|as|in|into) (?:a |an |the )?(?:instrument|sampler|keyboard)|(?:turn|make) (?:this|it)(?: clip| sample)? (?:into )?(?:a |an )?(?:instrument|sampler))$/.test(
+          command,
+        )
+      if (!model && (chop || sample)) {
+        if (!c?.audio) {
+          set([...entries, { ...entry, answer: 'Select a recorded or imported audio clip first.' }])
+          return
+        }
+        const slices = Number(chop?.[1] || 8)
+        if (chop && (slices < 2 || slices > 64)) {
+          set([...entries, { ...entry, answer: 'Choose between 2 and 64 slices.' }])
+          return
+        }
+        const part = makeSampler(c, s.project.bpm, s.project.tracks.length)
+        if (chop) {
+          part.mapping.mode = 'slice'
+          part.mapping.cuts = equalCuts(slices)
+        }
+        s.adopt(part, 'Sampler')
+        set([
+          ...entries,
+          {
+            ...entry,
+            answer: chop
+              ? 'Made ' + slices + ' playable slices starting on C4. Drag the cut lines to refine them.'
+              : 'Mapped this sample to the keyboard. C4 plays the original pitch.',
+            project: s.current.current,
+          },
+        ])
+        return
+      }
+      if (/^(undo|redo)( that| it| edit| last edit)?$/.test(command)) {
+        const redo = command.startsWith('redo')
+        const available = redo ? s.history.next.length : s.history.past.length
+        if (available) s.undo(redo)
+        set([
+          ...entries,
+          {
+            ...entry,
+            answer: available
+              ? redo
+                ? 'Redid the last edit.'
+                : 'Undid the last edit.'
+              : 'There’s no edit to ' + (redo ? 'redo.' : 'undo.'),
+          },
+        ])
+        return
+      }
+      if (c && /^loop (this|it|this clip|the selection)$/.test(command)) {
+        s.patch({ loopStart: c.start, loopEnd: c.start + c.duration })
+        s.setLoop(true)
+        s.seek(c.start)
+        set([
+          ...entries,
+          {
+            ...entry,
+            answer: 'Set the loop to ' + c.name + '. Press Play to hear it.',
+            project: s.current.current,
+          },
+        ])
+        return
+      }
+      const { ask } = await import('./assistant')
+      const selection = { trackId: t.id, clipId: c?.id }
+      const beat = s.beat()
+      const result = await (async () => {
+        if (!model) return ask(prompt, s.project, selection, beat)
+        const { execute, summary } = await import('./cloud')
+        const plan = await request('compose', {
+          model,
+          prompt,
+          song: summary(s.project, selection, beat),
+          history: entries
+            .filter((e) => e.source === model)
+            .slice(-4)
+            .map((e) => [e.prompt, e.answer.slice(0, 600)]),
+        })
+        return execute(plan, s.project, selection, beat, model)
+      })()
+      if (s.current.current !== s.project && result.project) {
+        set([
+          ...entries,
+          {
+            ...entry,
+            answer: 'The song changed while I was working. Send that again to use the latest version.',
+          },
+        ])
+        return
+      }
+      if (result.project) {
+        s.edit(result.project)
+        if (result.selection) {
+          const selection = result.selection
+          const track = result.project.tracks.find((x) => x.id === selection.trackId)
+          if (track) {
+            s.choose(
+              track,
+              track.clips.find((x) => x.id === selection.clipId),
+            )
+            s.scrollTrack(track.id)
+          }
+        }
+      }
+      set(
+        [
+          ...entries,
+          {
+            ...entry,
+            answer: result.message,
+            at:
+              result.project?.tracks
+                .find((t) => t.id === result.selection?.trackId)
+                ?.clips.find((c) => c.id === result.selection?.clipId)?.start ??
+              c?.start ??
+              0,
+            project: result.project ? s.current.current : undefined,
+            source: result.source,
+          },
+        ].slice(-24),
+      )
+    } catch (err) {
+      set([
+        ...entries,
+        {
+          ...entry,
+          answer: model
+            ? err instanceof Error
+              ? err.message
+              : 'Model request failed'
+            : 'I couldn’t complete that edit. Try “add a hyperpop beat” or “transpose up 3 semitones”.',
+        },
+      ])
+    } finally {
+      setBusy(false)
+      input.current?.blur()
+    }
+  }
+  const suggestions =
+    !c && !t.clips.length
+      ? ([
+          [KeyboardMusic, 'Write a chord progression'],
+          [Music2, 'Add acoustic guitar'],
+          [Drum, 'Add a hyperpop beat'],
+          [Layers2, 'Create an acoustic backing track'],
+        ] as const)
+      : c?.audio
+        ? ([
+            [AudioLines, 'Hard tune this to the song key'],
+            [Music2, 'Transpose up 3 semitones'],
+            [SlidersHorizontal, 'Add a compressor'],
+            [KeyboardMusic, 'Slice this into 8 pieces'],
+          ] as const)
+        : ([
+            [Music2, 'Transpose up 3 semitones'],
+            [Layers2, 'Harmonize this melody'],
+            [Drum, 'Add a hyperpop beat'],
+            [Sparkles, 'Make it dreamier'],
+          ] as const)
+  return (
+    <aside className={'assistant' + (!s.ai ? ' hidden' : '')}>
+      <div className="assist-head">
+        <button className="side-tab" onClick={() => s.openSounds()}>
+          <LibraryBig size={16} />
+          Sounds
+        </button>
+        <button className="side-tab active">
+          <LogoIcon size={18} />
+          Assistant
+        </button>
+        <div className="grow" />
+        {entries.length > 0 && (
+          <Btn
+            label="Clear conversation"
+            icon={RotateCcw}
+            size={15}
+            disabled={busy}
+            onClick={() => set([])}
+          />
+        )}
+        <Btn label="Hide assistant" icon={PanelRightClose} size={17} onClick={() => s.setAi(false)} />
+      </div>
+      {entries.length === 0 ? (
+        <div className="welcome">
+          <Ribbon />
+          <div className="intro">
+            <h2>How can I help?</h2>
+            <p>Tell me what you want to change, or try one of these ideas.</p>
+            <div className="ideas">
+              {suggestions.map(([Icon, text]) => (
+                <button key={text} onClick={() => submit(text)}>
+                  <Icon size={16} />
+                  <span>{text}</span>
+                  <ArrowUpRight size={15} />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div ref={log} className="messages">
+          {entries.map(({ prompt, answer, project, source, target, at }, i) => (
+            <div className="entry" key={i}>
+              <span>{target}</span>
+              <p className="question">{prompt}</p>
+              <div className="author">
+                <LogoIcon size={16} />
+                Assistant <small>{source}</small>
+              </div>
+              {answer ? <p>{answer}</p> : <LoaderCircle size={15} className="loading" />}
+              {project === s.project && (
+                <div className="reply-actions">
+                  {at !== undefined && (
+                    <button
+                      disabled={s.recording}
+                      onClick={() => {
+                        s.seek(at)
+                        if (!s.playing) s.togglePlay()
+                      }}
+                    >
+                      <Play size={12} />
+                      Hear edit
+                    </button>
+                  )}
+                  <button onClick={() => s.undo()}>
+                    <Undo2 size={13} />
+                    Undo edit
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {!!home.models.length && (
+        <div className="model-choice">
+          <select
+            aria-label="Assistant model"
+            disabled={busy}
+            value={model}
+            onChange={(e) => selectModel(e.target.value)}
+          >
+            <option value="">Studio assistant · Built in</option>
+            {home.models.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+          {model && (
+            <p>
+              Uses API credit. Sends prompt, recent model chat, song details and selected MIDI. Audio stays
+              here.
+            </p>
+          )}
+        </div>
+      )}
+      <div className="compose">
+        <div className="target">
+          <b style={{ background: t.color }} />
+          {target}
+          {c && (
+            <button title="Use whole track" onClick={() => s.choose(t)}>
+              <X size={12} />
+            </button>
+          )}
+        </div>
+        <textarea
+          aria-label="Ask assistant"
+          ref={input}
+          rows={2}
+          placeholder="Ask me anything…"
+          maxLength={1000}
+          value={prompt}
+          onChange={(e) => type(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              submit(prompt)
+            }
+          }}
+        />
+        <div>
+          <button className="tip" title="Show the studio guide" onClick={() => s.show('help')}>
+            <Lightbulb size={14} />
+            Tips
+          </button>
+          <button
+            className="send"
+            aria-label="Send message"
+            disabled={!prompt.trim() || busy}
+            onClick={() => submit(prompt)}
+          >
+            <ArrowUp size={17} strokeWidth={2.4} />
+          </button>
+        </div>
+      </div>
+    </aside>
+  )
+}

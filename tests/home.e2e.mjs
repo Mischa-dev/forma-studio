@@ -1,0 +1,147 @@
+import { randomInt } from 'node:crypto'
+import { chromium } from 'playwright-core'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+const seen = []
+const mock = createServer(async (req, res) => {
+  let body = ''
+  for await (const chunk of req) body += chunk
+  const data = JSON.parse(body)
+  seen.push([req.url, data.model, body.includes('data:audio')])
+  const text = JSON.stringify({
+    answer: 'Made your part',
+    actions: [
+      {
+        instrument: 'piano',
+        name: data.model,
+        notes: [
+          [60, 0, 1, 0.8],
+          [67, 1, 0.75, 0.7],
+        ],
+      },
+      { mix: { pan: 0.22 } },
+      { effect: 'chorus' },
+    ],
+  })
+  res.end(
+    JSON.stringify(
+      req.url.endsWith('/messages')
+        ? { content: [{ type: 'text', text }] }
+        : { choices: [{ message: { content: text } }] },
+    ),
+  )
+})
+mock.listen(0, '127.0.0.1')
+await once(mock, 'listening')
+const base = 'http://127.0.0.1:' + mock.address().port + '/v1'
+const env = {
+  ...process.env,
+  PORT: '36091',
+  HOST: '127.0.0.1',
+  PUBLIC_ORIGIN: '',
+  FORMA_INVITE_CODE: String(randomInt(10000, 100000)),
+  FORMA_DATA: mkdtempSync(join(tmpdir(), 'forma-test-')),
+  OPENAI_API_KEY: 'fake',
+  OPENAI_MODELS: 'test-gpt',
+  OPENAI_BASE_URL: base,
+  ANTHROPIC_API_KEY: 'fake',
+  ANTHROPIC_MODELS: 'test-claude',
+  ANTHROPIC_BASE_URL: base,
+}
+const args = process.env.STUDIO_BUNDLE ? [process.env.STUDIO_BUNDLE] : ['--import', 'tsx', 'server/index.ts']
+const url = 'http://127.0.0.1:' + env.PORT
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
+let host
+async function start() {
+  host = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'inherit'] })
+  for (let n = 0; n < 60; n++) {
+    if (
+      await fetch(url + '/api/home')
+        .then((r) => r.ok)
+        .catch(() => false)
+    )
+      return
+    await new Promise((r) => setTimeout(r, 150))
+  }
+  throw Error('Startup failed')
+}
+const click = (p, name) => p.getByRole('button', { name, exact: true }).first().click()
+async function login(name, joining = false) {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  p.setDefaultTimeout(10000)
+  p.on('pageerror', (e) => console.log(e.message))
+  await p.goto(url)
+  if (process.env.CAPTURE && name === 'one') await p.screenshot({ path: 'Forma-Login.png' })
+  if (joining) await click(p, 'Create an account')
+  await p.getByLabel('Studio code').fill(env.FORMA_INVITE_CODE)
+  await p.getByLabel('Account').fill(name)
+  await p.getByLabel('Password').fill('test-only-password')
+  await click(p, joining ? 'Create account' : 'Sign in')
+  await p.getByText('New shared song').waitFor()
+  return p
+}
+try {
+  await start()
+  const post = (method, invite) =>
+    fetch(url + '/api/' + method, {
+      method: 'POST',
+      headers: { 'X-Forma': 'studio' },
+      body: JSON.stringify({ name: 'third', password: 'temporary-test', invite }),
+    })
+  assert.equal((await post('signup')).status, 403)
+  assert.equal((await post('login')).status, 403)
+  assert.equal((await fetch(url + '/api/projects')).status, 401)
+  const a = await login('one', true)
+  await a.locator('.dialog .secondary').first().click()
+  await a.getByText('1 live').waitFor()
+  const b = await login('two', true)
+  assert.equal((await post('signup', env.FORMA_INVITE_CODE)).status, 403)
+  await b.locator('.option').filter({ hasText: 'Neon Drift' }).click()
+  await a.getByText('2 live').waitFor()
+  await click(b, 'Mute Glass Lead')
+  await a.locator('[aria-label="Mute Glass Lead"][aria-pressed=true]').waitFor()
+  await click(a, 'Assistant')
+  for (const label of ['OpenAI / test-gpt', 'Anthropic / test-claude']) {
+    await a.getByLabel('Assistant model').selectOption(label)
+    await a.getByLabel('Ask assistant').fill('compose my riff')
+    await a.getByLabel('Ask assistant').press('Enter')
+    await b
+      .locator('.track-name')
+      .filter({ hasText: label.split(' / ')[1] })
+      .waitFor()
+  }
+  assert.deepEqual(seen, [
+    ['/v1/chat/completions', 'test-gpt', false],
+    ['/v1/messages', 'test-claude', false],
+  ])
+  if (process.env.CAPTURE) {
+    await click(a, 'Server projects')
+    await a.locator('.option').first().waitFor()
+    await a.screenshot({ path: 'Forma-Projects.png' })
+  }
+  await a.close()
+  await b.close()
+  host.kill()
+  await once(host, 'exit')
+  await start()
+  const c = await login('two')
+  await c.locator('.option').filter({ hasText: 'Neon Drift' }).click()
+  await c.locator('.track-name').filter({ hasText: 'test-claude' }).waitFor()
+  assert.equal(await c.getByLabel('Mute Glass Lead').first().getAttribute('aria-pressed'), 'true')
+  for (let i = 0; i < 3; i++) assert.equal((await post('login')).status, 403)
+  assert.equal((await post('login')).status, 429)
+  console.log('Two accounts, collaborative edits, both provider adapters and durable restart passed')
+} catch (e) {
+  for (const [i, ctx] of browser.contexts().entries())
+    await ctx.pages()[0]?.screenshot({ path: '/tmp/hometest' + i + '.png' })
+  throw e
+} finally {
+  host?.kill()
+  mock.close()
+  await browser.close()
+}

@@ -1,0 +1,682 @@
+.dock {
+  height: clamp(241px, 31.8vh, 338px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: #1d1e21;
+  max-height: calc(100dvh - 230px);
+  border-top: 1px solid #414348;
+  --dial: clamp(38px, min(3.4vw, 5.4vh), 58px);
+}
+.dock.folded {
+  height: 42px !important;
+}
+.resizer {
+  position: absolute;
+  top: -4px;
+  height: 7px;
+  left: 0;
+  right: 0;
+  cursor: ns-resize;
+  z-index: 9;
+  touch-action: none;
+}
+.resizer:hover {
+  background: #c0fa6933;
+}
+.tabs {
+  height: 42px;
+  gap: 22px;
+  padding: 0 14px 0 21px;
+  background: #1c1d20;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.tabs .btn {
+  height: 100%;
+  position: relative;
+  padding: 0 3px;
+  border-radius: 0;
+  color: #a2a5ab;
+  font-weight: 540;
+  font-size: 12.5px;
+  gap: 8px;
+}
+.tabs .btn.active {
+  color: var(--lime);
+}
+.tabs .btn.active:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  background: var(--lime);
+  height: 2px;
+}
+.tabs .grow ~ button {
+  height: 26px;
+  min-width: 24px;
+}
+.tabs .expand + .btn {
+  margin-left: -16px;
+}
+.tabs .midi {
+  font-size: 11px;
+  margin-right: -6px;
+}
+.instrument,
+.effects {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.rack {
+  flex: 1;
+  min-height: 126px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: clamp(10px, 1.8vh, 18px) 0;
+}
+.oscillator,
+.bank {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 clamp(12px, 1.3vw, 24px);
+  gap: 7px;
+}
+.oscillator {
+  width: var(--side);
+  flex: none;
+  align-items: stretch;
+}
+.osc-name,
+.wave-select {
+  display: flex;
+  align-items: center;
+}
+.osc-name .menu-opener {
+  width: 100%;
+  justify-content: space-between;
+  font-weight: 590;
+  font-size: 12.5px;
+  letter-spacing: -0.22px;
+}
+.osc-name svg {
+  color: var(--muted);
+}
+.osc-display {
+  background:
+    linear-gradient(90deg, #a4df5812 1px, transparent 1px) center/14px 100%,
+    linear-gradient(0deg, #a4df5812 1px, transparent 1px) center/100% 14px,
+    #111412;
+  border: 1px solid #090a0c;
+  border-radius: 6px;
+  flex: 1;
+  box-shadow:
+    inset 0 1px 4px #0005,
+    0 1px #ffffff17;
+  overflow: hidden;
+  max-height: 82px;
+}
+.osc-display svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 4px #c0fa6955);
+}
+.wave-select {
+  font: 11px var(--mono);
+  color: #c1c3c9;
+  justify-content: space-between;
+  text-transform: capitalize;
+}
+.wave-select button {
+  height: 16px;
+  min-width: 16px;
+  text-transform: capitalize;
+  font-size: 11px;
+}
+.bank {
+  border-left: 1px solid #37393c;
+  gap: clamp(9px, 1.43vh, 15px);
+  padding: 0 clamp(9px, 1.05vw, 22px);
+}
+.bank label,
+.octave label,
+.presets label {
+  font: 500 10px var(--mono);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #999ca4;
+}
+.bank label {
+  padding-left: 6px;
+}
+.bank > div {
+  display: flex;
+  justify-content: space-around;
+  gap: 3px;
+}
+.dial {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  cursor: ns-resize;
+  touch-action: none;
+  border-radius: 6px;
+}
+.dial:focus-visible {
+  outline-offset: 0;
+}
+.knob {
+  width: var(--dial);
+  height: var(--dial);
+  position: relative;
+  margin-bottom: 6px;
+}
+.knob svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(132deg);
+  fill: none;
+  stroke: #42454a;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.knob svg circle + circle {
+  stroke: var(--lime);
+}
+.knob > div {
+  position: absolute;
+  inset: 13%;
+  border: 1px solid #181a1c;
+  background: linear-gradient(180deg, #494b4f, #303236 75%);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 1px 1px #ffffff49,
+    inset 0 -1px 0 #ffffff0a,
+    0 2px 4px #0009;
+}
+.knob b {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+}
+.knob b:before {
+  content: '';
+  width: 2px;
+  height: 32%;
+  background: #f7f8f6;
+  border-radius: 3px;
+  margin-top: 6%;
+}
+.dial span {
+  font-size: 11px;
+  font-weight: 490;
+  color: #d6d8db;
+}
+.dial small {
+  font-size: 10px;
+  color: #93979f;
+  line-height: 1.3;
+  margin-top: 3px;
+}
+.dial:hover small,
+.dial.dragging small {
+  color: var(--lime);
+}
+.keyboard {
+  display: flex;
+  height: 32%;
+  min-height: 58px;
+  max-height: 165px;
+  gap: 14px;
+  padding: 0 17px 14px 0;
+}
+.octave {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 91px;
+  padding-left: 14px;
+}
+.octave > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font: 12px var(--mono);
+}
+.octave .btn {
+  height: 20px;
+  min-width: 19px;
+  background: #333539;
+  border-radius: 4px;
+}
+.keys {
+  flex: 1;
+  position: relative;
+  background: #111216;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 1px #ffffff20;
+  touch-action: none;
+}
+.keys button {
+  border-radius: 0 0 4px 4px;
+  position: absolute;
+  align-items: flex-end;
+  font: 500 10px var(--mono);
+  padding-bottom: 4px;
+}
+.keys .white {
+  width: calc(100% / 28 - 1px);
+  background: linear-gradient(#a7a9aa, #e6e6e4 25%, #d6d7d7);
+  color: #62656a;
+  height: 100%;
+  box-shadow: inset 0 -3px #a3a5a6;
+}
+.keys .black {
+  background: linear-gradient(#17181b, #242528 85%, #121316 86%);
+  box-shadow:
+    inset 0 -6px 0 #111216,
+    inset 0 -7px 1px #515256,
+    0 2px 3px #0008;
+  z-index: 1;
+  color: #c7c9cc;
+  height: 61%;
+  width: calc(62% / 28);
+  padding-bottom: 9px;
+  border: 1px solid #090a0b;
+  border-top: none;
+}
+.keys button:hover {
+  filter: brightness(1.15);
+}
+.keys button.pressed,
+.keys button:active {
+  background: var(--lime);
+  color: #111;
+  box-shadow: inset 0 -3px #0003;
+}
+.effects .bank {
+  padding-inline: 1%;
+}
+.presets,
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  min-height: 52px;
+  flex-wrap: wrap;
+}
+.presets label {
+  margin-right: 10px;
+}
+.empty {
+  flex: 1;
+}
+.audio-editor {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  gap: 4%;
+  padding: 15px 3%;
+  overflow: auto;
+}
+.audio-region,
+.audio-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 10px;
+  min-height: 122px;
+  justify-content: space-between;
+}
+.audio-region {
+  flex: 1;
+}
+.audio-region .waveform {
+  width: 100%;
+  height: 0;
+  flex: 1;
+  color: var(--color);
+}
+.audio-region .btn {
+  font-size: 11px;
+  margin-right: 12px;
+}
+.audio-controls {
+  width: 40%;
+  justify-content: center;
+  gap: 16px;
+}
+.audio-controls label {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.audio-controls input {
+  margin-left: auto;
+  width: 50%;
+}
+.audio-controls small {
+  width: 70px;
+}
+.mixer {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  --dial: 36px;
+}
+.channel {
+  flex: 1;
+  min-width: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  border-right: 1px solid var(--line);
+  padding: 10px 5px;
+  min-height: 165px;
+}
+.chan-head {
+  display: grid;
+  justify-items: center;
+  font-size: 12px;
+  gap: 7px;
+  color: var(--color);
+}
+.channel strong {
+  max-width: 112px;
+}
+.chan-controls {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chan-controls input {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 100%;
+  width: 14px;
+}
+.chan-controls input::-webkit-slider-runnable-track {
+  width: 4px;
+  background: #121315;
+}
+.chan-controls input::-webkit-slider-thumb {
+  width: 16px;
+  border-radius: 2px;
+  height: 10px;
+  margin-left: -6px;
+}
+.chan-controls .meter {
+  height: 100%;
+  width: 6px;
+}
+.channel.master {
+  position: sticky;
+  right: 0;
+  background: #212226;
+  border-left: 1px solid #393a3d;
+}
+@media (max-height: 750px) {
+  .dock {
+    height: 230px;
+    --dial: 36px;
+  }
+  .rack {
+    min-height: 116px;
+    padding: 9px 0;
+  }
+  .tabs {
+    height: 37px;
+  }
+  .keyboard {
+    padding-bottom: 10px;
+  }
+  .dial small {
+    margin-top: 1px;
+  }
+  .knob {
+    margin-bottom: 4px;
+  }
+  .oscillator {
+    gap: 5px;
+  }
+  .bank {
+    gap: 8px;
+  }
+}
+@media (max-width: 1190px) {
+  .dock {
+    --dial: clamp(35px, 3.6vw, 41px);
+  }
+  .bank {
+    padding-inline: 7px;
+    min-width: min-content;
+  }
+  .bank > div {
+    gap: 4px;
+  }
+  .dial small {
+    font-size: 9px;
+  }
+  .dial span {
+    font-size: 10.5px;
+  }
+  .tabs {
+    gap: 16px;
+  }
+  .tabs .btn {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .tabs .expand + .btn {
+    margin-left: -12px;
+  }
+}
+@media (max-width: 1080px) {
+  .dock {
+    --dial: 35px;
+  }
+  .oscillator {
+    width: 181px;
+  }
+  .tabs {
+    gap: 10px;
+    padding-inline: 11px;
+  }
+  .tabs .expand + .btn {
+    margin-left: -6px;
+  }
+  .bank > div {
+    gap: 2px;
+  }
+  .bank label {
+    font-size: 9px;
+  }
+  .octave {
+    width: 85px;
+    padding-left: 10px;
+  }
+  .keyboard {
+    gap: 10px;
+    padding-right: 10px;
+  }
+}
+@media (max-width: 780px) {
+  .rack,
+  .tabs {
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  .rack {
+    flex: none;
+    padding-inline: 0;
+    width: 100%;
+    min-height: 124px;
+  }
+  .bank {
+    min-width: 130px;
+    gap: 10px;
+  }
+  .instrument .bank:nth-child(3) {
+    min-width: 215px;
+  }
+  .instrument .bank:last-child {
+    min-width: 166px;
+  }
+  .oscillator {
+    min-width: 158px;
+  }
+  .keyboard {
+    flex: 1;
+    min-width: 640px;
+  }
+  .tabs .expand,
+  .tabs i {
+    display: none;
+  }
+  .tabs .btn {
+    font-size: 11px;
+  }
+  .tabs .expand + .btn {
+    margin-left: 0;
+  }
+  .audio-editor {
+    flex-direction: column;
+  }
+  .audio-controls {
+    width: 100%;
+  }
+  .audio-region {
+    min-height: 130px;
+    width: 100%;
+  }
+  .presets {
+    margin-block: 10px;
+  }
+  .mixer .meter {
+    display: flex;
+  }
+}
+@media (max-width: 600px) {
+  .tabs {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .tabs .btn {
+    padding: 0 4px;
+    gap: 3px;
+  }
+  .tabs .btn svg,
+  .tabs .grow {
+    display: none;
+  }
+  .tabs .grow ~ button svg {
+    display: block;
+  }
+  .tabs .midi {
+    font-size: 0;
+    gap: 0;
+    margin: 0;
+  }
+  .tabs .btn:first-child,
+  .tabs .btn:nth-child(2) {
+    padding-inline: 5px;
+  }
+  .instrument {
+    overflow-x: hidden;
+  }
+  .keyboard {
+    min-width: 0;
+    width: 100%;
+    gap: 4px;
+    padding: 0 5px 7px;
+  }
+  .octave {
+    width: 70px;
+    padding: 0;
+  }
+  .octave > div {
+    gap: 4px;
+  }
+  .keys button:nth-child(-n + 12),
+  .keys button:nth-child(n + 37) {
+    display: none;
+  }
+  .keys button {
+    translate: -100% 0;
+  }
+  .keys button.white {
+    width: calc(100% / 14 - 1px);
+    margin-left: -43%;
+    left: calc((var(--key) - 6) * 100% / 14) !important;
+    margin-left: 0;
+  }
+  .keys button.black {
+    width: calc(62% / 14);
+    left: calc((var(--key) - 6.69) * 100% / 14) !important;
+  }
+}
+.osc-name .menu-opener span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.audio-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.audio-region .audio-ops .btn {
+  margin: 0;
+  gap: 5px;
+  padding: 0 6px;
+}
+.dock {
+  container-type: inline-size;
+}
+@container (max-width:795px) {
+  .dock .tabs {
+    gap: 13px;
+    padding: 0 10px;
+    overflow: auto;
+  }
+  .dock .tabs button {
+    font-size: 11.5px;
+    gap: 5px;
+  }
+  .dock .tabs .grow {
+    min-width: 0;
+  }
+}
+@container (max-width:675px) {
+  .dock .tabs {
+    gap: 8px;
+  }
+  .dock .tabs .btn > svg {
+    display: none;
+  }
+  .dock .tabs button.expand svg,
+  .dock .tabs button:last-of-type svg {
+    display: block;
+  }
+}

@@ -1,0 +1,110 @@
+import type { Project, Selection, Track, Instrument } from './model'
+import { uid } from './model'
+import { makeTrack } from './music'
+import { validateProject } from './validate'
+import { fxCatalog, makeFx, type FxType } from './fx'
+import { localCommand, type AssistantReply } from './assistant'
+
+export function summary(p: Project, s: Selection, beat: number) {
+  const track = p.tracks.find((t) => t.id === s.trackId)!
+  const c = track.clips.find((x) => x.id === s.clipId)
+  return {
+    name: p.name,
+    bpm: p.bpm,
+    key: p.key,
+    beats: p.beats,
+    beat,
+    selectedTrack: p.tracks.indexOf(track) + 1,
+    clip: c?.name,
+    duration: c?.duration,
+    notes: c?.notes
+      .slice(0, 180)
+      .map((n) => [n.pitch, +n.start.toFixed(3), +n.duration.toFixed(3), +n.velocity.toFixed(2)]),
+    tracks: p.tracks
+      .slice(0, 40)
+      .map((t, i) => ({
+        number: i + 1,
+        name: t.name.slice(0, 50),
+        instrument: t.instrument,
+        program: t.program,
+        volume: t.volume,
+        pan: t.pan,
+        fx: t.fx?.map((x) => x.type),
+        clips: t.clips.slice(0, 6).map((c) => [c.name.slice(0, 24), c.start, c.duration]),
+      })),
+  }
+}
+export function execute(
+  plan: any,
+  project: Project,
+  selection: Selection,
+  beat: number,
+  source: string,
+): AssistantReply {
+  let p = project,
+    s = selection
+  const fail = () => {
+    throw Error('One edit was invalid. Nothing applied. Try a shorter request.')
+  }
+  for (const a of plan.actions) {
+    if (a.command) {
+      const r = localCommand(a.command, p, s, beat)
+      if (!r?.project) return fail()
+      p = r.project
+      s = r.selection || s
+      continue
+    }
+    const t = a.track === undefined ? p.tracks.find((t) => t.id === s.trackId) : p.tracks[a.track - 1]
+    let patch: Partial<Track> = {}
+    if (a.notes) {
+      const notes = a.notes.map(([pitch, start, duration, velocity = 0.8]: number[]) => ({
+        id: uid(),
+        pitch,
+        start,
+        duration,
+        velocity,
+      }))
+      if (!notes.length) return fail()
+      if (a.replaceNotes) {
+        const clip = t?.clips.find((c) => c.id === s.clipId)
+        if (!clip || clip.audio) return fail()
+        patch.clips = t!.clips.map((c) => (c === clip ? { ...clip, notes } : c))
+      } else {
+        if (!['piano', 'guitar', 'drums', 'bass', 'pad', 'pluck', 'lead'].includes(a.instrument))
+          return fail()
+        const track = makeTrack(a.instrument as Instrument, p.tracks.length)
+        const clip = {
+          id: uid(),
+          name: a.name || track.name,
+          start: ((a.bar ?? 1) - 1) * p.beats,
+          duration: (a.bars ?? 4) * p.beats,
+          notes,
+        }
+        if (notes.some((n: any) => n.start >= clip.duration)) return fail()
+        p = { ...p, tracks: [...p.tracks, { ...track, name: clip.name, clips: [clip] }] }
+        s = { trackId: track.id, clipId: clip.id }
+        continue
+      }
+    } else if (a.effect && Object.hasOwn(fxCatalog, a.effect)) {
+      const fx = makeFx(a.effect as FxType, a.params || {}, a.wet)
+      if (a.track === 0) {
+        p = { ...p, fx: [...(p.fx || []), fx] }
+        continue
+      }
+      patch.fx = [...(t?.fx || []), fx]
+    } else if (a.mix) {
+      for (const k of Object.keys(a.mix))
+        if (
+          !'volume pan mute solo reverb drive delay cutoff attack decay sustain release resonance detune automation'
+            .split(' ')
+            .includes(k)
+        )
+          return fail()
+      patch = a.mix
+    } else return fail()
+    if (!t) return fail()
+    p = { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, ...patch } : x)) }
+  }
+  if (p !== project) validateProject(p, Infinity)
+  return { message: plan.answer, source, selection: s, project: p === project ? undefined : p }
+}

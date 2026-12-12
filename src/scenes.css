@@ -1,0 +1,178 @@
+.tracks-title .live-trigger.active {
+  background: #363e2d;
+}
+.scene-tools button,
+.scene-tools select {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.scene-tools span {
+  color: #a5a7ab;
+  font-size: 11px;
+}
+.scene-tools select {
+  border: 1px solid #3c3d43;
+  background: #202225;
+  border-radius: 5px;
+}
+.scene-tools .btn:last-child {
+  background: #313826;
+  color: var(--lime);
+}
+.scene-row {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  padding: 4px;
+  gap: 6px;
+  min-width: 0;
+}
+.scene-row button {
+  font-size: 11px;
+  position: relative;
+  overflow: hidden;
+}
+.scene-row button b {
+  font-weight: 630;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.scenes .scene-row {
+  background-image: linear-gradient(90deg, #2e3033 1px, transparent 1px);
+  background-size: calc(100% / var(--cols)) 100%;
+}
+.scenes .track.quiet .scene-row {
+  opacity: 0.46;
+}
+.scene-row .scene-add {
+  color: #75767e;
+  background: #ffffff04;
+  border: 1px dashed #35383d;
+}
+.scene-row .perform-cell {
+  color: var(--color);
+  align-items: flex-start;
+  justify-content: start;
+  padding: 6px 9px;
+  gap: 7px;
+  background: color-mix(in srgb, var(--color) 16%, #15171a);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color) 28%, #15171a);
+}
+.scene-row .perform-cell.live {
+  background: var(--color);
+  color: #18191d;
+}
+.scene-row .perform-cell:hover {
+  background: color-mix(in srgb, var(--color) 60%, #202225);
+  color: #0f1011;
+}
+.perform-cell i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: currentColor;
+}
+.perform-cell .waveform,
+.perform-cell .pattern {
+  position: absolute;
+  inset: 45% 8px auto;
+  width: calc(100% - 16px);
+  height: 42%;
+}
+.perform-cell.pending {
+  animation: queue-cell 0.65s infinite alternate;
+}
+@keyframes queue-cell {
+  to {
+    box-shadow: inset 0 0 0 1px var(--color);
+    filter: brightness(2);
+  }
+}
+.lane.drop-zone {
+  box-shadow: inset 0 0 0 1px var(--lime);
+}
+.drop-zone:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--drop);
+  background: var(--lime);
+  z-index: 8;
+  width: 2px;
+  pointer-events: none;
+}
+.marker-row {
+  position: sticky;
+  top: 0;
+  background: #161719;
+  height: 23px;
+  z-index: 6;
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid #37383c;
+}
+.marker-row > div {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+.marker-title {
+  width: var(--side);
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: #202124;
+  justify-content: space-between;
+  border-radius: 0;
+  padding: 0 18px;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.06em;
+  color: #adb0b6;
+}
+.marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 11%, #17191b);
+  padding: 0 8px;
+  text-align: start;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  display: block;
+  font-size: 11px;
+  border-left: 2px solid;
+}
+.marked .ruler-row {
+  top: 23px;
+}
+.marked .track {
+  height: calc((100% - var(--ruler) - 23px) / var(--length));
+}
+@media (max-width: 1060px) {
+  .scene-tools span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .scene-tools {
+    min-width: 0;
+    overflow: auto;
+  }
+  .scene-tools button {
+    font-size: 11px;
+  }
+  .tools .btn[aria-label='Add marker (M)'] {
+    display: none;
+  }
+  .marker-title {
+    font-size: 0;
+    padding: 0 8px;
+  }
+  .tracks-title .btn.live-trigger {
+    display: flex;
+  }
+}

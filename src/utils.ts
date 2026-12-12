@@ -1,0 +1,87 @@
+import { clamp, uid, type Clip, type Track, type Project } from './model'
+
+export function download(file: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
+export function drag(
+  e: React.PointerEvent,
+  move: (dx: number, dy: number, event: PointerEvent) => void,
+  up?: () => void,
+) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  const onMove = (ev: PointerEvent) => move(ev.clientX - e.clientX, ev.clientY - e.clientY, ev)
+  const finish = () => {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', finish)
+    window.removeEventListener('pointercancel', finish)
+    window.removeEventListener('blur', finish)
+    up?.()
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', finish)
+  window.addEventListener('pointercancel', finish)
+  window.addEventListener('blur', finish)
+}
+export function formatBeat(value: number, beats: number) {
+  return [1 + Math.floor(value / beats), 1 + Math.floor(value % beats), 1 + Math.floor((value % 1) * 4)]
+    .map((v) => String(v).padStart(2, '0'))
+    .join('.')
+}
+export const vol = (v: number) => (v ? (20 * Math.log10(v)).toFixed(1) + ' dB' : '−∞ dB')
+export function sliceClip(c: Clip, offset: number, duration: number, bpm: number) {
+  const notes = c.notes
+    .filter((n) => n.start < offset + duration && n.start + n.duration > offset)
+    .map((n) => {
+      const start = Math.max(0, n.start - offset)
+      return { ...n, start, duration: Math.min(n.start + n.duration - offset, duration) - start }
+    })
+  const source = Math.max(0, c.reverse ? c.duration - offset - duration : offset)
+  const peaks = c.peaks?.slice(
+    Math.floor((source / c.duration) * c.peaks.length),
+    Math.ceil(((source + duration) / c.duration) * c.peaks.length),
+  )
+  return {
+    ...c,
+    start: c.start + offset,
+    duration,
+    peaks,
+    notes,
+    ...(c.audio ? { offset: (c.offset || 0) + (source * 60) / (c.sourceBpm || bpm) } : {}),
+  }
+}
+export function splitClip(t: Track, c: Clip, beat: number, p: Project): Track {
+  if (beat <= c.start || beat >= c.start + c.duration) return t
+  const a = sliceClip(c, 0, beat - c.start, p.bpm)
+  const b = { ...sliceClip(c, beat - c.start, c.duration - beat + c.start, p.bpm), id: uid() }
+  return { ...t, clips: t.clips.flatMap((clip) => (clip.id === c.id ? [a, b] : clip)) }
+}
+export function beatAt(e: { clientX: number }, el: Element, total: number, snap: number) {
+  const r = el.getBoundingClientRect()
+  return clamp(Math.round(((e.clientX - r.x) * total) / r.width / snap) * snap, 0, total)
+}
+export function persist<T>(id: string, data?: T): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('forma', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('sessions')
+    request.onsuccess = () => {
+      const db = request.result
+      const tx = db.transaction('sessions', data ? 'readwrite' : 'readonly')
+      const sessions = tx.objectStore('sessions')
+      const q = data ? sessions.put(data, id) : sessions.get(id)
+      tx.oncomplete = () => {
+        db.close()
+        resolve(data || q.result)
+      }
+      tx.onabort = () => {
+        db.close()
+        reject(tx.error)
+      }
+    }
+    request.onerror = () => reject(request.error)
+  })
+}

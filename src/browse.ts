@@ -1,0 +1,281 @@
+import { catalog } from './instruments'
+import { loops, presets, loopTrack, presetTrack, type Loop, type Preset } from './packs'
+import { fetchSound, type Sound } from './soundSources'
+import { blank, makeTrack, makePattern } from './music'
+import { uid, type Project, type Track, type Clip } from './model'
+import { AudioEngine } from './audio'
+import { importAudio } from './media'
+import { makeSampler } from './samplerVoice'
+import type { Studio } from './studio'
+
+export interface Entry {
+  id: string
+  name: string
+  pack: string
+  category: string
+  tags: string[]
+  kind: 'Loops' | 'Samples' | 'Instruments'
+  bpm?: number
+  key?: string
+  patch?: number
+  preset?: Preset
+  phrase?: Loop
+  sample?: Sound
+  local?: File
+}
+export const instrumentEntries: Entry[] = catalog.map((p) => ({
+  kind: 'Instruments',
+  id: 'fluid-' + p.program,
+  name: p.name,
+  category: p.family,
+  pack: 'FluidR3 GM',
+  patch: p.program,
+  tags: [p.family, p.instrument, 'sampled', 'gm'],
+}))
+export const presetEntries: Entry[] = presets.map((p) => ({ ...p, preset: p, kind: 'Instruments' }))
+export const loopEntries: Entry[] = loops.map((l) => ({ ...l, phrase: l, kind: 'Loops' }))
+export function sampleEntry(sound: Sound): Entry {
+  return { ...sound, kind: sound.kind === 'loop' ? 'Loops' : 'Samples', sample: sound }
+}
+export function localEntry(file: File): Entry {
+  const name = file.name.replace(/\.[^.]+$/, '')
+  const bpm = Number(name.match(/(\d{2,3})[ _-]?bpm/i)?.[1] || 0)
+  return {
+    kind: bpm ? 'Loops' : 'Samples',
+    id: 'local-' + file.name + file.size + file.lastModified,
+    pack: 'My files',
+    name,
+    category: 'Audio',
+    tags: ['imported'],
+    bpm: bpm >= 20 && bpm <= 400 ? bpm : undefined,
+    local: file,
+  }
+}
+const clean = (s: string) =>
+  s
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[-_]/g, ' ')
+    .replace(/\b(hyper pop|hip hop|lo fi)\b/g, (x) => x.replace(' ', ''))
+    .trim()
+const index = new WeakMap<Entry, string>()
+export function searchEntries(entries: Entry[], q: string) {
+  const text = clean(q)
+  if (!text) return entries
+  const words = text
+    .replace(/\b(loops|samples|beats|guitars|kicks|snares|instruments|pianos|hats)\b/g, (word) =>
+      word.slice(0, -1),
+    )
+    .split(/\s+/)
+  return entries
+    .flatMap((entry) => {
+      let record = index.get(entry)
+      if (!record) {
+        record = clean(
+          [
+            entry.name,
+            entry.kind,
+            entry.pack,
+            entry.category,
+            ...entry.tags,
+            entry.bpm || '',
+            entry.key || '',
+          ].join(' '),
+        )
+        index.set(entry, record)
+      }
+      if (!words.every((w) => record!.includes(w))) return []
+      const name = clean(entry.name)
+      const score =
+        name === text
+          ? 5
+          : name.startsWith(text)
+            ? 4
+            : name.includes(text)
+              ? 3
+              : words.some((w) => name.includes(w))
+                ? 2
+                : record.includes(text)
+                  ? 1
+                  : 0
+      return [{ entry, score }]
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.entry)
+}
+
+export function createInstrument(entry: Entry, index: number) {
+  if (entry.preset) return presetTrack(entry.preset, index)
+  const patch = catalog[entry.patch!]
+  if (!patch) throw new Error('Choose an instrument.')
+  return {
+    ...makeTrack(patch.instrument, index),
+    name: patch.name,
+    program: patch.program,
+    cutoff: 19000,
+    resonance: 0.02,
+    detune: 0,
+    attack: 0.003,
+    decay: 0.1,
+    sustain: 1,
+    release: 0.23,
+    delay: 0,
+    reverb: 0.11,
+    drive: 0,
+    volume: 0.74,
+  }
+}
+export function pitchDistance(start: string, goal: string) {
+  const pc = (key: string) => {
+    const m = /^([a-g])([#b]?)/i.exec(key)
+    if (!m) return null
+    return (
+      [9, 11, 0, 2, 4, 5, 7][m[1].toUpperCase().charCodeAt(0) - 65] +
+      (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0)
+    )
+  }
+  const a = pc(start),
+    b = pc(goal)
+  return a == null || b == null ? 0 : ((b - a + 18) % 12) - 6
+}
+
+const audioClips = new WeakMap<Entry, Clip>()
+export async function buildTrack(e: Entry, p: Project, start: number, sync: boolean): Promise<Track> {
+  if (e.kind === 'Instruments') return createInstrument(e, p.tracks.length)
+  if (e.phrase) return loopTrack(e.phrase, sync ? p : { ...p, key: e.phrase.key }, start)
+  let c = audioClips.get(e)
+  if (!c) {
+    const blob = e.local || (await fetchSound(e.sample!))
+    c = await importAudio(blob, e.name, e.bpm || 120, 0)
+    if (e.sample)
+      c.origin = [e.sample.pack, e.sample.credit, e.sample.license, e.sample.source]
+        .filter(Boolean)
+        .join(' · ')
+        .slice(0, 2048)
+    if (blob.size <= 2 * 1024 * 1024) audioClips.set(e, c)
+  }
+  const locked = !!e.bpm && sync
+  const duration = locked ? c.duration : (c.duration * p.bpm) / c.sourceBpm!
+  const clip: Clip = {
+    ...c,
+    id: uid(),
+    start,
+    duration,
+    sourceBpm: locked ? e.bpm : p.bpm,
+    pitch: e.key && sync ? pitchDistance(e.key, p.key) : 0,
+  }
+  return { ...makeTrack('audio', p.tracks.length), name: clip.name, clips: [clip] }
+}
+let preview: AudioEngine | undefined
+let serial = 0
+let timer = 0
+export function hush() {
+  serial++
+  clearTimeout(timer)
+  preview?.stop()
+}
+export async function listen(entry: Entry, p: Project, sync: boolean, done: () => void) {
+  hush()
+  preview ??= new AudioEngine()
+  const request = serial
+  const song = {
+    ...blank(),
+    master: 0.65,
+    key: sync ? p.key : entry.key || p.key,
+    bpm: sync ? p.bpm : entry.bpm || 120,
+    beats: p.beats,
+    tracks: [] as Track[],
+  }
+  // Resume the audio context on the initiating click, before any fetch.
+  const unlock = preview.ready(song)
+  const track = await buildTrack(entry, song, 0, sync)
+  if (!track.clips.length) {
+    const demo = makePattern(track, song, 0, 1)
+    const pitch = /bass/i.test(entry.category) ? 36 : 60
+    if (track.instrument !== 'drums') {
+      demo.notes = [0, 7, 12, 7].map((step, i) => ({
+        id: uid(),
+        pitch: pitch + step,
+        velocity: 0.8,
+        start: i * 0.75,
+        duration: 0.6,
+      }))
+      demo.duration = 3.1
+    }
+    track.clips = [demo]
+  }
+  if (request !== serial) return
+  song.tracks = [track]
+  await unlock
+  await preview.ready(song)
+  if (request !== serial) return
+  preview.play(song, 0, false, false)
+  timer = window.setTimeout(
+    () => {
+      if (request === serial) {
+        hush()
+        done()
+      }
+    },
+    Math.min(20000, (track.clips[0].duration * 60000) / song.bpm + 180),
+  )
+}
+export type InsertMode = 'new' | 'replace' | 'sampler' | 'lane'
+export async function insert(
+  s: Studio,
+  e: Entry,
+  sync: boolean,
+  mode: InsertMode = 'new',
+  start?: number,
+  lane?: Track,
+) {
+  const p = s.current.current
+  const t = lane || s.track
+  const pos = start ?? Math.floor(s.beat() / p.beats) * p.beats
+  const track = await buildTrack(e, p, pos, sync)
+  if (s.current.current !== p) throw new Error('Your arrangement changed. Add the sound again.')
+  if (e.kind === 'Instruments') {
+    if (mode === 'replace' && s.track.instrument === 'audio')
+      throw new Error('Select a MIDI track or add a new track.')
+    if (mode === 'lane' && lane && lane.instrument !== 'audio') {
+      const { id, volume, mute, solo, color, pan, clips } = lane
+      s.modTrack(lane, {
+        ...track,
+        id,
+        volume,
+        mute,
+        solo,
+        color,
+        pan,
+        clips,
+        program: track.program,
+        sampler: undefined,
+        mapping: undefined,
+      })
+      s.choose(lane, clips[0])
+      s.openPanel('Instrument')
+    } else s.adopt(track, 'Instrument', mode === 'replace')
+    return
+  }
+  const clip = track.clips[0]
+  if (mode === 'sampler' && clip.audio) {
+    s.adopt(makeSampler(clip, p.bpm, p.tracks.length), 'Sampler')
+    return
+  }
+  const panel = clip.audio ? 'Audio' : 'Piano Roll'
+  if (mode === 'lane' || mode === 'replace') {
+    const fits =
+      (t.instrument === 'audio') === !!clip.audio &&
+      (clip.audio || (track.instrument === 'drums') === (t.instrument === 'drums'))
+    const clear = t.clips.every((c) => c.start + c.duration <= pos || c.start >= pos + clip.duration)
+    if (fits && clear) {
+      s.modTrack(t, { clips: [...t.clips, clip] })
+      s.choose(t, clip)
+      s.openPanel(panel)
+      return
+    }
+    s.tell('Added a separate track to keep both parts playable.')
+  }
+  s.adopt(track, panel)
+}

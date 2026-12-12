@@ -1,0 +1,133 @@
+.sampler-rack {
+  display: flex;
+  flex: 1;
+  overflow: auto;
+  padding: 12px 17px;
+  gap: 20px;
+}
+.sm-controls,
+.sm-right {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 134px;
+}
+.sm-controls {
+  flex: 0 0 240px;
+  width: 240px;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.sm-controls strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sm-row,
+.sm-modes,
+.sm-right > div:first-child,
+.sm-pads {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-between;
+}
+.sm-row select,
+.sm-row button,
+.sm-modes button,
+.sm-pads button {
+  background: #2b2d32;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 11px;
+  height: 27px;
+}
+.sm-modes button {
+  flex: auto;
+  padding: 5px;
+}
+.sm-controls p {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #a0a2a8;
+}
+.sm-modes .picked,
+.sm-pads .lit {
+  background: var(--color);
+  color: #151518;
+}
+.sm-right {
+  flex: 1 1 550px;
+  min-width: 340px;
+}
+.sm-right > div:first-child {
+  color: var(--color);
+  font: 500 10px var(--mono);
+}
+.sm-right small {
+  color: var(--muted);
+  display: flex;
+  gap: 5px;
+}
+.sm-wave {
+  position: relative;
+  flex: 1;
+  background: #131416;
+  touch-action: none;
+  box-shadow: 0 0 0 1px #323437;
+}
+.sm-wave.slicing {
+  cursor: crosshair;
+}
+.sm-wave .waveform {
+  inset: 6% 0;
+  width: 100%;
+  position: absolute;
+  height: 88%;
+  color: var(--color);
+  pointer-events: none;
+}
+.sm-trim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #111316bd;
+  pointer-events: none;
+}
+.sm-line {
+  cursor: ew-resize;
+  height: 100%;
+  width: 10px;
+  transform: translateX(-50%);
+  border-radius: 0;
+  position: absolute;
+  top: 0;
+  color: var(--text);
+}
+.sm-line.edge {
+  color: var(--lime);
+}
+.sm-line:before,
+.sm-line:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: currentColor;
+  width: 1px;
+}
+.sm-line:after {
+  width: 8px;
+  height: 7px;
+  border-radius: 0 0 3px 3px;
+}
+.sm-pads {
+  overflow: auto;
+  justify-content: start;
+}
+.sm-pads button {
+  flex: 1 0 auto;
+  font: 500 10px var(--mono);
+  touch-action: none;
+}

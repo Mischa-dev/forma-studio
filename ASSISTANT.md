@@ -1,0 +1,97 @@
+# Forma Assistant
+
+For OpenAI, Anthropic and compatible model setup, see [hosted models](RED-HAT.md). The default built-in mode is described below.
+
+Select a clip and open Assistant. The label above the prompt shows which clip is selected. Use the small × beside that label to work on the whole track. Ask in English, then press Enter. The assistant describes the change and offers **Undo edit**. Changes to a shared project are visible to everyone in the room.
+
+The studio also understands “Find 808 kick samples”, “Show me acoustic loops” and “Slice this into 8 pieces”. Search opens Sounds. Slicing an audio clip creates a keyboard sampler on a new track. These browser actions work locally. Play the pads in Sampler to audition the slices.
+
+## Start with a musical idea
+
+| What you want | Try typing |
+| --- | --- |
+| Explore the selected part | What’s in this clip? |
+| Keep the original and try a higher version | Transpose this up 3 semitones onto a new track |
+| Add a second voice in the project key | Harmonize this melody |
+| Write a new rhythm | Add an 8-bar hyperpop beat at bar 5 |
+| Build a song from a blank project | Create an acoustic backing track |
+| Try a different style | Make this sound more hyperpop |
+| Tighten timing and add bounce | Quantize to 1/16 then add swing |
+| Loosen the timing | Make it less robotic |
+| Change the whole song | Transpose the song to G minor |
+| Set tempo and mixer levels | Set tempo to 145 then set master to 80% |
+| Shape a specific track | Pan track 2 left 15% then add delay |
+| Work on audio | Reverse this then fade out over 2 beats |
+| Give a vocal a processed sound | Hard tune the vocals to D minor then polish the vocals |
+| Keep the pitch correction subtle | Tune this naturally then set pitch correction to 60% and 85 ms |
+| Find matching parts | Show me hyperpop bass loops |
+| Use a library part with a different instrument | Add a hyperpop bass loop at bar 5 then use cello |
+| Switch the sound while keeping your notes | Use a lead preset |
+| Layer effects | Add a bitcrusher at 40% mix then insert a ping pong delay |
+| Try a complete chain | Use Hyperpop Lead preset |
+| Compare the sound without an effect | Bypass the first insert |
+| Work on the whole mix | Put a limiter on the master |
+| Shape the tone | Boost mids at 2 kHz by 3 dB then cut lows by 2 dB |
+| Mark a section | Add a marker called Chorus at bar 5 then loop bars 5 to 8 |
+
+Generated parts start at the selected clip, or at the playhead’s bar when there’s no selected clip. You can specify a different bar. The assistant writes up to 16 bars per request and chains up to eight changes with “then”. Check where the loop ends if you add parts outside it.
+
+The default assistant runs locally. A command interpreter handles precise requests and a small text classifier uses TF-IDF similarity to match descriptive phrases to supported edits. It can describe project data, generate editable MIDI from patterns, and apply track settings. It cannot hear a recording or infer its key. Song transposition uses the project key, skips percussion tracks, and shifts audio by the root interval, up to an octave. A major to minor change maps MIDI notes to the new scale. You can transpose audio separately.
+
+Pitch correction works best with a single voice or solo instrument. Check the key before applying it. A short retune time snaps a singer rapidly to a scale note. A longer time lets more of the original pitch movement through. Switching correction styles preserves manual pitch edits.
+
+Ask to “show me effects” or “list effect chains” for ideas. Effect chains append inserts to the selected track, up to 16 in a rack. Name the master explicitly to process the whole song. Use “insert a delay” for a separate effect in the rack, or “set delay to 20%” for the track’s built-in delay control. Try a sound on a copied track to compare without losing the original.
+
+## Optional language model
+
+For more open-ended requests, run [Ollama](https://ollama.com/) on the same computer as the Forma server. Use a local model with structured output support and check its license and hardware requirements. For example, after installing Ollama and starting it, run these commands in the Forma directory.
+
+```sh
+ollama pull qwen3:4b
+npm run build
+FORMA_OLLAMA_MODEL=qwen3:4b npm start
+```
+
+Ask an open-ended music question, or begin a prompt with `/ai` to request the model explicitly. The host sends requests to Ollama on loopback port 11434. If the model is enabled, unmatched requests and explicit `/ai` prompts send the prompt, project tempo, key, meter, track names and a short selection summary to the host. Audio, individual MIDI notes and chat history are excluded. The model can return advice or a list of commands, which the same editor interprets. Review the result and undo it if necessary.
+
+Leave `FORMA_OLLAMA_MODEL` unset to disable this endpoint. Only enable it on a trusted private network or behind authenticated access. Anyone with access to the server can otherwise use its model. The server processes one model request at a time. The model needs enough local memory and time to respond within 29 seconds.
+
+## Connect an MCP client
+
+The optional [Model Context Protocol](https://modelcontextprotocol.io/) server runs over standard input and output. It connects to one live Forma room at a time. Start a shared session in Forma, then take the 32-character room code after `#room=` in the invite link. Keep this code private. It permits editing the room.
+
+In your desktop MCP client, add an entry like this one. Replace the absolute path, room code and server address with your own values. Node.js and the Forma dependencies must be installed on the machine running the client.
+
+```json
+{
+  "mcpServers": {
+    "forma": {
+      "command": "npm",
+      "args": ["--prefix", "/absolute/path/to/forma", "run", "--silent", "mcp"],
+      "env": {
+        "FORMA_URL": "http://127.0.0.1:3000",
+        "FORMA_ROOM": "replace_with_active_room_code",
+        "FORMA_READ_ONLY": "1"
+      }
+    }
+  }
+}
+```
+
+Start with read-only access. Ask your client to inspect the project and suggest a bass part. Remove `FORMA_READ_ONLY` and restart the client when you want it to make live changes. Save a project copy before allowing changes. A room edit from MCP arrives as a collaborator’s edit.
+
+| Tool | Purpose |
+| --- | --- |
+| `project_overview` | List track and clip IDs, mix settings, key, tempo and meter |
+| `clip_notes` | Read up to 256 MIDI notes per page |
+| `search_library` | Look up loops, synth presets, sampled instruments, effects and chains by style or name |
+| `studio_command` | Apply an English editing command |
+| `write_midi` | Add up to 512 exact note events on a new or existing instrument track |
+| `load_sound` | Add a library loop or switch a MIDI track’s sound by library ID |
+| `edit_effects` | Insert, adjust, move, bypass, enable or remove an effect, or append a preset chain |
+| `tune_audio` | Apply key, scale, strength and retune speed to an audio clip |
+| `mix_track` | Change pan, volume, cutoff, EQ, effects, solo or mute |
+
+MCP times use quarter-note beats starting at zero. A note start is relative to its clip. MIDI pitches range from 0 to 127. Velocity and volume range from 0 to 1. Pan ranges from −1 for full left to 1 for full right.
+
+The search tool reads the local catalog. Every other tool joins the room, reads its project, waits for any edits to be acknowledged, and disconnects. The MCP process receives the project including embedded audio during sync. The tools expose metadata and MIDI notes to the client. Use a trusted client and machine. If a call times out, check the project before repeating it to avoid duplicating an edit.

@@ -1,0 +1,78 @@
+Forma Studio • Sample and loop credits
+=====================================
+
+The 2,059 audio files in this folder were selected from the following
+collections released under Creative Commons Zero 1.0 Universal (CC0).
+See CC0-1.0.txt here or https://creativecommons.org/publicdomain/zero/1.0/
+for details. The dedication covers copyright and related rights to the
+extent allowed by law. It leaves other rights, such as trademarks and
+personal likeness, unaffected. No endorsement is implied.
+
+Each recording in catalog.json includes an individual credit and source.
+Select a sound in the studio to see that information and open its source.
+The separate sampled instruments and other libraries have their own terms.
+
+Studio 808 • 116
+----------------
+Michael Fischer of Technopolis. Roland TR-808 Rhythm Composer Sound Sample
+Set 1.0.0 (1994). See the README and CC0 LICENSE in TidalCycles' archive.
+https://github.com/tidalcycles/sounds-tr808-fischer/tree/85fbecf1bec32553395625ea659e2a56dfd7c0e1
+
+House Core • 44
+---------------
+Octal Music. Original synth percussion and processed public domain sources.
+See LICENSE and LICENSES.md for the per-file synthesis and source notes.
+https://github.com/octalmusic/octal-samples/tree/22d222ce36e290ba3792c776811aa9c69dcc8776
+
+Sonic Pi • Arovane • The Black Dog • 202
+-----------------------------------------
+Uwe Zahn (Arovane), The Black Dog and the Freesound contributors identified
+per sound in catalog.json. The upstream samples README documents the CC0
+dedications and links individual contributions.
+https://github.com/sonic-pi-net/sonic-pi/tree/486b4faf11b93a61369d6ab6bf966ff20ab67fa4/etc/samples
+
+Stargate DAW sample pack • 337
+------------------------------
+Studio Hits, Fugue State, Chamber Drums, Microlag, Rust & Wood and Stargate.
+Thanks to the Stargate DAW team, Kevin B. (Fugue State Audio), Microlag,
+Karoryfer Samples, Versilian Studios and the credited Freesound contributors.
+See the repository LICENSE and individual contributor README files.
+https://github.com/stargatedaw/stargate-sample-pack/tree/dbfd6ec52d4ed53b60bdbea5fc6adf295127c027
+
+Versilian Community Sample Library • 781
+----------------------------------------
+World Percussion, Plucked Strings, Air & Reeds and FM Keys. Versilian
+Studios and contributors, curated by Sam Gossner. See LICENSE and README.
+https://versilian-studios.com/vcsl/
+https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e
+
+Kenney • 579
+------------
+Kenney Vleugels and Kenney. Voiceover Pack features Giselle (Cue A)
+and Jeffrey M. Smith (Cue B). The original packs include CC0 declarations.
+
+Impact Foley, Micro Clicks and Digital FX
+https://kenney.nl/assets/impact-sounds
+https://kenney.nl/assets/interface-sounds
+https://kenney.nl/assets/digital-audio
+Archived pack downloads with their license files
+https://github.com/mge372585-png/kenney-audio-packs/tree/72299517d40a4b0f04e2bb9cfc425ad4f9203813
+
+Arcade Stings, Space FX, Tabletop Foley, Room Foley and Vocal Cues
+https://opengameart.org/content/85-short-music-jingles
+https://opengameart.org/content/sci-fi-sounds
+https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+https://opengameart.org/content/50-rpg-sound-effects
+https://opengameart.org/content/voiceover-pack-40-lines
+Archived files and source manifest
+https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/tree/675577412f226513294863c9a4ef8271f46cd7f2
+
+Preparation
+-----------
+Forma uses Ogg Vorbis and MP3 copies to keep the download small. Some
+recordings have gain adjustments and some longer VCSL notes have a short
+fade to end by three seconds. Names, groups and tags were edited for the
+browser. Pitch and tempo hints come from the collections or estimates of
+loop duration. The two source packs that reference Freesound above were
+obtained as downloadable public domain archives. The optional Freesound
+API search is independent of these bundled files.

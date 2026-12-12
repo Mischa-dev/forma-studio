@@ -1,0 +1,191 @@
+import { clamp, type Clip, type Project, type SampleSettings, type SampleSource, type Track } from './model'
+import { sourceBuffer } from './audioBuffers'
+import { makeTrack } from './music'
+
+type SampleData = { buffer: AudioBuffer; reverse?: AudioBuffer }
+// A sampler source is immutable. Its playback controls live on the track so edits
+// and remote knob turns can share both the decoded audio and the project bytes.
+const bank = new WeakMap<SampleSource, SampleData>()
+const waiting = new WeakMap<SampleSource, Promise<SampleData>>()
+async function prepare(ctx: BaseAudioContext, s: SampleSource) {
+  const prior = bank.get(s)
+  if (prior) return prior
+  let p = waiting.get(s)
+  if (!p) {
+    p = sourceBuffer(ctx, s.audio)
+      .then((buffer) => {
+        const offset = clamp(Math.floor(s.offset * buffer.sampleRate), 0, buffer.length - 1)
+        const size = clamp(Math.round(s.length * buffer.sampleRate), 1, buffer.length - offset)
+        const trim = ctx.createBuffer(buffer.numberOfChannels, size, buffer.sampleRate)
+        for (let ch = 0; ch < buffer.numberOfChannels; ch++)
+          trim.copyToChannel(buffer.getChannelData(ch).subarray(offset, offset + size), ch)
+        const data = { buffer: trim }
+        bank.set(s, data)
+        return data
+      })
+      .finally(() => waiting.delete(s))
+    waiting.set(s, p)
+  }
+  return p
+}
+export async function loadSamplers(ctx: BaseAudioContext, p: Project) {
+  await Promise.all(p.tracks.map((t) => (t.sampler ? prepare(ctx, t.sampler) : null)))
+}
+export const defaultMap = (): SampleSettings => ({
+  root: 60,
+  mode: 'classic',
+  from: 0,
+  to: 1,
+  reverse: false,
+  cuts: [],
+})
+export function makeSampler(c: Clip, bpm: number, index: number) {
+  if (!c.audio) throw new Error('Select an audio region first.')
+  const track = makeTrack('lead', index)
+  const sampler: SampleSource = {
+    name: c.name,
+    audio: c.audio,
+    length: (c.duration * 60) / (c.sourceBpm || bpm),
+    offset: c.offset || 0,
+    peaks: c.peaks?.length ? c.peaks : [0],
+    origin: c.origin,
+  }
+  const mapping = defaultMap()
+  mapping.reverse = !!c.reverse
+  return {
+    ...track,
+    name: c.name,
+    attack: 0.003,
+    decay: 0.15,
+    sustain: 1,
+    release: 0.09,
+    reverb: 0,
+    delay: 0,
+    drive: 0,
+    detune: 0,
+    resonance: 0,
+    cutoff: 19000,
+    volume: 0.72,
+    sampler,
+    mapping,
+  }
+}
+export function boundaries(m: SampleSettings) {
+  return [
+    m.from,
+    ...m.cuts.filter((c) => c > m.from + 0.0001 && c < m.to - 0.0001).sort((a, b) => a - b),
+    m.to,
+  ]
+}
+// Use normalized positive energy flux. Prioritize louder isolated transients,
+// suppressing secondary peaks within 60ms of each detection.
+export function detectCuts(peaks: number[], seconds: number, max = 16) {
+  if (peaks.length < 2 || seconds < 0.12) return []
+  const delta = Math.max(1, Math.round((peaks.length * 0.016) / seconds))
+  const candidates = peaks
+    .map((v, i) => {
+      const d = v - (peaks[i - delta] || 0)
+      const change = d > 0 && v > 0.12 ? d * Math.sqrt(v) : 0
+      return { i, change }
+    })
+    .filter((c) => c.change > 0.07)
+    .sort((a, b) => b.change - a.change)
+  const cuts = [0, 1]
+  for (const { i } of candidates) {
+    const x = i / peaks.length
+    if (cuts.every((c) => Math.abs(x - c) * seconds > 0.06)) cuts.push(x)
+    if (cuts.length >= max + 1) break
+  }
+  return cuts.slice(2).sort((a, b) => a - b)
+}
+export function equalCuts(count: number, from = 0, to = 1) {
+  return Array.from({ length: count - 1 }, (_, i) => from + ((i + 1) / count) * (to - from))
+}
+export function sampleVoice(
+  out: AudioNode,
+  track: Track,
+  pitch: number,
+  velocity: number,
+  at: number,
+  gate?: number,
+  elapsed = 0,
+) {
+  const ctx = out.context
+  const source = track.sampler!
+  const m = track.mapping || defaultMap()
+  let release: (() => void) | undefined
+  let cancelled = false
+  const one = m.mode === 'one-shot' || m.mode === 'slice'
+  const loop = m.mode === 'loop'
+  const play = (data: SampleData) => {
+    if (cancelled) return
+    if (m.reverse && !data.reverse) {
+      data.reverse = ctx.createBuffer(
+        data.buffer.numberOfChannels,
+        data.buffer.length,
+        data.buffer.sampleRate,
+      )
+      for (let ch = 0; ch < data.buffer.numberOfChannels; ch++)
+        data.reverse.copyToChannel(data.buffer.getChannelData(ch).slice().reverse(), ch)
+    }
+    const buffer = m.reverse ? data.reverse! : data.buffer
+    let from = m.from,
+      to = m.to
+    if (m.mode === 'slice') {
+      const cuts = boundaries(m),
+        i = pitch - m.root
+      if (i < 0 || i >= cuts.length - 1) return
+      from = cuts[i]
+      to = cuts[i + 1]
+    }
+    const speed = 2 ** (((m.mode === 'slice' ? 0 : pitch - m.root) + track.detune / 100) / 12)
+    const length = (to - from) * buffer.duration
+    if (length <= 0 || (!loop && elapsed * speed >= length)) return
+    const offset = from * buffer.duration + ((elapsed * speed) % length)
+    const dur = loop ? Infinity : Math.max(0.001, (to * buffer.duration - offset) / speed)
+    const start = Math.max(ctx.currentTime, at)
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    src.playbackRate.value = speed
+    if (loop) {
+      src.loop = true
+      src.loopStart = from * buffer.duration
+      src.loopEnd = to * buffer.duration
+    }
+    const env = ctx.createGain()
+    const vol = clamp(velocity, 0, 1)
+    const attack = Math.min(Math.max(0.002, track.attack), dur * 0.35, one ? Infinity : (gate ?? Infinity))
+    const decay = Math.max(0.004, track.decay)
+    const level = (s: number) =>
+      s < attack
+        ? (vol * s) / attack
+        : vol * (track.sustain + (1 - track.sustain) * Math.max(0, 1 - (s - attack) / decay))
+    env.gain.setValueAtTime(0, start)
+    env.gain.linearRampToValueAtTime(vol, start + attack)
+    env.gain.linearRampToValueAtTime(vol * track.sustain, start + attack + decay)
+    const finish = (s: number, tail: number) => {
+      if (s >= dur) return
+      env.gain.cancelScheduledValues(start + s)
+      env.gain.linearRampToValueAtTime(level(s), start + s)
+      const end = start + Math.min(dur, s + Math.max(0.003, tail))
+      env.gain.linearRampToValueAtTime(0, end)
+      src.stop(end + 0.002)
+    }
+    src.connect(env).connect(out)
+    src.start(start, offset)
+    if (!one && gate !== undefined && gate < dur - 0.004) finish(gate, track.release)
+    else if (!loop) finish(Math.max(0.0001, dur - 0.004), 0.004)
+    if (!one && gate === undefined)
+      release = () => finish(Math.max(0.001, ctx.currentTime - start), track.release)
+  }
+  const cached = bank.get(source)
+  if (cached) play(cached)
+  else
+    void prepare(ctx, source)
+      .then(play)
+      .catch(() => {})
+  return () => {
+    if (!one) cancelled = true
+    release?.()
+  }
+}
