@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
 try {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, hasTouch: true })
   p.setDefaultTimeout(8000)
   await p.goto((process.env.STUDIO_URL || 'http://localhost:3000') + '/?studio')
   await p.waitForSelector('.assistant:visible')
@@ -41,6 +41,24 @@ try {
     await p.waitForSelector('.dialog')
     assert(await p.locator('.dialog').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), name)
     await p.getByLabel('Close dialog').click()
+  }
+  // The first icon sits over the home shortcut at these widths. Tapping its
+  // left edge must switch panels, not navigate away from the song.
+  const button = (name: string) => p.getByRole('button', { name, exact: true }).first()
+  const home = p.url()
+  for (const width of [320, 360, 390]) {
+    await p.setViewportSize({ width, height: 640 })
+    await button('Show assistant').tap()
+    await button('Sounds').tap({ position: { x: 3, y: 20 } })
+    await p.locator('.assistant.library').waitFor()
+    await button('Sounds').tap({ position: { x: 3, y: 20 } })
+    await button('Assistant').tap()
+    await button('Hide assistant').tap()
+    assert.equal(p.url(), home)
+    await button('Switch workspace').tap()
+    await p.locator('.switch-pop').waitFor()
+    await p.keyboard.press('Escape')
+    await p.locator('.switch-pop').waitFor({ state: 'detached' })
   }
   console.log('Compact toolbar, landscape dock, editor panels and dialogs passed')
 } finally {
