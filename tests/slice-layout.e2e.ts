@@ -30,7 +30,26 @@ try {
   }
   await one.goto(url + '/?studio')
   await button(one, 'Share').waitFor()
-  await one.locator('input[type=file][accept*=".forma"]').setInputFiles({
+  const input = one.locator('input[type=file][accept*=".forma"]')
+  const bent = structuredClone(song)
+  bent.tracks[0].name = 'Bent'
+  bent.tracks[0].curves = { bend: [{ beat: 0, value: 0 }] }
+  await input.setInputFiles({
+    name: 'Bent.forma',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(bent)),
+  })
+  await button(one, 'Mute Bent').waitFor()
+  await one.setViewportSize({ width: 390, height: 844 })
+  await one.getByLabel('Editor panel').selectOption('Sampler')
+  await button(one, 'Create MIDI from slices at playhead').click()
+  await one
+    .getByText(/centered pitch bend/)
+    .first()
+    .waitFor({ state: 'attached' })
+  await one.setViewportSize({ width: 1280, height: 820 })
+  assert.deepEqual((await save(one)).tracks[0], bent.tracks[0])
+  await input.setInputFiles({
     name: 'Sampler.forma',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(song)),

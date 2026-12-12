@@ -1,3 +1,4 @@
+import { cutCurve } from './automation'
 import { timing } from './conductor'
 import { linkBend } from './bend'
 import { sourceMap } from './tempoEdits'
@@ -133,6 +134,11 @@ export function slicePhrase(song: Project, track: Track, start: number): Clip {
   if (start < 0 || start + duration > 32768) throw Error('Move the playhead earlier to fit these slices.')
   if (track.clips.some((c) => c.start < start + duration - 1e-9 && c.start + c.duration > start + 1e-9))
     throw Error('Move the playhead to an empty part of this track. No clips were changed.')
+  // Wheel automation changes playback speed after a slice is scheduled.
+  // Never flatten that performance or promise contiguous cuts over a bend.
+  const bend = cutCurve(track.curves?.bend, start, start + duration)
+  if (bend?.some((p) => Math.abs(p.value - 0.5) > 1e-9))
+    throw Error('Choose a span with centered pitch bend so the slices can play in full.')
   const notes = starts.slice(0, -1).map((at, i) => {
     const length = starts[i + 1] - at
     if (!(length > 0)) throw Error('Separate the overlapping slice markers first.')

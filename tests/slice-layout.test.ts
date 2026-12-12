@@ -70,6 +70,36 @@ test('Slice starts respect detuning, irregular cuts, reversed source and a chang
     assert.ok(Math.abs(map.span(c.start, c.start + pos) - offsets[i] / 2 ** (-28 / 1200)) < 1e-8)
   }
 })
+test('Slice placement refuses a held, interpolated or interior bend, but not a centered or later bend', () => {
+  const { song, t } = fixture()
+  for (const bend of [
+    [{ beat: 0, value: 0 }],
+    [
+      { beat: 0, value: 0.5 },
+      { beat: 10, value: 1 },
+    ],
+    [
+      { beat: 0, value: 0.5 },
+      { beat: 5, value: 0 },
+      { beat: 7, value: 0.5 },
+    ],
+  ]) {
+    t.curves = { bend }
+    const before = structuredClone(song)
+    assert.throws(() => slicePhrase(song, t, 4), /pitch bend/)
+    assert.deepEqual(song, before)
+  }
+  t.curves = {
+    bend: [
+      { beat: 0, value: 0 },
+      { beat: 4, value: 0.5 },
+      { beat: 7, value: 0.5 },
+      { beat: 8, value: 1 },
+    ],
+  }
+  assert.equal(slicePhrase(song, t, 4).duration, 3)
+})
+
 test('Reject unmapped keys, coincident markers and a phrase crossing the project boundary', () => {
   const { song, t } = fixture()
   assert.throws(() => slicePhrase(song, t, 32767), /earlier/)
