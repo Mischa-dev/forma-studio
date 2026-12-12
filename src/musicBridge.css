@@ -1,6 +1,13 @@
 .shell .s-modal {
   --accent: var(--lime);
 }
+.shell .take-recovery :is(.s-action, .s-secondary) {
+  min-height: 44px;
+}
+.shell .take-recovery [role='alert'] {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 .shell .head-left > .switcher {
   z-index: 128;
 }

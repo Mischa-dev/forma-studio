@@ -1,4 +1,4 @@
-import { portName, pitchWheel, type Controller } from './controller'
+import { portName, pitchWheel, type Controller, type Performance } from './controller'
 import { timing, meter, ordered, type TimeBase, maxTempoPoints, maxMeters } from './conductor'
 import { captureTiming } from './tempoEdits'
 import { parseChord, chordName, type Chord, maxChords } from './chords'
@@ -325,6 +325,31 @@ export async function importMidi(
     meters: meters.length ? meters : undefined,
     markers: markers.length ? markers : undefined,
   }
+}
+
+// A standalone recording isn't a project edit. Keep the wheel/expression
+// points the recorder received even if a song would reject the automation
+// splice at the end of a long take. Do not copy existing clips or automation into the standalone file.
+export function exportMidiTake(project: Project, source: Track, clip: Clip, moves: Performance) {
+  const ppq = new Midi().header.ppq
+  const captured = (param: 'bend' | 'volume') => {
+    const points = moves
+      .get(param)
+      ?.filter((p) => p.beat >= clip.start - 0.001 && p.beat < clip.start + clip.duration)
+    if (!points?.length) return
+    // Forma interpolates between events on import. Hold the neutral value
+    // until one MIDI tick before the first move, not just at the song origin.
+    const first = Math.round(points[0].beat * ppq)
+    if (first > 0) points.unshift({ beat: (first - 1) / ppq, value: param === 'bend' ? 0.5 : 1 })
+    return points
+  }
+  const track: Track = {
+    ...source,
+    clips: [clip],
+    automation: captured('volume'),
+    curves: { bend: captured('bend') },
+  }
+  return exportMidi({ ...project, name: clip.name, tracks: [track], markers: [], chords: [] })
 }
 
 export function exportMidi(project: Project): Blob {

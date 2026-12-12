@@ -72,6 +72,7 @@ import { applyDelta, projectDelta } from './delta'
 import { saveVersion } from './library'
 import { makeSampler } from './samplerVoice'
 import { takeDestination } from './takePlacement'
+import { editSizeError, takeSizeError } from './songLimits'
 import { engine } from './audio'
 import {
   connectMidi,
@@ -80,6 +81,7 @@ import {
   readProject,
   startMic,
   exportMidi,
+  exportMidiTake,
   writeProject,
 } from './media'
 import { connect, validRoom, roomId } from './sync'
@@ -310,7 +312,7 @@ export function useStudio() {
       choose(next, clip)
       tell('Changed instrument to ' + t.name)
     } else {
-      patch({ tracks: [...p.tracks, t] })
+      if (!patch({ tracks: [...p.tracks, t] })) return
       choose(t, t.clips[0])
       scrollTrack(t.id)
       setArm('')
@@ -358,7 +360,7 @@ export function useStudio() {
       const tracks = p.tracks.flatMap((x) =>
         x.id === t.id ? [{ ...t, mute: true, solo: false }, next] : [x],
       )
-      patch({ tracks })
+      if (!patch({ tracks })) return
       choose(next, c)
       scrollTrack(next.id)
       openPanel('Audio')
@@ -399,6 +401,21 @@ export function useStudio() {
   const [held, setHeld] = useState<number[]>([])
   const active = useRef(new Map<number, Track>())
   const [recording, setRecording] = useState(false)
+  const [unplaced, setUnplaced] = useState<
+    ({ reason: string } & ({ audio: Blob } | { midi: () => Blob })) | null
+  >(null)
+  // A take is still in memory until it has reached the song or the user
+  // has finished with its recovery copy, even if the project says Saved.
+  const finishing = useRef(false)
+  useEffect(() => {
+    if (!recording && !finishing.current && !unplaced) return
+    function guard(e: BeforeUnloadEvent) {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [recording, unplaced, busy])
   const [countIn, setCountIn] = useState(0)
   const preparing = useRef(false)
   const [arm, setArm] = useState('')
@@ -501,11 +518,12 @@ export function useStudio() {
     if (running.current && !inGrid.current) engine.load(p).catch(() => tell('Unable to load a sample'))
   }
   function edit(p: Project, group?: string) {
-    if (current.current === p) return
+    if (current.current === p) return true
     const previous = current.current
-    if (p.tracks.length > 128) {
-      tell('A project can have up to 128 tracks.')
-      return
+    const reason = editSizeError(previous.tracks, p.tracks)
+    if (reason) {
+      tell(reason)
+      return false
     }
     // When a full-song loop grows, keep newly recorded or imported bars audible.
     if (p.tracks !== previous.tracks && p.loopStart === 0 && p.loopEnd === previous.loopEnd) {
@@ -524,11 +542,21 @@ export function useStudio() {
     h.time = Date.now()
     h.next = []
     apply(p)
+    return true
   }
   function undo(redo = false) {
     const h = history.current,
-      p = (redo ? h.next : h.past).pop()
+      stack = redo ? h.next : h.past,
+      p = stack.at(-1)
     if (!p) return
+    // A collaborator may have filled the last slot since the original edit.
+    // Check the rebased project before consuming this Undo or Redo entry.
+    const reason = editSizeError(current.current.tracks, p.tracks)
+    if (reason) {
+      tell((redo ? 'Cannot redo. ' : 'Cannot undo. ') + reason)
+      return
+    }
+    stack.pop()
     ;(redo ? h.past : h.next).push(current.current)
     h.last = undefined
     apply(p)
@@ -538,15 +566,15 @@ export function useStudio() {
     }
   }
   function patch(v: Partial<Project>, group?: string) {
-    edit({ ...current.current, ...v }, group)
+    return edit({ ...current.current, ...v }, group)
   }
   function modTrack(t: Track, v: Partial<Track>, group?: string) {
-    patch({ tracks: current.current.tracks.map((x) => (x.id === t.id ? { ...x, ...v } : x)) }, group)
+    return patch({ tracks: current.current.tracks.map((x) => (x.id === t.id ? { ...x, ...v } : x)) }, group)
   }
   function modClip(t: Track, c: Clip, v: Partial<Clip>, group?: string) {
     const target = current.current.tracks.find((x) => x.id === t.id)
-    if (target)
-      modTrack(target, { clips: target.clips.map((x) => (x.id === c.id ? { ...x, ...v } : x)) }, group)
+    if (!target || !target.clips.some((x) => x.id === c.id)) return false
+    return modTrack(target, { clips: target.clips.map((x) => (x.id === c.id ? { ...x, ...v } : x)) }, group)
   }
   function openRides() {
     if (recordingRef.current || preparing.current) {
@@ -594,7 +622,7 @@ export function useStudio() {
     const p = current.current,
       t = makeTrack(i, p.tracks.length)
     if (pattern && i !== 'audio') t.clips = [makePattern(t, p, meter(p).floor(clock.value), 4)]
-    patch({ tracks: [...p.tracks, t] })
+    if (!patch({ tracks: [...p.tracks, t] })) return
     choose(t, t.clips[0])
     openPanel(i === 'audio' ? 'Audio' : i === 'drums' ? (pattern ? 'Piano Roll' : 'Pads') : 'Instrument')
     show('')
@@ -627,7 +655,7 @@ export function useStudio() {
   }
   function duplicateTrack(t: Track) {
     const copy = { ...t, id: uid(), name: t.name + ' copy', clips: t.clips.map((c) => ({ ...c, id: uid() })) }
-    patch({ tracks: [...project.tracks, copy] })
+    if (!patch({ tracks: [...project.tracks, copy] })) return
     choose(copy, copy.clips[0])
     scrollTrack(copy.id)
     show('')
@@ -647,7 +675,7 @@ export function useStudio() {
     const c = pattern
       ? makePattern(t, project, start, bars)
       : { id: uid(), name: t.name, start, duration, notes: [] }
-    modTrack(t, { clips: [...t.clips, c] })
+    if (!modTrack(t, { clips: [...t.clips, c] })) return
     choose(t, c)
     openPanel('Piano Roll')
   }
@@ -680,7 +708,7 @@ export function useStudio() {
     )
   }
   function applyRegions(result: Edits, group?: string) {
-    edit(result.project, group)
+    if (!edit(result.project, group)) return
     setSel(selectionOf(result.selection, track.id))
   }
   function duplicate() {
@@ -769,10 +797,7 @@ export function useStudio() {
     }
     try {
       const next = editRange(current.current, op)
-      const total = next.tracks.reduce((a, t) => a + t.clips.length, 0)
-      const notes = next.tracks.reduce((a, t) => a + t.clips.reduce((n, c) => n + c.notes.length, 0), 0)
-      if (total > 16384 || notes > 250000) throw Error('This edit would exceed the project size limit.')
-      edit(next)
+      if (!edit(next)) return
       const rows = regions(next).filter(({ clip: c }) => c.start >= next.loopStart && c.start < next.loopEnd)
       markRegions(op === 'duplicate' || op === 'split' ? rows : [])
       setLoop(true)
@@ -948,7 +973,7 @@ export function useStudio() {
   }
   async function record(mic: boolean, bars = 0, punch = false) {
     if (inGrid.current) setGrid(false)
-    if (recordingRef.current || preparing.current) return
+    if (recordingRef.current || preparing.current || finishing.current || unplaced || busy) return
     preparing.current = true
     show('')
     if (running.current) stop()
@@ -993,14 +1018,16 @@ export function useStudio() {
     let t = takeDestination(p, source, c, moves ? 'record' : 'import')
     if (moves) t = recorded(t, moves, c.start, lastBeat(c))
     const next = { ...t, clips: [...t.clips, c] }
-    if (p.tracks.some((x) => x.id === t.id)) modTrack(t, next)
-    else {
-      patch({ tracks: [...p.tracks, next] })
+    if (p.tracks.some((x) => x.id === t.id)) {
+      if (!modTrack(t, next)) return
+    } else {
+      if (!patch({ tracks: [...p.tracks, next] })) return
       if (moves) setArm(t.id)
     }
     choose(next, c)
     scrollTrack(t.id)
     openPanel(c.audio ? 'Audio' : 'Piano Roll')
+    return true
   }
   async function finishRecording() {
     const r = recordingRef.current
@@ -1018,6 +1045,8 @@ export function useStudio() {
     r.down.forEach((n) => (n.duration = Math.max(0.06, duration - n.start)))
     const t = p.tracks.find((x) => x.id === r.track.id) || r.track
     const song = history.current
+    let captured: Blob | undefined, midiTake: Clip | undefined
+    finishing.current = true
     if (r.mic) setBusy('Finishing microphone take…')
     try {
       if (!r.mic && !r.notes.length) {
@@ -1027,8 +1056,9 @@ export function useStudio() {
         } else tell('No notes recorded. Play your MIDI or computer keyboard during recording.')
         return
       }
-      let c: Clip = r.mic
-        ? await importAudio(await r.mic.stop(), 'Mic take ' + (t.clips.length + 1), p, r.from)
+      if (r.mic) captured = await r.mic.stop()
+      let c: Clip = captured
+        ? await importAudio(captured, 'Mic take ' + (t.clips.length + 1), p, r.from)
         : {
             name: 'Take ' + (t.clips.length + 1),
             id: uid(),
@@ -1037,11 +1067,26 @@ export function useStudio() {
             notes: r.notes,
           }
       if (r.to !== undefined && c.duration > r.to - r.from) c = sliceClip(c, 0, r.to - r.from, p.bpm)
+      if (!captured) midiTake = c
       if (history.current !== song) throw Error('The song changed while finishing this take.')
-      placeTake(r.track, c, r.moves)
+      const limit = !r.mic && takeSizeError(p.tracks, c.notes.length)
+      if (limit) throw Error(limit)
+      if (!r.mic && lastBeat(c) > 32768) throw Error('This take extends past the end of the timeline.')
+      if (!placeTake(r.track, c, r.moves)) throw Error('The take no longer fits in this song.')
     } catch (e) {
-      tell(errorText(e))
+      // A recorded file may be perfectly usable elsewhere even when this
+      // browser cannot decode it. Keep the original bytes, not a new render.
+      const reason = errorText(e)
+      const clip = midiTake
+      if (captured) setUnplaced({ reason, audio: captured })
+      else if (clip)
+        setUnplaced({
+          reason,
+          midi: () => exportMidiTake(p, r.track, clip, r.moves),
+        })
+      else tell(reason)
     } finally {
+      finishing.current = false
       if (r.mic) setBusy('')
     }
   }
@@ -1073,7 +1118,7 @@ export function useStudio() {
         captureControl(r.moves, 'bend', engine.position(), value)
       return
     }
-    if (!mapping || busy || !ready) return
+    if (!mapping || busy || unplaced || !ready) return
     const { target } = mapping
     const action = resolveControl(mapping, p, t)
     if (action.current == null) return
@@ -1255,7 +1300,7 @@ export function useStudio() {
     }
   }
   async function load(p: Project, folder = 0, prepare?: () => Promise<void>) {
-    if (recordingRef.current) {
+    if (recordingRef.current || finishing.current || unplaced) {
       tell('Finish recording before opening a different project.')
       return false
     }
@@ -1306,7 +1351,8 @@ export function useStudio() {
   }
   async function importFile(file: File) {
     if (busy) return tell('Wait for the current operation before importing another file.')
-    if (recordingRef.current || preparing.current) return tell('Finish recording before importing a file.')
+    if (recordingRef.current || preparing.current || finishing.current || unplaced)
+      return tell('Finish recording before importing a file.')
     const song = history.current
     show('')
     setBusy('Importing ' + file.name)
@@ -1342,12 +1388,13 @@ export function useStudio() {
             chords: chords || p.chords,
             markers: markers || p.markers,
           }
-          patch({ ...imported, loopStart: 0, loopEnd: Math.min(32768, endBeat({ ...p, ...imported })) })
+          if (!patch({ ...imported, loopStart: 0, loopEnd: Math.min(32768, endBeat({ ...p, ...imported })) }))
+            return
         } else {
           if (tracks.length + p.tracks.length > 128)
             throw Error('Choose fewer parts or an empty song for this import.')
           if (current.current !== p) throw Error('The project changed during import. Please try again.')
-          patch({ tracks: [...p.tracks, ...tracks] })
+          if (!patch({ tracks: [...p.tracks, ...tracks] })) return
           if (tempos || meters || score)
             tell(
               'Added tracks at this project’s timing. Import into an empty song to keep the original tempo and meter map.',
@@ -1680,7 +1727,7 @@ export function useStudio() {
     return detach
   }, [ready, project, room, loadError, retry])
   function allowNavigation() {
-    if (recordingRef.current || preparing.current)
+    if (recordingRef.current || preparing.current || finishing.current || unplaced)
       throw Error('Finish recording before switching workspaces.')
     if (room && status !== 'Live') throw Error('Wait for this session to reconnect and save first.')
     if (!room && saved === 'Save failed')
@@ -1782,6 +1829,8 @@ export function useStudio() {
     toggleMidi,
     record,
     recording,
+    unplaced,
+    clearTake: () => setUnplaced(null),
     countIn,
     arm,
     setArm,

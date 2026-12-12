@@ -1,8 +1,80 @@
 import { useState } from 'react'
 import type { S } from './ui'
+import { Modal, Help } from './suite/widgets'
+import './suite/workspace.css'
 import { writeProject } from './media'
 import { download } from './utils'
 import { errorText } from './suite/model'
+
+export function TakeRecovery({ s }: S) {
+  const [requested, request] = useState(false)
+  const [discarding, discard] = useState(false)
+  const [error, setError] = useState('')
+  const source = s.unplaced!
+  const audio = 'audio' in source
+  // The browser may block the download or the musician may cancel Save As.
+  // Only an explicit decision can release the in-memory original.
+  const close = () => discard(true)
+  function save() {
+    try {
+      if ('audio' in source) {
+        const format = source.audio.type.split(';')[0]
+        const ext = format.includes('mp4')
+          ? 'm4a'
+          : format.includes('ogg')
+            ? 'ogg'
+            : format.includes('wav')
+              ? 'wav'
+              : format.includes('webm')
+                ? 'webm'
+                : 'audio'
+        download(source.audio, 'Mic take.' + ext)
+      } else download(source.midi(), 'Take.mid')
+      setError('')
+      request(true)
+      discard(false)
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+  return (
+    <Modal title="Save this take" subtitle="FORMA  /  MUSIC" close={close} cls="take-recovery">
+      <div role="alert">This recording wasn't added to the song. {source.reason}</div>
+      <Help>
+        {audio
+          ? 'Keep the original microphone recording, before trims or effects.'
+          : 'Keep this take’s notes and timing in a separate MIDI file.'}{' '}
+        The copy is only available in this tab.
+      </Help>
+      <button className="s-action" type="button" onClick={save}>
+        {audio ? 'Download original audio' : 'Download MIDI'}
+      </button>
+      {error && <span role="alert">{error}</span>}
+      {requested && !discarding ? (
+        <>
+          <div role="status">Check the download before closing. You can retry above.</div>
+          <button className="s-secondary" type="button" onClick={s.clearTake}>
+            I saved this take
+          </button>
+        </>
+      ) : discarding ? (
+        <>
+          <div role="alert">Discard this recording? This can't be undone.</div>
+          <button className="s-secondary" type="button" onClick={() => discard(false)}>
+            Keep this take
+          </button>
+          <button className="s-secondary" type="button" onClick={s.clearTake}>
+            Discard permanently
+          </button>
+        </>
+      ) : (
+        <button className="s-secondary" type="button" onClick={close}>
+          Discard take…
+        </button>
+      )}
+    </Modal>
+  )
+}
 
 export default function SaveRecovery({ s, disabled }: S & { disabled?: boolean }) {
   const [error, setError] = useState('')
