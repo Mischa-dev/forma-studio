@@ -100,7 +100,7 @@ async function recordOverBudget(full = false) {
     p.waitForEvent('download'),
     panel.getByRole('button', { name: 'Download MIDI' }).click(),
   ])
-  await panel.getByRole('button', { name: 'Done' }).click()
+  await panel.getByRole('button', { name: 'I saved this take' }).click()
   const data = new Midi(await readFile(await file.path()))
   assert.equal(data.tracks.length, 1)
   const played = data.tracks[0].notes

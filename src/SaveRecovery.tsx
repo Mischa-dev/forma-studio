@@ -12,7 +12,9 @@ export function TakeRecovery({ s }: S) {
   const [error, setError] = useState('')
   const source = s.unplaced!
   const audio = 'audio' in source
-  const close = () => (requested ? s.clearTake() : discard(true))
+  // The browser may block the download or the musician may cancel Save As.
+  // Only an explicit decision can release the in-memory original.
+  const close = () => discard(true)
   function save() {
     try {
       if ('audio' in source) {
@@ -48,11 +50,11 @@ export function TakeRecovery({ s }: S) {
         {audio ? 'Download original audio' : 'Download MIDI'}
       </button>
       {error && <span role="alert">{error}</span>}
-      {requested ? (
+      {requested && !discarding ? (
         <>
           <div role="status">Check the download before closing. You can retry above.</div>
           <button className="s-secondary" type="button" onClick={s.clearTake}>
-            Done
+            I saved this take
           </button>
         </>
       ) : discarding ? (

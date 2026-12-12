@@ -94,6 +94,11 @@ async function recover(kind: 'audio' | 'decode' | 'midi') {
       Array.from(new Uint8Array(await new Blob(Reflect.get(window, 'captured')).arrayBuffer())),
     )
     assert.deepEqual(bytes, Buffer.from(expected))
+    // A download request is not a receipt. The user could have cancelled
+    // their browser's Save As prompt. Escape must still keep the only copy.
+    await p.keyboard.press('Escape')
+    await dialog.getByText('Discard permanently').waitFor({ timeout: 2500 })
+    await button(p, 'Keep this take').click()
     assert.deepEqual(await get(), bytes)
   } else {
     const data = new Midi(bytes)
@@ -102,7 +107,7 @@ async function recover(kind: 'audio' | 'decode' | 'midi') {
       [60],
     )
   }
-  await button(p, 'Done').click()
+  await button(p, 'I saved this take').click()
   await dialog.waitFor({ state: 'hidden' })
   assert.deepEqual((await save(p)).tracks, original.tracks)
   assert.deepEqual(errors, [])

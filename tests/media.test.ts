@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import * as Tone from '@tonejs/midi'
+import { valueAt } from '../src/automation'
 import { recorded, type Performance } from '../src/controller'
 import { connectMidi, exportMidi, exportMidiTake, importMidi, readProject, writeProject } from '../src/media'
 import { demo, makeTrack, blank } from '../src/music'
@@ -33,6 +34,24 @@ function projectWithNotes(): Project {
   return { ...blank(), tracks, bpm: 133, beats: 3 }
 }
 
+test('Recovering a take holds neutral pitch and expression until the performer moves them', async () => {
+  const project = projectWithNotes()
+  const t = project.tracks[0]
+  const clip = t.clips[0]
+  const moves: Performance = new Map([
+    ['bend', [{ beat: 8, value: 0.875 }]],
+    ['volume', [{ beat: 8, value: 0.25 }]],
+  ])
+  const {
+    tracks: [saved],
+  } = await importMidi(exportMidiTake(project, t, clip, moves))
+  const bend = saved.curves!.bend!
+  assert.equal(valueAt(bend, 7.75, 0.5), 0.5)
+  assert.equal(valueAt(saved.automation!, 7.75, 1), 1)
+  assert.ok(valueAt(bend, 8, 0.5) > 0.8)
+  assert.ok(valueAt(saved.automation!, 8, 1) < 0.26)
+})
+
 test('MIDI take recovery keeps a captured bend even past the project automation limit', async () => {
   const { Midi } = (Reflect.get(Tone, 'default') as typeof Tone | undefined) ?? Tone
   const project = projectWithNotes()
@@ -54,11 +73,11 @@ test('MIDI take recovery keeps a captured bend even past the project automation 
   )
   assert.deepEqual(
     part.pitchBends.map((q) => q.ticks / ppq),
-    [32767.5],
+    [(32767.5 * ppq - 1) / ppq, 32767.5],
   )
   assert.deepEqual(
     part.controlChanges[11].map((q) => q.ticks / ppq),
-    [32767.75],
+    [(32767.75 * ppq - 1) / ppq, 32767.75],
   )
   assert.equal(t.clips.length, 2)
 })
