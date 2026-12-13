@@ -201,6 +201,10 @@ try {
       assert.ok(await review.isDisabled())
       await a.getByText(/610 in \/ 92 out tokens.*Price unavailable/).waitFor()
       assert.equal(seen.length,1)
+      await click(a,'Hear draft')
+      await a.locator('.assistant audio').waitFor()
+      await a.getByText(/Isolated track .* from beat .* up to 8 seconds/).waitFor()
+      assert.equal(seen.length,1)
       await a.getByLabel('Panel request limit').selectOption('3')
       await review.click()
     } else {

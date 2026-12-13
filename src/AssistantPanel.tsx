@@ -106,14 +106,21 @@ export default function Assistant({ s }: S) {
       setBusy(false)
     }
   }
+  // Playback, the visible sharing label, and the transmitted excerpt must
+  // use the very same scope, including after a draft revision or A/B swap.
+  const targetAudio =
+    draft && (!draft.reviewTrack || draft.project.tracks.some((t) => t.id === draft.reviewTrack))
+      ? reviewScope(draft.project, draft.selection, draft.at, draft.reviewTrack, draft.reviewAt)
+      : undefined
   async function review() {
-    if (!draft?.intent || busy || budget.exhausted || s.current.current !== draft.original) return
+    if (!draft?.intent || !targetAudio || busy || budget.exhausted || s.current.current !== draft.original)
+      return
     const call = (active.current = new AbortController())
     setBusy(true)
     listen('')
     try {
       const { perform, suggestions } = await import('./sdk/perform')
-      const target = reviewScope(draft.project, draft.selection, draft.at, draft.reviewTrack, draft.reviewAt)
+      const target = targetAudio
       const audio = await excerpt(draft.project, target.at, draft.reviewTrack)
       const media = [
         { ...audio, label: audio.label.replace('Selected track', target.label.split(' from beat')[0]) },
@@ -549,15 +556,27 @@ export default function Assistant({ s }: S) {
           ) : (
             <>
               <div>
-                <button disabled={busy} onClick={() => audition(draft.original, draft.at)}>
+                <button
+                  disabled={busy || !targetAudio}
+                  onClick={() => targetAudio && audition(draft.original, targetAudio.at, draft.reviewTrack)}
+                >
                   Hear original
                 </button>
-                <button disabled={busy} onClick={() => audition(draft.project, draft.at)}>
+                <button
+                  disabled={busy || !targetAudio}
+                  onClick={() => targetAudio && audition(draft.project, targetAudio.at, draft.reviewTrack)}
+                >
                   Hear draft
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() => audition(draft.project, draft.at, draft.selection.trackId)}
+                  onClick={() =>
+                    audition(
+                      draft.project,
+                      reviewScope(draft.project, draft.selection, draft.at).at,
+                      draft.selection.trackId,
+                    )
+                  }
                 >
                   Solo draft track
                 </button>
@@ -570,18 +589,9 @@ export default function Assistant({ s }: S) {
               {draft.intent && home.mediaModels[model]?.audio && (
                 <>
                   <small>
-                    {draft.reviewTrack && !draft.project.tracks.some((t) => t.id === draft.reviewTrack)
-                      ? 'Isolated track unavailable'
-                      : reviewScope(
-                          draft.project,
-                          draft.selection,
-                          draft.at,
-                          draft.reviewTrack,
-                          draft.reviewAt,
-                        ).label}{' '}
-                    · 8 seconds
+                    {targetAudio ? targetAudio.label + ' · up to 8 seconds' : 'Isolated track unavailable'}
                   </small>
-                  <button disabled={busy || budget.exhausted} onClick={review}>
+                  <button disabled={busy || !targetAudio || budget.exhausted} onClick={review}>
                     {draft.reviewTrack
                       ? 'Send isolated draft track for review · 1 request'
                       : 'Send draft mix for review · 1 request'}
