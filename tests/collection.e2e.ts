@@ -24,6 +24,8 @@ try {
         .filter({ hasText: /Open hi-hat/ })
         .first()
         .waitFor()
+      await page.locator('.sh-credit summary').filter({hasText:'FluidR3'}).click()
+      await page.getByText(/MIT · \/instruments\/LICENSE.txt/).waitFor()
       await click('Close')
     }
     await click('Version history')

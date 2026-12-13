@@ -21,11 +21,37 @@ await runHosted(
     await click(a, 'This device')
     await importFile(a, 'photo.png')
     assert.equal((await account(a)).items.length, 0)
+    await a.getByText('Add credits', { exact: true }).click()
+    await click(a, 'Edit credits')
+    await label(a, 'Creator or credit line').fill('Original by Iris')
+    await label(a, 'License or permission').fill('Household only')
+    await label(a, 'Public source URL').fill('https://example.org/work')
+    await click(a, 'Save credits')
+    await text(a, 'Credits saved.').waitFor()
     await click(a, 'Save to account')
     await text(a, 'Saved privately to your account.').waitFor()
     const info = await account(a),
       id = info.items[0].id,
       folder = info.folders[0].id
+    const credit = info.items[0].credit
+    assert.deepEqual(credit, {
+      title: 'photo.png',
+      creator: 'Original by Iris',
+      license: 'Household only',
+      source: 'https://example.org/work',
+    })
+    assert.equal((await send(a, { action: 'credit', id, credit })).status(), 409)
+    assert.equal(
+      (
+        await send(a, {
+          action: 'credit',
+          id,
+          expected: credit,
+          credit: { ...credit, source: 'https://example.org/asset?key=private' },
+        })
+      ).status(),
+      400,
+    )
     const image = url + '/api/files/shelf/' + id
     assert.equal((await b.request.get(image)).status(), 404)
     assert.equal((await account(b)).items.length, 0)
@@ -47,6 +73,13 @@ await runHosted(
     assert.equal((await send(a, { action: 'move', id, folder, peer: null })).status(), 409)
     assert.equal((await send(b, { action: 'remove', id })).status(), 403)
     assert.equal((await account(b)).items[0].pinned, 0)
+    assert.deepEqual((await account(b)).items[0].credit, credit)
+    assert.equal(
+      (
+        await send(b, { action: 'credit', id, credit: { ...credit, license: 'Public' }, expected: credit })
+      ).status(),
+      403,
+    )
     assert.equal((await b.request.head(image)).status(), 200)
     const bytes = await readFile('public/art/photo.png')
     assert.ok((await (await b.request.get(image)).body()).equals(bytes))
@@ -56,6 +89,15 @@ await runHosted(
     await b.locator('.s-sample img').waitFor()
     await b.waitForFunction(() => document.querySelector('.s-sample img').naturalWidth > 0)
     assert.equal(await btn(b, 'Remove from shelf').count(), 0)
+    await label(b, 'Search shelf').fill('Household only')
+    await b.locator('summary').filter({ hasText: 'Original by Iris' }).click()
+    assert.equal(await btn(b, 'Edit credits').count(), 0)
+    const [notice] = await Promise.all([b.waitForEvent('download'), click(b, 'Download credit')])
+    assert.match(
+      await readFile(await notice.path(), 'utf8'),
+      /photo.png · Original by Iris · Household only · https:\/\/example.org\/work/,
+    )
+    await label(b, 'Search shelf').fill('')
     await shot(b, 'cloud-file')
     b.once('dialog', (d) => d.accept())
     await importFile(b, 'drift.webm')
@@ -75,6 +117,7 @@ await runHosted(
     assert.equal(p.owner, 'luna')
     const file = (await (await post(b, 'docs', { action: 'load', id: p.id })).json()).doc.sources[0]
     await click(a, 'Folder access')
+    assert.deepEqual(file.credit, credit)
     await click(a, 'Stop sharing')
     await text(a, 'Private · Only you').waitFor()
     assert.equal((await account(b)).items.length, 1)
@@ -88,6 +131,7 @@ await runHosted(
     const fresh = await client('iris', false)
     await click(fresh, 'Media shelf')
     await fresh.locator('.s-sample img').waitFor()
+    assert.deepEqual((await account(fresh)).items[0].credit, credit)
     await shot(fresh, 'cloud-private')
     fresh.once('dialog', (d) => d.accept())
     await click(fresh, 'Remove from shelf')

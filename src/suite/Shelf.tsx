@@ -39,6 +39,9 @@ import {
 import './workspace.css'
 import './shelf.css'
 import { Discover } from './Discover'
+import { Credits } from './Credits'
+import { creditOf, creditText } from './credit'
+import { setShelfCredit } from './storage'
 
 function Sample({ entry }: { entry: Entry }) {
   const [url, set] = useState('')
@@ -204,7 +207,7 @@ export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
         (filter === -2 && a.pinned) ||
         (filter === -3 && partner(folderOf(a))) ||
         a.folder === filter) &&
-      [a.name, a.owner || '', folderOf(a)?.title || '']
+      [a.name, a.owner || '', folderOf(a)?.title || '', a.credit ? creditText(a.credit) : '']
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -247,7 +250,8 @@ export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
           const result = await addFile(f, app, selected, signal, (n) => step((i + n) / files.length))
           apply(result.data)
           id = result.id
-        } else id = (await toShelf(f.slice(0, f.size, mime), f.name, source)).id
+        } else
+          id = (await toShelf(f.slice(0, f.size, mime), f.name, source, undefined, undefined, creditOf(f))).id
       }
       change(account, id, selected?.id || -1)
       discover(false)
@@ -468,6 +472,23 @@ export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
                 )}
               </div>
             )}
+            <Credits
+              key={(entry.owner || '') + entry.id}
+              entry={entry}
+              canEdit={mine}
+              busy={busy}
+              save={(credit, expected) =>
+                task(async () => {
+                  if (entry.owner)
+                    apply(await accountList({ action: 'credit', id: entry.id, credit, expected }))
+                  else {
+                    await setShelfCredit(entry.id, credit, expected)
+                    items(await shelfList())
+                  }
+                  tell('Credits saved.')
+                })
+              }
+            />
             {entry.owner && (
               <div className="sh-dest">
                 {partner(folderOf(entry)) ? <Users size={15} /> : <LockKeyhole size={14} />}

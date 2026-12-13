@@ -7,7 +7,7 @@ export function addMedia(
   doc: Doc,
   files: Map<string, Blob>,
   blob: Blob,
-  metadata: Pick<Source, 'name' | 'width' | 'height' | 'duration' | 'hasAudio'>,
+  metadata: Pick<Source, 'name' | 'width' | 'height' | 'duration' | 'hasAudio' | 'credit'>,
 ) {
   const src: Source = { ...metadata, id: nano(), bytes: blob.size, mime: blob.type }
   const next = docSchema.parse({ ...doc, sources: [...doc.sources, src] })

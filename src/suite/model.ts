@@ -1,3 +1,4 @@
+import { creditSchema } from './credit'
 import { z } from 'zod'
 
 import { developmentSchema } from '../photo/develop/profile'
@@ -224,6 +225,7 @@ const projectRef = z.object({
 })
 export type Reference = z.infer<typeof projectRef>
 const sourceSchema = z.object({
+  credit:creditSchema.optional(),
   project: projectRef.optional(),
   id: z.string().regex(/^[a-f0-9]{32}$/),
   name,

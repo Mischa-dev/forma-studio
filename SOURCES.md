@@ -1,0 +1,18 @@
+# Media shelf: keep credit with a file
+
+**Media shelf → Discover** previews the installed audio bank. Commons is a deliberate online search; Freesound only appears if the host enables it. Search text goes to the selected service. Forma does not send project material with these searches.
+
+**Credits** under the preview shows the original name and creator even after renaming the file. For imports, choose **Add credits → Edit credits**. Record public source and license links, permission, and any edits; avoid private notes, expiring links and invite URLs. Use **Download credit** for a plain-text line to put in a release. A shelf owner can correct future copies. A folder collaborator can read, download and reuse the file and credits, not alter the original. Revocation stops future folder access, not copies already made.
+
+Visual project ZIPs carry source credits in project.json and a readable CREDITS.txt when present. The SDK's addMedia accepts a credit object with title, creator, license and optional source, licenseUrl and changes. Audio imported into Music stores an attribution line in the clip's origin. A rendered image, WAV, movie or derived export is not an editable project: include a copy of the credits with the release and describe any later edits yourself. Listing an asset here is not a rights guarantee.
+
+## Sources reviewed December 2026
+
+- **[Freesound](https://freesound.org/docs/api/terms_of_use.html):** API access is free for noncommercial use. A commercial host needs separate terms even for a CC0 clip. Keep the server integration opt-in; check [each sound](https://freesound.org/help/faq/), its license and creator independently. The current search uses CC0 previews; listen for clipping and compression before mastering. Do not enable it for a paid service on the strength of a file license.
+- **[Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia):** useful for archival imagery without a stock subscription. Imported previews can be smaller than originals. Check the actual file page, creator, license version, modifications, share-alike obligations, and separate trademark or personality rights. Do not infer clearance from a search result.
+- **[Openverse](https://openverse.org/about):** an index, not a licensor. Search has [API limits](https://api.openverse.org/v1/) and providers can return duplicates or stale metadata. Follow the original page for resolution and terms. No new API connection or cost is required here.
+- **[Poly Haven](https://polyhaven.com/our-api):** a good texture source. API access includes commercial uses under the API rules; identify the app, show the source, and avoid bulk grabs. The [CC0 asset license](https://polyhaven.com/license) does not cover branding or other site content. Use a small preview, not a multigigabyte texture pack, before selecting the needed map.
+- **[Google Fonts](https://github.com/google/fonts):** self-hostable open fonts do not require runtime font service calls. Check glyph coverage, weights, and each family’s license and notices before redistributing binaries or modifying reserved names. Installed OS fallback faces are not bundled downloads.
+- **[FreePats](https://freepats.zenvoid.org/licenses.html):** useful for real multisampled instruments without a sample subscription. Inspect each bank and recording: CC0, attribution, and GPL with a musical-output exception are different. A rendered song and redistributing a patch with samples are separate uses. Check tuning, loop points, velocity transitions and device memory before bundling anything.
+
+This review adds no outside media pack, account, paid API, or new external request.

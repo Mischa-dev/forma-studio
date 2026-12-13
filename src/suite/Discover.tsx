@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchSound, getSounds, onlineEnabled, searchOnline, type Sound } from '../soundSources'
 import { download } from './media'
+import { attachCredit } from './credit'
 import { Help } from './widgets'
 import { errorText } from './model'
 
@@ -190,7 +191,17 @@ export function Discover({
         (entry.id + ' ' + entry.license + ' ' + entry.name.replace(/[\\/]/g, '-')).slice(0, 116) + '.' + ext,
         { type: blob.type },
       )
-      if (token === seq.current) save([file])
+      if (token === seq.current)
+        save([
+          attachCredit(file, {
+            title: entry.name,
+            creator: entry.credit,
+            license: entry.license,
+            source: entry.source,
+            ...(entry.licenseUrl ? { licenseUrl: entry.licenseUrl.replace(/^http:/, 'https:') } : {}),
+            ...(!local ? { changes: 'Imported provider preview; document any later edits.' } : {}),
+          }),
+        ])
     } catch (e) {
       if (token === seq.current) warn(errorText(e))
     } finally {
