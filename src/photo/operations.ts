@@ -33,6 +33,15 @@ export function rotateDoc(d: Doc, left = false) {
   )
   const artboards = d.artboards?.map((a) => ({
     ...a,
+    ...(a.stack
+      ? {
+          stack: a.stack.map((s) => ({
+            ...s,
+            dx: (left ? 1 : -1) * (s.dy ?? 0),
+            dy: (left ? -1 : 1) * (s.dx ?? 0),
+          })),
+        }
+      : {}),
     w: a.h,
     h: a.w,
     x: left ? a.y : d.height - a.y - a.h,

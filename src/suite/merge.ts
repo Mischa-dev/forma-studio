@@ -6,7 +6,18 @@ import type { Doc, WindowKey, Item } from './model'
 // A deletion beats a simultaneous change to the same item. Same-field edits
 // follow commit order. Reuse references so undo history stays inexpensive.
 type Row = { id: string }
-const collections = new Set(['items', 'sources', 'lanes', 'markers', 'strokes', 'keys', 'windows', 'repair'])
+const collections = new Set([
+  'items',
+  'sources',
+  'lanes',
+  'markers',
+  'strokes',
+  'keys',
+  'windows',
+  'repair',
+  'artboards',
+  'stack',
+])
 function equal(a: unknown, b: unknown) {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }

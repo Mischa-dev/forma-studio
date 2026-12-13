@@ -185,6 +185,7 @@ export function resizeDoc(
   )
   const artboards = d.artboards?.map((a) => ({
     ...a,
+    ...(a.stack ? { stack: a.stack.map((s) => ({ ...s, dx: (s.dx ?? 0) * kx, dy: (s.dy ?? 0) * ky })) } : {}),
     x: Math.round(a.x * kx + dx),
     y: Math.round(a.y * ky + dy),
     w: Math.max(1, Math.round(a.w * kx)),

@@ -2,7 +2,8 @@ import { expandAlpha } from './matte'
 
 export type Scribble = { keep: boolean; radius: number; path: [number, number][] }
 export type Raster = { width: number; height: number; data: Uint8ClampedArray }
-export type Settings = { marks: Scribble[]; bias: number; grow: number; detail: number }
+export type Subjects = 'all' | 'largest' | 'marked'
+export type Settings = { marks: Scribble[]; bias: number; grow: number; detail: number; subjects?: Subjects }
 
 // A separate source and sink at the tail of the graph represent keep and
 // remove. Residual edges are next to their opposites so a reversal costs O(1).
@@ -249,6 +250,47 @@ export function segment(
     else if (value < 0) graph.edge(i, graph.sink, -value)
   }
   return graph.solve()
+}
+
+// Filter the guide, not the full-resolution picture. One linear scan and a
+// bounded flood queue per region. Do not mutate the worker's cached matte.
+export function selectSubjects(mask: Uint8Array, width: number, marks: Scribble[], mode: Subjects = 'all') {
+  if (mode === 'all') return mask
+  if (!Number.isInteger(width) || width < 1 || mask.length % width) throw Error('Invalid guide dimensions.')
+  const hints = mode === 'marked' ? seeds(width, mask.length / width, marks) : undefined
+  const labels = new Uint32Array(mask.length),
+    queue = new Uint32Array(mask.length)
+  let label = 0,
+    best = 0,
+    largest = 0
+  const keep = new Set<number>()
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || labels[start]) continue
+    label++
+    let head = 0,
+      end = 0
+    const add = (p: number) => {
+      if (mask[p] && !labels[p]) {
+        labels[p] = label
+        queue[end++] = p
+        if (hints?.[p] === 1) keep.add(label)
+      }
+    }
+    add(start)
+    while (head < end) {
+      const p = queue[head++]
+      if (p % width) add(p - 1)
+      if ((p + 1) % width) add(p + 1)
+      if (p >= width) add(p - width)
+      if (p + width < mask.length) add(p + width)
+    }
+    if (end > largest) {
+      largest = end
+      best = label
+    }
+  }
+  if (!hints) keep.add(best)
+  return mask.map((v, i) => (keep.has(labels[i]) ? v : 0))
 }
 
 // Joint bilateral upsampling uses the source pixels at the final resolution
