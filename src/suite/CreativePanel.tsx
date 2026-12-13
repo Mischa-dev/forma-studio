@@ -94,7 +94,7 @@ export default function Creative({ w, shelfQuery }: WorkProps & { shelfQuery?: s
         </div>
         <div className="cr-edit">
           <div className="cr-preview">
-            {image ? (
+            {active && image ? (
               <img src={image} alt={active.name + ' preview'} />
             ) : key && !error ? (
               'Rendering…'
