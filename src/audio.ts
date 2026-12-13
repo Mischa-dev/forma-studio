@@ -1,6 +1,6 @@
 import { sliceClip } from './utils'
 import { gridLane, switchBeat } from './scenes'
-import { timing, meter, transportBeat } from './conductor'
+import { timing, meter, transportBeat, type TimeBase } from './conductor'
 import type { MasterOptions } from './mastering'
 import { clamp, type Clip, type Project, type Track } from './model'
 import { loadInstruments } from './instruments'
@@ -58,10 +58,18 @@ export function renderGeometry(project: Project, options?: RenderOptions) {
 const epsilon = 1e-6
 
 // Warp only the selected region while retaining the original fade envelope.
-export function auditionClip(c: Clip, from: number, to: number, bpm: number) {
+export function auditionClip(c: Clip, from: number, to: number, project: TimeBase) {
   if (!c.audio) return c
   const start = Math.max(c.start, from)
-  const piece = sliceClip(c, start - c.start, Math.min(c.start + c.duration, to) - start, bpm)
+  // Match ordinary playback before slicing. An untagged sound in a steady
+  // passage runs at native speed. A performance spanning tempo changes uses
+  // the base tempo, even when just the selected passage sounds steady.
+  const nativeBpm =
+    !c.sourceBpm && !c.sourceTempos?.length
+      ? timing(project).steady(c.start, c.start + c.duration)
+      : undefined
+  const source = nativeBpm ? { ...c, sourceBpm: nativeBpm } : c
+  const piece = sliceClip(source, start - c.start, Math.min(c.start + c.duration, to) - start, project.bpm)
   previewSource.set(piece, c)
   return piece
 }

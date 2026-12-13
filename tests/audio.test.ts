@@ -96,7 +96,7 @@ test(
         { beat: 6, bpm: 60 },
         { beat: 22, bpm: 120 },
       ]
-      const slice = auditionClip(t.clips[0], 6, 14, 120)
+      const slice = auditionClip(t.clips[0], 6, 14, project)
       t.clips = [{ ...slice }, slice]
       const pool = await loadClips(ctx, project)
       const prepared = lookup(pool, slice, project)
@@ -107,6 +107,19 @@ test(
       )
         throw Error('A short preview and a full-file stretch must stay distinct')
       if (!(await excerpt(project, 6)).data.length) throw Error('Expected a steady slow preview')
+      const hit = { id: 'hit', name: 'Hit', audio, start: 6, duration: 8, notes: [] }
+      const native = auditionClip(hit, 8, 12, project)
+      const reversed = auditionClip({ ...hit, reverse: true }, 8, 11, project)
+      t.clips = [hit, native, reversed]
+      const sounds = await loadClips(ctx, project)
+      if (
+        native.offset !== 2 ||
+        reversed.offset !== 3 ||
+        lookup(sounds, native, project).buffer !== lookup(sounds, hit, project).buffer ||
+        lookup(sounds, reversed, project).buffer.length !== 3 * 44100 ||
+        'sourceBpm' in hit
+      )
+        throw Error('An untagged sound must keep native timing and offsets in a slower passage')
       return [
         [whole.data, 3.04, 3.28],
         [middle.data, 0.04, 0.28],

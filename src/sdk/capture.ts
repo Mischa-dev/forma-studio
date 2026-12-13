@@ -40,7 +40,7 @@ export async function excerpt(song: Project, beat: number, trackId?: string) {
     ...(trackId ? { mute: t.id !== trackId, solo: t.id === trackId } : {}),
     clips: t.clips
       .filter((c) => c.start < end && c.start + c.duration > beat)
-      .map((c) => auditionClip(c, beat, end, song.bpm)),
+      .map((c) => auditionClip(c, beat, end, song)),
   }))
   const wav = await engine.render(
     { ...song, tracks },
