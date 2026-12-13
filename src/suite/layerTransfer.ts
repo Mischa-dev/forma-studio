@@ -1,6 +1,6 @@
 import { scaleCurves } from '../video/animation/curves'
 import { type Doc, type Item, type Source, type Point, nano, lane, clamp, docSchema } from './model'
-import { enclose, bounds, middle } from './geometry'
+import { enclose, bounds, middle, copySections } from './geometry'
 import { tween, frame } from '../video/timeline'
 import type { Workbench } from './workbench'
 import { load } from './storage'
@@ -103,12 +103,14 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
   const Y = (y: number) => destination.y + (y - center.y) * factor
   const S = (scale: number) => clamp(scale * factor, 0.001, 100)
   const idMap = new Map(list.map((i) => [i.id, nano()]))
+  const section = copySections(list, idMap)
   const together = options.group && list.length > 1 && d.kind !== 'video' ? nano() : undefined
   const groups = new Map(list.map((i) => [i.group, nano()]))
   const items = origin.map((i, j): Item => {
     const next: Item = {
       ...i,
       id: idMap.get(i.id)!,
+      section: d.kind === 'board' ? section(i.section) : undefined,
       locked: false,
       group: together || (i.group ? groups.get(i.group) : undefined),
       groupName: together ? source.name : i.groupName,

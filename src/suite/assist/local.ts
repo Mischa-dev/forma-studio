@@ -22,6 +22,7 @@ export const prompts = {
   ],
   board: [
     'Build a 4 shot storyboard',
+    'Brainstorm from this card',
     'Create a release checklist',
     'Add a sunset palette',
     'Add a note "Try alternate artwork"',
@@ -145,6 +146,20 @@ function one(d: Doc, ids: string[], at: number, input: string): Operation[] {
     if (style && channel) return [{ op: 'ease', channel, style, target }]
   }
   if (d.kind === 'board') {
+    if (/^brainstorm\b/.test(q)) {
+      const source = d.items.findIndex((i) => ids.includes(i.id) && !i.hidden && !i.from)
+      if (source < 0) throw Error('Select a source card to brainstorm from first.')
+      const card = d.items[source]
+      const prompt =
+        card.type === 'audio'
+          ? 'Strip the rhythm back to a single pulse before the hook. Which sound should we bring back first?'
+          : card.type === 'image'
+            ? 'Use a tight crop as the opener. Pull back only when the full scene changes what we think we saw.'
+            : card.type === 'video'
+              ? 'Begin with the reaction, hold the sound, then cut to the cause. Try it again in reverse.'
+              : 'Turn the central idea into a question. Show two opposing answers and keep the one that changes the ending.'
+      return [{ op: 'idea', from: source + 1, name: 'Alternate take', text: prompt }]
+    }
     const task = q.match(/\b(?:task|line)\s*#?(\d+)/)
     if (task || /\b(?:shot|frame)\b/.test(q)) {
       const owner = input.match(/\bassign\b.*?\bto\s+@?([\w-]+)/i)?.[1]

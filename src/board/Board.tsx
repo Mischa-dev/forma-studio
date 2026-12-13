@@ -102,6 +102,7 @@ import { Templates } from './Templates'
 import { cue, isClip, loadPosters, playButton } from './media'
 import { validateBed } from './soundtrack'
 import './board.css'
+const SongPlan = lazy(() => import('./SongPlan'))
 const Planner = lazy(() => import('./planner/Planner'))
 const Deck = lazy(() => import('./Deck'))
 const Timing = lazy(() => import('./Timing'))
@@ -485,6 +486,7 @@ export default function Board({ w }: WorkProps) {
     }
     timeShots(true)
   }
+  const [mapping, setMapping] = useState(false)
   const [planner, plan] = useState<string | null>(() =>
     new URLSearchParams(location.hash.slice(1)).get('plan'),
   )
@@ -820,6 +822,7 @@ export default function Board({ w }: WorkProps) {
     { name: 'Arrange as grid', icon: LayoutGrid, disabled: w.movable.length < 2, run: tile },
     { name: 'Extract palette', icon: Palette, disabled: i?.type !== 'image', run: () => i && palette(i) },
     { name: 'Storyboard templates', icon: Film, run: () => starter(true) },
+    { name: 'Song & project map', icon: MapIcon, run: () => setMapping(true) },
     { name: 'Production planner', icon: CalendarDays, keys: '⇧ P', run: () => plan('') },
     { name: 'Shot list', icon: ListChecks, disabled: !frames.length, run: () => log(true) },
     { name: 'Play storyboard', icon: MonitorPlay, disabled: !frames.length, run: () => slide(0) },
@@ -920,6 +923,7 @@ export default function Board({ w }: WorkProps) {
   return (
     <div className={cx('s-editor board-editor', hidden && 'inspector-hidden', open && 'inspector-open')}>
       <Suspense>
+        {mapping && <SongPlan w={w} focus={focus} play={deckItem} close={() => setMapping(false)} />}
         {planner !== null && (
           <Planner w={w} initial={planner} focus={focus} center={center} close={exitPlanner} />
         )}

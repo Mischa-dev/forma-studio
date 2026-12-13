@@ -367,7 +367,24 @@ const ink = z.object({
 export type Anchor = z.infer<typeof anchor>
 export type Contour = z.infer<typeof contour>
 export type Ink = z.infer<typeof ink>
+export const songSectionSchema = z.object({
+  map: id,
+  slot: z.string().regex(/^[0-9]{8}:[a-zA-Z0-9_-]{1,64}$/),
+  detail: id,
+  bars: z.int().min(1).max(512),
+  numerator: z.int().min(1).max(32),
+  denominator: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(4),
+    z.literal(8),
+    z.literal(16),
+    z.literal(32),
+  ]),
+  bpm: num(20, 400),
+})
 export const itemSchema = z.object({
+  section: songSectionSchema.optional(),
   develop: developmentSchema.optional(),
   contours: z
     .array(contour)

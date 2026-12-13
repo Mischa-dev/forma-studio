@@ -409,6 +409,42 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
       steps.push('Create ' + a.shots.length + ' storyboard frames with editable titles')
       continue
     }
+    if (a.op === 'idea') {
+      const ref = source.items[a.from - 1],
+        card = ref && d.items.find((i) => i.id === ref.id)
+      if (d.kind !== 'board' || !card || card.hidden || card.from)
+        throw Error('Choose a visible source card for this idea.')
+      const b = bounds(card)
+      const x =
+        Math.max(
+          ...d.items
+            .filter((i) => !i.from && !i.hidden)
+            .map((i) => {
+              const r = bounds(i)
+              return r.x + r.w
+            }),
+        ) + 240
+      const note = item('note', a.name, {
+        text: a.text,
+        x,
+        y: b.y + b.h / 2,
+        w: 360,
+        h: 300,
+        color: '#c6e9ff',
+        size: 19,
+      })
+      const link = item('path', 'Idea source', {
+        from: card.id,
+        to: note.id,
+        color: '#a2d7f2',
+        arrow: true,
+        outline: 4,
+      })
+      d = { ...d, items: [...d.items, link, note] }
+      select([note])
+      steps.push('Connect idea “' + a.name + '” to ' + card.name)
+      continue
+    }
     if (a.op === 'connect') {
       if (d.kind !== 'board') throw Error('Connections are available in Boards.')
       const from = source.items[a.from - 1],

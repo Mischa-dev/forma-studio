@@ -37,6 +37,7 @@ Available add types: text, shape, path${kind !== 'board' ? ', adjust (a full-can
 Boards also supports type note (text, color, size), tasks (name is heading, text has one task per line, no bullets), palette (props.colors array of 4 to 7 hex colors), and frame. Make original checklists and notes when requested. If unspecified new cards will be placed adjacent to existing ones.
 {"op":"schedule","target":1,"line":2,"owner":"Sam","due":"2030-03-14","stage":"In progress","priority":"High"} Update one task or storyboard frame. For a checklist use a one-based line, for a frame omit line. Only include fields explicitly requested. Stage is To do, In progress, Review or Done. Priority is Low, Normal or High. Assigning does not share or notify.
 {"op":"story","shots":["Short direction one","Short direction two"],"duration":3} Make a themed original storyboard of 1 to 18 frames, each with a line of direction. Use concise sensory descriptions.
+{"op":"idea","from":1,"name":"Alternate opening","text":"Start with the reaction shot."} Add a brainstorm card with a visible connection to its source. Use the original visible card number; never invent unseen source content.
 {"op":"connect","from":1,"to":2,"color":"#7dcffc"}`
     )
   return (

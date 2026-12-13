@@ -206,12 +206,23 @@ export function withFrameContents(items: Item[], selected: Item[], copy = false)
   if (copy) for (const i of items) if (i.from && i.to && ids.has(i.from) && ids.has(i.to)) ids.add(i.id)
   return items.filter((i) => ids.has(i.id))
 }
+// Copy a map independently, including a partial map without its heading.
+// Missing notes must never point back at the original board's detail cards.
+export function copySections(items: Item[], ids: Map<string, string>) {
+  const maps = new Map<string, string>()
+  for (const i of items)
+    if (i.section && !maps.has(i.section.map)) maps.set(i.section.map, ids.get(i.section.map) ?? nano())
+  return (v: Item['section']) =>
+    v ? { ...v, map: maps.get(v.map)!, detail: ids.get(v.detail) ?? nano() } : undefined
+}
 export function copyItems(items: Item[], dx = 24, dy = 24): Item[] {
   const ids = new Map(items.map((i) => [i.id, nano()]))
+  const section = copySections(items, ids)
   const groups = new Map(items.filter((i) => i.group).map((i) => [i.group, nano()]))
   return items.map((i) => ({
     ...move(i, dx, dy),
     id: ids.get(i.id)!,
+    section: section(i.section),
     name: (i.name + ' copy').slice(0, 255),
     locked: false,
     group: groups.get(i.group),

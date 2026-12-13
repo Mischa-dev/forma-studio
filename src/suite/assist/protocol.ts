@@ -241,6 +241,12 @@ export const action = z.discriminatedUnion('op', [
     shots: z.array(text).min(1).max(18),
     duration: num(0.1, 600).optional(),
   }),
+  z.strictObject({
+    op: z.literal('idea'),
+    from: index,
+    name: name.min(1),
+    text: z.string().min(1).max(2400),
+  }),
   z.strictObject({ op: z.literal('connect'), from: index, to: index, color: color.optional() }),
   z.strictObject({
     op: z.literal('grid'),

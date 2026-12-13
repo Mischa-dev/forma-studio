@@ -199,9 +199,9 @@ export function placeAsset(source: Doc, time: number, options: AssetOptions) {
         ? ['What works?', 'Where does it drag?', 'What needs a decision?']
         : ['What should change?', 'Who is this for?', 'Master\nArtwork\nCredits']
     const bpm = options.tempo || doc.bpm
-    let bar = 0
+
     add('text', asset.name, 0, -250, w, 95, {
-      text: (options.title || asset.name) + (song ? '   /   ' + bpm + ' BPM' : ''),
+      text: options.title || asset.name,
       font: 'Space Grotesk Variable',
       size: 49,
       weight: 650,
@@ -210,9 +210,7 @@ export function placeAsset(source: Doc, time: number, options: AssetOptions) {
     sections.forEach((section, j) => {
       const step = w / sections.length,
         x = step * (j + 0.5) - w / 2
-      const bars = j === 0 || j === 5 ? 4 : 8
-      const stamp = song ? '\n' + String(Math.floor((bar * 240) / bpm)) + 's · ' + bars + ' bars' : ''
-      add('note', section, x, -72, step - 16, 204, { text: section + stamp, color, size: 26 })
+      add('note', section, x, -72, step - 16, 204, { text: song ? '' : section, color, size: song ? 22 : 26 })
       const tasks = !song && !review && j === 2
       add(tasks ? 'tasks' : 'note', section + ' details', x, 193, step - 16, 260, {
         text: j === 0 && options.subtitle ? options.subtitle : notes[j],
@@ -220,8 +218,21 @@ export function placeAsset(source: Doc, time: number, options: AssetOptions) {
         color: tasks ? '#282b33' : '#e5e2d9',
         checks: tasks ? [false, false, false] : undefined,
       })
-      bar += bars
     })
+    if (song) {
+      sections.forEach((_, j) => {
+        const head = rows[1 + 2 * j]
+        head.section = {
+          map: rows[0].id,
+          slot: String(j).padStart(8, '0') + ':' + head.id,
+          detail: rows[2 + 2 * j].id,
+          bars: j === 0 || j === 5 ? 4 : 8,
+          numerator: 4,
+          denominator: 4,
+          bpm,
+        }
+      })
+    }
   }
   return { doc: { ...doc, items: [...doc.items, ...rows] }, rows, asset }
 }
