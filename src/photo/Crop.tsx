@@ -118,7 +118,7 @@ export function CropOptions({
   set: (k: Ratio) => void
   box: Box
   trim: () => void
-  preview: boolean
+  preview?: Box
   apply: () => void
   exit: () => void
 }) {

@@ -151,7 +151,7 @@ export default function Photo({ w }: WorkProps) {
     [remove, cut] = useState(false)
   const [compare, original] = useState(false),
     [keying, key] = useState(false)
-  const [trimmed, trimFrom] = useState<typeof d>()
+  const [trimmed, trimFrom] = useState<{ doc: typeof d; edges: Box }>()
   const [crop, box] = useState<Box>(() => startCrop(d)),
     [ratio, aspect] = useState<Ratio>('Free')
   const [success, refresh] = useReducer((n) => n + 1, 0)
@@ -345,13 +345,13 @@ export default function Photo({ w }: WorkProps) {
       if (!edges) throw Error('Show a layer with visible pixels before trimming.')
       if (edges.w === d.width && edges.h === d.height) throw Error('There are no transparent edges to trim.')
       select('crop')
-      trimFrom(d)
+      trimFrom({ doc: d, edges })
       box(edges)
       v.show()
     })
   }
   function applyCrop() {
-    if (trimmed && trimmed !== w.d) {
+    if (trimmed && trimmed.doc !== w.d) {
       s.tell('The image changed. Try Trim again.')
       return
     }
@@ -761,7 +761,7 @@ export default function Photo({ w }: WorkProps) {
               }}
               box={crop}
               trim={trim}
-              preview={trimmed === d}
+              preview={trimmed?.doc === d ? trimmed.edges : undefined}
               apply={applyCrop}
               exit={() => select('move')}
             />

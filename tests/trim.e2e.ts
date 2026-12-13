@@ -145,6 +145,8 @@ try {
   assert.equal((await archive()).doc.width, 320)
   await button(trim).press('Enter')
   await page.locator('.s-context .s-action:focus').waitFor()
+  await button(trim).press('Enter')
+  await page.locator('.s-context .s-action:focus').waitFor({ timeout: 2200 })
   await page.keyboard.press('Enter')
   await dims.waitFor({ state: 'hidden' })
   assert.equal((await archive()).doc.width, 211)
