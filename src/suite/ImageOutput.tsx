@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { StickerOutput } from '../photo/Sticker'
 import { useFramePack } from './FramePack'
 import { frameScale } from './framing'
 import {
+  Sticker,
   ArrowUpRight,
   ArrowDownToLine,
   HardDrive,
@@ -149,7 +151,19 @@ export function ImageOutput({
     })
   }
   const pack = useFramePack(w)
+  const [sticker, cutout] = useState(false)
+  const launcher = useRef<HTMLButtonElement>(null)
   if (pack.view) return pack.view
+  if (sticker)
+    return (
+      <StickerOutput
+        w={w}
+        back={() => {
+          cutout(false)
+          requestAnimationFrame(() => launcher.current?.focus())
+        }}
+      />
+    )
   const targets = (
     [
       ['photo', 'Open in Photo', Image],
@@ -260,6 +274,11 @@ export function ImageOutput({
               <ArrowDownToLine size={16} /> Export {format}
             </button>
           </div>
+          {d.kind === 'photo' && !render && (
+            <button className="s-secondary" ref={launcher} onClick={() => cutout(true)}>
+              <Sticker size={16} /> Sticker PNG
+            </button>
+          )}
           {d.kind === 'photo' &&
             !render &&
             pack.button(name, 'Artwork', async () => {
