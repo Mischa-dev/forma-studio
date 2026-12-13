@@ -6,7 +6,7 @@ import { clamp, type Clip, type Project, type Track } from './model'
 import { loadInstruments } from './instruments'
 import { loadSamplers } from './samplerVoice'
 import { fxTail } from './fx'
-import { loadClips, lookup, type AudioPool } from './audioBuffers'
+import { loadClips, lookup, previewSource, type AudioPool } from './audioBuffers'
 import { prepareOrbit, orbitOutput } from './orbit/output'
 import { prepareSidechain } from './sidechain'
 import { Mixer } from './mixer'
@@ -57,11 +57,9 @@ export function renderGeometry(project: Project, options?: RenderOptions) {
 
 const epsilon = 1e-6
 
-// Only decode/warp the selected region, while retaining the original fade
-// envelope. The metadata is ephemeral and cannot enter a saved project.
-const previewSource = new WeakMap<Clip, Clip>()
+// Warp only the selected region while retaining the original fade envelope.
 export function auditionClip(c: Clip, from: number, to: number, bpm: number) {
-  if (!c.audio || (c.start >= from && c.start + c.duration <= to)) return c
+  if (!c.audio) return c
   const start = Math.max(c.start, from)
   const piece = sliceClip(c, start - c.start, Math.min(c.start + c.duration, to) - start, bpm)
   previewSource.set(piece, c)

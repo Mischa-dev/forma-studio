@@ -87,6 +87,26 @@ test(
       t.clips[0].duration = 4500
       const bounded = await excerpt(project, 10)
       if (!bounded.data.length) throw Error('Expected a bounded warped preview')
+      // An interval entirely inside a slow section looks steady after slicing.
+      // A preview must not stretch the full file (or reuse a full-file variant).
+      const { auditionClip } = await import('/src/audio.ts')
+      const { loadClips, lookup } = await import('/src/audioBuffers.ts')
+      const ctx = new OfflineAudioContext(2, 128, 44100)
+      project.tempos = [
+        { beat: 6, bpm: 60 },
+        { beat: 22, bpm: 120 },
+      ]
+      const slice = auditionClip(t.clips[0], 6, 14, 120)
+      t.clips = [{ ...slice }, slice]
+      const pool = await loadClips(ctx, project)
+      const prepared = lookup(pool, slice, project)
+      if (
+        !prepared.region ||
+        prepared.buffer.length !== 8 * 44100 ||
+        lookup(pool, t.clips[0], project).region
+      )
+        throw Error('A short preview and a full-file stretch must stay distinct')
+      if (!(await excerpt(project, 6)).data.length) throw Error('Expected a steady slow preview')
       return [
         [whole.data, 3.04, 3.28],
         [middle.data, 0.04, 0.28],
