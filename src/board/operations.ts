@@ -219,6 +219,7 @@ export function boardBounds(d: Doc) {
     p = Math.max(24, Math.max(b.w, b.h) * 0.046)
   return { x: b.x - p, y: b.y - p, w: b.w + 2 * p, h: b.h + 2 * p }
 }
+import { songStamps } from './songMap'
 export function paintBoard(ctx: Ctx, d: Doc, painter: Painter, view?: Box, z = 1, screen = true) {
   ctx.save()
   const visible = d.items.filter((i) => !i.hidden && (!view || i.from || overlap(bounds(i), view)))
@@ -250,10 +251,12 @@ export function paintBoard(ctx: Ctx, d: Doc, painter: Painter, view?: Box, z = 1
       const ends = endpoints(i, d.items)
       if (ends) arrow(ctx, ends.p, ends.q, i.color, i.outline || 4, i.arrow)
     }
+  const stamps = songStamps(d)
   const labels = new Map(sequence(story(d), d.fps).map((s) => [s.frame.id, s]))
   for (const i of visible)
     if (!i.from && i.type !== 'frame') {
-      let live = i
+      const stamp = stamps.get(i.id)
+      let live = stamp ? { ...i, text: stamp + (i.text ? '\n' + i.text : '') } : i
       const label = i.shotLabel,
         ref = label && labels.get(label.frame)
       if (label && ref && i.type === 'text') {

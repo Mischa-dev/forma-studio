@@ -39,6 +39,10 @@ To reuse the colors of a cover, video frame or board, open **File → Style kits
 
 Collect references, draw, pin colors and record a voice memo. Start from a storyboard template or draw frames around groups of references. Arrange the shots, set durations against a soundtrack, present the sequence and send it to Video as an animatic.
 
+Use **Arrange → Song & project map** to start an arrangement or edit the Song map from Creative library. Each section can change meter, bar count and quarter-note BPM. Set by duration instead to solve for the tempo. Reorder sections with their notes, detach a pair without deleting the cards, then export a timed CSV. Hidden sections are omitted. Existing text-only layouts stay untouched.
+
+In **Project map**, follow connections, find reference cards, play linked copies or export a snapshot of visible notes and connections. CSV includes text you typed, not media files or project access. Select a source card and try “Brainstorm from this card” in the assistant to preview a connected idea. The local suggestion uses the card type; it does not send or analyze media.
+
 Open **Production planner** with **Shift + P**. Add a checklist, assign tasks, mark shot status and drag work between stages. Dates appear in the calendar and the **Schedule** on the home screen. Names are labels. Assigning a task does not invite someone to a project. Share the board or folder separately. Export a CSV for a spreadsheet or an ICS file for a calendar. Each export is a snapshot.
 
 Use **Ctrl / Cmd + Alt + M** to open project notes on the server. Pin feedback to an item or a moment, reply and resolve it together. For detailed edits, work on different items and wait for the save indicator before closing. Changes to the same property may compete. Keep a named version before a large edit.

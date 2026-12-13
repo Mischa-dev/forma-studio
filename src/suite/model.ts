@@ -529,6 +529,21 @@ export const artboardSchema = z.strictObject({
   h: z.int().min(1).max(16384),
 })
 export type Artboard = z.infer<typeof artboardSchema>
+export const songSectionSchema = z.object({
+  id,
+  detail: id,
+  bars: z.int().min(1).max(512),
+  numerator: z.int().min(1).max(32),
+  denominator: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(4),
+    z.literal(8),
+    z.literal(16),
+    z.literal(32),
+  ]),
+  bpm: num(20, 400),
+})
 export const docSchema = z
   .object({
     score: z.object({ item: id, repeat: z.boolean(), fade: num(0, 30) }).optional(),
@@ -540,6 +555,11 @@ export const docSchema = z
       .refine((rows) => rows.every((a) => a.w * a.h <= 64 * 1024 * 1024))
       .optional(),
     hideArtboards: z.boolean().optional(),
+    songMaps: z
+      .array(z.object({ id, sections: z.array(songSectionSchema).max(128).refine(unique) }))
+      .max(64)
+      .refine(unique)
+      .optional(),
     version: z.literal(1),
     kind: z.enum(kinds),
     name: name.min(1),

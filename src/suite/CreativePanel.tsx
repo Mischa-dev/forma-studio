@@ -119,7 +119,7 @@ export default function Creative({ w }: WorkProps) {
               )}
               {key === 'arrangement' && (
                 <label>
-                  Tempo · {tempo} BPM · 4/4
+                  Tempo · {tempo} BPM · Edit sections in Board actions → Song & project map
                   <input
                     type="range"
                     min="20"
