@@ -40,6 +40,10 @@ cp -a "$HOME/.config/containers/systemd/forma.container" "$backup/"
 
 Extract the new release in a fresh folder, then run `bash forma-host.sh install` from **Forma Studio**. This refreshes the app and Quadlet and reuses the existing data and server.env. Keep any custom volume mappings or service overrides in place, including access to a configured OpenID Connect file. Avoid running **gate** again unless changing the origin or code. The first startup adds tables for the new workspaces. Confirm gated mode, sign in on each account, reopen a saved song, share a new folder and check both editing and revocation after a restart. For rollback, stop the service and restore the matched backup and old app together. Keep a separate copy of any newer edits first.
 
+## Rehearse collaboration without a public site
+
+From the source checkout, use Node.js 24, Chromium and OpenSSL 3. Run `npm run build` and `node scripts/studio-tests.mjs transport`. To exercise the unpacked server instead, set `STUDIO_BUNDLE` to its absolute `studio.mjs` path. The test uses a disposable library, a loopback-only HTTPS endpoint and a temporary certificate. It disconnects and rejoins two synthetic editors, checks Music revocation, opens and closes the editor pairing bridge, and exports a Boards timeline containing a collaborator's edit. It never contacts a real tunnel. This does **not** check public certificate trust, Cloudflare routing, Red Hat service persistence or two different networks.
+
 ## Get a browser link
 
 Before publishing, confirm that `curl -fsS http://127.0.0.1:3000/api/home` returns hosted and gated both true. Check settings in `~/.config/forma/server.env` if either is false. Keep this file private. Run one [named Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) connector as a service on the host. Route your public hostname to `http://127.0.0.1:3000`. Leave port 3000 closed to the internet. Use HTTPS, enable WebSockets, bypass caching of /api/* and HTML and leave Cloudflare Access off. Forma handles sign-in. Keep tunnel credentials outside the project. Use the same hostname as PUBLIC_ORIGIN.
