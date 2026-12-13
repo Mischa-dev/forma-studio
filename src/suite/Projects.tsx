@@ -5,16 +5,7 @@ import { type Doc, type Kind, blank, errorText, projectURL, nano, docSchema } fr
 import { type WorkProps } from './workbench'
 import { PeerTools } from './Presence'
 import { useDoc } from './session'
-import {
-  Files,
-  archive,
-  unarchive,
-  versions,
-  readVersion,
-  type Version,
-  save,
-  load as latestVersion,
-} from './storage'
+import { Files, archive, unarchive, versions, readVersion, type Version, save } from './storage'
 import { download, safeFilename } from './media'
 import { home } from '../home'
 import { Destination, Access } from '../Access'
@@ -277,22 +268,16 @@ export function Versions({ w }: WorkProps) {
   const changes = useMemo(() => compare && describeHistory(w.d.items, compare.doc.items), [compare, w.d])
   const choices = selected ? layerChoices(w.d, selected) : []
   const stale = compare && w.d !== compare.baseline
-  async function guard(baseline: Doc) {
-    await w.s.flush()
-    const latest = await latestVersion(w.s.id, w.s.revision)
-    if (w.s.doc !== baseline || latest.revision !== w.s.revision)
-      throw Error('The project changed. Compare the latest edits before restoring.')
-  }
   async function merge(title: string) {
     if (!compare || !selected) return
     busy(true)
     warn('')
     try {
-      await guard(compare.baseline)
       if (w.s.doc !== compare.baseline) throw Error('Project changed. Compare again.')
       const option = layerChoices(w.s.doc, selected).find((x) => x.title === title)
       if (!option) throw Error('No matching editable item. Recover a copy instead.')
-      w.s.edit(
+      await w.s.restore(
+        compare.baseline,
         { ...w.s.doc, items: w.s.doc.items.map((x) => (x.id === selected.id ? option.revised : x)) },
         'Recover ' + title,
       )
@@ -363,9 +348,7 @@ export function Versions({ w }: WorkProps) {
         return
       }
       if (!pick || pick.row !== v) return
-      await guard(pick.baseline)
-      if (s.doc !== pick.baseline) throw Error('Project changed. Confirm again.')
-      s.edit(doc, 'Restore ' + v.title)
+      await s.restore(pick.baseline, doc, 'Restore ' + v.title)
       s.select([])
       w.close()
       s.tell('Restored “' + v.title + '” · Undo to return')

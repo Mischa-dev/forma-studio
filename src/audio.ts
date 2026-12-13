@@ -17,12 +17,22 @@ export type RenderOptions = MasterOptions & {
   capture?: import('./stemPlan').Stem
   signal?: AbortSignal
   preFader?: boolean
+  /** Preview an absolute interval as if starting playback at this beat. */
+  audition?: { from: number; to: number }
 }
 export function renderGeometry(project: Project, options?: RenderOptions) {
   const ids = options?.capture && new Set(options.capture.members)
   const tracks = ids ? project.tracks.filter((t) => ids.has(t.id)) : project.tracks
   const rate = options?.rate || 44100
   const end = Math.max(0, ...tracks.flatMap((track) => track.clips.map((c) => c.start + c.duration)))
+  if (options?.audition) {
+    const { from, to } = options.audition
+    const seconds = timing(project).span(from, to)
+    if (!Number.isFinite(seconds) || from < 0 || to > 32768 || seconds <= 0 || seconds > 8.001)
+      throw Error('Choose a preview of up to eight seconds.')
+    // Empty spans are valid comparisons against the other mix.
+    return { length: Math.ceil(seconds * rate), end: to, rate }
+  }
   if (!end) throw new Error('Add a clip before exporting the mix.')
   const tail =
     fxTail(project.fx, project.bpm) +
@@ -495,19 +505,23 @@ export class AudioEngine {
     // Only queue a few seconds of notes at a time. Otherwise every future
     // oscillator participates in each render quantum, even on a long song.
     const map = timing(project)
-    for (const strip of mixer.channels.values()) orbitOutput(strip.sequence)?.prequeue(map)
-    const span = map.seconds(Math.min(end, options?.fixed ? project.loopEnd : end))
+    const start = options?.audition?.from ?? 0
+    const origin = map.seconds(start)
+    const limit = options?.audition?.to ?? (options?.fixed ? project.loopEnd : Infinity)
+    for (const strip of mixer.channels.values())
+      orbitOutput(strip.sequence)?.prequeue(map, start, options?.audition?.to)
+    const span = map.span(start, Math.min(end, limit))
     const step = typeof ctx.suspend === 'function' ? 3 : Math.max(span, 1)
     const chunk = (time: number) =>
       schedule(
         mixer,
         project,
         pool,
-        map.beat(time),
-        Math.min(end, map.beat(time + step)),
+        time === 0 ? start : map.beat(origin + time),
+        Math.min(end, map.beat(origin + time + step)),
         time,
         time === 0,
-        options?.fixed ? project.loopEnd : Infinity,
+        limit,
         false,
       )
     chunk(0)

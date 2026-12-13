@@ -1,3 +1,4 @@
+import { sized } from './suite/geometry'
 import type { Doc, Item } from './suite/model'
 import type { Project, Track } from './model'
 
@@ -98,6 +99,9 @@ export function layerChoices(doc: Doc, old: Item) {
     return []
   const textName = (i: Item) => (i.text?.trim().split('\n')[0] || 'Text').slice(0, 90)
   const choices = fields<Item>(current, old, visual)
+  const dimensions = choices.find((x) => x.title === 'Dimensions')
+  if (dimensions && (old.w !== current.w || old.h !== current.h))
+    dimensions.revised = { ...sized(current, old.w, old.h, false), scale: old.scale, rotation: old.rotation }
   // Follow automatically derived text labels without overwriting custom names.
   const text = choices.find((x) => x.title === 'Text')
   if (text && ['text', 'caption'].includes(current.type) && current.name === textName(current))

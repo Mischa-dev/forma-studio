@@ -28,16 +28,22 @@ async function sound(blob: Blob, label: string): Promise<Attachment> {
 }
 
 export async function excerpt(song: Project, beat: number, trackId?: string) {
-  const { loopProject } = await import('../range')
   const { engine } = await import('../audio')
   const { timing } = await import('../conductor')
   const map = timing(song)
   const end = Math.min(32768, map.advance(beat, 8))
   if (end <= beat) throw Error('Move the playhead earlier.')
-  const project = loopProject({ ...song, loopStart: beat, loopEnd: end })
-  if (trackId)
-    project.tracks = project.tracks.map((t) => ({ ...t, mute: t.id !== trackId, solo: t.id === trackId }))
-  const wav = await engine.render(project, { fixed: true, bits: 16, rate: 44100 })
+  // Keep the original clip boundaries, envelopes, warp and tempo map.
+  // Slicing first would restart an existing fade and discard its gain.
+  const tracks = song.tracks.map((t) => ({
+    ...t,
+    ...(trackId ? { mute: t.id !== trackId, solo: t.id === trackId } : {}),
+    clips: t.clips.filter((c) => c.start < end && c.start + c.duration > beat),
+  }))
+  const wav = await engine.render(
+    { ...song, tracks },
+    { audition: { from: beat, to: end }, bits: 16, rate: 44100 },
+  )
   return sound(
     wav,
     (trackId ? 'Selected track' : 'Mix') +

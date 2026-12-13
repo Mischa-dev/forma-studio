@@ -274,6 +274,51 @@ export class Session {
     await this.running
     if (this.dirty) await this.flush()
   }
+  // Restore against the exact version the user saw. Unlike ordinary editing,
+  // a conflicting restore must never rebase and retry the older values.
+  async restore(expected: Doc, next: Doc, label: string) {
+    if (next.kind !== this.kind) throw Error('Choose a version for this editor.')
+    await this.flush()
+    const changed = () => Error('The project changed. Compare the latest edits before restoring.')
+    if (
+      this.closed ||
+      this.lost ||
+      this.doc !== expected ||
+      this.dirty ||
+      this.pull ||
+      this.running ||
+      this.pendingEdit
+    )
+      throw changed()
+    const revision = this.revision
+    const operation = async () => {
+      // All sources already belong to this saved project. A restore never
+      // uploads unrelated bytes or requires an intermediate project edit.
+      const result = await save(this.id, revision, next, this.folder, this.files.imports(next.sources))
+      if (this.closed || this.lost) throw Error('Project unavailable.')
+      if (result.conflict) {
+        if (result.doc) this.rebase(result.doc, result.revision)
+        throw changed()
+      }
+      // If a local edit arrived during the request, it remains newer.
+      const applied = this.doc === expected ? next : mergeDoc(expected, this.doc, next)
+      this.edit(applied, label)
+      this.saved = next
+      this.set({ revision: result.revision, status: this.dirty ? 'Saving…' : 'Saved', error: '' })
+      this.channel?.postMessage('saved')
+    }
+    this.running = operation()
+      .catch((e) => {
+        if (e instanceof AccessLost) this.fail(e)
+        throw e
+      })
+      .finally(() => {
+        this.running = undefined
+        this.drain()
+        if (!this.closed && this.dirty) this.schedule()
+      })
+    await this.running
+  }
   async leave(url: string) {
     if (this.lost || this.closed) return
     try {

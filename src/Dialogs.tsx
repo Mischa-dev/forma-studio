@@ -242,6 +242,7 @@ function Versions({ s }: S) {
   const stale = comparison && s.project !== comparison.baseline
   async function hear(saved: boolean) {
     if (!comparison || saving || s.recording || s.current.current !== comparison.baseline) return
+    if (s.playing) s.stop(false, false)
     setSaving(true)
     listen(undefined)
     try {

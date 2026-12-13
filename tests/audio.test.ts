@@ -56,6 +56,45 @@ test(
     t.after(() => browser.close())
     const page = await browser.newPage()
     await page.goto(new URL('src/model.ts', server.resolvedUrls!.local[0]).href)
+    const audition = await page.evaluate(async () => {
+      const { excerpt } = await import('/src/sdk/capture.ts')
+      const { blank, makeTrack } = await import('/src/music.ts')
+      const { masterWav } = await import('/src/mastering.ts')
+      const project = blank()
+      project.masterMode = 'clean'
+      project.bpm = 120
+      const samples = new Float32Array(44100 * 8).map(
+        (_, i) => Math.sin((2 * Math.PI * 330 * i) / 44100) * 0.2,
+      )
+      const tone = new AudioBuffer({ sampleRate: 44100, length: samples.length, numberOfChannels: 1 })
+      tone.getChannelData(0).set(samples)
+      const blob = await masterWav(tone)
+      const audio = await new Promise((resolve) => {
+        const r = new FileReader()
+        r.onload = () => resolve(r.result)
+        r.readAsDataURL(blob)
+      })
+      const t = makeTrack('audio')
+      t.clips = [
+        { id: 'fade', name: 'Fade', audio, sourceBpm: 120, start: 4, duration: 16, fadeIn: 12, notes: [] },
+      ]
+      project.tracks = [t]
+      const whole = await excerpt(project, 4)
+      const middle = await excerpt(project, 10)
+      const empty = await excerpt(project, 24)
+      return [
+        [whole.data, 3.04, 3.28],
+        [middle.data, 0.04, 0.28],
+        [empty.data, 0.05, 1],
+      ].map(([data, a, b]) => {
+        const pcm = new Int16Array(Uint8Array.from(atob(data), (x) => x.charCodeAt(0)).buffer, 44)
+        const section = pcm.slice(Math.round(a * 88200), Math.round(b * 88200))
+        return Math.sqrt(section.reduce((sum, x) => sum + x * x, 0) / section.length)
+      })
+    })
+    assert.ok(audition[0] > 100)
+    assert.ok(Math.abs(audition[0] - audition[1]) < audition[0] * 0.05, 'A seek must retain the fade level')
+    assert.equal(audition[2], 0)
     const result = await page.evaluate(async () => {
       const { engine } = await import('/src/audio.ts')
       const { blank, makeTrack } = await import('/src/music.ts')

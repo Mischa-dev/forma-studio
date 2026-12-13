@@ -35,6 +35,32 @@ test('Only the same track can take a prior level, never edits or other settings'
   assert.deepEqual(trackChoices(p, { ...saved, instrument: 'audio' }), [])
   assert.equal(now.volume, 0.8)
 })
+test('Restoring dimensions scales the current shape instead of replacing its newer strokes', () => {
+  const path = item('draw', 'Sketch', {
+    w: 200,
+    h: 240,
+    path: [
+      { x: 30, y: 30 },
+      { x: 140, y: 190 },
+    ],
+  })
+  const original = {
+    ...path,
+    w: 100,
+    h: 120,
+    path: [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+    ],
+  }
+  const resized = layerChoices({ ...blank('photo'), items: [path] }, original).find(
+    (x) => x.title === 'Dimensions',
+  )!.revised
+  assert.deepEqual(resized.path, [
+    { x: 15, y: 15 },
+    { x: 70, y: 95 },
+  ])
+})
 test('History counts additions, property changes, removal and order independently', () => {
   const items = [item('text', 'One'), item('note', 'Two'), item('shape', 'Three')]
   assert.equal(

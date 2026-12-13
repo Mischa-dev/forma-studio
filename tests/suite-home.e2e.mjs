@@ -182,6 +182,29 @@ try {
   await other.getByRole('alert').filter({hasText:'project changed'}).waitFor()
   await btn(owner,'Show Catalog').waitFor()
   await click(other, 'Restore')
+  // A second race: change a property after the dialog was confirmed but
+  // before its save arrives at the server. Restoring must not retry.
+  const held=Promise.withResolvers(),release=Promise.withResolvers()
+  let blocked=false
+  await other.route('**/api/docs',async route=>{
+    const action=route.request().postDataJSON().action
+    if(!blocked && action==='save') {
+      blocked=true
+      held.resolve()
+      await release.promise
+    }
+    await route.continue()
+  })
+  await click(other,'Confirm restore')
+  await Promise.race([held.promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('No restore request')),5000))])
+  try {
+    await click(owner,'Hide Rule')
+    await saved(owner)
+  } finally {release.resolve()}
+  await other.getByRole('alert').filter({hasText:'project changed'}).waitFor()
+  await btn(owner,'Show Rule').waitFor()
+  await other.unroute('**/api/docs')
+  await click(other,'Restore')
   await click(other, 'Confirm restore')
   await btn(owner, 'Hide Catalog').waitFor()
   await btn(owner, 'Hide Artist').waitFor()
