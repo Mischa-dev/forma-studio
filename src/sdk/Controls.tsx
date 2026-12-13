@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Plug, AudioLines, Image } from 'lucide-react'
 import type { Channels, Attachment } from './media'
+import { pageSchema, type OutlinePage } from './pages'
 import './controls.css'
 export function Inputs({
   caps,
@@ -53,7 +54,7 @@ type Recipe<T> = {
   kind: string
   base: T
   current: () => boolean
-  outline: (v: T) => unknown
+  outline: (v: T, page: OutlinePage, at?: number) => unknown
   render: (v: T, choice: Channels, at?: number) => Promise<Attachment[]>
   draft: (v: T, actions: unknown[]) => Promise<T>
   offer: (v: T, answer: string) => void
@@ -145,7 +146,17 @@ export function Pair<T>(props: Recipe<T>) {
           return
         } else if (msg.op !== 'inspect') throw Error('Unknown action.')
         if (!props.current() || ref.current !== ws) throw Error('Project changed. Pair again.')
-        ws.send(JSON.stringify({ outline: props.outline(value), revision, media }))
+        ws.send(
+          JSON.stringify({
+            outline: props.outline(
+              value,
+              msg.op === 'inspect' ? pageSchema.parse(msg.page ?? {}) : {},
+              msg.op === 'render' ? msg.at : undefined,
+            ),
+            revision,
+            media,
+          }),
+        )
         say(
           msg.op === 'render'
             ? 'Preview sent'

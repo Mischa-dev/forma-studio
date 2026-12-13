@@ -247,15 +247,30 @@ export type VisualContext = z.infer<typeof visualContext>
 
 // No source URLs, paths, binary data, masks, thumbnails, account details,
 // project storage keys, or project notes are included in the provider request.
-export function contextFor(doc: Doc, ids: string[], time: number, includeText = false): VisualContext {
+export function contextFor(
+  doc: Doc,
+  ids: string[],
+  time: number,
+  includeText = false,
+  firstItem?: number,
+): VisualContext {
   const { kind, width, height, background, fps, bpm, master } = doc
   const timeline = kind === 'video'
   const index = new Set(ids)
   const selection = doc.items.flatMap((i, k) => (index.has(i.id) ? [k + 1] : [])).slice(0, 64)
-  const positions = Array.from(new Set([...selection, ...doc.items.map((_, k) => k + 1).reverse()])).slice(
-    0,
-    48,
-  )
+  const numbers = doc.items.map((_, k) => k + 1)
+  const visible = timeline
+    ? numbers
+        .filter((n) => {
+          const i = doc.items[n - 1]
+          return !i.hidden && i.start <= time && time < i.start + i.duration
+        })
+        .reverse()
+    : []
+  const positions =
+    firstItem !== undefined
+      ? numbers.slice(firstItem - 1, firstItem + 47)
+      : Array.from(new Set([...selection, ...visible, ...numbers.reverse()])).slice(0, 48)
   let left = 3000
   const shorten = (s: string) => s.replace(/data:[^ ]{40,}/gi, '[media]').slice(0, 80)
   const items = positions.map((n) => {

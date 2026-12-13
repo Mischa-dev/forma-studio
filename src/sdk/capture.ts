@@ -11,7 +11,20 @@ async function sound(blob: Blob, label: string): Promise<Attachment> {
     reader.onerror = () => reject(Error('Could not encode sound.'))
     reader.readAsDataURL(blob)
   })
-  return { kind: 'audio', data, label }
+  // All three renderers here use masterWav's 44-byte PCM16 header.
+  const pcm = new DataView(await blob.arrayBuffer(), 44)
+  let peak = 0,
+    sum = 0
+  for (let i = 0; i < pcm.byteLength; i += 2) {
+    const sample = pcm.getInt16(i, true) / 32768
+    peak = Math.max(peak, Math.abs(sample))
+    sum += sample * sample
+  }
+  const db = (v: number) => (20 * Math.log10(v)).toFixed(1)
+  const levels = peak
+    ? 'peak ' + db(peak) + ' dBFS · RMS ' + db(Math.sqrt((sum * 2) / pcm.byteLength)) + ' dBFS'
+    : 'digital silence'
+  return { kind: 'audio', data, label: label + ' · ' + levels }
 }
 
 export async function excerpt(song: Project, beat: number, trackId?: string) {

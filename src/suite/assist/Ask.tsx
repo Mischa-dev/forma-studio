@@ -452,7 +452,7 @@ export default function Ask({ w }: WorkProps) {
           kind={d.kind}
           base={{ doc: d, selection: [...s.ids], time, steps: [] as string[] }}
           current={() => s.doc === d}
-          outline={(v) => contextFor(v.doc, v.selection, v.time, false)}
+          outline={(v, page, at) => contextFor(v.doc, v.selection, at ?? v.time, false, page.firstItem)}
           render={(v, channels, at) => capture(w, v.doc, v.selection, at ?? v.time, channels)}
           draft={async (v, actions) => {
             const change = planChanges(v.doc, v.selection, v.time, visualPlan.parse({ answer: '', actions }))

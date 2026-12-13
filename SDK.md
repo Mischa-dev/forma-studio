@@ -90,3 +90,29 @@ Use createVisual with photo, video or board. The SDK also exports scorePlan, vis
 - [Magenta Studio](https://magenta.tensorflow.org/studio) and [Music Transformer](https://magenta.tensorflow.org/music-transformer) illustrate how continuation and recurring motifs can build on an existing phrase. [Live's clip API](https://docs.cycling74.com/apiref/lom/clip/) demonstrates fine note edits. Forma preserves untouched notes and lets the model shape the copy independently.
 - [Photoshop document scripting](https://developer.adobe.com/photoshop/uxp/2022/ps_reference/classes/document/), [OpenTimelineIO](https://opentimelineio.readthedocs.io/en/latest/tutorials/otio-timeline-structure.html) and [Remotion still rendering](https://www.remotion.dev/docs/renderer/render-still) informed the separation between editable objects and rendered evidence. A layer list can give exact coordinates. A frame shows whether the title covers a face.
 - [MCP tool results](https://modelcontextprotocol.io/specification/2025-11-25/server/tools), [OpenAI vision](https://platform.openai.com/docs/guides/images-vision), [GPT Audio](https://developers.openai.com/api/docs/models/gpt-audio), [Claude vision](https://docs.anthropic.com/en/docs/build-with-claude/vision) and [Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai) describe the media formats. A model that only received metadata should avoid claims about how something sounds or looks.
+
+## Larger projects and portable media
+
+For an ordinary inspection the visual outline prioritizes the selection, then items at the video playhead. Rendering at a different position returns an outline focused there. To read the rest in stable project order, use `studio_inspect` with `{"page":{"firstItem":49}}`. In Node use `editor.inspect('draft', {firstItem:49})`. Start at 1 and advance by 48 until you reach count. Music supports firstTrack (40 per page), firstClip (6 per track) and firstNote (180 in the selected clip). These one-based offsets leave the revision and target numbers unchanged. Audio labels include sample peak and RMS across the rendered PCM channels in dBFS. Neither value is a perceptual loudness estimate.
+
+To write another phrase on the same instrument, use `{addClip:true, track:2, bar:9, bars:2, name:'Answer', notes:[[62,0,0.5],[67,0.75,1]]}`. It appends a separate region and selects it. Overlapping regions play together. Existing clip indices, routing and inserts stay intact.
+
+To deliver layered work with media, use addMedia and packVisual. Supply accurate dimensions, MIME type and duration in seconds. The SDK stores your bytes unchanged. Unpacking remaps the media IDs as in the editor. Reuse the returned files map when repacking.
+
+```js
+import { readFile, writeFile } from 'node:fs/promises'
+import { createVisual, addMedia, item, packVisual, unpackVisual } from './sdk.mjs'
+
+const files = new Map()
+const image = new Blob([await readFile('cover.png')], {type:'image/png'})
+const {doc, source} = addMedia(createVisual('photo',1800,1800), files, image, {
+  name:'Cover', width:1800, height:1800, duration:0
+})
+doc.items.push(item('image','Artwork',{source:source.id,x:900,y:900,w:1800,h:1800}))
+const archive = await packVisual(doc,files)
+await writeFile('cover.forma.zip',new Uint8Array(await archive.arrayBuffer()))
+const reopened = await unpackVisual(archive)
+console.log(reopened.doc.items.length, reopened.files.size)
+```
+
+For video, assign each item a lane ID from doc.lanes and a start and duration. The archive includes source media. Share it only with people who should have the original assets.

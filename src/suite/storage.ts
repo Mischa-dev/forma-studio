@@ -493,7 +493,7 @@ export class Files {
   }
 }
 
-export async function archive(doc: Doc, files: Files) {
+export async function archive(doc: Doc, files: Pick<Files,'blob'>) {
   const data: Record<string, Uint8Array> = {}
   const copy = { ...doc, sources: [...doc.sources] }
   let size = 0
@@ -507,7 +507,7 @@ export async function archive(doc: Doc, files: Files) {
   data['project.json'] = strToU8(JSON.stringify(copy))
   return new Blob([zipSync(data, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
 }
-export async function unarchive(file: File, files: Files) {
+export async function unarchive(file: File, files: Pick<Files,'add'>) {
   if (file.size > 528 * 1024 * 1024) throw Error('Archive is too large.')
   let bytes = 0
   const bundle = unzipSync(new Uint8Array(await file.arrayBuffer()), {

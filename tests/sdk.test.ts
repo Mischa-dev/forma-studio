@@ -84,3 +84,37 @@ test('Provider contracts keep metadata as default and validate audio capability'
     input_audio: { format: 'wav', data },
   })
 })
+
+import { addMedia, packVisual, unpackVisual, item, contextFor } from '../src/sdk'
+test('Portable SDK keeps source bytes attached across remapped visual IDs', async () => {
+  const files = new Map<string, Blob>()
+  const { doc, source } = addMedia(
+    createVisual('photo'),
+    files,
+    new Blob(['sample'], { type: 'image/png' }),
+    { name: 'source', width: 1, height: 1, duration: 0 },
+  )
+  doc.items.push(item('image', 'sample', { source: source.id }))
+  await assert.rejects(packVisual(doc), /Missing/)
+  const copy = await unpackVisual(await packVisual(doc, files))
+  const id = copy.doc.items[0].source!
+  assert.notEqual(id, source.id)
+  assert.equal(await copy.files.get(id)?.text(), 'sample')
+})
+test('Playhead and selected items stay visible on dense timelines, explicit pages keep stable numbering', () => {
+  const d = createVisual('video')
+  d.items = Array.from({ length: 109 }, (_, i) =>
+    item('text', 'Private', { start: i, duration: 1, text: 'Private', lane: d.lanes[0].id }),
+  )
+  const outline = contextFor(d, [d.items[3].id], 1.3)
+  assert.deepEqual(
+    outline.items.slice(0, 2).map((i) => i.number),
+    [4, 2],
+  )
+  const pages = [1, 49, 97].flatMap((n) => contextFor(d, [], 0, false, n).items)
+  assert.deepEqual(
+    pages.map((i) => i.number),
+    d.items.map((_, i) => i + 1),
+  )
+  assert.ok(!JSON.stringify(pages).includes('Private'))
+})

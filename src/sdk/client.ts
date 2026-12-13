@@ -1,3 +1,4 @@
+import type { OutlinePage } from './pages'
 import type { Operation } from '../suite/assist/protocol'
 import type { ScoreAction } from './score'
 import type { Attachment } from './media'
@@ -48,7 +49,7 @@ export async function connectStudio(origin: string, code: string) {
     return receive(() => socket.send(data))
   }
   return {
-    inspect: (state: State = 'original') => call({ op: 'inspect', state }),
+    inspect: (state: State = 'original', page?: OutlinePage) => call({ op: 'inspect', state, page }),
     render: (state: State = 'original', at?: number) => call({ op: 'render', state, at }),
     draft: (revision: string, actions: ScoreAction[] | Operation[], state: State = 'original') =>
       call({ op: 'draft', revision, state, actions }),

@@ -522,7 +522,7 @@ export default function Assistant({ s }: S) {
             beat: s.beat(),
           }}
           current={() => s.project === s.current.current}
-          outline={(v) => summary(v.project, v.selection, v.beat)}
+          outline={(v, page, at) => summary(v.project, v.selection, at ?? v.beat, page)}
           render={async (v, _, at) => [await excerpt(v.project, at ?? v.beat)]}
           draft={async (v, actions) => {
             const { execute } = await import('./cloud')

@@ -8,7 +8,13 @@ import { validateProject } from './validate'
 import { fxCatalog, makeFx, type FxType } from './fx'
 import { localCommand, type AssistantReply } from './assistant'
 
-export function summary(p: Project, s: Selection, beat: number) {
+export function summary(
+  p: Project,
+  s: Selection,
+  beat: number,
+  page: import('./sdk/pages').OutlinePage = {},
+) {
+  const { firstTrack = 1, firstClip = 1, firstNote = 1 } = page
   const track = p.tracks.find((t) => t.id === s.trackId)!
   const c = track.clips.find((x) => x.id === s.clipId)
   return {
@@ -28,20 +34,27 @@ export function summary(p: Project, s: Selection, beat: number) {
     selectedTrack: p.tracks.indexOf(track) + 1,
     clip: c?.name,
     selectedClip: c ? track.clips.indexOf(c) + 1 : undefined,
+    trackCount: p.tracks.length,
+    firstTrack,
+    firstClip,
+    firstNote,
     noteCount: c?.notes.length,
     duration: c?.duration,
     notes: c?.notes
-      .slice(0, 180)
+      .slice(firstNote - 1, firstNote + 179)
       .map((n) => [n.pitch, +n.start.toFixed(3), +n.duration.toFixed(3), +n.velocity.toFixed(2)]),
-    tracks: p.tracks.slice(0, 40).map((t, i) => ({
-      number: i + 1,
+    tracks: p.tracks.slice(firstTrack - 1, firstTrack + 39).map((t, i) => ({
+      number: i + firstTrack,
       name: t.name.slice(0, 50),
       instrument: t.instrument,
       program: t.program,
       volume: t.volume,
       pan: t.pan,
       fx: t.fx?.map((x) => x.type),
-      clips: t.clips.slice(0, 6).map((c) => [c.name.slice(0, 24), c.start, c.duration]),
+      clipCount: t.clips.length,
+      clips: t.clips
+        .slice(firstClip - 1, firstClip + 5)
+        .map((c) => [c.name.slice(0, 24), c.start, c.duration]),
     })),
   }
 }
@@ -120,9 +133,13 @@ export function execute(
           return fail()
         patch.clips = t!.clips.map((c) => (c === clip ? { ...clip, notes } : c))
       } else {
-        if (!['piano', 'guitar', 'drums', 'bass', 'pad', 'pluck', 'lead'].includes(a.instrument))
+        if (
+          !a.addClip &&
+          !['piano', 'guitar', 'drums', 'bass', 'pad', 'pluck', 'lead'].includes(a.instrument)
+        )
           return fail()
-        const track = makeTrack(a.instrument as Instrument, p.tracks.length)
+        const track = a.addClip ? t : makeTrack(a.instrument as Instrument, p.tracks.length)
+        if (!track || track.instrument === 'audio') return fail()
         if (a.program !== undefined) track.program = a.program
         const grid = meter(p),
           first = (a.bar ?? 1) - 1
@@ -134,7 +151,12 @@ export function execute(
           notes,
         }
         if (notes.some((n: any) => n.start >= clip.duration)) return fail()
-        p = { ...p, tracks: [...p.tracks, { ...track, name: clip.name, clips: [clip] }] }
+        p = {
+          ...p,
+          tracks: a.addClip
+            ? p.tracks.map((x) => (x === track ? { ...x, clips: [...x.clips, clip] } : x))
+            : [...p.tracks, { ...track, name: clip.name, clips: [clip] }],
+        }
         s = { trackId: track.id, clipId: clip.id }
         continue
       }

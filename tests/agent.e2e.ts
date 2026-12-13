@@ -55,6 +55,11 @@ try {
         const info = await call('inspect', { guide: true })
         await assert.rejects(connectStudio(url, code))
         assert.ok(info.guide)
+        if (kind === 'video') {
+          const page = await call('inspect', { page: { firstItem: 2 } })
+          assert.equal(page.outline.items[0].number, 2)
+          assert.equal(page.revision, info.revision)
+        }
         const actions =
           kind === 'studio'
             ? [
@@ -71,11 +76,31 @@ try {
             actions: [{ repeat: 1, transpose: -2 }],
           })
           assert.equal(draft.outline.notes[0][0], 66)
+          draft = await call('draft', {
+            state: 'draft',
+            revision: draft.revision,
+            actions: [
+              {
+                track: draft.outline.selectedTrack,
+                addClip: true,
+                bar: 9,
+                bars: 1,
+                notes: [
+                  [74, 0, 1],
+                  [72, 1, 1],
+                ],
+              },
+            ],
+          })
+          const paged = await call('inspect', { state: 'draft', page: { firstNote: 2, firstClip: 3 } })
+          assert.equal(paged.outline.notes[0][0], 72)
+          assert.equal(paged.outline.selectedClip, 3)
         }
         const { parts } = await call('render', { state: 'draft', at: 0 })
         if (kind !== 'studio') assert.ok(parts.find((i: any) => i.type === 'image').data.startsWith('/9j'))
         if (kind !== 'board') {
           const wav = Buffer.from(parts.find((i: any) => i.type === 'audio').data, 'base64')
+          assert.ok(parts.some((p) => p.text?.includes('dBFS')))
           assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
           assert.ok(wav.subarray(128).some((n) => n > 30 && n < 200))
         }
