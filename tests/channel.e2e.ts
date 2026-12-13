@@ -59,6 +59,18 @@ try {
   await page.getByPlaceholder('Version name').fill('Drum comparison')
   await click('Save version')
   await click('Recover part')
+  for (const [button, label] of [
+    ['Hear current mix', 'Current'],
+    ['Hear saved mix', 'Saved'],
+  ]) {
+    await click(button)
+    await page.locator('.recover-track small', { hasText: label + ' · Mix from beat' }).waitFor()
+    assert.ok(
+      await page
+        .locator('.recover-track audio')
+        .evaluate((audio: HTMLAudioElement) => audio.src.length > 200000),
+    )
+  }
   await page.getByLabel('Version region').selectOption({ index: 1 })
   await click('Copy as muted track')
   await page

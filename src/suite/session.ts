@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { Presence } from './Presence'
-import { home } from '../home'
+import { home, localKey } from '../home'
+import { readPrefs } from '../keymap'
 import { mergeDoc } from './merge'
 import { type Doc, type Item, type Kind, nano, projectURL, errorText } from './model'
-import { Files, AccessLost, load, save } from './storage'
+import { Files, AccessLost, load, save, automaticVersion } from './storage'
 
 export type Edit = Doc | ((d: Doc) => Doc)
 type History = { doc: Doc; label: string }
@@ -29,6 +30,7 @@ export class Session {
   private modified = 0
   private saved: Doc
   private timer = 0
+  private checkpointTimer = 0
   private toast = 0
   private running?: Promise<void>
   private closed = false
@@ -315,7 +317,27 @@ export class Session {
       this.channel = new BroadcastChannel('forma-updates-' + this.id)
       this.channel.onmessage = this.requestPull
     }
-    if (!home.hosted) return
+    if (!home.hosted) {
+      let started = Date.now(),
+        checkpointed = 0
+      // An automatic version is optional. Its failure (for example quota)
+      // must never abort a local autosave or replace a named checkpoint.
+      this.checkpointTimer = window.setInterval(() => {
+        if (this.closed || this.dirty || this.running || checkpointed === this.revision) return
+        const interval = readPrefs('forma:preferences:v1:' + localKey()).checkpoint * 60000
+        const now = Date.now()
+        if (started > now || !interval) started = now
+        if (!interval || now - started < interval) return
+        started = now
+        const revision = this.revision
+        void automaticVersion(this.id, revision, interval)
+          .then((saved) => {
+            if (saved) checkpointed = revision
+          })
+          .catch(() => this.tell('Automatic checkpoint failed. Check browser storage.'))
+      }, 60000)
+      return
+    }
     const connect = () => {
       if (this.closed) return
       const socket = new WebSocket(
@@ -350,6 +372,7 @@ export class Session {
   }
   dispose() {
     this.closed = true
+    clearInterval(this.checkpointTimer)
     clearTimeout(this.timer)
     clearTimeout(this.toast)
     clearTimeout(this.restart)
