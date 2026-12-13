@@ -3,6 +3,7 @@ import { preview as wavePreview } from './orbit/tables'
 import { useState, lazy, Suspense } from 'react'
 import {
   Music2,
+  Drum,
   Grid2x2,
   Orbit,
   ChevronLeft,
@@ -455,6 +456,9 @@ function AudioEditor({ s }: S) {
           </Btn>
           <Btn label="Play as instrument" icon={Piano} onClick={() => s.sampleClip()}>
             Sampler
+          </Btn>
+          <Btn label="Hits to MIDI" icon={Drum} disabled={s.recording} onClick={() => s.show('drumHits')}>
+            Hits to MIDI
           </Btn>
           <Btn
             label="Reverse audio"

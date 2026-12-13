@@ -15,6 +15,7 @@ const Orbit = lazy(() => import('./orbit/Editor'))
 const MusicReview = lazy(() => import('./review/Music'))
 const TrackImport = lazy(() => import('./TrackImport'))
 const MusicRepair = lazy(() => import('./repair/Bridge').then((m) => ({ default: m.MusicRepair })))
+const HitDialog = lazy(() => import('./HitDialog'))
 const Release = lazy(() => import('./release/Release'))
 const MusicBridge = lazy(() => import('./MusicBridge'))
 const MidiPanel = lazy(() => import('./MidiPanel'))
@@ -117,6 +118,8 @@ export default function Music() {
             <TrackImport s={s} />
           ) : s.dialog === 'repair' ? (
             <MusicRepair s={s} />
+          ) : s.dialog === 'drumHits' ? (
+            <HitDialog s={s} />
           ) : s.dialog === 'release' ? (
             <Release
               current={{

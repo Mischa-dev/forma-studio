@@ -10,6 +10,8 @@ export interface Rhythm {
   bpm?: number
   confidence: number
   hits: number[]
+  attacks: { seconds: number; level: number }[]
+  clipped: boolean
   peak: number
 }
 
@@ -168,6 +170,8 @@ export function analyzeRhythm(channels: Float32Array[], rate: number, preferred?
   }
   ranked.sort((a, b) => smoothed[b] - smoothed[a])
   const hits: number[] = []
+  const attacks: Rhythm['attacks'] = []
+  let clipped = false
   const used = new Uint8Array(count)
   const onset = new Float32Array(count)
   for (const i of ranked) {
@@ -175,12 +179,22 @@ export function analyzeRhythm(channels: Float32Array[], rate: number, preferred?
     used.fill(1, Math.max(0, i - 12), i + 13)
     let attack = i
     while (attack > 0 && i - attack < 4 && novelty[attack - 1] > 0.07 * smoothed[i]) attack--
+    // Timing pins deliberately skip both edges. A drum part needs the
+    // downbeat too. Capture source seconds and local amplitude separately.
+    if (attacks.length < 512) {
+      const begin = attack * hop
+      const stop = Math.min(length, begin + Math.round(rate * 0.025))
+      let level = 0
+      for (const signal of channels)
+        for (let k = begin; k < stop; k++) level = Math.max(level, Math.abs(signal[k]))
+      if (level > 0) attacks.push({ seconds: begin / rate, level: level / peak })
+    } else clipped = true
     const at = (attack * hop) / length
     if (at > 0.001 && at < 0.999 && hits.length < 512) hits.push(at)
     for (let j = Math.max(0, attack - 5); j <= Math.min(count - 1, attack + 5); j++)
       onset[j] += Math.sqrt(smoothed[i]) * Math.exp(-0.5 * ((j - attack) / 2) ** 2)
   }
-  const uncertain = { hits, peak, confidence: 0 }
+  const uncertain = { hits, peak, attacks, clipped, confidence: 0 }
   if (hits.length < 2 || length < rate * 1.2) return uncertain
   // Evaluate offset-normalized autocorrelation. Reward repeated beats while
   // retaining a weak preference for the conventional quarter-note octave.
@@ -227,5 +241,5 @@ export function analyzeRhythm(channels: Float32Array[], rate: number, preferred?
   const offset = clamp((a - c) / 2 / (a + c - 2 * b || 1), -0.5, 0.5)
   const raw = (60 * hz) / (best + offset)
   const bpm = Math.abs(raw - Math.round(raw)) < 0.24 ? Math.round(raw) : Math.round(raw * 10) / 10
-  return { hits, peak, bpm, confidence: Math.min(1, correlations[best]) }
+  return { ...uncertain, bpm, confidence: Math.min(1, correlations[best]) }
 }
