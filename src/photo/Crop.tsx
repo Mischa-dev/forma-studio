@@ -1,4 +1,5 @@
-import { Check, X } from 'lucide-react'
+import { useRef, useLayoutEffect } from 'react'
+import { Check, Scissors, X } from 'lucide-react'
 import { type Box, type View, area } from '../suite/geometry'
 import { type Doc, clamp, type Point } from '../suite/model'
 import { type StagePoint, type Gesture } from '../suite/Stage'
@@ -108,25 +109,36 @@ export function CropOptions({
   value,
   set,
   box,
+  trim,
+  preview,
   apply,
   exit,
 }: {
   value: Ratio
   set: (k: Ratio) => void
   box: Box
+  trim: () => void
+  preview?: Box
   apply: () => void
   exit: () => void
 }) {
+  const confirm = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (preview) confirm.current?.focus()
+  }, [preview])
   return (
     <>
-      <Select label="Ratio" value={value} values={Object.keys(ratios) as Ratio[]} set={set} />
+      <IconButton cls="s-trim" label="Trim transparent edges" icon={Scissors} run={trim}>
+        Trim
+      </IconButton>
       <small>
         {Math.round(box.w)} × {Math.round(box.h)}
       </small>
       <IconButton label="Cancel crop" icon={X} run={exit} />
-      <button className="s-action" onClick={apply}>
+      <button ref={confirm} className="s-action" onClick={apply}>
         <Check size={15} /> Crop
       </button>
+      <Select label="Ratio" value={value} values={Object.keys(ratios) as Ratio[]} set={set} />
     </>
   )
 }

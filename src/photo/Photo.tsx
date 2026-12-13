@@ -83,6 +83,7 @@ import {
 import { Scopes } from '../suite/ColorTools'
 import { ImageOutput } from '../suite/ImageOutput'
 import { Layers } from '../suite/Layers'
+import { visibleBounds } from './trim'
 import { startCrop, CropOptions, cropOverlay, changeCrop, type Ratio } from './Crop'
 import { addPictures, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
 
@@ -150,6 +151,7 @@ export default function Photo({ w }: WorkProps) {
     [remove, cut] = useState(false)
   const [compare, original] = useState(false),
     [keying, key] = useState(false)
+  const [trimmed, trimFrom] = useState<{ doc: typeof d; edges: Box }>()
   const [crop, box] = useState<Box>(() => startCrop(d)),
     [ratio, aspect] = useState<Ratio>('Free')
   const [success, refresh] = useReducer((n) => n + 1, 0)
@@ -258,6 +260,7 @@ export default function Photo({ w }: WorkProps) {
     ctx.restore()
   }
   function select(t: Tool) {
+    trimFrom(undefined)
     if (t === 'crop') {
       box(startCrop(d))
       aspect('Free')
@@ -332,7 +335,26 @@ export default function Photo({ w }: WorkProps) {
     )
     select('move')
   }
+  function trim() {
+    void s.task('Finding visible pixels…', async () => {
+      await w.media.ready(d)
+      if (d !== w.d) throw Error('The image changed. Try Trim again.')
+      const image = w.paint.render(d)
+      const ctx = draw(image)
+      const edges = visibleBounds(d.width, d.height, (y, n) => ctx.getImageData(0, y, d.width, n).data)
+      if (!edges) throw Error('Show a layer with visible pixels before trimming.')
+      if (edges.w === d.width && edges.h === d.height) throw Error('There are no transparent edges to trim.')
+      select('crop')
+      trimFrom({ doc: d, edges })
+      box(edges)
+      v.show()
+    })
+  }
   function applyCrop() {
+    if (trimmed && trimmed.doc !== w.d) {
+      s.tell('The image changed. Try Trim again.')
+      return
+    }
     try {
       s.edit(cropDoc(d, crop), 'Crop canvas')
       select('move')
@@ -537,6 +559,11 @@ export default function Photo({ w }: WorkProps) {
     { name: 'Rotate canvas left', icon: RotateCcw, run: () => s.edit(rotateDoc(d, true), 'Rotate canvas') },
     { name: 'Rotate canvas right', icon: RotateCw, run: () => s.edit(rotateDoc(d), 'Rotate canvas') },
     {
+      name: 'Trim transparent edges',
+      icon: Crop,
+      run: trim,
+    },
+    {
       name: 'Fit canvas to layers',
       icon: Frame,
       disabled: !d.items.length,
@@ -719,7 +746,7 @@ export default function Photo({ w }: WorkProps) {
         </Suspense>
       )}
       <div className="s-context">
-        <div className="s-context-scroll">
+        <div className={cx('s-context-scroll', tool === 'crop' && 'photo-crop')}>
           <span className="s-tool-name">{info[1]}</span>
           <i />
           {tool === 'pixels' || tool === 'heal' ? (
@@ -728,10 +755,13 @@ export default function Photo({ w }: WorkProps) {
             <CropOptions
               value={ratio}
               set={(k) => {
+                trimFrom(undefined)
                 aspect(k)
                 box(startCrop(d, k))
               }}
               box={crop}
+              trim={trim}
+              preview={trimmed?.doc === d ? trimmed.edges : undefined}
               apply={applyCrop}
               exit={() => select('move')}
             />
