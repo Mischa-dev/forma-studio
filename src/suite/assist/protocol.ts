@@ -3,6 +3,7 @@ import { due, priority, stages } from '../../board/planner/schema'
 import { presets } from '../../video/animation/keys'
 import {
   artboardSchema,
+  fonts,
   kinds,
   itemSchema,
   gradeSchema,
@@ -129,6 +130,7 @@ export const action = z.discriminatedUnion('op', [
   artboardSchema.omit({ id: true }).extend({ op: z.literal('artboard') }),
   z.strictObject({
     op: z.literal('asset'),
+    font: z.enum(fonts).optional(),
     id: name,
     title: name.optional(),
     subtitle: name.optional(),

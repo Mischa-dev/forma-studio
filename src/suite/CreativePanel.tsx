@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { assets, placeAsset } from './creative'
 import { snapshot } from '../sdk/capture'
-import { docSchema, errorText } from './model'
+import { docSchema, errorText, fonts } from './model'
 import type { WorkProps } from './workbench'
 import './creative.css'
 
-export default function Creative({ w }: WorkProps) {
+export default function Creative({ w, shelfQuery }: WorkProps & { shelfQuery?: string }) {
   const doc = w.d
   const all = assets.filter((a) => !a.only || a.only === doc.kind)
-  const [query, setQuery] = useState(''),
+  const [localQuery, setQuery] = useState(''),
     [id, choose] = useState(doc.kind === 'board' ? 'brief' : doc.kind === 'video' ? 'slate' : 'helix')
   const [title, setTitle] = useState(''),
     [subtitle, setSub] = useState(''),
@@ -16,16 +16,28 @@ export default function Creative({ w }: WorkProps) {
   const [color, setColor] = useState('#d4fc64'),
     [image, show] = useState(''),
     [error, warn] = useState('')
+  const [font, setFont] = useState<(typeof fonts)[number] | undefined>()
+  const query = shelfQuery ?? localQuery
   const list = all.filter((a) =>
     query
       .toLowerCase()
       .split(/\s+/)
-      .every((term) => Object.values(a).join(' ').toLowerCase().includes(term)),
+      .every((term) =>
+        [...Object.values(a), ...(a.category === 'Type' ? fonts : [])].join(' ').toLowerCase().includes(term),
+      ),
   )
   const active = list.find((a) => a.id === id) || list[0]
   const key = active?.id,
     time = w.tools?.time?.() ?? 0
-  const make = () => placeAsset(doc, time, { id: key, title, subtitle, color, tempo })
+  const make = () =>
+    placeAsset(doc, time, {
+      id: key,
+      title,
+      subtitle,
+      color,
+      tempo,
+      font: active?.category === 'Type' ? font : undefined,
+    })
   useEffect(() => {
     let current = true
     show('')
@@ -44,7 +56,7 @@ export default function Creative({ w }: WorkProps) {
       current = false
       clearTimeout(timer)
     }
-  }, [key, title, subtitle, color, tempo, doc, time])
+  }, [key, title, subtitle, color, tempo, doc, time, font])
   function apply() {
     try {
       const result = make()
@@ -61,13 +73,15 @@ export default function Creative({ w }: WorkProps) {
   }
   return (
     <div className="cr-pane">
-      <input
-        type="search"
-        aria-label="Find creative assets"
-        value={query}
-        placeholder="Search artwork, type and presets…"
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      {shelfQuery === undefined && (
+        <input
+          type="search"
+          aria-label="Find creative assets"
+          value={query}
+          placeholder="Search artwork, type and presets…"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
       <div className="cr-grid">
         <div className="cr-list">
           {list.map((a) => (
@@ -116,6 +130,24 @@ export default function Creative({ w }: WorkProps) {
                     onChange={(e) => setSub(e.target.value)}
                   />
                 </>
+              )}
+              {active.category === 'Type' && (
+                <label>
+                  Title typeface
+                  <select
+                    aria-label="Title typeface"
+                    value={font || ''}
+                    onChange={(e) => setFont(fonts.find((name) => name === e.target.value))}
+                  >
+                    <option value="">Use preset</option>
+                    {fonts.map((name, i) => (
+                      <option key={name} value={name}>
+                        {name}
+                        {i < 5 ? ' · bundled' : ' · device'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
               {key === 'arrangement' && (
                 <label>

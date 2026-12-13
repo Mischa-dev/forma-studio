@@ -57,6 +57,12 @@ See [Forma agent skill](skills/forma/SKILL.md) for an agent workflow. No pairing
 - **Visual projects** support `{op:'asset',id:'signal',title:'Frost'}`. Search the visual library for exact IDs and supported editors. Photo supports `{op:'artboard',name:'Cover',x:0,y:0,w:1200,h:1200}` with top-left coordinates. Video supports `{op:'range',mode:'Extract',from:1,to:2}` across unlocked lanes, with Keep, Repeat and Lift also available. Boards supports brief, arrangement and review layouts.
 - **Review** an approved track or item alone with `editor.render('draft',0,2)` or MCP isolate set to 2. Audio and image access remain opt-in. Save a draft with `editor.variants('save','A',draft.revision)`. Restore using `editor.variants('restore','A',latest.revision)` before offering the new revision. In the UI, Keep option allows switching between private alternatives while reviewing. These slots expire with the panel or project revision.
 
+## Shared catalog
+
+In any editor open **Media shelf**. Expand **Browse sounds & patches** in Music or **Browse artwork & type** in the visual editors. The search box filters both the current shelf and that editor’s native catalog. Local Orbit patches stay in that browser until you add an independent copy to a song. Audition before adding a track. Pick a typeface for an editable title rather than flattening its preview. Device fonts may vary; the first five families are bundled.
+
+For SDK searchLibrary or paired studio_library, kind **all** pages over built-ins, not private files. **font** lists the exact IDs accepted by the asset action (for example `{op:"asset",id:"signal",title:"Daybreak",font:"Bodoni Moda Variable"}`). **audioLoop** is a recorded loop, not a MIDI soundId (add a new track with paired action `{audioLoop:id,bar:1,sync:true}`); sample and audioLoop results include source terms. The installed SDK defaults to its offline bank; pass a Sound array as argument four for other installed catalogs. **project** returns track, clip or visible layer numbers from the paired original only; pass a native song or visual document as argument five offline. Use inspection for draft positions. No account-wide listing, private patch bank, file data or text contents are returned. Share new media deliberately through the editor.
+
 ## Node SDK
 
 Use the included sdk.mjs or import src/sdk/index.ts from TypeScript. This example expects a selected MIDI clip and permission to hear the mix. The server URL and private code come from the environment.

@@ -107,6 +107,7 @@ export function execute(
     return fail()
   }
   for (const a of checked.data.actions as any[]) {
+    if (a.audioLoop) throw Error('Recorded loops require the paired editor and its installed audio bank.')
     if (a.command) {
       const r = localCommand(a.command, p, s, beat)
       if (!r?.project) return fail()

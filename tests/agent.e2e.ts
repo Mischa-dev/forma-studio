@@ -66,6 +66,19 @@ try {
         assert.deepEqual(operations.operations, ['score.synth'])
         assert.ok(JSON.stringify(await call('reference', { operation: 'score.synth' })).includes('harmonics'))
         assert.ok((await call('library', { kind: 'visual', query: 'helix' })).total)
+        assert.ok(
+          (await call('library', { kind: 'all', query: 'Twill' })).items.some(
+            (x: any) => x.kind === 'visual' && x.id === 'twill',
+          ),
+        )
+        assert.equal(
+          (await call('library', { kind: 'font', query: 'Bodoni' })).items[0].id,
+          'Bodoni Moda Variable',
+        )
+        const scoped = await call('library', { kind: 'project' })
+        assert.ok(!JSON.stringify(scoped).includes('data:'))
+        if (kind === 'studio') assert.ok(scoped.items.some((x: any) => x.track === 1))
+        assert.ok((await call('library', { kind: 'audioLoop', query: 'Arovane' })).items[0].credit)
         if (kind === 'photo') {
           const schema = await call('reference', { operation: 'add' })
           assert.ok(JSON.stringify(schema).includes('contours'))
@@ -157,6 +170,16 @@ try {
           assert.ok(draft.outline.masterInserts.length > 1)
           assert.equal(draft.outline.inserts[0].mix, 0.3)
           assert.equal(draft.outline.inserts[1].bypass, true)
+          const loop = (await call('library', { kind: 'audioLoop', query: 'Arovane' })).items[0]
+          const trackCount = draft.outline.tracks.length
+          draft = await call('draft', {
+            state: 'draft',
+            revision: draft.revision,
+            actions: [{ audioLoop: loop.id, bar: 1 }],
+          })
+          assert.equal(draft.outline.tracks.length, trackCount + 1)
+          assert.equal(draft.outline.tracks.at(-1).instrument, 'audio')
+          assert.equal(draft.outline.tracks.at(-1).clips[0][1], 0)
         }
         const saved = await call('variants', { action: 'save', name: 'Mix A', revision: draft.revision })
         assert.deepEqual(saved.variants, ['Mix A'])

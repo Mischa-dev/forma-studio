@@ -12,13 +12,28 @@ import { searchLibrary } from './library'
 export async function perform(...args: Parameters<typeof execute>): Promise<AssistantReply> {
   const [plan, project, selection, beat, source] = args
   const checked = scorePlan.parse(plan)
-  if (!checked.actions.some((a) => 'kit' in a || 'sampleId' in a || 'sampleInstrument' in a))
+  if (
+    !checked.actions.some((a) => 'audioLoop' in a || 'kit' in a || 'sampleId' in a || 'sampleInstrument' in a)
+  )
     return execute(...args)
   const { buildKit, padSample, categories } = await import('../kits')
   let p = project,
     s = selection
   for (const a of checked.actions) {
-    if ('sampleInstrument' in a) {
+    if ('audioLoop' in a) {
+      const sound = (await getSounds()).find((x) => x.kind === 'loop' && x.id === a.audioLoop)
+      if (!sound) throw Error('Choose a recorded loop ID from the audioLoop catalog.')
+      const { buildTrack, sampleEntry } = await import('../browse')
+      const { meter } = await import('../conductor')
+      const track = await buildTrack(
+        sampleEntry(sound),
+        p,
+        a.bar ? meter(p).start(a.bar - 1) : beat,
+        a.sync ?? true,
+      )
+      p = { ...p, tracks: [...p.tracks, track] }
+      s = { trackId: track.id, clipId: track.clips[0].id }
+    } else if ('sampleInstrument' in a) {
       const t = a.track ? p.tracks[a.track - 1] : p.tracks.find((x) => x.id === s.trackId)
       const sound = (await getSounds()).find((x) => x.id === a.sampleInstrument.id && x.kind === 'sample')
       if (!sound || !t) throw Error('Choose a MIDI track and a one-shot from the sample catalog.')

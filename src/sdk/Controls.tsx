@@ -53,6 +53,7 @@ export function Inputs({
 type Recipe<T> = {
   kind: string
   base: T
+  catalog: (v: T) => import('../model').Project | import('../suite/model').Doc
   current: () => boolean
   outline: (v: T, page: OutlinePage, at?: number) => unknown
   render: (v: T, choice: Channels, at?: number, isolate?: number) => Promise<Attachment[]>
@@ -125,8 +126,16 @@ export function Pair<T>(props: Recipe<T>) {
         let media: Attachment[] | undefined
         if (msg.op === 'library') {
           const { searchLibrary } = await import('./library')
-          const bank = msg.kind === 'sample' ? await (await import('../soundSources')).getSounds() : undefined
-          const library = searchLibrary(msg.kind, msg.query, msg.offset, bank)
+          const bank = ['sample', 'audioLoop', 'all'].includes(msg.kind)
+            ? await (await import('../soundSources')).getSounds()
+            : undefined
+          const library = searchLibrary(
+            msg.kind,
+            msg.query,
+            msg.offset,
+            bank,
+            msg.kind === 'project' ? props.catalog(value) : undefined,
+          )
           if (!props.current() || ref.current !== ws) throw Error('Project changed. Pair again.')
           ws.send(JSON.stringify({ library, revision }))
           return
