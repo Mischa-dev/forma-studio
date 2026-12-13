@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { available, current, plan, prepare, removePack } from './offline'
+import { available, current, plan, prepare, removePack, inspectInstallation } from './offline'
 import { home } from './home'
 import './offline.css'
 function mb(size: number) {
@@ -19,7 +19,7 @@ function Installer() {
   const abort = useRef<AbortController | null>(null)
   const offline = document.documentElement.dataset.formaOffline === 'true'
   useEffect(() => {
-    void current()
+    void inspectInstallation()
       .then(show)
       .catch(() => tell('Storage unavailable in this browser.'))
     return () => abort.current?.abort()

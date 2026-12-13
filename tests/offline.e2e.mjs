@@ -50,6 +50,16 @@ try {
   await start()
   await open()
   await page.goto(url)
+  await page.locator('.local-offline summary').waitFor()
+  const interrupted = await page.evaluate(async () => {
+    const name = 'forma-static-' + crypto.randomUUID()
+    const orphan = await caches.open(name)
+    await orphan.put('/logo.svg', new Response('partial'))
+    return name
+  })
+  await page.reload()
+  await page.waitForFunction(async (name) => !(await caches.has(name)), interrupted)
+  console.log('PASS reclaimed interrupted staging files before retry')
   await page.locator('.local-offline summary').click()
   await click('Check download size')
   const install = page.getByRole('button', { name: /Download for offline use/ })
@@ -90,6 +100,17 @@ try {
   console.log(
     'PASS complete offline pack, ' + result[2] + ' public assets, no API or query data, standalone manifest',
   )
+  const abandoned = await page.evaluate(async () => {
+    const name = 'forma-static-' + crypto.randomUUID()
+    await caches.open(name)
+    return name
+  })
+  await page.reload()
+  await page.waitForFunction(async (name) => !(await caches.has(name)), abandoned)
+  await page
+    .getByText(/Offline studio · .* MiB/)
+    .first()
+    .waitFor()
   await ctx.close()
   await stop()
   await open()

@@ -99,9 +99,27 @@ async function clearPacks(keep?: string) {
   await Promise.all(names.filter((n) => cacheName.test(n) && n !== keep).map((n) => caches.delete(n)))
 }
 
+// A tab may close without reaching prepare()'s catch. Reclaim only
+// orphan staging packs, under the same cross-tab lock as install/remove.
+// A valid active pointer remains authoritative even if account mode changed.
+async function reclaim() {
+  if (!(await caches.keys()).some((n) => cacheName.test(n))) return
+  const state = await caches.open(namespace)
+  const active = await (await state.match(marker))?.text()
+  if (active && !cacheName.test(active)) throw Error('Offline pack metadata is unavailable.')
+  await clearPacks(active)
+}
+export const inspectInstallation = () =>
+  exclusive(async () => {
+    await reclaim()
+    return current()
+  })
+
 export const prepare = (pack: Pack, signal: AbortSignal, progress: (done: number) => void) =>
   exclusive(async () => {
     await localOnly(signal)
+    await reclaim()
+    signal.throwIfAborted()
     const space = await navigator.storage?.estimate()
     if (space?.quota && space.quota - (space.usage ?? 0) < pack.bytes)
       throw Error('Not enough storage for another copy. Your current pack is unchanged.')
