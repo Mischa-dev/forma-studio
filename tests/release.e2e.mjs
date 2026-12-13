@@ -20,6 +20,7 @@ await runHosted(
     await folderBar.click()
     await click(a, 'Folder access')
     await click(a, 'Share with luna')
+    await click(a,'Confirm folder access')
     await text(a, 'Shared with luna').waitFor()
     await click(a, 'Close')
     const folder = (await library(a)).folders[0].id
