@@ -214,6 +214,7 @@ function Transfer({ s, source }: S & { source: Source }) {
     const set = new Set(
       result.tracks.flatMap((t) => [
         t.sampler?.audio,
+        ...(t.zones || []).map((z) => z.sample.audio),
         ...(t.pads || []).map((p) => p.sample?.audio),
         ...t.clips.map((c) => c.audio),
       ]),

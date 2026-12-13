@@ -1,4 +1,5 @@
-import { useMemo, useRef, type PointerEvent } from 'react'
+import PerformanceRack from './PerformanceRack'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import { FlipHorizontal, ScanLine, RotateCcw, Slice, Play, ListMusic } from 'lucide-react'
 import { type S, Btn } from './ui'
 import { type SampleSettings, clamp, noteName } from './model'
@@ -15,6 +16,7 @@ const modes = [
   ['slice', 'Slice', 'Trigger a different slice on each key'],
 ] as const
 export default function Sampler({ s }: S) {
+  const [rack, setRack] = useState(false)
   const t = s.track,
     source = t.sampler!,
     m = t.mapping || defaultMap()
@@ -89,9 +91,13 @@ export default function Sampler({ s }: S) {
   }
   return (
     <div className="sampler-rack">
+      {rack && <PerformanceRack s={s} close={() => setRack(false)} />}
       <div className="sm-controls">
         <div className="sm-row">
           <strong title={source.name}>{source.name}</strong>
+          <button aria-label="Sample zones and MIDI FX" onClick={() => setRack(true)}>
+            Zones
+          </button>
           {slice && (
             <Btn
               cls="sm-sequence"

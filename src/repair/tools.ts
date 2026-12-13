@@ -48,6 +48,14 @@ export const controls: Record<Process, { note: string; amount?: Param; sensitivi
     note: 'From the current level to silence. Use 1 for a linear curve.',
     amount: ['Curve', 0.1, 4, 1, '×'],
   },
+  Tonal: {
+    note: 'Keep sustained sounds in the selected time range. Difference previews the attacks. This local spectral split does not identify individual voices.',
+    amount: ['Strength', 0, 100, 100, '%'],
+  },
+  Transients: {
+    note: 'Keep short attacks, such as percussion. Difference previews the sustained part. Export both at 100% from the same unedited range for a complementary pair.',
+    amount: ['Strength', 0, 100, 100, '%'],
+  },
   Invert: { note: 'Flip the polarity of the selected channels. Useful for phase alignment.' },
 }
 export const labels: Record<Process, string> = {
@@ -63,6 +71,8 @@ export const labels: Record<Process, string> = {
   'Fade in': 'Fade in',
   'Fade out': 'Fade out',
   Invert: 'Invert polarity',
+  Tonal: 'Separate · sustained',
+  Transients: 'Separate · attacks',
 }
 export function processPreset(
   kind: Process,
@@ -82,7 +92,7 @@ export function processPreset(
     channel,
     amount: config.amount?.[3] || 0,
     sensitivity: config.sensitivity?.[3] || 0,
-    edge: ['Fade in', 'Fade out'].includes(kind) ? 0 : 8,
+    edge: ['Fade in', 'Fade out', 'Tonal', 'Transients'].includes(kind) ? 0 : 8,
     low,
     high,
     profile: kind === 'Denoise' ? print : undefined,

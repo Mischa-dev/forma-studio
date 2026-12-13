@@ -51,3 +51,14 @@ Run `npm test` for the normal test suite. To exercise all 128 programs in a real
 ```sh
 FULL_GM_TEST=1 node_modules/.bin/tsx --test tests/instruments.test.ts
 ```
+
+## Performance rack: play a soft and a hard sample
+
+Select a MIDI track and open **Performance rack · MIDI FX** from the instrument menu. On a pitched sampler you can also open **Sample zones and MIDI FX** from the sampler controls. Start with a quiet base sound. Add a louder recording as a zone, set its root note, and leave its minimum velocity at 80. Audition the same key at 60 and 100: the base should sound first, then the new recording. Use a second zone with a different articulation name and change **Playing** to switch techniques across the track.
+
+- The first zone matching articulation, key and velocity wins. Reorder overlapping zones with Earlier and Later. The base covers gaps. The root and level are per zone; trim, loop, reverse and the playback mode come from the sampler. Slice mode bypasses the whole rack to preserve the pad layout.
+- Import up to 32 zones, at most 30 seconds each and 120 seconds of zone audio in total. Project recordings use their original source. Include only samples you can share with the project members. Audition and file selection are private until Apply. A single Undo removes the edit.
+- MIDI FX filter incoming keys, transpose up to three octaves, then reshape velocity before sample selection. Region gain still affects volume, not which layer is triggered. A velocity curve above 1 softens the touch; the floor and ceiling bound positive strikes. Use **Bypass MIDI FX** to compare. Notes outside the range are silent, not deleted.
+- Normal MIDI export keeps the original notes. Export the processed part from the rack for another sequencer. MIDI carries the note changes, not the samples, insert effects or articulation bank. Use a WAV or stem for the sound, and a project file for continuing edits.
+
+The automated audio check plays generated 220 Hz and 440 Hz sources from the same key with different velocities. It compares scheduled voices with decoded WAV and stem PCM in Chromium. This checks the signal path, not physical MIDI latency, speakers or a particular browser's codec support.

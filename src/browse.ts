@@ -254,6 +254,8 @@ export async function insert(
         clips,
         program: track.program,
         sampler: undefined,
+        zones: undefined,
+        articulation: undefined,
         pads: undefined,
         kitName: undefined,
         mapping: undefined,

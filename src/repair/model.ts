@@ -12,6 +12,8 @@ export const processes = [
   'Fade in',
   'Fade out',
   'Invert',
+  'Tonal',
+  'Transients',
 ] as const
 export const channels = ['Stereo', 'Left', 'Right', 'Mid', 'Side'] as const
 export type Channel = (typeof channels)[number]

@@ -1,0 +1,124 @@
+.pm-wrap,
+.pm-edit,
+.pm-list,
+.pm-note,
+.pm-wrap label {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.pm-wrap {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pm-wrap small {
+  font-size: 12px;
+  color: #b4b9c0;
+  overflow-wrap: anywhere;
+}
+.pm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pm-row > .grow {
+  flex: 1 1 130px;
+  overflow-wrap: anywhere;
+}
+.pm-wrap label {
+  gap: 4px;
+  font-size: 12px;
+}
+.pm-wrap button,
+.pm-wrap input,
+.pm-wrap select,
+.pm-wrap .pm-upload {
+  padding: 7px 9px;
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 6px;
+  background: #16181d;
+  color: inherit;
+  border: 1px solid #ffffff23;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pm-wrap button:hover:not(:disabled),
+.pm-wrap button[aria-pressed='true'],
+.pm-wrap .pm-upload:hover,
+.pm-wrap .pm-upload:focus-within {
+  border-color: var(--accent, #c3f569);
+  color: var(--accent, #c3f569);
+}
+.pm-wrap button.s-action {
+  background: var(--accent, #c3f569);
+  color: #111;
+}
+.pm-wrap button.s-action:hover:not(:disabled) {
+  color: #111;
+}
+.pm-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+}
+.pm-list {
+  overflow: auto;
+  max-height: 214px;
+  align-content: start;
+  gap: 4px;
+}
+.pm-wrap .pm-list button {
+  min-height: 56px;
+  height: auto;
+  text-align: left;
+  display: grid;
+  gap: 3px;
+}
+.pm-upload {
+  cursor: pointer;
+  position: relative;
+}
+.pm-upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.pm-zones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  gap: 12px;
+}
+.pm-note,
+.pm-edit {
+  background: #ffffff08;
+  padding: 12px;
+  border-radius: 8px;
+}
+.pm-note label {
+  width: 86px;
+}
+.pm-wrap [role='alert'] {
+  color: #ffab92;
+}
+.pm-wrap [role='status'] {
+  color: #edc677;
+}
+@media (max-width: 620px) {
+  .pm-zones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pm-list {
+    max-height: 132px;
+  }
+  .pm-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

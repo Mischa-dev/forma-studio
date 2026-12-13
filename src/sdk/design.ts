@@ -107,6 +107,8 @@ export function patchSample(t: Track, sampler: SampleSource, settings: z.infer<t
   return {
     instrument: 'lead' as const,
     sampler,
+    zones: undefined,
+    articulation: undefined,
     program: undefined,
     orbit: undefined,
     macroX: undefined,

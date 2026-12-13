@@ -129,15 +129,15 @@ function schedule(
         const start = Math.max(from, beat)
         const duration = Math.min(end, beat + note.duration) - start
         if (duration <= epsilon || (track.instrument === 'drums' && start - beat > 0.01)) continue
-        const velocity = note.velocity * (clip.gain ?? 1)
         voice(
           out,
           track,
           note.pitch,
-          velocity,
+          note.velocity,
           when(start),
           map.span(start, start + duration),
           map.span(beat, start),
+          clip.gain ?? 1,
         )
       }
     }
@@ -281,6 +281,9 @@ export class AudioEngine {
         !!old.orbit !== !!t.orbit ||
         old.program !== t.program ||
         old.sampler !== t.sampler ||
+        old.zones !== t.zones ||
+        old.articulation !== t.articulation ||
+        old.midiFx !== t.midiFx ||
         old.pads !== t.pads ||
         old.mapping !== t.mapping ||
         old.detune !== t.detune

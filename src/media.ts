@@ -22,6 +22,7 @@ export function writeProject(input: Project): Blob {
   const tracks = project.tracks.map((track) => ({
     ...track,
     sampler: track.sampler ? store(track.sampler) : undefined,
+    zones: track.zones?.map((z) => ({ ...z, sample: store(z.sample) })),
     pads: track.pads?.map((p) => (p.sample ? { ...p, sample: store(p.sample) } : p)),
     clips: track.clips.map(store),
   }))
@@ -54,7 +55,8 @@ export function readProject(json: string): Project {
     for (const track of value.tracks) {
       if (!Array.isArray(track?.clips)) continue
       const pads = Array.isArray(track.pads) ? track.pads.map((p: { sample?: unknown }) => p?.sample) : []
-      for (const clip of [...track.clips, track.sampler, ...pads]) {
+      const zones = Array.isArray(track.zones) ? track.zones.map((z: { sample?: unknown }) => z?.sample) : []
+      for (const clip of [...track.clips, track.sampler, ...zones, ...pads]) {
         if (typeof clip?.audio !== 'string' || !/^sample:\d+$/.test(clip.audio)) continue
         const source = value.samples[Number(clip.audio.slice(7))]
         if (typeof source !== 'string') throw new Error('Missing audio in this project file.')

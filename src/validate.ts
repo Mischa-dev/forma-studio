@@ -52,6 +52,33 @@ const sampler = z.object({
   peaks: z.array(unit).min(1).max(131072),
   origin,
 })
+const keyNumber = z.int().min(0).max(127)
+const strike = keyNumber.min(1)
+const articulation = z.string().trim().min(1).max(32)
+export const zoneSchema = z
+  .object({
+    id,
+    sample: sampler.extend({ length: seconds.positive() }),
+    root: keyNumber,
+    low: keyNumber,
+    high: keyNumber,
+    soft: strike,
+    hard: strike,
+    articulation,
+    level: z.number().min(0).max(2),
+  })
+  .refine((v) => v.low <= v.high && v.soft <= v.hard)
+export const midiFxSchema = z
+  .object({
+    enabled: z.boolean(),
+    low: keyNumber,
+    high: keyNumber,
+    transpose: z.int().min(-36).max(36),
+    curve: z.number().min(0.25).max(4),
+    floor: strike,
+    ceiling: strike,
+  })
+  .refine((v) => v.low <= v.high && v.floor <= v.ceiling)
 const drumPad = z
   .object({
     id: id.refine((x) => kit.some((row) => String(row) === x)),
@@ -180,6 +207,14 @@ const track = z.object({
   program: z.int().min(0).max(127).optional(),
   fx,
   sampler: sampler.optional(),
+  zones: z
+    .array(zoneSchema)
+    .max(32)
+    .refine(uniqueIds)
+    .refine((z) => z.reduce((s, q) => s + q.sample.length, 0) <= 120)
+    .optional(),
+  articulation: articulation.optional(),
+  midiFx: midiFxSchema.optional(),
   pads: z.array(drumPad).max(kit.length).refine(uniqueIds).optional(),
   kitName: name.optional(),
   mapping: mapping.optional(),
@@ -282,6 +317,7 @@ export function validateProject(
   const accepted = new Set(
     previous?.tracks.flatMap((t) => [
       t.sampler?.audio,
+      ...(t.zones || []).map((z) => z.sample.audio),
       ...(t.pads || []).map((p) => p.sample?.audio),
       ...t.clips.map((c) => c.audio),
     ]),
@@ -301,8 +337,17 @@ export function validateProject(
       (track.duck.source === track.id || !value.tracks.some((t) => t.id === track.duck?.source))
     )
       delete track.duck
+    if (!track.sampler) {
+      if (track.zones) delete track.zones
+      if (track.articulation) delete track.articulation
+    }
     clips += track.clips.length
-    for (const clip of [...track.clips, track.sampler, ...(track.pads || []).map((p) => p.sample)]) {
+    for (const clip of [
+      ...track.clips,
+      track.sampler,
+      ...(track.zones || []).map((z) => z.sample),
+      ...(track.pads || []).map((p) => p.sample),
+    ]) {
       if (!clip) continue
       if ('notes' in clip) notes += clip.notes.length
       if (clip.audio !== undefined && !included.has(clip.audio)) {

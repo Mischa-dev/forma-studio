@@ -21,3 +21,11 @@ Monitoring runs locally through an AudioWorklet using the current key, strength 
 ## Technical notes
 
 The editor estimates one fundamental frequency per 10 ms with normalized waveform correlation and fractional-period refinement. It ignores weak pitches and short unstable jumps. The practical detection range is about 62–1,200 Hz. The renderer uses pitch-synchronous overlap-add, with linked stereo timing and unprocessed consonants. The monitor uses a causal dual read head and can sound different from the rendered take. Playback, WAV and stem export use the same cached offline processing. The tuning worker accepts up to 64 million samples across the source's channels, roughly 12 minutes of stereo at 44.1 kHz. Use a shorter source file for larger recordings.
+
+## Split a recording into sustain and attacks
+
+In Music or Video, open audio repair, choose the full recording and all channels, then add **Separate · sustained**. Listen to the result and **Difference** before applying. To keep both parts as files, export a WAV at 100% strength with zero edge fade. Remove that step, add **Separate · attacks** at 100% to the same unedited source and export a second WAV. Keep the files aligned. A partial selection changes only that range: outside it, both files contain the original. Do not stack the two effects or double those unprocessed regions.
+
+This optional local worker uses short overlapping Fourier windows with median power across time and frequency. The transient channel is the residual after the sustained estimate. The pair reconstructs the original selected samples before file quantization or clipping. It often separates drums from pads, but consonants, vibrato and room tails can leak. It is not a neural vocal or individual-instrument separator. It sends no audio to a provider.
+
+For voice work, use pitch correction on an isolated monophonic take rather than a chord or mix. The formant effect shapes resonances; it is not an independent vocal-tract model. For final level, see MASTERING.md: normalization uses estimated true peak, while the insert limiter controls sample peaks. Check the rendered file after your own processing and coding.
