@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Forma Studio",
+  "short_name": "Forma",
+  "description": "Make music, art, video and boards with editable local projects.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#161719",
+  "background_color": "#151617",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ]
+}

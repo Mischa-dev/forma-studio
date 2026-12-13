@@ -1,0 +1,50 @@
+.local-offline {
+  color: #d4d7db;
+  background: #191b1e;
+  border: 1px solid #33363a;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font:
+    500 13px/1.5 'Inter Variable',
+    sans-serif;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 14px 0;
+}
+.local-offline summary {
+  cursor: pointer;
+  color: #f4f6f8;
+}
+.local-offline p {
+  margin: 9px 0 0;
+  max-width: 75ch;
+}
+.local-offline p[role='status'] {
+  color: #c0fa69;
+}
+.local-offline > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.local-offline button {
+  border-radius: 7px;
+  background: #282b30;
+  color: inherit;
+  font-size: 13px;
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+  padding: 7px 13px;
+  cursor: pointer;
+}
+.local-offline button:first-child {
+  background: #c0fa69;
+  color: #141715;
+}
+.local-offline progress {
+  accent-color: #c0fa69;
+  max-width: 100%;
+}
