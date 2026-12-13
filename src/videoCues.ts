@@ -16,10 +16,14 @@ export function midiMarkers(project: Project, trackId: string, filter: string, l
   const beats: number[] = []
   const key = (pitch: number) => (kit ? 'pad:' : 'note:') + pitch
   for (const c of track.clips) {
-    if (c.audio || c.muted || c.start >= end || c.start + c.duration <= first) continue
+    const stop = Math.min(end, c.start + c.duration)
+    if (c.audio || c.muted || c.start >= end || stop <= first) continue
     for (const n of asGuide(track, c).notes) {
       const at = c.start + n.start
-      if (n.velocity <= 0 || n.start >= c.duration || at < first - 1e-8 || at >= end - 1e-8) continue
+      // Match audio.schedule's minimum sounding duration in absolute beats.
+      // An imported offset and a dragged edge can round in opposite directions.
+      const duration = Math.min(stop, at + n.duration) - Math.max(first, at)
+      if (n.velocity <= 0 || at < first - 1e-8 || duration <= 1e-6) continue
       const row = kit ? kitRow(n.pitch) : n.pitch
       rows.add(row)
       if (!filter || filter === key(row)) beats.push(Math.max(first, at))

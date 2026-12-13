@@ -94,6 +94,28 @@ test('Pads share keyboard aliases. Ignore silent pads and muted, audio and zero-
   )
   assert.equal(midiMarkers(p, t.id, 'note:60', false)?.count, 0)
 })
+test('An imported note trimmed to its start is silent even if the relative times round differently', () => {
+  const p = blank()
+  const t = p.tracks[0]
+  const c = {
+    id: 'cut',
+    name: 'Imported',
+    start: 4,
+    duration: 4 - 3.9,
+    notes: [hit(0), hit(4.1 - 4, 64)],
+  }
+  assert.ok(c.notes[1].start < c.duration)
+  assert.equal(c.start + c.notes[1].start, c.start + c.duration)
+  t.clips = [c]
+  p.loopStart = 4
+  p.loopEnd = 8
+  for (const loop of [false, true]) {
+    assert.equal(midiMarkers(p, t.id, '', loop)?.count, 1)
+    assert.equal(midiMarkers(p, t.id, 'note:64', loop)?.count, 0)
+  }
+  c.duration += 1 / 480
+  assert.equal(midiMarkers(p, t.id, '', false)?.count, 2)
+})
 test('Do not silently truncate a long mix to the Video limit', () => {
   const p = blank()
   const t = p.tracks[0]
