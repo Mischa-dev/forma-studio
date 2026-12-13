@@ -115,5 +115,10 @@ test('Undo preserves another writer’s map and disjoint reorder. Hidden detail 
   assert.notEqual(first.items.find((i) => i.id === detail.id)!.x, detail.x)
   const result = mergeDoc(first, d, both)
   assert.deepEqual(songMaps(result), songMaps(swap(d, 3)))
+  const id = m.sections[0].id
+  const timed = reviseMap(d, m, { type: 'set', id, patch: { bpm: 89 } })
+  const detached = reviseMap(timed, songMaps(timed)[0], { type: 'detach', id })
+  assert.deepEqual(songMaps(mergeDoc(timed, d, detached)), songMaps(detached))
+  assert.deepEqual(songMaps(mergeDoc(timed, detached, d)), songMaps(detached))
   assert.ok(docSchema.safeParse(result).success)
 })

@@ -55,6 +55,8 @@ function mergeObject<T extends object>(base: T, mine: T, theirs: T): T {
       b = mine[key],
       c = theirs[key]
     if (equal(a, b) || (tasks && ['jobs', 'text', 'checks'].includes(String(key)))) continue
+    // A remote detach wins over local timing edits, including undo snapshots.
+    if (key === 'section' && a && b && !c) continue
     if (key === 'keys' && 'effect' in mine && Array.isArray(a) && Array.isArray(b) && Array.isArray(c)) {
       // Tracker positions are identified by clip time, unlike motion keys.
       const rows = (keys: WindowKey[]) => keys.map((k) => ({ ...k, id: String(k.at) }))
