@@ -23,6 +23,12 @@ const files = readdirSync('tests')
   .filter((file) => !choose.length || choose.includes(file) || choose.includes(file.split('.')[0]))
   .filter(
     (file) =>
+      file !== 'transport.e2e.mjs' ||
+      process.env.FORMA_TEST_TLS === '1' ||
+      choose.some((name) => name.startsWith('transport')),
+  )
+  .filter(
+    (file) =>
       file !== 'speech.e2e.ts' ||
       process.env.FORMA_TEST_SPEECH === '1' ||
       choose.some((name) => name.startsWith('speech')),

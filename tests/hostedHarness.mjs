@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomInt, randomUUID } from 'node:crypto'
 
-export async function runHosted(port, run) {
+export async function runHosted(port, run, { tls = false } = {}) {
   const env = {
     ...process.env,
     PORT: String(port),
@@ -18,7 +18,8 @@ export async function runHosted(port, run) {
     FORMA_DATA: await mkdtemp(join(tmpdir(), 'forma-hosted-')),
   }
   const password = randomUUID()
-  const url = 'http://127.0.0.1:' + env.PORT
+  let url = 'http://127.0.0.1:' + env.PORT
+  let relay
   const browser = await chromium.launch({ executablePath: env.CHROMIUM_PATH || '/usr/bin/chromium' })
   const errors = [],
     clients = []
@@ -47,7 +48,7 @@ export async function runHosted(port, run) {
     await start()
   }
   async function client(name, signup = true) {
-    const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: !!relay })
     clients.push(p)
     p.setDefaultTimeout(16000)
     p.on('pageerror', (e) => errors.push(e.message))
@@ -77,8 +78,14 @@ export async function runHosted(port, run) {
   }
   const dimensions = (p) => p.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)
   try {
+    if (tls) {
+      const { loopbackTLS } = await import('./loopbackTLS.mjs')
+      relay = await loopbackTLS(port)
+      env.PUBLIC_ORIGIN = url = relay.url
+    }
     await start()
     await run({
+      disconnect: relay?.disconnect,
       client,
       url,
       post,
@@ -103,6 +110,7 @@ export async function runHosted(port, run) {
       }
     throw e
   } finally {
+    relay?.close()
     await browser.close()
     await stop()
   }
