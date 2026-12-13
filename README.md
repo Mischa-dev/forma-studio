@@ -2,6 +2,8 @@
 
 Make a song, design its cover, cut a video and plan the shoot in one browser studio. [Follow the four-workspace walkthrough](SUITE.md) or choose **Release kit** on the home screen to create three connected projects from your track.
 
+Music → Project → **Studio settings** includes [Logic Pro and FL Studio keyboard presets](KEY-COMMANDS.md), custom key assignments, local checkpoints and importable preferences. In each visual editor use File → **Creative library**. Photo also has **Artboards** and Video has **Remove silence**. Try the [SDK playground and agent tools](SDK.md).
+
 | Workspace | Try this |
 | --- | --- |
 | Music | Record a MIDI part, arrange chords and tempo changes, automate a mix, print a score or export stems |

@@ -4,8 +4,8 @@ import { musicInstructions } from './models'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { connectStudio } from '../src/sdk/client'
-import { action } from '../src/suite/assist/protocol'
-import { scoreGuide, scoreAction } from '../src/sdk/score'
+import { reference } from '../src/sdk/reference'
+import { scoreGuide } from '../src/sdk/score'
 import { instructions } from './visualPrompt'
 
 export function liveTools(server: McpServer, origin: string, code: string) {
@@ -18,23 +18,17 @@ export function liveTools(server: McpServer, origin: string, code: string) {
     'studio_reference',
     {
       description:
-        'Return the exact input schema for a draft operation including supported values and bounds. Omit operation to list operation names. Use add, set, repeat etc for visual projects or score for music.',
-      inputSchema: { operation: z.string().max(60).optional() },
+        'Return the exact input schema for a draft operation including supported values and bounds. Omit operation to list operation names. Filter with query. Use add, set, repeat etc for visual projects or score.synth, score.editNotes etc for focused Music schema. score returns the full Music schema.',
+      inputSchema: { operation: z.string().max(60).optional(), query: z.string().max(80).optional() },
       annotations: read,
     },
-    async ({ operation }) => {
-      if (!operation) return info({ operations: ['score', ...action.options.map((o) => o.shape.op.value)] })
-      const schema =
-        operation === 'score' ? scoreAction : action.options.find((o) => o.shape.op.value === operation)
-      if (!schema) throw Error('Unknown draft operation.')
-      return info(z.toJSONSchema(schema, { io: 'input', reused: 'ref' }))
-    },
+    async ({ operation, query }) => info(reference(operation, query)),
   )
   server.registerTool(
     'studio_library',
     {
       description:
-        'Find bundled music resources. Returns 24 matches per page with ids, kit maps or effect parameters. Use soundId for instrument, preset and loop, sampleId for individual drum pads.',
+        'Find music and visual resources. Use kind visual for native graphic, type, motion and planning assets (op asset with id). Use kind synth for Orbit base names. Returns 24 matches per page with ids, kit maps or effect parameters. Use soundId for instrument, preset and loop, sampleId for individual drum pads.',
       inputSchema: {
         kind: z.enum(kinds),
         query: z.string().max(150).default(''),
@@ -65,12 +59,16 @@ export function liveTools(server: McpServer, origin: string, code: string) {
     'studio_render',
     {
       description:
-        'Return actual approved image frames or WAV from the project or draft. Optional at is quarter-note beats for Music and seconds for Video.',
-      inputSchema: { state, at: z.number().min(0).max(86400).optional() },
+        'Return actual approved image frames or WAV from the project or draft. Optional at is quarter-note beats for Music and seconds for Video. Use isolate with one track or item number to hear or see it alone.',
+      inputSchema: {
+        state,
+        at: z.number().min(0).max(86400).optional(),
+        isolate: z.int().positive().optional(),
+      },
       annotations: read,
     },
-    async ({ state, at }) => {
-      const { media, ...result } = await (await connection()).render(state, at)
+    async ({ state, at, isolate }) => {
+      const { media, ...result } = await (await connection()).render(state, at, isolate)
       return {
         content: [
           ...info(result).content,
@@ -85,6 +83,19 @@ export function liveTools(server: McpServer, origin: string, code: string) {
     },
   )
   if (process.env.FORMA_READ_ONLY === '1') return
+  server.registerTool(
+    'studio_variants',
+    {
+      description:
+        'Manage up to four named draft alternatives in this pairing. Save replaces the named slot. Restore creates a fresh revision. Pass current draft revision and name except for list. Ends with pairing.',
+      inputSchema: {
+        action: z.enum(['save', 'restore', 'drop', 'list']),
+        name: z.string().trim().min(1).max(50).optional(),
+        revision: z.string().optional(),
+      },
+    },
+    async ({ action, name, revision }) => info(await (await connection()).variants(action, name, revision)),
+  )
   server.registerTool(
     'studio_draft',
     {

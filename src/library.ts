@@ -7,6 +7,7 @@ export interface Snapshot {
   project: string
   saved: number
   tracks: number
+  automatic?: string
 }
 const library = async () =>
   new Promise<IDBDatabase>((resolve, reject) => {
@@ -54,4 +55,31 @@ export async function listVersions(): Promise<Snapshot[]> {
 }
 export function restoreVersion(id: string): Promise<Project> {
   return transaction(false, (_, projects) => projects.get(id))
+}
+
+// Prune automatic versions in the same transaction. Explicit snapshots are never rotated.
+export function checkpoint(p: Project, slot: string) {
+  const row: Snapshot = {
+    id: uid(),
+    project: p.name,
+    title: 'Automatic · ' + p.name,
+    saved: Date.now(),
+    tracks: p.tracks.length,
+    automatic: slot,
+  }
+  return transaction(true, (titles, projects) => {
+    const existing = titles.getAll()
+    existing.onsuccess = () => {
+      const older = (existing.result as Snapshot[])
+        .filter((v) => v.automatic === slot)
+        .sort((a, b) => b.saved - a.saved)
+      for (const v of older.slice(4)) {
+        titles.delete(v.id)
+        projects.delete(v.id)
+      }
+      projects.put(p, row.id)
+      titles.put(row)
+    }
+    return existing
+  })
 }

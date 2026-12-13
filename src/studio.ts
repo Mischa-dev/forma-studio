@@ -1,3 +1,5 @@
+import { routeSelection } from './routing'
+import { readPrefs, keyIndex, chord, assigned, displayKey, noteKeys, type Preferences } from './keymap'
 import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
@@ -71,7 +73,7 @@ import {
 } from './model'
 import { demo, blank, makeTrack, makePattern } from './music'
 import { applyDelta, projectDelta } from './delta'
-import { saveVersion } from './library'
+import { checkpoint, saveVersion } from './library'
 import { makeSampler } from './samplerVoice'
 import { takeDestination } from './takePlacement'
 import { editSizeError, takeSizeError } from './songLimits'
@@ -119,6 +121,9 @@ export type Panel =
   | 'Takes'
 export type LibraryPage = 'All' | 'Loops' | 'Samples' | 'Instruments'
 export type Dialog =
+  | 'preferences'
+  | 'tools'
+  | 'position'
   | 'rides'
   | 'orbit'
   | 'review'
@@ -149,12 +154,14 @@ export type Dialog =
   | 'versions'
   | 'marker'
   | ''
-export type Tool = 'Select' | 'Draw' | 'Split' | 'Erase' | 'Automate'
-const keys = 'awsedftgyhujkolp;'
+export type Tool = 'Select' | 'Draw' | 'Split' | 'Erase' | 'Automate' | 'Paint' | 'Play' | 'Mute'
+const keys = noteKeys
 const initRoom = new URLSearchParams(location.hash.slice(1)).get('room') || ''
 export const keyboardNotes = keys
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function useStudio() {
+  const prefsKey = 'forma:preferences:v1:' + localKey()
+  const [prefs, setPrefs] = useState(() => readPrefs(prefsKey))
   const device = useRef<DeviceSong | null>(null)
   function restoreDraft(id?: string | null) {
     if (home.hosted) return persist<Project>(localKey())
@@ -379,13 +386,14 @@ export function useStudio() {
   const [dialog, show] = useState<Dialog>('')
   const [toast, setToast] = useState('')
   const timer = useRef(0)
+  const noteClipboard = useRef<Note[]>([])
   const clipboard = useRef<Region[]>([])
   const [playing, setPlaying] = useState(false),
-    [loop, setLoop] = useState(true),
-    [metro, setMetro] = useState(false)
-  const [octave, setOct] = useState(4)
-  const [snap, setSnap] = useState(1),
-    [zoom, setZoom] = useState(1)
+    [loop, setLoop] = useState(prefs.cycle),
+    [metro, setMetro] = useState(prefs.metro)
+  const [octave, setOct] = useState(prefs.octave)
+  const [snap, setSnap] = useState(prefs.snap),
+    [zoom, setZoom] = useState(prefs.zoom)
   const guest = useRef(validRoom(initRoom))
   const [room, setRoom] = useState(validRoom(initRoom) ? initRoom : '')
   const [name, setName] = useState(
@@ -670,6 +678,17 @@ export function useStudio() {
     choose(copy, copy.clips[0])
     scrollTrack(copy.id)
     show('')
+  }
+  function paintRegion(t: Track, beat: number) {
+    if (!clip) {
+      tell('Click a region to pick a pattern first.')
+      return
+    }
+    try {
+      applyRegions(pasteRegions(project, [{ track, clip }], t, beat))
+    } catch (e) {
+      tell(errorText(e))
+    }
   }
   function addClip(t: Track, start: number, pattern = false) {
     if (t.instrument === 'audio') {
@@ -1497,6 +1516,563 @@ export function useStudio() {
       setBusy('')
     }
   }
+  useEffect(() => {
+    if (!ready || room || loadError || !prefs.checkpoint) return
+    let previous = current.current
+    const timer = window.setInterval(() => {
+      const song = current.current
+      if (song === previous || recordingRef.current) return
+      previous = song
+      void checkpoint(song, device.current?.id ?? localKey()).catch(() => {
+        tell('Could not save an automatic checkpoint. Check browser storage.')
+      })
+    }, prefs.checkpoint * 60000)
+    return () => clearInterval(timer)
+  }, [ready, room, loadError, prefs.checkpoint])
+  const commandKeys = useMemo(() => keyIndex(prefs), [prefs])
+  const previousSnap = useRef(1)
+  const taps = useRef<number[]>([])
+  function updatePrefs(next: Preferences) {
+    if (next.snap !== prefs.snap) setSnap(next.snap)
+    if (next.cycle !== prefs.cycle) setLoop(next.cycle)
+    if (next.metro !== prefs.metro) setMetro(next.metro)
+    if (next.zoom !== prefs.zoom) setZoom(next.zoom)
+    if (next.octave !== prefs.octave) setOct(next.octave)
+    if (next.typing !== prefs.typing) {
+      keyNotes.current.clear()
+      silence()
+    }
+    setPrefs(next)
+    try {
+      localStorage.setItem(prefsKey, JSON.stringify(next))
+    } catch {
+      tell('Settings only available until you reload.')
+    }
+  }
+  function playAt(at: number) {
+    if (recordingRef.current) return
+    seek(at)
+    if (!running.current) void play(at)
+  }
+  function keyAction(id: string) {
+    const jump = (x: number) => seek(Math.min(32768, Math.max(0, x)))
+    const go = (delta: number) => {
+      const target = project.tracks[project.tracks.indexOf(track) + delta]
+      if (target) {
+        choose(target, target.clips[0])
+        scrollTrack(target.id)
+      }
+    }
+    const all = () => regions(project)
+    const bar = meter(project)
+    const at = clock.value
+    const toggle = (p: Panel) => {
+      if (panel === p && !folded) setFolded(true)
+      else openPanel(p)
+    }
+    const markers = [...(project.markers || [])].sort((a, b) => a.beat - b.beat)
+    const filter = (fn: (r: Region) => boolean) => markRegions(all().filter(fn))
+    const selectRelative = (by: number) => {
+      const rows = [...track.clips].sort((a, b) => a.start - b.start)
+      const idx = clip ? rows.indexOf(clip) : by > 0 ? -1 : rows.length
+      const target = rows[idx + by]
+      if (target) choose(track, target)
+    }
+    if (/^mute\d$/.test(id)) {
+      const t = project.tracks[Number(id.slice(4))]
+      if (t) modTrack(t, { mute: !t.mute })
+      return
+    }
+    if (/^mark\d$/.test(id)) {
+      const m = markers[Number(id.slice(4)) - 1]
+      if (m) jump(m.beat)
+      else tell('No marker at that number.')
+      return
+    }
+    switch (id) {
+      case 'play':
+        togglePlay()
+        break
+      case 'stop':
+        stop()
+        break
+      case 'rewind':
+        jump(0)
+        break
+      case 'end':
+        jump(all().reduce((n, r) => Math.max(n, lastBeat(r.clip)), 0))
+        break
+      case 'playFrom':
+        playAt(selected.length ? bounds(selected).start : at)
+        break
+      case 'record':
+        if (recording) stop()
+        else show('record')
+        break
+      case 'panic':
+        stop()
+        silence()
+        keyNotes.current.clear()
+        break
+      case 'prevBar':
+        jump(bar.start(Math.max(0, bar.bar(at) - 1)))
+        break
+      case 'nextBar':
+        jump(bar.start(bar.bar(at) + 1))
+        break
+      case 'metro':
+        setMetro((x) => !x)
+        break
+      case 'count':
+        updatePrefs({ ...prefs, count: prefs.count ? 0 : 1 })
+        tell(prefs.count ? 'Count-in off' : 'One-bar count-in')
+        break
+      case 'loop':
+        setLoop((x) => !x)
+        break
+      case 'cycle':
+        cycleSelection()
+        break
+      case 'cycleBars': {
+        const { start, end } = selected.length
+          ? bounds(selected)
+          : { start: project.loopStart, end: project.loopEnd }
+        const loopStart = bar.floor(start),
+          loopEnd = Math.min(32768, bar.start(Math.ceil(bar.barsAt(end) - 1e-8)))
+        if (loopEnd > loopStart) {
+          patch({ loopStart, loopEnd })
+          setLoop(true)
+        }
+        break
+      }
+      case 'cyclePrev':
+      case 'cycleNext': {
+        const len = project.loopEnd - project.loopStart
+        const loopStart = clamp(project.loopStart + (id === 'cyclePrev' ? -len : len), 0, 32768 - len)
+        patch({ loopStart, loopEnd: loopStart + len })
+        break
+      }
+      case 'markerCycle': {
+        const m = markers.findLast((x) => x.beat <= at)
+        const loopEnd = markers.find((x) => x.beat > at)?.beat ?? Math.min(32768, endBeat(project))
+        const loopStart = m?.beat || 0
+        if (loopEnd > loopStart) {
+          patch({ loopStart, loopEnd })
+          setLoop(true)
+        }
+        break
+      }
+      case 'startLoop':
+        jump(project.loopStart)
+        break
+      case 'endLoop':
+        jump(project.loopEnd)
+        break
+      case 'marker':
+        marker()
+        break
+      case 'prevMarker':
+      case 'nextMarker': {
+        const m =
+          id === 'nextMarker'
+            ? markers.find((x) => x.beat > at + 0.0001)
+            : markers.findLast((x) => x.beat < at - 0.0001)
+        if (!m) {
+          tell('No more markers in that direction.')
+          break
+        }
+        const end =
+          markers[markers.indexOf(m) + 1]?.beat ?? Math.max(endBeat(project), bar.start(bar.bar(m.beat) + 1))
+        if (end <= 32768 && end > m.beat + 0.01) {
+          patch({ loopStart: m.beat, loopEnd: end })
+          setLoop(true)
+        }
+        jump(m.beat)
+        break
+      }
+      case 'goTo':
+        show('position')
+        break
+      case 'tap': {
+        const now = performance.now(),
+          a = taps.current
+        if (now - (a.at(-1) ?? 0) > 2500) a.length = 0
+        a.push(now)
+        if (a.length > 8) a.shift()
+        if (a.length > 1) {
+          const bpm = Math.max(20, Math.min(400, Math.round(((a.length - 1) * 60000) / (now - a[0]))))
+          patch({ bpm }, 'tap-tempo')
+          tell(bpm + ' BPM')
+        } else tell('Keep tapping to set tempo')
+        break
+      }
+      case 'snap':
+        if (snap === 0.01) setSnap(previousSnap.current)
+        else {
+          previousSnap.current = snap
+          setSnap(0.01)
+        }
+        break
+      case 'settings':
+      case 'keys':
+        show('preferences')
+        break
+      case 'find':
+        show('find')
+        break
+      case 'notes':
+        if (!recording) {
+          stop(false, false)
+          show('review')
+        }
+        break
+      case 'guide':
+        show('help')
+        break
+      case 'save':
+        void saveFile('forma')
+        break
+      case 'open':
+        fileInput.current?.click()
+        break
+      case 'version':
+        void saveVersion(project, 'Snapshot · ' + project.name)
+          .then(() => tell('Saved in Project versions'))
+          .catch(() => tell('Snapshot unavailable. Check browser storage.'))
+        break
+      case 'history':
+        show('versions')
+        break
+      case 'project':
+        show('timing')
+        break
+      case 'midiOut':
+        void saveFile('midi')
+        break
+      case 'undo':
+      case 'undoStep':
+        undo()
+        break
+      case 'redo':
+        undo(true)
+        break
+      case 'sounds':
+        if (sounds) setSounds(null)
+        else openSounds()
+        break
+      case 'mixer':
+        toggle('Mixer')
+        break
+      case 'piano':
+        toggle('Piano Roll')
+        break
+      case 'score':
+        toggle('Score')
+        break
+      case 'audio':
+        toggle('Audio')
+        break
+      case 'pads':
+        if (track.instrument === 'drums') toggle('Pads')
+        else tell('Select a drum track to open Pads.')
+        break
+      case 'instrument':
+        toggle(
+          track.sampler
+            ? 'Sampler'
+            : track.instrument === 'audio'
+              ? 'Audio'
+              : track.instrument === 'drums'
+                ? 'Pads'
+                : 'Instrument',
+        )
+        break
+      case 'effects':
+        toggle('Effects')
+        break
+      case 'inspector':
+      case 'rename':
+        show('track')
+        break
+      case 'automation':
+        setTool(tool === 'Automate' ? 'Select' : 'Automate')
+        break
+      case 'rides':
+        openRides()
+        break
+      case 'grid':
+        setGrid(!grid)
+        break
+      case 'dock':
+        setFolded(!folded)
+        break
+      case 'arrange':
+        setGrid(false)
+        setFolded(true)
+        setSounds(null)
+        break
+      case 'zoomIn':
+        setZoom((z) => Math.min(6, z * 1.5))
+        break
+      case 'zoomOut':
+        setZoom((z) => Math.max(1, z / 1.5))
+        break
+      case 'zoomFit':
+        if (selected.length && zoom === 1) {
+          const { start, end } = bounds(selected)
+          const total = bar.start(Math.max(16, Math.ceil(bar.barsAt(endBeat(project)))))
+          const z = Math.max(1, Math.min(6, (total / Math.max(0.25, end - start)) * 0.88))
+          setZoom(z)
+          requestAnimationFrame(() => {
+            const el = document.querySelector('.arrange-scroll')
+            if (el)
+              el.scrollLeft =
+                (el.scrollWidth - el.clientWidth) *
+                Math.max(0, (((start + end) / 2 / total) * z - 0.5) / Math.max(0.01, z - 1))
+          })
+        } else setZoom(1)
+        break
+      case 'fitAll':
+        setZoom(1)
+        break
+      case 'assistant':
+        setAi(!ai)
+        break
+      case 'typing':
+        updatePrefs({ ...prefs, typing: !prefs.typing })
+        tell(prefs.typing ? 'Command keys on' : 'Typing piano on')
+        break
+      case 'octDown':
+        setOct((x) => Math.max(1, x - 1))
+        break
+      case 'octUp':
+        setOct((x) => Math.min(6, x + 1))
+        break
+      case 'newAudio':
+        addTrack('audio')
+        break
+      case 'newSynth':
+        addTrack('lead')
+        break
+      case 'previous':
+        go(-1)
+        break
+      case 'next':
+        go(1)
+        break
+      case 'groupTracks':
+      case 'sharedPlate':
+      case 'sharedDelay': {
+        try {
+          const tracks = selected.length
+            ? selected.map((r) => project.tracks.indexOf(r.track) + 1)
+            : [project.tracks.indexOf(track) + 1]
+          const next = routeSelection(project, tracks, {
+            effect: id === 'sharedPlate' ? 'plate' : id === 'sharedDelay' ? 'delay' : undefined,
+          })
+          if (edit(next)) {
+            openPanel('Mixer')
+            tell(next.buses.at(-1)!.name + ' · ' + new Set(tracks).size + ' tracks')
+          }
+        } catch (e) {
+          tell((e as Error).message)
+        }
+        break
+      }
+      case 'groupMembers':
+        if (track.output) filter((r) => r.track.output === track.output)
+        else tell('Choose a track with a group output.')
+        break
+      case 'upTrack':
+        moveTrack(track, -1)
+        break
+      case 'downTrack':
+        moveTrack(track, 1)
+        break
+      case 'mute':
+        modTrack(track, { mute: !track.mute })
+        break
+      case 'solo':
+        modTrack(track, { solo: !track.solo })
+        break
+      case 'clearMute':
+      case 'clearSolo':
+        patch({
+          tracks: project.tracks.map((t) => ({ ...t, [id === 'clearMute' ? 'mute' : 'solo']: false })),
+        })
+        break
+      case 'clone':
+        duplicateTrack(track)
+        break
+      case 'copyTrack':
+        duplicateTrack({ ...track, clips: [], mute: false, solo: false })
+        break
+      case 'delTrack':
+        removeTrack(track)
+        break
+      case 'bounce':
+        void bounce(track)
+        break
+      case 'lane':
+        selectRegions('track')
+        break
+      case 'inside':
+        selectRegions('loop')
+        break
+      case 'all':
+      case 'none':
+        selectRegions(id)
+        break
+      case 'invert':
+        filter((r) => !selectedKeys.has(regionKey(r)))
+        break
+      case 'muted':
+        filter((r) => !!r.clip.muted)
+        break
+      case 'following':
+        filter((r) => r.clip.start >= (clip?.start ?? at))
+        break
+      case 'sameColor':
+        filter((r) => r.track.color === track.color)
+        break
+      case 'overlap': {
+        const hits = new Set<Clip>()
+        for (const t of project.tracks) {
+          let longest: Clip | undefined
+          for (const c of [...t.clips].sort((a, b) => a.start - b.start)) {
+            if (longest && lastBeat(longest) > c.start + 1e-6) {
+              hits.add(longest)
+              hits.add(c)
+            }
+            if (!longest || lastBeat(c) > lastBeat(longest)) longest = c
+          }
+        }
+        filter((r) => hits.has(r.clip))
+        break
+      }
+      case 'laneFollowing':
+        filter((r) => r.track === track && r.clip.start >= (clip?.start ?? at))
+        break
+      case 'firstClip':
+      case 'lastClip':
+      case 'extendLeft':
+      case 'extendRight': {
+        const sorted = [...track.clips].sort((a, b) => a.start - b.start)
+        const index = clip ? sorted.indexOf(clip) : -1
+        const target =
+          id === 'firstClip'
+            ? sorted[0]
+            : id === 'lastClip'
+              ? sorted.at(-1)
+              : sorted[index + (id === 'extendLeft' ? -1 : 1)]
+        if (target) {
+          if (id.startsWith('extend')) toggleRegion(track, target)
+          else choose(track, target)
+        }
+        break
+      }
+      case 'regionLeft':
+        selectRelative(-1)
+        break
+      case 'regionRight':
+        selectRelative(1)
+        break
+      case 'copy':
+      case 'cut':
+        copySelection(id === 'cut')
+        break
+      case 'paste':
+        paste()
+        break
+      case 'del':
+      case 'delBack':
+        remove()
+        break
+      case 'duplicate':
+        duplicate()
+        break
+      case 'split':
+        split()
+        break
+      case 'splitCycle':
+        section('split')
+        break
+      case 'join':
+        joinRegions()
+        break
+      case 'regionMute':
+        muteRegions()
+        break
+      case 'regionUnmute':
+        edit(updateRegions(project, selected, (c) => ({ ...c, muted: false })))
+        break
+      case 'reverse':
+        edit(
+          updateRegions(
+            project,
+            selected.filter((x) => x.clip.audio),
+            (c) => ({ ...c, reverse: !c.reverse }),
+          ),
+        )
+        break
+      case 'clip':
+        if (clip) show('clip')
+        else tell('Select a region first.')
+        break
+      case 'quantize':
+      case 'half':
+        quantizeRegions(id === 'half' ? 0.5 : 1)
+        break
+      case 'left':
+      case 'right':
+        nudge(id === 'left' ? -1 : 1)
+        break
+      case 'pitchUp':
+      case 'pitchDown':
+      case 'octaveUp':
+      case 'octaveDown':
+        transpose((id.startsWith('octave') ? 12 : 1) * (id.endsWith('Up') ? 1 : -1))
+        break
+      case 'insert':
+      case 'remove':
+      case 'lift':
+        section(id)
+        break
+      case 'repeat':
+        section('duplicate')
+        break
+      case 'select':
+        setTool('Select')
+        break
+      case 'erase':
+        setTool('Erase')
+        break
+      case 'draw':
+        setTool('Draw')
+        break
+      case 'paint':
+        setTool('Paint')
+        break
+      case 'playTool':
+        setTool('Play')
+        break
+      case 'muteTool':
+        setTool('Mute')
+        break
+      case 'scissors':
+        setTool('Split')
+        break
+      case 'toolMenu':
+        show('tools')
+        break
+      case 'new':
+      case 'add':
+      case 'midi':
+      case 'export':
+        show(id)
+        break
+    }
+  }
   function hotkey(e: KeyboardEvent) {
     if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
     if (e.key === 'Escape') {
@@ -1509,139 +2085,86 @@ export function useStudio() {
       if (e.target instanceof HTMLTextAreaElement) e.target.blur()
       return
     }
+    const el = e.target
     if (
       dialog ||
       busy ||
       !ready ||
-      (e.target instanceof HTMLInputElement && e.target.type !== 'range') ||
-      e.target instanceof HTMLTextAreaElement ||
-      e.target instanceof HTMLSelectElement
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLSelectElement ||
+      (el instanceof HTMLElement && el.isContentEditable)
     )
       return
-    const k = e.key.toLowerCase()
     if (
-      e.target instanceof HTMLInputElement &&
-      e.target.type === 'range' &&
-      [
-        'home',
-        'end',
-        'pageup',
-        'pagedown',
-        'arrowleft',
-        'arrowright',
-        'arrowup',
-        'arrowdown',
-        'delete',
-        'backspace',
-      ].includes(k)
+      el instanceof HTMLInputElement &&
+      (el.type !== 'range' || /^(Arrow|Home|End|Page|Backspace|Delete)/.test(e.key))
     )
       return
-    if (e.metaKey || e.ctrlKey) {
-      if (k === 'm' && e.altKey) {
-        e.preventDefault()
-        if (!recording) {
-          stop(false, false)
-          show('review')
-        }
-        return
-      }
-      if (k === 'k') {
-        e.preventDefault()
-        show('find')
-        return
-      }
-      if (k === 'z') {
-        e.preventDefault()
-        undo(e.shiftKey)
-      }
-      if (k === 's') {
-        e.preventDefault()
-        saveFile('forma')
-      }
-      if (k === 'd') {
-        e.preventDefault()
-        duplicate()
-      }
-      if (!grid && (k === 'a' || k === 'j' || k === 'l' || k === 'm')) {
-        if (k === 'a') selectRegions(e.shiftKey ? 'track' : 'all')
-        else if (k === 'j') joinRegions()
-        else if (k === 'l') cycleSelection()
-        else if (k === 'm') muteRegions()
-        e.preventDefault()
-      }
-      if ((k === 'c' || k === 'x') && selected.length && !window.getSelection()?.toString()) {
-        e.preventDefault()
-        copySelection(k === 'x')
-      }
-      if (k === 'v' && clipboard.current.length) {
-        e.preventDefault()
-        paste()
-      }
-      if (k === 'b') {
-        e.preventDefault()
-        split()
-      }
+    if (
+      el instanceof HTMLElement &&
+      el.closest('button,[role=button],[role=slider]') &&
+      ['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+    )
       return
-    }
-    if (!grid && e.altKey && k === 'a') {
-      e.preventDefault()
-      if (!e.repeat) openRides()
-      return
-    }
+    const key = chord(e)
     if (grid && e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
       e.preventDefault()
       if (!e.repeat) launchScene(+e.code.slice(5) - 1)
       return
     }
-    if (!grid && e.altKey && selected.length) {
-      if (k === 'arrowleft' || k === 'arrowright') {
-        e.preventDefault()
-        nudge(k === 'arrowleft' ? -1 : 1)
-        return
-      }
-      if (k === 'arrowup' || k === 'arrowdown') {
-        e.preventDefault()
-        transpose((k === 'arrowup' ? 1 : -1) * (e.shiftKey ? 12 : 1))
-        return
-      }
-    }
-    if (!grid && k === 'q' && !e.altKey && selected.some((r) => !r.clip.audio)) {
+    if (prefs.typing && key.length === 1 && keys.includes(key.toLowerCase())) {
       e.preventDefault()
-      quantizeRegions(e.shiftKey ? 0.5 : 1)
-      return
-    }
-    if (e.code === 'Space') {
-      e.preventDefault()
-      if (!e.repeat) togglePlay()
-      return
-    }
-    if (k === 'backspace' || k === 'delete') {
-      e.preventDefault()
-      remove()
-    }
-    if (k === 'home') {
-      e.preventDefault()
-      seek(0)
-    }
-    if (k === '?') show('help')
-    if (k === 'b' && !e.repeat) {
-      if (sounds) setSounds(null)
-      else openSounds()
-    }
-    if (k === 'm' && !e.repeat) marker()
-    if (e.repeat) return
-    if (k === 'z') setOct((o) => Math.max(1, o - 1))
-    if (k === 'x') setOct((o) => Math.min(6, o + 1))
-    if (k === 'r') {
-      if (recording) stop()
-      else show('record')
-    }
-    if (keys.includes(k) && k.length === 1 && !e.altKey) {
-      const pitch = (octave + 1) * 12 + keys.indexOf(k)
-      if (keyNotes.current.has(e.code)) return
+      if (e.repeat || keyNotes.current.has(e.code)) return
+      const pitch = (octave + 1) * 12 + keys.indexOf(key.toLowerCase())
       keyNotes.current.set(e.code, pitch)
-      note(pitch, 0.82)
+      note(pitch, prefs.velocity)
+      return
     }
+    const id = commandKeys.get(key)
+    if (!id) return
+    if ((id === 'copy' || id === 'cut') && (!selected.length || window.getSelection()?.toString())) return
+    if (id === 'paste' && !clipboard.current.length) return
+    if (
+      grid &&
+      [
+        'all',
+        'lane',
+        'join',
+        'cycle',
+        'regionMute',
+        'quantize',
+        'half',
+        'left',
+        'right',
+        'pitchUp',
+        'pitchDown',
+        'octaveUp',
+        'octaveDown',
+      ].includes(id)
+    )
+      return
+    if (recordingRef.current && !['record', 'play', 'stop', 'panic', 'metro', 'mute', 'solo'].includes(id))
+      return
+    e.preventDefault()
+    if (
+      e.repeat &&
+      ![
+        'left',
+        'right',
+        'pitchUp',
+        'pitchDown',
+        'previous',
+        'next',
+        'prevBar',
+        'nextBar',
+        'zoomIn',
+        'zoomOut',
+        'regionLeft',
+        'regionRight',
+      ].includes(id)
+    )
+      return
+    keyAction(id)
   }
   const keyNotes = useRef(new Map<string, number>())
   ref.current = { hotkey, note, stop }
@@ -1784,6 +2307,14 @@ export function useStudio() {
   }, [project.name])
   return {
     navigate,
+    noteClipboard,
+    prefs,
+    updatePrefs,
+    keyAction,
+    playAt,
+    paintRegion,
+    keyFor: (id: string) => displayKey(assigned(prefs, id)),
+    commandFor: (e: KeyboardEvent) => commandKeys.get(chord(e)),
     allowNavigation,
     project,
     current,

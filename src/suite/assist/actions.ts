@@ -1,3 +1,5 @@
+import { placeAsset } from '../creative'
+import { editRange } from '../../video/edits'
 import { change as changeJob, work } from '../../board/planner/work'
 import { rows as tasks } from '../../board/planner/jobs'
 import { shapeAll, channelNames } from '../../video/animation/keys'
@@ -366,6 +368,30 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
     if (a.op === 'resize') {
       d = resizeDoc(d, a.width, a.height, a.fit || 'contain')
       steps.push('Resize to ' + a.width + ' × ' + a.height + ' · ' + (a.fit || 'contain'))
+      continue
+    }
+    if (a.op === 'artboard') {
+      if (d.kind !== 'photo') throw Error('Create an artboard in Photo.')
+      const { op, ...rect } = a
+      d = { ...d, artboards: [...(d.artboards || []), { ...rect, id: nano() }] }
+      steps.push('Create artboard · ' + a.name)
+      continue
+    }
+    if (a.op === 'asset') {
+      const result = placeAsset(d, time, a)
+      d = result.doc
+      select(result.rows)
+      steps.push('Place ' + result.asset.name + ' · ' + result.rows.length + ' layers')
+      continue
+    }
+    if (a.op === 'range') {
+      if (d.kind !== 'video' || a.to > getTime(d) + 1 / d.fps)
+        throw Error('Choose a range on the video timeline.')
+      const edit = editRange(d, frame(a.from, d.fps), frame(a.to, d.fps), a.mode)
+      d = edit.doc
+      selection = edit.selected
+      time = a.mode === 'Keep' ? 0 : Math.min(a.from, getTime(d))
+      steps.push(a.mode + ' ' + a.from + '–' + a.to + ' s across unlocked lanes')
       continue
     }
     if (a.op === 'add') {

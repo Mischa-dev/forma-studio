@@ -14,6 +14,7 @@ export function cropDoc(d: Doc, b: Box) {
     ...d,
     width,
     height,
+    ...(d.artboards ? { artboards: d.artboards.map((a) => ({ ...a, x: a.x - x, y: a.y - y })) } : {}),
     items: d.items.map((i) =>
       i.type === 'adjust' ? { ...i, w: width, h: height, x: width / 2, y: height / 2 } : move(i, -x, -y),
     ),
@@ -30,7 +31,14 @@ export function rotateDoc(d: Doc, left = false) {
           y: left ? d.width - i.x : i.x,
         },
   )
-  return { ...d, width: d.height, height: d.width, items }
+  const artboards = d.artboards?.map((a) => ({
+    ...a,
+    w: a.h,
+    h: a.w,
+    x: left ? a.y : d.height - a.y - a.h,
+    y: left ? d.width - a.x - a.w : a.x,
+  }))
+  return { ...d, width: d.height, height: d.width, items, ...(artboards ? { artboards } : {}) }
 }
 export function vectorPath(
   points: Point[],

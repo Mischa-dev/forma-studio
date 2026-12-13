@@ -183,7 +183,16 @@ export function resizeDoc(
           }),
         },
   )
-  return { ...d, width, height, items }
+  const artboards = d.artboards?.map((a) => ({
+    ...a,
+    x: Math.round(a.x * kx + dx),
+    y: Math.round(a.y * ky + dy),
+    w: Math.max(1, Math.round(a.w * kx)),
+    h: Math.max(1, Math.round(a.h * ky)),
+  }))
+  if (artboards?.some((a) => a.w > 16384 || a.h > 16384 || a.w * a.h > 64 * 1024 * 1024))
+    throw Error('An artboard would be too large. Reduce the resize factor.')
+  return { ...d, width, height, items, ...(artboards ? { artboards } : {}) }
 }
 // A shot's boundary is a viewport. Moving it carries the cards whose
 // centres are inside it. Resizing still reframes the picture in place.

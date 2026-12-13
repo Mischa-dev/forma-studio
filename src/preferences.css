@@ -1,0 +1,209 @@
+.dialog.pref-dialog {
+  width: min(670px, 96vw);
+  padding: 18px;
+  gap: 13px;
+  overflow: hidden;
+  max-height: 94dvh;
+}
+.pref-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 11px;
+  font-size: 13px;
+  color: #ebedf0;
+}
+.pref-layouts,
+.pref-tabs,
+.pref-foot,
+.pref-search,
+.pref-record,
+.pref-tools button,
+.pref-body button,
+.pref-list > div,
+.pref-options label,
+.pref-body label.pref-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pref-body button,
+.pref-tools button {
+  color: inherit;
+  background: #2a2d32;
+  border: 1px solid #ffffff10;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: inherit;
+  justify-content: center;
+  cursor: pointer;
+  min-width: 0;
+}
+.pref-body button:hover,
+.pref-tools button:hover {
+  background: #3a3d44;
+}
+.pref-tabs button {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: #aeb1ba;
+  border-bottom: 2px solid #ffffff0c;
+}
+.pref-tabs button[aria-pressed='true'] {
+  color: var(--accent, #c0fa69);
+  border-color: currentColor;
+}
+.pref-layouts button {
+  flex: 1;
+  align-items: start;
+  flex-direction: column;
+  font-weight: 650;
+  gap: 3px;
+}
+.pref-layouts button[aria-pressed='true'],
+.pref-record {
+  border-color: var(--accent, #c0fa69);
+  background: #121416;
+}
+.pref-body small,
+.pref-note {
+  color: #acb0b9;
+  line-height: 1.35;
+  font-size: 12px;
+  font-weight: 400;
+}
+.pref-body label.pref-toggle {
+  justify-content: flex-start;
+  flex-direction: row;
+  margin: 0;
+  cursor: pointer;
+}
+.pref-body label.pref-toggle input {
+  accent-color: var(--accent, #c0fa69);
+  width: 16px;
+  height: 16px;
+}
+.pref-search input {
+  flex: 1;
+  min-width: 0;
+}
+.pref-search select {
+  max-width: 40%;
+  width: auto;
+}
+.pref-list,
+.pref-options {
+  overflow: auto;
+  min-height: 60px;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.pref-list {
+  height: min(39dvh, 365px);
+  background: #141518;
+  border-radius: 8px;
+  padding: 0 9px;
+}
+.pref-list > div {
+  padding: 7px 0;
+  border-bottom: 1px solid #ffffff0c;
+}
+.pref-list span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.pref-list small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+}
+.pref-list button:disabled {
+  opacity: 0.35;
+}
+.pref-list .pref-key {
+  min-width: 80px;
+  font: 500 12px var(--mono);
+  max-width: 48%;
+  overflow-wrap: anywhere;
+}
+.pref-foot,
+.pref-tools button,
+.pref-options label {
+  justify-content: space-between;
+}
+.pref-record {
+  padding: 10px;
+  flex-wrap: wrap;
+  border-radius: 6px;
+  border: 1px solid #666;
+}
+.pref-record span {
+  flex-basis: 100%;
+  color: #ffbd86;
+}
+.pref-options {
+  display: grid;
+  gap: 13px;
+  min-height: 0;
+  padding: 4px;
+}
+.pref-options label {
+  flex-direction: row;
+}
+.pref-options select {
+  width: 40%;
+}
+.pref-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pref-tools kbd {
+  color: #b8bfca;
+}
+@media (max-width: 520px) {
+  .dialog.pref-dialog {
+    padding: 12px;
+  }
+  .pref-body {
+    gap: 8px;
+  }
+  .pref-layouts button,
+  .pref-body button {
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+  .pref-body small,
+  .pref-note {
+    font-size: 11px;
+  }
+  .pref-tabs svg,
+  .pref-search svg {
+    display: none;
+  }
+}
+@media (max-height: 590px) {
+  .dialog.pref-dialog {
+    overflow: auto;
+  }
+  .pref-body {
+    overflow: visible;
+    min-height: auto;
+  }
+  .pref-list {
+    min-height: 150px;
+  }
+}
+.pref-transfer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pref-transfer button {
+  flex: 1;
+}
+.pref-transfer input[hidden] {
+  display: none;
+}

@@ -1,3 +1,4 @@
+import { texture } from './grains'
 import { cutCurve } from './automation'
 import { timing } from './conductor'
 import { linkBend } from './bend'
@@ -162,7 +163,7 @@ export function sampleVoice(
   let release: (() => void) | undefined
   let cancelled = false
   const one = m.mode === 'one-shot' || m.mode === 'slice'
-  const loop = m.mode === 'loop'
+  const loop = m.mode === 'loop' || m.mode === 'granular'
   const play = (data: SampleData) => {
     if (cancelled) return
     if (m.reverse && !data.reverse) {
@@ -174,9 +175,14 @@ export function sampleVoice(
       for (let ch = 0; ch < data.buffer.numberOfChannels; ch++)
         data.reverse.copyToChannel(data.buffer.getChannelData(ch).slice().reverse(), ch)
     }
-    const buffer = m.reverse ? data.reverse! : data.buffer
+    let buffer = m.reverse ? data.reverse! : data.buffer
     let from = m.from,
       to = m.to
+    if (m.mode === 'granular') {
+      buffer = texture(ctx, buffer, m)
+      from = 0
+      to = 1
+    }
     if (m.mode === 'slice') {
       const cuts = boundaries(m),
         i = pitch - m.root

@@ -1,3 +1,4 @@
+import PreferencesPanel, { ToolChooser } from './Preferences'
 import PrintStems from './StemOptions'
 import { Access, Destination } from './Access'
 import { ProjectNotes } from './StudioLibrary'
@@ -400,6 +401,9 @@ function Versions({ s }: S) {
   )
 }
 const titles: Record<Dialog, string> = {
+  preferences: 'Studio settings',
+  tools: 'Tools',
+  position: 'Go to bar',
   orbit: 'Orbit',
   rides: 'Write automation',
   '': '',
@@ -439,7 +443,7 @@ export default function Dialogs({ s }: S) {
     d = s.dialog
   const [starter, selectStarter] = useState('')
   const [pattern, setPattern] = useState(false)
-  const [count, countBars] = useState(0)
+  const [count, countBars] = useState(s.prefs.count)
   const [punch, punchMode] = useState(false)
   const tapped = useRef<number[]>([])
   const [tempo, setTempo] = useState(String(p.bpm))
@@ -469,6 +473,12 @@ export default function Dialogs({ s }: S) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const value = (key: string) => String(form.get(key) || '').trim()
+    if (d === 'position') {
+      s.seek(Math.min(32768, meter(p).start(Number(value('bar')) - 1)))
+      close()
+      return
+    }
+    if (d === 'preferences' || d === 'tools') return
     const name = value('name')
     if (d === 'project' && name) s.patch({ name })
     if (d === 'new' && name) {
@@ -1024,10 +1034,39 @@ export default function Dialogs({ s }: S) {
         </>
       ) : null
       break
+    case 'tools':
+      body = <ToolChooser s={s} />
+      break
+    case 'preferences':
+      body = <PreferencesPanel s={s} />
+      break
+    case 'position':
+      body = (
+        <>
+          <label>
+            Bar number
+            <input
+              type="number"
+              autoFocus
+              required
+              min={1}
+              max={8192}
+              name="bar"
+              defaultValue={1 + meter(p).bar(s.beat())}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+          {actions('Go to bar')}
+        </>
+      )
+      break
     case 'help':
       body = (
         <>
           <div className="guide">
+            <button type="button" className="secondary" onClick={() => s.show('preferences')}>
+              Key commands · {s.prefs.layout}
+            </button>
             <b>Start with sound</b>
             <p>
               Press Space to play or pause. Select an instrument and use A through K for white keys, W E T Y U
@@ -1090,7 +1129,13 @@ export default function Dialogs({ s }: S) {
         if (e.target === e.currentTarget) close()
       }}
     >
-      <form role="dialog" aria-label={titles[d]} aria-modal="true" className="dialog" onSubmit={submit}>
+      <form
+        role="dialog"
+        aria-label={titles[d]}
+        aria-modal="true"
+        className={d === 'preferences' ? 'dialog pref-dialog' : 'dialog'}
+        onSubmit={submit}
+      >
         <div className="dialog-title">
           <h2>{printing ? 'Export stems' : titles[d]}</h2>
           <button type="button" aria-label="Close dialog" onClick={close}>

@@ -1,3 +1,5 @@
+import { noteTools, transformNotes, type NoteTool } from './noteTransforms'
+import { chord } from './keymap'
 import {
   useLayoutEffect,
   useRef,
@@ -57,6 +59,17 @@ function Cursor({ clip }: { clip: Clip }) {
   )
 }
 
+const pianoActions: Record<string, NoteTool> = {
+  'Mod+L': 'Legato',
+  'Mod+G': 'Glue',
+  'Mod+U': 'Chop',
+  'Alt+U': 'Chop',
+  'Alt+S': 'Strum',
+  'Alt+F': 'Flam',
+  'Alt+Y': 'Flip time',
+  'Shift+D': 'Grid lengths',
+  'Alt+A': 'Arpeggiate',
+}
 function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const { track, project } = s
   const editor = useRef<HTMLDivElement>(null)
@@ -368,6 +381,21 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     const ids = group.map(() => uid())
     if (commit(shift(group, offset, 0, ids))) select(ids)
   }
+  function transform(tool: NoteTool) {
+    try {
+      const result = transformNotes(
+        clip,
+        selected,
+        tool,
+        step === 0.01 ? 0.25 : step,
+        tool === 'Scale velocity' ? 1.15 : 1,
+      )
+      if (s.modClip(track, clip, { notes: result.notes })) select(result.ids)
+      editor.current?.focus({ preventScroll: true })
+    } catch (error) {
+      s.tell((error as Error).message)
+    }
+  }
   function shortcut(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest('dialog')) return
     // Space activates a focused control, not the transport. Returning from
@@ -382,16 +410,82 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       (e.key.startsWith('Arrow') || e.key === 'Backspace' || e.key === 'Delete')
     )
       return
-    if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'q') {
+    if (
+      e.isDefaultPrevented() ||
+      e.nativeEvent.isComposing ||
+      s.busy ||
+      s.dialog ||
+      preview ||
+      e.target instanceof HTMLTextAreaElement ||
+      e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLInputElement && e.target.type !== 'range')
+    )
+      return
+    const key = chord(e.nativeEvent),
+      fl = s.prefs.layout === 'FL Studio',
+      logic = s.prefs.layout === 'Logic Pro',
+      action = s.commandFor(e.nativeEvent)
+    if (fl && Object.hasOwn(pianoActions, key)) {
+      if (!e.repeat) transform(pianoActions[key])
+    } else if (fl && key === 'Mod+D') select([])
+    else if (fl && (key === 'Mod+ArrowUp' || key === 'Mod+ArrowDown'))
+      transpose(key === 'Mod+ArrowUp' ? 12 : -12)
+    else if (fl && key === 'Alt+X') {
+      if (notes.length && !s.recording) {
+        setLane(true)
+        setShaping(true)
+      }
+    } else if (fl && key === 'Shift+Enter') setLane(!lane)
+    else if (fl && key === 'Shift+I') select(notes.filter((n) => !chosen.has(n.id)).map((n) => n.id))
+    else if (fl && key === 'PageUp') changeZoom(1.5)
+    else if (fl && key === 'PageDown') changeZoom(1 / 1.5)
+    else if (logic && key === 'Mod+J') {
+      if (!e.repeat) transform('Glue')
+    } else if (
+      action === 'quantize' ||
+      action === 'half' ||
+      (fl && ['Mod+Q', 'Alt+Q', 'Mod+Alt+Q'].includes(key))
+    ) {
       // Do not let a piano-roll edit fall through to the arrangement shortcut.
       if (!e.repeat && !e.nativeEvent.isComposing && !s.busy && !s.dialog && !preview)
-        quantize(e.shiftKey ? 0.5 : 1)
+        quantize(action === 'half' ? 0.5 : 1)
     } else if (e.key === 'Escape') select([])
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') select(notes.map((n) => n.id))
-    else if (e.key === 'Delete' || e.key === 'Backspace') {
+    else if (action === 'copy' || action === 'cut') {
+      if (primary && !e.repeat) {
+        s.noteClipboard.current = group.map((n) => ({ ...n }))
+        if (action === 'cut') remove(chosen)
+      }
+    } else if (action === 'paste') {
+      const copies = s.noteClipboard.current
+      if (!e.repeat && copies.length) {
+        const delta = Math.max(0, s.beat() - clip.start) - Math.min(...copies.map((n) => n.start))
+        if (
+          notes.length + copies.length > 8192 ||
+          copies.some((n) => n.start + delta + n.duration > clip.duration + 1e-7)
+        )
+          s.tell('Move the playhead earlier or make room in this region.')
+        else {
+          const pasted = copies.map((n) => ({ ...n, id: uid(), start: delta + n.start }))
+          if (s.modClip(track, clip, { notes: [...notes, ...pasted] })) select(pasted.map((n) => n.id))
+        }
+      }
+    } else if (action === 'all') select(notes.map((n) => n.id))
+    else if (action === 'none') select([])
+    else if (action === 'invert') select(notes.filter((n) => !chosen.has(n.id)).map((n) => n.id))
+    else if (
+      action === 'pitchUp' ||
+      action === 'pitchDown' ||
+      action === 'octaveUp' ||
+      action === 'octaveDown'
+    ) {
+      if (primary) transpose((action.startsWith('octave') ? 12 : 1) * (action.endsWith('Up') ? 1 : -1))
+    } else if (action === 'left' || action === 'right') {
+      if (primary) commit(shift(group, action === 'left' ? -step : step, 0))
+    } else if (action === 'del' || action === 'delBack') {
       if (primary) remove(chosen)
-    } else if (primary && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') duplicate()
-    else if (primary && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))
+    } else if (action === 'duplicate') {
+      if (primary && !e.repeat) duplicate()
+    } else if (primary && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))
       transpose((e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1))
     else if (primary && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))
       commit(shift(group, e.key === 'ArrowLeft' ? -step : step, 0))
@@ -414,6 +508,22 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     >
       <div className="pr-toolbar">
         {toolbar}
+        <Menu
+          label="Note transforms"
+          button={
+            <>
+              Transform <ChevronDown size={12} />
+            </>
+          }
+        >
+          <label>{primary ? group.length + ' selected' : 'All visible notes'}</label>
+          {noteTools.map((t) => (
+            <button key={t} onClick={() => transform(t)}>
+              {t}
+              {t === 'Scale velocity' ? ' +15%' : ''}
+            </button>
+          ))}
+        </Menu>
         <Menu
           cls="pr-snap"
           label="Piano roll grid"

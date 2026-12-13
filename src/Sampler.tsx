@@ -11,6 +11,7 @@ const modes = [
   ['classic', 'Classic', 'Play the sample at the pitch of each note'],
   ['one-shot', 'One shot', 'Play the full sample on every strike'],
   ['loop', 'Loop', 'Repeat while the key is down'],
+  ['granular', 'Grains', 'Overlap small fragments to play a sustained texture'],
   ['slice', 'Slice', 'Trigger a different slice on each key'],
 ] as const
 export default function Sampler({ s }: S) {
@@ -153,7 +154,30 @@ export default function Sampler({ s }: S) {
           </Btn>
           <Btn icon={RotateCcw} size={14} label="Reset mapping" onClick={() => change(defaultMap())} />
         </div>
-        {slice ? (
+        {m.mode === 'granular' ? (
+          <div className="sm-grains">
+            {(
+              [
+                ['grainMs', 'Grain', 12, 300, 90, 1],
+                ['scatter', 'Scatter', 0, 1, 0.16, 0.01],
+                ['scan', 'Scan', -1, 1, 0.18, 0.01],
+              ] as const
+            ).map(([key, label, min, max, value, step]) => (
+              <label key={key}>
+                {label}
+                <input
+                  type="range"
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={m[key] ?? value}
+                  onChange={(e) => change({ [key]: +e.target.value }, t.id + key)}
+                />
+                {key === 'grainMs' ? (m[key] ?? value) + ' ms' : Math.round((m[key] ?? value) * 100) + '%'}
+              </label>
+            ))}
+          </div>
+        ) : slice ? (
           <div className="sm-row">
             <Btn icon={ScanLine} size={15} label="Detect transients" onClick={detect}>
               Detect hits

@@ -23,6 +23,10 @@ try {
       const v = await api.inspect()
       await assert.rejects(api.render(), /authorized/)
       await assert.rejects(api.draft('bad', [{ op: 'background', color: '#ffffff' }]))
+      await assert.rejects(
+        api.draft(v.revision, [{ op: 'background', color: 'invalid' }]),
+        /Invalid action 1/,
+      )
       const draft = await api.draft(v.revision, [{ op: 'add', type: 'text', props: { text: 'SDK test' } }])
       assert.notEqual(draft.revision, v.revision)
       assert.equal((await api.inspect()).revision, v.revision)
@@ -53,10 +57,15 @@ try {
           'studio_offer',
           'studio_reference',
           'studio_render',
+          'studio_variants',
         ])
         const info = await call('inspect', { guide: true })
         await assert.rejects(connectStudio(url, code))
         assert.ok(info.guide)
+        const operations = await call('reference', { query: 'synth' })
+        assert.deepEqual(operations.operations, ['score.synth'])
+        assert.ok(JSON.stringify(await call('reference', { operation: 'score.synth' })).includes('harmonics'))
+        assert.ok((await call('library', { kind: 'visual', query: 'helix' })).total)
         if (kind === 'photo') {
           const schema = await call('reference', { operation: 'add' })
           assert.ok(JSON.stringify(schema).includes('contours'))
@@ -71,6 +80,13 @@ try {
             ? [
                 { instrument: 'piano', name: 'Test agent', notes: [[65, 0, 1, 0.8]] },
                 { editNotes: [{ number: 1, pitch: 68 }] },
+                {
+                  synth: {
+                    name: 'Starlight',
+                    a: { harmonics: [1, 0.24, 0.1] },
+                    routes: [['Velocity', 'Cutoff', 0.2]],
+                  },
+                },
               ]
             : [
                 {
@@ -92,6 +108,7 @@ try {
               ]
         let draft = await call('draft', { revision: info.revision, actions })
         if (kind === 'studio') {
+          assert.equal(draft.outline.synth.name, 'Starlight')
           assert.equal(draft.outline.notes[0][0], 68)
           draft = await call('draft', {
             state: 'draft',
@@ -141,7 +158,30 @@ try {
           assert.equal(draft.outline.inserts[0].mix, 0.3)
           assert.equal(draft.outline.inserts[1].bypass, true)
         }
-        const { parts } = await call('render', { state: 'draft', at: 0 })
+        const saved = await call('variants', { action: 'save', name: 'Mix A', revision: draft.revision })
+        assert.deepEqual(saved.variants, ['Mix A'])
+        const changed = await call('draft', {
+          state: 'draft',
+          revision: draft.revision,
+          actions:
+            kind === 'studio' ? [{ chain: 'hyperpop', track: 1 }] : [{ op: 'background', color: '#254CAC' }],
+        })
+        draft = await call('variants', { action: 'restore', name: 'Mix A', revision: changed.revision })
+        assert.notEqual(changed.revision, draft.revision)
+        assert.deepEqual(
+          (await call('variants', { action: 'drop', name: 'Mix A', revision: draft.revision })).variants,
+          [],
+        )
+        const { parts } = await call('render', {
+          state: 'draft',
+          at: 0,
+          isolate:
+            kind === 'studio'
+              ? draft.outline.selectedTrack
+              : kind === 'video'
+                ? undefined
+                : draft.outline.selection[0],
+        })
         if (kind !== 'studio') assert.ok(parts.find((i: any) => i.type === 'image').data.startsWith('/9j'))
         if (kind !== 'board') {
           const wav = Buffer.from(parts.find((i: any) => i.type === 'audio').data, 'base64')

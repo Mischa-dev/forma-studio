@@ -1,3 +1,4 @@
+import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
 import { useEffect, useMemo, useState } from 'react'
 import { midiMarkers } from './videoCues'
@@ -68,6 +69,9 @@ function commands(s: S['s']): Command[] {
   const panel = (name: Panel) => action(name, () => s.openPanel(name), undefined, 'Editor')
   const audio = s.track.instrument === 'audio'
   return [
+    dialog('Studio settings · key commands and playback', 'preferences', s.keyFor('settings')),
+    dialog('Go to bar', 'position', s.keyFor('goTo')),
+    dialog('Tools · draw, paint, mute, split and play', 'tools', s.keyFor('toolMenu')),
     dialog('New music project', 'new'),
     dialog('Project settings · tempo, meter and key', 'timing'),
     dialog('Tempo map and time signatures', 'tempoMap'),
@@ -117,7 +121,7 @@ function commands(s: S['s']): Command[] {
     ),
     action('Show picture monitor', () => s.showPicture(), undefined, 'Studio'),
     action('Ask the assistant', () => s.setAi(true), undefined, 'Studio'),
-    action('Find sounds and instruments', () => s.openSounds(), 'B', 'Studio'),
+    action('Find sounds and instruments', () => s.openSounds(), s.keyFor('sounds'), 'Studio'),
     action('Import audio, MIDI or MusicXML', () => s.fileInput.current?.click(), undefined, 'Studio'),
     action(s.grid ? 'Show arrangement' : 'Live grid', () => s.setGrid(!s.grid), undefined, 'Studio'),
     action('Add Orbit wavetable synth track', () => s.orbit(true), undefined, 'Studio'),
@@ -132,9 +136,9 @@ function commands(s: S['s']): Command[] {
         ]
       : []),
     action('Add track', () => s.show('add'), undefined, 'Studio'),
-    action('Record a take', () => s.show('record'), 'R', 'Studio'),
+    action('Record a take', () => s.show('record'), s.keyFor('record'), 'Studio'),
     action('Connect MIDI keyboard', () => s.show('midi'), undefined, 'Studio'),
-    action('Add marker', () => s.marker(), 'M', 'Studio'),
+    action('Add marker', () => s.marker(), s.keyFor('marker'), 'Studio'),
     ...(audio
       ? (['Audio', 'Pitch', 'Flex', 'Takes'] as Panel[])
       : ([
@@ -148,26 +152,52 @@ function commands(s: S['s']): Command[] {
     panel('Mixer'),
     panel('EQ'),
     panel('Effects'),
-    action('Select all regions', () => s.selectRegions('all'), '⌘ A', 'Arrange'),
-    action('Select track regions', () => s.selectRegions('track'), '⇧ ⌘ A', 'Arrange'),
+    action('Select all regions', () => s.selectRegions('all'), s.keyFor('all'), 'Arrange'),
+    action('Select track regions', () => s.selectRegions('track'), s.keyFor('lane'), 'Arrange'),
     action('Select regions in loop', () => s.selectRegions('loop'), undefined, 'Arrange'),
     action('Repeat loop section', () => s.section('duplicate'), undefined, 'Arrange'),
     action('Insert silence', () => s.section('insert'), undefined, 'Arrange'),
-    action('Write automation pass', s.openRides, '⌥ A', 'Arrange'),
+    action('Write automation pass', s.openRides, s.keyFor('rides'), 'Arrange'),
     action('Draw automation', () => s.setTool('Automate'), undefined, 'Arrange'),
     ...(s.selected.length
       ? [
-          action('Duplicate selected regions', () => s.duplicate(), '⌘ D', 'Arrange'),
-          action('Split regions at playhead', () => s.split(), '⌘ B', 'Arrange'),
-          action('Loop selected regions', s.cycleSelection, '⌘ L', 'Arrange'),
-          action('Mute or unmute regions', s.muteRegions, '⌘ M', 'Arrange'),
-          action('Transpose up one semitone', () => s.transpose(1), 'Alt ↑', 'Arrange'),
-          action('Transpose down one semitone', () => s.transpose(-1), 'Alt ↓', 'Arrange'),
-          ...(!audio ? [action('Quantize MIDI', () => s.quantizeRegions(), 'Q', 'Arrange')] : []),
+          action('Duplicate selected regions', () => s.duplicate(), s.keyFor('duplicate'), 'Arrange'),
+          action('Split regions at playhead', () => s.split(), s.keyFor('split'), 'Arrange'),
+          action('Loop selected regions', s.cycleSelection, s.keyFor('cycle'), 'Arrange'),
+          action('Mute or unmute regions', s.muteRegions, s.keyFor('regionMute'), 'Arrange'),
+          action('Transpose up one semitone', () => s.transpose(1), s.keyFor('pitchUp'), 'Arrange'),
+          action('Transpose down one semitone', () => s.transpose(-1), s.keyFor('pitchDown'), 'Arrange'),
+          ...(!audio
+            ? [action('Quantize MIDI', () => s.quantizeRegions(), s.keyFor('quantize'), 'Arrange')]
+            : []),
         ]
       : []),
+    ...keyCommands
+      .filter((c) =>
+        [
+          'groupTracks',
+          'sharedPlate',
+          'sharedDelay',
+          'groupMembers',
+          'cycleBars',
+          'cyclePrev',
+          'cycleNext',
+          'markerCycle',
+          'laneFollowing',
+          'muted',
+          'overlap',
+          'sameColor',
+          'invert',
+          'lift',
+          'repeat',
+          'version',
+          'clearSolo',
+          'clearMute',
+        ].includes(c.id),
+      )
+      .map((c) => action(c.label, () => s.keyAction(c.id), s.keyFor(c.id), 'Arrange')),
     action('Bounce track to audio', () => void s.bounce(s.track), undefined, 'Arrange'),
-    action('Studio guide', () => s.show('help'), '?', 'Help'),
+    action('Studio guide', () => s.show('help'), s.keyFor('guide'), 'Help'),
   ]
 }
 type Done = { close: () => void }
@@ -212,14 +242,12 @@ async function attach(s: S['s'], data: Transfer, mode: 'new' | 'add', name = dat
     const seconds = project.picture?.duration || data.seconds || project.tracks[0].clips[0]?.duration / rate
     if (seconds * rate > 32768) throw Error('Choose a shorter sequence.')
     project.loopEnd = clamp(seconds * rate, 0.25, 32768)
-    project.markers = (data.cues || [])
-      .slice(0, 1024)
-      .map((m) => ({
-        id: uid(),
-        beat: clamp(m.at * rate, 0, 32768),
-        color: m.color,
-        name: m.name.slice(0, 180),
-      }))
+    project.markers = (data.cues || []).slice(0, 1024).map((m) => ({
+      id: uid(),
+      beat: clamp(m.at * rate, 0, 32768),
+      color: m.color,
+      name: m.name.slice(0, 180),
+    }))
   }
   validateProject(project, home.hosted || s.room ? undefined : LOCAL_LIMIT, before)
   if (s.current.current !== before) throw Error('The arrangement changed during import. Please try again.')

@@ -71,6 +71,9 @@ import { visualCover, sendPreview } from './covers'
 const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
 const WarpPanel = lazy(() => import('./WarpPanel'))
 const ReplacePanel = lazy(() => import('./ReplacePanel'))
+const Artboards = lazy(() => import('../photo/Artboards'))
+const Silence = lazy(() => import('../video/Silence'))
+const Creative = lazy(() => import('./CreativePanel'))
 const StylePanel = lazy(() => import('./Styles'))
 const LinksPanel = lazy(() => import('./LinksPanel'))
 export type Module = { editor: ComponentType<WorkProps>; demo: () => Doc }
@@ -293,6 +296,31 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       keys: '⇧ ⌘ L',
       hint: 'Place a render of a song, photo, video or board',
     },
+    ...(kind === 'photo'
+      ? [
+          {
+            name: 'Artboards',
+            icon: Palette,
+            run: () => show('artboards'),
+            hint: 'Name, frame and export multiple PNGs',
+          },
+        ]
+      : kind === 'video'
+        ? [
+            {
+              name: 'Remove silence',
+              icon: History,
+              run: () => show('silence'),
+              hint: 'Review quiet sections and ripple cuts',
+            },
+          ]
+        : []),
+    {
+      name: 'Creative library',
+      icon: Palette,
+      run: () => show('creative'),
+      hint: 'Editable graphics, type, layouts and motion',
+    },
     {
       name: 'Style kits',
       icon: Palette,
@@ -352,6 +380,9 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
   }
   const title = (
     {
+      artboards: 'Artboards',
+      silence: 'Remove silence',
+      creative: 'Creative library',
       styles: 'Style kits',
       cutout: 'Cut out subject',
       warp: 'Warp & liquify',
@@ -505,7 +536,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
               ? 1040
               : dialog === 'cutout' || dialog === 'warp'
                 ? 950
-                : dialog === 'links' || dialog === 'replace'
+                : dialog === 'links' || dialog === 'creative' || dialog === 'replace'
                   ? 720
                   : dialog === 'assistant'
                     ? 590
@@ -521,6 +552,21 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           {dialog === 'assistant' && (
             <Suspense fallback={<Help>Opening the assistant…</Help>}>
               <Ask w={w} />
+            </Suspense>
+          )}
+          {dialog === 'artboards' && (
+            <Suspense fallback={<Help>Opening artboards…</Help>}>
+              <Artboards w={w} />
+            </Suspense>
+          )}
+          {dialog === 'silence' && (
+            <Suspense fallback={<Help>Opening audio…</Help>}>
+              <Silence w={w} />
+            </Suspense>
+          )}
+          {dialog === 'creative' && (
+            <Suspense fallback={<Help>Opening library…</Help>}>
+              <Creative w={w} />
             </Suspense>
           )}
           {dialog === 'styles' && (

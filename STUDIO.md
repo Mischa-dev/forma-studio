@@ -34,6 +34,7 @@ Select audio and choose **Audio → Sampler**, right-click the region and choose
 | Classic | Transposes around the root note. Release the key to end the note. |
 | One shot | Plays through to the end even after key release. |
 | Loop | Repeats the selected section while a key is held. |
+| Grains | Loops a three-second texture of overlapping sample fragments. Set Grain in milliseconds, Scatter for variation and Scan for movement through the trimmed source. A negative scan moves backward. Zero holds position. |
 | Slice | Each consecutive semitone triggers a different slice at the source pitch. |
 
 Drag the two lime handles to trim. In Slice mode, choose even divisions or **Detect hits** for a transient-based starting point. Click the waveform to add a cut, drag a line to adjust it, or right-click to remove it. Up to 64 slices fit on successive keys from the root. Try the pads, a MIDI controller, or the computer keyboard starting with A at C4. The Instrument tab changes the envelope and filter. Recorded notes and sample mappings save together.

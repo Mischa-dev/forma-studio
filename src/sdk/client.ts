@@ -9,6 +9,7 @@ export type Outline =
 type Snapshot = { outline: Outline; revision: string }
 type Response = Snapshot & {
   library?: ReturnType<typeof import('./library').searchLibrary>
+  variants?: string[]
   media?: Attachment[]
   steps?: string[]
   offered?: boolean
@@ -57,7 +58,10 @@ export async function connectStudio(origin: string, code: string) {
     library: async (kind: import('./library').Kind, query = '', offset = 0) =>
       (await call({ op: 'library', kind, query, offset })).library!,
     inspect: (state: State = 'original', page?: OutlinePage) => call({ op: 'inspect', state, page }),
-    render: (state: State = 'original', at?: number) => call({ op: 'render', state, at }),
+    render: (state: State = 'original', at?: number, isolate?: number) =>
+      call({ op: 'render', state, at, isolate }),
+    variants: (action: 'list' | 'save' | 'restore' | 'drop' = 'list', name?: string, revision?: string) =>
+      call({ op: 'variants', action, name, revision, state: 'draft' }),
     draft: (revision: string, actions: ScoreAction[] | Operation[], state: State = 'original') =>
       call({ op: 'draft', revision, state, actions }),
     offer: (revision: string, answer: string): Promise<{ revision: string; offered?: boolean }> =>

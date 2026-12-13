@@ -1,4 +1,4 @@
-import { Pair, Inputs } from '../../sdk/Controls'
+import { Pair, Inputs, useAlternatives } from '../../sdk/Controls'
 import { snapshot, capture } from '../../sdk/capture'
 import type { Channels, Attachment } from '../../sdk/media'
 import { useState, useRef, useEffect } from 'react'
@@ -24,7 +24,14 @@ import { prompts, localPlan } from './local'
 import { type Change, planChanges } from './actions'
 import './ask.css'
 
-type Proposal = { change: Change; answer: string; input: string; original: Doc; channels?: Channels }
+type Proposal = {
+  change: Change
+  answer: string
+  input: string
+  original: Doc
+  channels?: Channels
+  isolated?: string[]
+}
 function Preview({ w, result }: { w: Workbench; result: Proposal }) {
   const { change, original } = result
   const [side, show] = useState('Proposed')
@@ -144,6 +151,7 @@ export default function Ask({ w }: WorkProps) {
   const [proposal, draft] = useState<Proposal>()
   const [pending, wait] = useState(false)
   const [choice, attach] = useState<Channels>({})
+  const [only, isolate] = useState(false)
   const [receipt, sent] = useState('')
   const [include, optIn] = useState(false)
   const ctrl = useRef<AbortController>(null)
@@ -151,6 +159,17 @@ export default function Ask({ w }: WorkProps) {
   const time = w.tools?.time?.() || 0
   const selected = w.selected
   const name = selected.length > 1 ? selected.length + ' selected' : selected[0]?.name || 'Entire project'
+  const alternatives = useAlternatives(
+    d,
+    proposal,
+    (v) => {
+      draft(v)
+      type(v.input)
+      sent('')
+      warn('')
+    },
+    pending,
+  )
   const stale = proposal && proposal.original !== d
   useEffect(() => {
     const check = new AbortController()
@@ -170,6 +189,7 @@ export default function Ask({ w }: WorkProps) {
     const abort = (ctrl.current = new AbortController())
     const timeout = window.setTimeout(() => abort.abort(), 100000)
     const ids = [...s.ids]
+    isolate(false)
     sent('')
     attach({})
     warn('')
@@ -178,9 +198,11 @@ export default function Ask({ w }: WorkProps) {
     draft(undefined)
     type(text)
     try {
+      const preview = only ? { ...d, items: d.items.filter((v) => ids.includes(v.id) && !v.hidden) } : d
+      if (only && !preview.items.length) throw Error('Choose a visible item to isolate.')
       const media =
         model && model !== 'ollama' && (choice.image || choice.audio)
-          ? await capture(w, d, ids, time, choice)
+          ? await capture(w, preview, ids, time, choice)
           : undefined
       if (s.doc !== d || abort.signal.aborted) throw Error('The project changed. Try again.')
       const plan = await ask(model, w, d, ids, time, text, include, abort.signal, media)
@@ -191,7 +213,14 @@ export default function Ask({ w }: WorkProps) {
         return
       }
       const change = planChanges(d, ids, time, plan)
-      draft({ change, answer: plan.answer, original: d, input: text, channels: media ? choice : undefined })
+      draft({
+        change,
+        answer: plan.answer,
+        original: d,
+        input: text,
+        channels: media ? choice : undefined,
+        isolated: only ? ids : undefined,
+      })
     } catch (e) {
       warn(abort.signal.aborted ? 'Request cancelled.' : errorText(e))
     } finally {
@@ -207,7 +236,10 @@ export default function Ask({ w }: WorkProps) {
     warn('')
     try {
       const { doc, selection, time, steps } = proposal.change
-      const media = await capture(w, doc, selection, time, proposal.channels)
+      const ids = proposal.isolated
+      const preview = ids ? { ...doc, items: doc.items.filter((v) => ids.includes(v.id) && !v.hidden) } : doc
+      if (!preview.items.length) throw Error('Original items unavailable in this draft.')
+      const media = await capture(w, preview, ids || selection, time, proposal.channels)
       if (s.doc !== d || abort.signal.aborted) return
       const prompt = (
         'Review the attached draft. The original request has already been attempted. Return only additional refinements, or empty actions if satisfied. Request: ' +
@@ -261,6 +293,7 @@ export default function Ask({ w }: WorkProps) {
           <Sparkles size={15} />
           <b>{proposal.input}</b>
         </div>
+        {alternatives}
         <Preview w={w} result={proposal} />
         {receipt && <Help>Sent · {receipt}</Help>}
         {proposal.answer && <p>{proposal.answer}</p>}
@@ -299,7 +332,7 @@ export default function Ask({ w }: WorkProps) {
           <button className="s-secondary" disabled={pending} onClick={review}>
             {pending
               ? 'Reviewing…'
-              : 'Send draft ' +
+              : (proposal.isolated ? 'Send isolated draft ' : 'Send draft ') +
                 [proposal.channels.image ? 'image' : '', proposal.channels.audio ? 'audio' : '']
                   .filter(Boolean)
                   .join(' + ') +
@@ -318,6 +351,7 @@ export default function Ask({ w }: WorkProps) {
         void run(prompt)
       }}
     >
+      {alternatives}
       <div className="ask-target">
         <Focus size={16} />
         <b title={name}>{name}</b>
@@ -327,6 +361,7 @@ export default function Ask({ w }: WorkProps) {
           aria-label="Assistant model"
           value={model}
           onChange={(e) => {
+            isolate(false)
             pick((w.assistantModel = e.target.value))
             optIn(false)
             attach({})
@@ -350,6 +385,19 @@ export default function Ask({ w }: WorkProps) {
           set={attach}
           disabled={pending}
         />
+      )}
+      {online && (choice.image || choice.audio) && selected.length > 0 && (
+        <div className="agent-inputs">
+          <label>
+            <input
+              type="checkbox"
+              disabled={pending}
+              checked={only}
+              onChange={(e) => isolate(e.target.checked)}
+            />
+            Isolate selected items in this preview
+          </label>
+        </div>
       )}
       {receipt && <Help>Sent · {receipt}</Help>}
       <div className="ask-field">
@@ -453,7 +501,17 @@ export default function Ask({ w }: WorkProps) {
           base={{ doc: d, selection: [...s.ids], time, steps: [] as string[] }}
           current={() => s.doc === d}
           outline={(v, page, at) => contextFor(v.doc, v.selection, at ?? v.time, false, page.firstItem)}
-          render={(v, channels, at) => capture(w, v.doc, v.selection, at ?? v.time, channels)}
+          render={async (v, channels, at, isolate) => {
+            if (!isolate) return capture(w, v.doc, v.selection, at ?? v.time, channels)
+            const item = v.doc.items[isolate - 1]
+            if (!item || item.hidden) throw Error('Invalid isolation target.')
+            const audio = channels.audio && (item.type === 'audio' || item.type === 'video')
+            if (!audio && !channels.image) throw Error('Media was not authorized for this item.')
+            return capture(w, { ...v.doc, items: [item] }, [item.id], at ?? item.start, {
+              ...channels,
+              audio,
+            })
+          }}
           draft={async (v, actions) => {
             const change = planChanges(v.doc, v.selection, v.time, visualPlan.parse({ answer: '', actions }))
             return { ...change, steps: [...v.steps, ...change.steps] }

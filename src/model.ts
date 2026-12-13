@@ -10,7 +10,10 @@ export interface SampleSource {
   origin?: string
 }
 export interface SampleSettings {
-  mode: 'classic' | 'one-shot' | 'loop' | 'slice'
+  mode: 'classic' | 'one-shot' | 'loop' | 'slice' | 'granular'
+  grainMs?: number
+  scatter?: number
+  scan?: number
   root: number
   from: number
   to: number

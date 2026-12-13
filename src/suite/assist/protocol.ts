@@ -1,7 +1,16 @@
 import { z } from 'zod'
 import { due, priority, stages } from '../../board/planner/schema'
 import { presets } from '../../video/animation/keys'
-import { kinds, itemSchema, gradeSchema, linearChannels, type Doc, round, getTime } from '../model'
+import {
+  artboardSchema,
+  kinds,
+  itemSchema,
+  gradeSchema,
+  linearChannels,
+  type Doc,
+  round,
+  getTime,
+} from '../model'
 const num = (min: number, max: number) => z.number().min(min).max(max)
 const index = z.int().min(1).max(3000)
 const text = z.string().trim().min(1).max(3000)
@@ -117,6 +126,21 @@ const mode = z.enum([
   'drift',
 ])
 export const action = z.discriminatedUnion('op', [
+  artboardSchema.omit({ id: true }).extend({ op: z.literal('artboard') }),
+  z.strictObject({
+    op: z.literal('asset'),
+    id: name,
+    title: name.optional(),
+    subtitle: name.optional(),
+    color: color.optional(),
+    tempo: num(20, 400).optional(),
+  }),
+  z.strictObject({
+    op: z.literal('range'),
+    from: num(0, 86400),
+    to: num(0, 86400),
+    mode: z.enum(['Lift', 'Extract', 'Repeat', 'Keep']),
+  }),
   z.strictObject({ op: z.literal('set'), ...select, props }),
   z.strictObject({ op: z.literal('move'), ...select, ...move }),
   z.strictObject({
@@ -260,6 +284,7 @@ const summary = z.object({
 })
 export const visualContext = z.object({
   kind: z.enum(kinds),
+  artboards: z.array(artboardSchema).max(64).optional(),
   width: number,
   height: number,
   background: short,
@@ -367,6 +392,7 @@ export function contextFor(
     width,
     height,
     background,
+    artboards: doc.artboards,
     count: doc.items.length,
     selection,
     items,

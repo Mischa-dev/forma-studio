@@ -70,7 +70,10 @@ const drumPad = z
   .refine((p) => p.from < p.to, 'Invalid pad trim')
 const mapping = z
   .object({
-    mode: z.enum(['classic', 'one-shot', 'loop', 'slice']),
+    mode: z.enum(['classic', 'one-shot', 'loop', 'slice', 'granular']),
+    grainMs: z.number().min(12).max(300).optional(),
+    scatter: unit.optional(),
+    scan: z.number().min(-1).max(1).optional(),
     root: z.int().min(0).max(127),
     from: unit,
     to: unit,

@@ -16,6 +16,9 @@ import {
 import type { Command } from './widgets'
 
 export type DialogName =
+  | 'artboards'
+  | 'silence'
+  | 'creative'
   | 'styles'
   | 'cutout'
   | 'warp'

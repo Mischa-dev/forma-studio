@@ -1,7 +1,10 @@
+import { routeSelection } from './routing'
 import { bundledKit, bundledSource, percussion, categories } from './percussion'
 import { kit } from './rhythm'
 import { patchPad } from './drumVoice'
-import { scorePlan } from './sdk/score'
+import { designSynth, patchSample } from './sdk/design'
+import { transformNotes } from './noteTransforms'
+import { scorePlan, scoreIssue } from './sdk/score'
 import { chordName } from './chords'
 import { meter, timing } from './conductor'
 import type { Project, Selection, Track, Instrument } from './model'
@@ -34,6 +37,9 @@ export function summary(
     chords: p.chords?.slice(0, 64).map((c) => [c.beat, c.duration, chordName(c, p.key)]),
     markers: p.markers?.slice(0, 48).map((m) => [m.beat, m.name]),
     beat,
+    synth: track.orbit,
+    sample: track.sampler?.name,
+    mapping: track.mapping,
     masterInserts: p.fx,
     pads: track.pads?.map((pad) => [
       Number(pad.id),
@@ -68,6 +74,8 @@ export function summary(
       number: i + firstTrack,
       name: t.name.slice(0, 50),
       instrument: t.instrument,
+      output: t.output ? p.buses?.findIndex((b) => b.id === t.output)! + 1 : undefined,
+      sends: t.sends?.map((send) => [p.buses?.findIndex((b) => b.id === send.id)! + 1, send.level, send.pre]),
       program: t.program,
       kit: t.kitName,
       volume: t.volume,
@@ -93,7 +101,11 @@ export function execute(
     throw Error('One edit was invalid. Nothing applied. Try a shorter request.')
   }
   const checked = scorePlan.safeParse(plan)
-  if (!checked.success) return fail()
+  if (!checked.success) {
+    const index = checked.error.issues[0].path[1]
+    if (typeof index === 'number') throw Error(scoreIssue(plan.actions[index], index))
+    return fail()
+  }
   for (const a of checked.data.actions as any[]) {
     if (a.command) {
       const r = localCommand(a.command, p, s, beat)
@@ -104,6 +116,38 @@ export function execute(
     }
     const t = a.track === undefined ? p.tracks.find((t) => t.id === s.trackId) : p.tracks[a.track - 1]
     let patch: Partial<Track> = {}
+    if (a.groupTracks || a.sendTracks) {
+      p = routeSelection(p, a.groupTracks || a.sendTracks, a)
+      continue
+    }
+    if (a.transform) {
+      const c = a.clip ? t?.clips[a.clip - 1] : t?.clips.find((c) => c.id === s.clipId)
+      if (!t || !c) return fail()
+      const ids = (a.numbers || []).map((n: number) => {
+        if (!c.notes[n - 1]) throw Error('Note number outside clip.')
+        return c.notes[n - 1].id
+      })
+      const { notes } = transformNotes(c, ids, a.transform, a.step, a.amount)
+      p = {
+        ...p,
+        tracks: p.tracks.map((x) =>
+          x === t ? { ...x, clips: x.clips.map((y) => (y === c ? { ...c, notes } : y)) } : x,
+        ),
+      }
+      s = { trackId: t.id, clipId: c.id }
+      continue
+    }
+    if (a.synth || a.sampleInstrument) {
+      if (!t) return fail()
+      if (a.synth) patch = designSynth(t, a.synth)
+      else {
+        const sound = percussion.find((v) => v.id === a.sampleInstrument.id)
+        if (!sound) return fail()
+        patch = patchSample(t, bundledSource(sound), a.sampleInstrument)
+      }
+      p = { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, ...patch } : x)) }
+      continue
+    }
     if (a.chain) {
       const target = a.track === 0 ? p : t
       if (!target) return fail()

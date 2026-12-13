@@ -174,7 +174,10 @@ try {
   await click(a, 'Assistant')
   for (const label of ['OpenAI / test-gpt', 'Anthropic / test-claude']) {
     await a.getByLabel('Assistant model').selectOption(label)
-    if (label.startsWith('OpenAI')) await a.getByLabel('Send mix at playhead').check()
+    if (label.startsWith('OpenAI')) {
+      await a.getByLabel('Send audio excerpt').check()
+      await a.getByLabel('Audio excerpt', {exact:true}).selectOption('solo')
+    }
     await a.getByLabel('Ask assistant').fill('compose my riff')
     await a.getByLabel('Ask assistant').press('Enter')
     if (label.startsWith('OpenAI')) await click(a, 'Send draft mix for review · 1 request')

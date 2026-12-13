@@ -1,4 +1,4 @@
-import { Pair, Inputs } from './sdk/Controls'
+import { Pair, Inputs, useAlternatives } from './sdk/Controls'
 import { excerpt } from './sdk/capture'
 import type { Channels } from './sdk/media'
 import type { Selection } from './model'
@@ -78,6 +78,7 @@ function planLabel(p: Project, sel: Selection) {
 }
 export default function Assistant({ s }: S) {
   const [choice, attach] = useState<Channels>({})
+  const [audience, scope] = useState('mix')
   const [draft, propose] = useState<{
     original: Project
     project: Project
@@ -87,11 +88,11 @@ export default function Assistant({ s }: S) {
     intent?: string
   }>()
   const [preview, listen] = useState('')
-  async function audition(song: Project, at: number) {
+  async function audition(song: Project, at: number, trackId?: string) {
     setBusy(true)
     listen('')
     try {
-      listen('data:audio/wav;base64,' + (await excerpt(song, at)).data)
+      listen('data:audio/wav;base64,' + (await excerpt(song, at, trackId)).data)
     } catch {
       listen('error')
     } finally {
@@ -148,6 +149,15 @@ export default function Assistant({ s }: S) {
   const [prompt, type] = useState('')
   const [entries, set] = useState<Entry[]>([])
   const [busy, setBusy] = useState(false)
+  const alternatives = useAlternatives(
+    s.project,
+    draft,
+    (v) => {
+      listen('')
+      propose(v)
+    },
+    busy,
+  )
   const log = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null)
   const c = s.clip,
@@ -160,6 +170,7 @@ export default function Assistant({ s }: S) {
     const prompt = text.trim()
     if (!prompt || busy || draft) return
     attach({})
+    scope('mix')
     type('')
     setBusy(true)
     const entry = { prompt, answer: '', target }
@@ -271,7 +282,15 @@ export default function Assistant({ s }: S) {
       const result = await (async () => {
         if (!model) return ask(prompt, s.project, selection, beat)
         const { perform, suggestions } = await import('./sdk/perform')
-        const media = choice.audio ? [await excerpt(s.project, beat)] : undefined
+        const media = choice.audio
+          ? [
+              await excerpt(
+                s.project,
+                audience === 'region' && c ? c.start : beat,
+                audience === 'mix' ? undefined : t.id,
+              ),
+            ]
+          : undefined
         if (s.current.current !== s.project) throw Error('Song changed. Try again.')
         const plan = await request('compose', {
           model,
@@ -475,6 +494,7 @@ export default function Assistant({ s }: S) {
           ))}
         </div>
       )}
+      {alternatives}
       {draft && (
         <div className="agent-review">
           <strong>{draft.answer}</strong>
@@ -488,6 +508,12 @@ export default function Assistant({ s }: S) {
                 </button>
                 <button disabled={busy} onClick={() => audition(draft.project, draft.at)}>
                   Hear draft
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => audition(draft.project, draft.at, draft.selection.trackId)}
+                >
+                  Solo draft track
                 </button>
               </div>
               {preview === 'error' ? (
@@ -526,7 +552,11 @@ export default function Assistant({ s }: S) {
           }}
           current={() => s.project === s.current.current}
           outline={(v, page, at) => summary(v.project, v.selection, at ?? v.beat, page)}
-          render={async (v, _, at) => [await excerpt(v.project, at ?? v.beat)]}
+          render={async (v, _, at, isolate) => {
+            const track = isolate ? v.project.tracks[isolate - 1] : undefined
+            if (isolate && !track) throw Error('Invalid isolation target.')
+            return [await excerpt(v.project, at ?? v.beat, track?.id)]
+          }}
           draft={async (v, actions) => {
             const { perform } = await import('./sdk/perform')
             const result = await perform({ actions, answer: '' }, v.project, v.selection, v.beat, 'Agent')
@@ -542,6 +572,7 @@ export default function Assistant({ s }: S) {
             disabled={busy}
             value={model}
             onChange={(e) => {
+              scope('mix')
               selectModel(e.target.value)
               attach({})
             }}
@@ -559,6 +590,20 @@ export default function Assistant({ s }: S) {
             disabled={busy}
             set={attach}
           />
+          {choice.audio && (
+            <select
+              disabled={busy}
+              value={audience}
+              onChange={(e) => scope(e.target.value)}
+              aria-label="Audio excerpt"
+            >
+              <option value="mix">Full mix at playhead</option>
+              <option value="solo">Selected track at playhead</option>
+              <option value="region" disabled={!c}>
+                Selected track from region start
+              </option>
+            </select>
+          )}
         </div>
       )}
       {!draft && (

@@ -1,3 +1,4 @@
+import { patchSample } from './design'
 import { execute } from '../cloud'
 import { scorePlan } from './score'
 import { getSounds } from '../soundSources'
@@ -11,12 +12,19 @@ import { searchLibrary } from './library'
 export async function perform(...args: Parameters<typeof execute>): Promise<AssistantReply> {
   const [plan, project, selection, beat, source] = args
   const checked = scorePlan.parse(plan)
-  if (!checked.actions.some((a) => 'kit' in a || 'sampleId' in a)) return execute(...args)
+  if (!checked.actions.some((a) => 'kit' in a || 'sampleId' in a || 'sampleInstrument' in a))
+    return execute(...args)
   const { buildKit, padSample, categories } = await import('../kits')
   let p = project,
     s = selection
   for (const a of checked.actions) {
-    if ('kit' in a || 'sampleId' in a) {
+    if ('sampleInstrument' in a) {
+      const t = a.track ? p.tracks[a.track - 1] : p.tracks.find((x) => x.id === s.trackId)
+      const sound = (await getSounds()).find((x) => x.id === a.sampleInstrument.id && x.kind === 'sample')
+      if (!sound || !t) throw Error('Choose a MIDI track and a one-shot from the sample catalog.')
+      const patch = patchSample(t, await padSample(sound), a.sampleInstrument)
+      p = { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, ...patch } : x)) }
+    } else if ('kit' in a || 'sampleId' in a) {
       const t = a.track ? p.tracks[a.track - 1] : p.tracks.find((x) => x.id === s.trackId)
       if (!t || t.instrument !== 'drums' || t.sampler) throw Error('Choose a drum track.')
       let patch

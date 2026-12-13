@@ -92,8 +92,18 @@ function Toolbar({ s }: S) {
               />
             ))}
           </div>
+          {['Paint', 'Mute', 'Play'].includes(s.tool) && (
+            <button className="secondary" title="Exit tool" onClick={() => s.setTool('Select')}>
+              {s.tool} ×
+            </button>
+          )}
           <ArrangeMenu s={s} />
-          <Btn label="Add marker (M)" icon={Flag} size={15} onClick={() => s.marker()} />
+          <Btn
+            label={s.keyFor('marker') ? 'Add marker (' + s.keyFor('marker') + ')' : 'Add marker'}
+            icon={Flag}
+            size={15}
+            onClick={() => s.marker()}
+          />
           <div className="grow" />
           <Menu
             cls="snap"
@@ -405,6 +415,18 @@ function Region({
     e.stopPropagation()
     const parent = e.currentTarget.parentElement!,
       width = parent.clientWidth
+    if (s.tool === 'Mute') {
+      s.modClip(t, c, { muted: !c.muted })
+      return
+    }
+    if (s.tool === 'Play') {
+      s.playAt(beatAt(e, parent, total, s.snap))
+      return
+    }
+    if (s.tool === 'Paint') {
+      s.choose(t, c)
+      return
+    }
     if (s.tool === 'Erase') {
       s.remove(t, c)
       return
@@ -671,8 +693,16 @@ export default function Arrangement({ s }: S) {
                       marquee(e, s, t, total)
                       return
                     }
-                    s.choose(t)
                     const beat = beatAt(e, e.currentTarget, total, s.snap)
+                    if (s.tool === 'Paint') {
+                      s.paintRegion(t, beat)
+                      return
+                    }
+                    if (s.tool === 'Play') {
+                      s.playAt(beat)
+                      return
+                    }
+                    s.choose(t)
                     if (s.tool === 'Draw') s.addClip(t, beat)
                     else s.seek(beat)
                   }}

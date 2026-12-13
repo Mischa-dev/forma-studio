@@ -44,7 +44,18 @@ Pairing uses /api/agent on the same server process. It ends on offer, disconnect
 | studio_reference | Omit operation for a list. Pass `score` for the music schema or a visual operation like `add` for allowed fields and values. |
 | studio_draft | Pass revision and 1–24 actions. Defaults to original. To refine, specify `"state":"draft"` with the latest draft revision. Starting from original replaces the previous proposal. |
 | studio_render | Choose original or draft. Optional at is quarter-note beats from zero for Music or seconds for Video. Returns labeled JPEG or WAV content when permitted. |
+| studio_variants | Save, list, restore or drop up to four named drafts in this pairing. Use action, name and current draft revision. List needs only action. Restore returns a fresh revision. |
 | studio_offer | Pass the draft revision and a short answer explaining the changes. This hands control back to the editor. |
+
+## Try the four-app playground
+
+Run `node forma-playground.mjs` from the extracted release, or `node --import tsx scripts/forma-playground.mjs` in a source checkout. The optional argument is a new output directory. It writes an original four-track, eight-bar song, MIDI, layered cover, animated title and song planning board. Each project is reopened and checked. The board is a suggested expanded structure. The title is silent. The script leaves existing files alone.
+
+See [Forma agent skill](skills/forma/SKILL.md) for an agent workflow. No pairing or external model is required for local file creation. `reference(undefined, 'score.')` lists Music schemas. `reference('score.synth')` returns the synth action schema. The corresponding MCP tool accepts query or operation.
+
+- **Music** can design an editable Orbit sound with `{synth:{name:'Frost',a:{harmonics:[1,.24,.1]},routes:[['Velocity','Cutoff',.24]]}}`. Use the synth library for base patches. Use `{sampleInstrument:{id,mode:'granular',grainMs:120,scan:.25,scatter:.1}}` with a sample ID. Full media loading runs inside a paired browser. Standalone execute resolves bundled percussion. Use `{transform:'Arpeggiate',step:.25}` on a selected MIDI clip. Group tracks with `{groupTracks:[1,2],name:'Keys'}` or share one return with `{sendTracks:[1,2],effect:'plate',level:.15}`.
+- **Visual projects** support `{op:'asset',id:'signal',title:'Frost'}`. Search the visual library for exact IDs and supported editors. Photo supports `{op:'artboard',name:'Cover',x:0,y:0,w:1200,h:1200}` with top-left coordinates. Video supports `{op:'range',mode:'Extract',from:1,to:2}` across unlocked lanes, with Keep, Repeat and Lift also available. Boards supports brief, arrangement and review layouts.
+- **Review** an approved track or item alone with `editor.render('draft',0,2)` or MCP isolate set to 2. Audio and image access remain opt-in. Save a draft with `editor.variants('save','A',draft.revision)`. Restore using `editor.variants('restore','A',latest.revision)` before offering the new revision. In the UI, Keep option allows switching between private alternatives while reviewing. These slots expire with the panel or project revision.
 
 ## Node SDK
 

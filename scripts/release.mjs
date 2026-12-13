@@ -226,6 +226,9 @@ for (const song of ['Candy-Circuit', 'Front-Porch', 'Seven-Rooms']) {
     if (existsSync(path)) add('Examples/' + name, readFileSync(path))
   }
 }
+add('forma-playground.mjs', text('scripts/forma-playground.mjs'))
+add('skills/forma/SKILL.md', text('skills/forma/SKILL.md'))
+put(source, 'Forma-source/skills/forma/SKILL.md', text('skills/forma/SKILL.md'))
 add('HOSTING.md', hosting)
 add('ASSISTANT.md', assistant)
 const docs = readdirSync(root, { withFileTypes: true })

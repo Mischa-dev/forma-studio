@@ -117,3 +117,33 @@ export function bandPreset(key: keyof typeof eqPresets) {
 export const hasGain = (k: Band['type']) => k === 'peaking' || k === 'lowshelf' || k === 'highshelf'
 export const dbQ = (band: Band) =>
   band.type === 'highpass' || band.type === 'lowpass' ? 20 * Math.log10(band.q) : band.q
+
+// Track numbers are one-based in the SDK and the mixer.
+export function routeSelection(
+  p: Project,
+  tracks: number[],
+  config: { name?: string; effect?: (typeof sendKinds)[number]; level?: number; pre?: boolean } = {},
+) {
+  const ids = new Set(tracks)
+  if (!ids.size || tracks.some((n) => !Number.isInteger(n) || !p.tracks[n - 1]))
+    throw Error('Select valid track numbers.')
+  const bus = createBus(p, config.effect ? 'aux' : 'group', config.effect)
+  if (config.name?.trim()) bus.name = config.name.trim().slice(0, 60)
+  return {
+    ...p,
+    buses: [...(p.buses || []), bus],
+    tracks: p.tracks.map((t, i) =>
+      !ids.has(i + 1)
+        ? t
+        : bus.kind === 'group'
+          ? { ...t, output: bus.id }
+          : {
+              ...t,
+              sends: [
+                ...(t.sends || []),
+                { id: bus.id, level: config.level ?? 0.25, pre: config.pre ?? false },
+              ],
+            },
+    ),
+  }
+}

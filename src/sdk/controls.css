@@ -72,3 +72,31 @@
 .assistant:has(.agent-review) .model-choice {
   display: none;
 }
+.agent-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0;
+}
+.agent-options span {
+  display: inline-flex;
+}
+.agent-options button {
+  background: #282b31;
+  color: #eee;
+  border: 1px solid #43454a;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.agent-options button:hover,
+.agent-options button[aria-pressed='true'] {
+  color: var(--accent, #c7fb60);
+  border-color: currentColor;
+}
+.agent-options small {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: #a6abb2;
+}

@@ -136,3 +136,35 @@
   font: 500 10px var(--mono);
   touch-action: none;
 }
+.sm-controls {
+  min-height: max-content;
+}
+.sm-modes {
+  flex-wrap: wrap;
+}
+.sm-grains label {
+  display: grid;
+  grid-template-columns: 48px minmax(50px, 1fr) 46px;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sm-grains input {
+  width: 100%;
+  accent-color: var(--color);
+}
+@media (max-width: 680px) {
+  .sampler-rack {
+    flex-direction: column;
+  }
+  .sm-controls,
+  .sm-right {
+    width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+  .sm-right {
+    min-height: 170px;
+  }
+}

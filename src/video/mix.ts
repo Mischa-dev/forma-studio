@@ -10,7 +10,7 @@ export function audioInRange(d: Doc, from: number, to: number) {
 }
 export const mixRate = 48000
 type Segment = { buffer: AudioBuffer; origin: number }
-async function audioSegment(
+export async function audioSegment(
   r: Resources,
   src: Source,
   from: number,

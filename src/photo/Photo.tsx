@@ -480,6 +480,20 @@ export default function Photo({ w }: WorkProps) {
   }
   function overlay(c: Ctx, view: View, p?: StagePoint) {
     const z = view.zoom
+    if (!d.hideArtboards && d.artboards?.length) {
+      c.save()
+      c.font = 12 / z + 'px sans-serif'
+      c.strokeStyle = c.fillStyle = '#81e8ff'
+      c.shadowBlur = 2
+      c.shadowColor = '#111'
+      c.lineWidth = 1 / z
+      c.setLineDash([6 / z, 4 / z])
+      for (const a of d.artboards) {
+        c.strokeRect(a.x, a.y, a.w, a.h)
+        c.fillText(a.name, a.x, a.y - 6 / z)
+      }
+      c.restore()
+    }
     if (tool === 'pixels' || tool === 'heal') pixels.paintOverlay(c, view, p)
     if (tool === 'crop') cropOverlay(c, view, crop, d)
     if (isBrush(tool) && p) {

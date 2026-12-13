@@ -42,7 +42,7 @@ export function Inputs({
             onChange={(e) => set({ ...choice, audio: e.target.checked })}
           />
           <AudioLines size={14} />
-          {kind === 'board' ? 'Send selected audio' : 'Send mix at playhead'} · ≤8s
+          {kind === 'board' ? 'Send selected audio' : 'Send audio excerpt'} · ≤8s
         </label>
       )}
       {choice.image && <small>Visible text is included in the image.</small>}
@@ -55,7 +55,7 @@ type Recipe<T> = {
   base: T
   current: () => boolean
   outline: (v: T, page: OutlinePage, at?: number) => unknown
-  render: (v: T, choice: Channels, at?: number) => Promise<Attachment[]>
+  render: (v: T, choice: Channels, at?: number, isolate?: number) => Promise<Attachment[]>
   draft: (v: T, actions: unknown[]) => Promise<T>
   offer: (v: T, answer: string) => void
 }
@@ -89,6 +89,7 @@ export function Pair<T>(props: Recipe<T>) {
     say('Connecting…')
     let busy = false
     const original = { value: props.base, revision: crypto.randomUUID() }
+    const variants = new Map<string, T>()
     let proposal: typeof original | undefined
     ws.onclose = () => {
       if (ws === ref.current) {
@@ -116,7 +117,8 @@ export function Pair<T>(props: Recipe<T>) {
           say('Agent connected')
           return
         }
-        const state = msg.state === 'draft' || msg.op === 'offer' ? proposal : original
+        const state =
+          msg.state === 'draft' || msg.op === 'variants' || msg.op === 'offer' ? proposal : original
         if (!state) throw Error('Create a draft first.')
         if (!props.current()) throw Error('Project changed. Pair again.')
         let { value, revision } = state
@@ -133,7 +135,24 @@ export function Pair<T>(props: Recipe<T>) {
           if (!choice.audio && !choice.image) throw Error('Media was not authorized.')
           if (msg.at !== undefined && (!Number.isFinite(msg.at) || msg.at < 0 || msg.at > 86400))
             throw Error('Invalid position.')
-          media = await props.render(value, choice, msg.at)
+          if (msg.isolate !== undefined && (!Number.isSafeInteger(msg.isolate) || msg.isolate < 1))
+            throw Error('Invalid isolation target.')
+          media = await props.render(value, choice, msg.at, msg.isolate)
+        } else if (msg.op === 'variants') {
+          const { name, action } = msg
+          if (action !== 'list') {
+            if (msg.revision !== revision || typeof name !== 'string' || !name.trim() || name.length > 50)
+              throw Error('Check variant name and revision.')
+            if (action === 'save') {
+              if (variants.size >= 4 && !variants.has(name)) throw Error('Drop a variant first.')
+              variants.set(name, value)
+            } else if (action === 'restore' && variants.has(name)) {
+              value = variants.get(name)!
+              revision = crypto.randomUUID()
+              proposal = { value, revision }
+            } else if (action === 'drop' && variants.has(name)) variants.delete(name)
+            else throw Error('Unknown variant.')
+          }
         } else if (msg.op === 'draft') {
           if (
             msg.revision !== revision ||
@@ -142,6 +161,21 @@ export function Pair<T>(props: Recipe<T>) {
             msg.actions.length > 24
           )
             throw Error('Check revision and action count.')
+          const { action } =
+            props.kind === 'music'
+              ? { action: (await import('./score')).scoreAction }
+              : await import('../suite/assist/protocol')
+          for (const [index, entry] of msg.actions.entries()) {
+            const valid = action.safeParse(entry).success
+            if (!valid && props.kind === 'music')
+              throw Error((await import('./score')).scoreIssue(entry, index))
+            if (!valid)
+              throw Error(
+                'Invalid action ' +
+                  (index + 1) +
+                  '. Check its fields with studio_reference. No changes applied.',
+              )
+          }
           value = await props.draft(value, msg.actions)
           revision = crypto.randomUUID()
           proposal = { value, revision }
@@ -162,6 +196,7 @@ export function Pair<T>(props: Recipe<T>) {
               msg.op === 'render' ? msg.at : undefined,
             ),
             revision,
+            variants: msg.op === 'variants' ? [...variants.keys()] : undefined,
             media,
           }),
         )
@@ -177,7 +212,10 @@ export function Pair<T>(props: Recipe<T>) {
           ws.send(
             JSON.stringify({
               error:
-                error instanceof Error && /^(Project changed|Media was|Create a draft)/.test(error.message)
+                error instanceof Error &&
+                /^(Project changed|Media was|Create a draft|Unknown variant|Drop a variant|Check variant|Invalid isolation|Invalid action |Check revision|Unknown Orbit preset|Supply at least one audible harmonic|Note number outside clip|Move to a section with sound|Choose a range on the video timeline|Choose an asset for this workspace)/.test(
+                  error.message,
+                )
                   ? error.message
                   : 'Request failed. Check selection, media, revision and supported operations.',
             }),
@@ -206,7 +244,8 @@ export function Pair<T>(props: Recipe<T>) {
             <>
               <p>
                 Share this outline and selection with one trusted SDK or MCP client for 15 minutes. You
-                approve edits. Closing the panel ends access.
+                approve edits. Enabled media includes isolated layers and tracks. Closing the panel ends
+                access.
               </p>
               <Inputs kind={props.kind} caps={{ audio: true, image: true }} choice={choice} set={set} />
               <button type="button" onClick={start}>
@@ -233,6 +272,47 @@ export function Pair<T>(props: Recipe<T>) {
           )}
         </>
       )}
+    </div>
+  )
+}
+
+// Keep alternatives in memory only for the current project revision.
+export function useAlternatives<T extends { original: object }>(
+  base: object,
+  current: T | undefined,
+  open: (item: T) => void,
+  busy: boolean,
+) {
+  const [saved, set] = useState<T[]>([])
+  useEffect(() => set([]), [base])
+  const choices = saved.filter((v) => v.original === base)
+  if (!choices.length && (!current || current.original !== base)) return null
+  return (
+    <div className="agent-options" aria-label="Private alternatives">
+      {choices.map((item, i) => {
+        const letter = String.fromCharCode(65 + i)
+        return (
+          <span key={letter}>
+            <button type="button" disabled={busy} aria-pressed={item === current} onClick={() => open(item)}>
+              Option {letter}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={'Remove option ' + letter}
+              onClick={() => set(choices.filter((x) => x !== item))}
+            >
+              ×
+            </button>
+          </span>
+        )
+      })}
+      {current && current.original === base && !choices.includes(current) && choices.length < 4 && (
+        <button type="button" disabled={busy} onClick={() => set([...choices, current])}>
+          Keep option
+        </button>
+      )}
+      {!!choices.length && <small>Private to this panel until the project changes.</small>}
     </div>
   )
 }

@@ -176,9 +176,13 @@ export default function Header({ s }: S) {
           </button>
           <button onClick={() => s.saveFile('forma')}>
             <Save />
-            Save a copy<kbd>⌘ S</kbd>
+            Save a copy<kbd>{s.keyFor('save')}</kbd>
           </button>
           <hr />
+          <button onClick={() => s.show('preferences')}>
+            <Keyboard />
+            Studio settings<kbd>{s.keyFor('settings')}</kbd>
+          </button>
           <button onClick={() => s.show('timing')}>
             <SlidersHorizontal />
             Project settings
@@ -189,7 +193,7 @@ export default function Header({ s }: S) {
           </button>
           <button onClick={() => s.show('help')}>
             <Keyboard />
-            Studio guide<kbd>?</kbd>
+            Studio guide<kbd>{s.keyFor('guide')}</kbd>
           </button>
         </Menu>
         <span
