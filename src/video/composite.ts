@@ -132,6 +132,14 @@ export function transition(ctx: Ctx, d: Doc, i: Item, t: number) {
       ctx.globalAlpha *= amount
       ctx.filter = 'blur(' + (1 - amount) * 18 + 'px)'
     }
+    if (name === 'doors' || name === 'blinds') {
+      ctx.beginPath()
+      if (name === 'doors') ctx.rect((d.width * (1 - amount)) / 2, 0, d.width * amount, d.height)
+      else
+        for (let row = 0; row < 12; row++)
+          ctx.rect(0, (row * d.height) / 12, d.width, (d.height * amount) / 12)
+      ctx.clip()
+    }
     if (name === 'wipe' || name === 'iris') {
       ctx.beginPath()
       if (name === 'wipe') ctx.rect(input ? 0 : (1 - amount) * d.width, 0, d.width * amount, d.height)
@@ -139,6 +147,19 @@ export function transition(ctx: Ctx, d: Doc, i: Item, t: number) {
       ctx.clip()
     }
   }
+}
+export function reveal(i: Item, t: number) {
+  if (i.type !== 'text' || !i.text || !i.titleReveal) return i
+  const part = clamp(local(i, t) / (i.duration * 0.8), 0, 1)
+  if (part >= 1) return i
+  const units =
+    i.titleReveal === 'Words'
+      ? i.text.match(/\s*\S+/gu) || []
+      : Array.from(
+          new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(i.text),
+          (v) => v.segment,
+        )
+  return { ...i, text: units.slice(0, Math.ceil(units.length * part)).join('') }
 }
 export function movieFrame(
   painter: Painter,
@@ -149,7 +170,7 @@ export function movieFrame(
   a?: Spectrum,
   preview = false,
 ) {
-  const items = stack(d, t).map((i) => tween(i, t))
+  const items = stack(d, t).map((i) => reveal(tween(i, t), t))
   return painter.render(d, {
     items,
     target,

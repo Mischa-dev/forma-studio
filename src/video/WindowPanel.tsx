@@ -35,6 +35,7 @@ import { applyGrade, hasGrade } from '../suite/grade'
 import { Modal, Help, IconButton, Select, Tabs, Slider, Num, Color, cx } from '../suite/widgets'
 import { local, unlocked, frame } from './timeline'
 import { MaskGuide } from './MaskGuide'
+import { stabilize, type Steady } from './stabilize'
 import { copyMotion, followers } from './follow'
 import { type Reader, openClip, runTrack } from './frames'
 import type { Motion } from './tracker'
@@ -66,6 +67,9 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
   const [sheet, panel] = useState<Sheet>(keying ? 'Keyer' : 'Effect')
   const [view, show] = useState<View>('Result'),
     [paths, outline] = useState(true)
+  const [steady, correct] = useState<'' | Steady>(''),
+    [strength, amount] = useState(100),
+    [margin, zoom] = useState(5)
   const [target, attach] = useState(''),
     [center, pin] = useState(false)
   const targets = followers(d, i)
@@ -152,6 +156,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
           }
         : createWindow(at, index)
     attach('')
+    correct('')
     save({ ...draft, masks: [...draft.masks, mask], id: mask.id })
     choose('Effect')
     outline(true)
@@ -160,6 +165,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     const masks = draft.masks.filter((m) => m !== selected)
     save({ ...draft, masks, id: masks.at(-1)?.id })
     attach('')
+    correct('')
     if (!masks.length) panel('Effect')
   }
   function color(p: Grade) {
@@ -168,11 +174,16 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
   }
   function commit() {
     if (lock) return
-    const replacement = { ...i, windows: draft.masks.length ? draft.masks : undefined, grade: draft.grade }
+    const masked = { ...i, windows: draft.masks.length ? draft.masks : undefined, grade: draft.grade }
     try {
-      const other = target && selected ? copyMotion(d, i, selected, target, center) : undefined
+      if (steady && !selected) throw Error('Choose a tracked region first.')
+      const replacement = steady && selected ? stabilize(masked, selected, steady, strength, margin) : masked
+      const other = !steady && target && selected ? copyMotion(d, i, selected, target, center) : undefined
       const items = d.items.map((q) => (q.id === i.id ? replacement : other && other.id === q.id ? other : q))
-      s.update({ items }, other ? 'Apply masks and copy motion' : 'Masks and keying')
+      s.update(
+        { items },
+        steady ? 'Stabilize clip' : other ? 'Apply masks and copy motion' : 'Masks and keying',
+      )
     } catch (e) {
       tell(errorText(e))
       return
@@ -507,6 +518,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                   value={draft.id || ''}
                   onChange={(e) => {
                     attach('')
+                    correct('')
                     write({ ...draft, id: e.target.value })
                   }}
                 >
@@ -691,7 +703,47 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                     ) : (
                       <Help>Animate a still with the position and size controls in Shape.</Help>
                     )}
-                    {!!targets.length && (
+                    {i.type === 'video' && (
+                      <>
+                        <label className="s-property">
+                          <span>Stabilize</span>
+                          <select
+                            aria-label="Stabilize"
+                            value={steady}
+                            onChange={(e) => {
+                              attach('')
+                              correct(e.target.value as '' | Steady)
+                            }}
+                          >
+                            <option value="">Off</option>
+                            <option value="Smooth" disabled={selected.keys.length < 2}>
+                              Smooth camera
+                            </option>
+                            <option value="Pin" disabled={selected.keys.length < 2}>
+                              Pin to first frame
+                            </option>
+                          </select>
+                        </label>
+                        {steady && (
+                          <>
+                            <Slider
+                              label="Correction"
+                              value={strength}
+                              min={1}
+                              max={100}
+                              unit="%"
+                              set={amount}
+                            />
+                            <Slider label="Extra zoom" value={margin} min={0} max={40} unit="%" set={zoom} />
+                            <Help>
+                              Apply writes editable position keys from this path. Choose Track only to avoid a
+                              visible mask. Check the edges in the timeline and Undo to revise.
+                            </Help>
+                          </>
+                        )}
+                      </>
+                    )}
+                    {!steady && !!targets.length && (
                       <>
                         <label className="s-property">
                           <span>Copy path to</span>
