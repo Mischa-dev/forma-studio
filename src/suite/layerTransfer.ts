@@ -106,10 +106,12 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
   const section = copySections(list, idMap)
   const together = options.group && list.length > 1 && d.kind !== 'video' ? nano() : undefined
   const groups = new Map(list.map((i) => [i.group, nano()]))
+  const components = new Map(list.map((i) => [i.component, nano()]))
   const items = origin.map((i, j): Item => {
     const next: Item = {
       ...i,
       id: idMap.get(i.id)!,
+      component: d.kind === 'photo' && i.component ? components.get(i.component) : undefined,
       section: d.kind === 'board' ? section(i.section) : undefined,
       locked: false,
       group: together || (i.group ? groups.get(i.group) : undefined),

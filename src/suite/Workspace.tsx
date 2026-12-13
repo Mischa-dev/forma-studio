@@ -71,6 +71,7 @@ import { visualCover, sendPreview } from './covers'
 const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
 const WarpPanel = lazy(() => import('./WarpPanel'))
 const ReplacePanel = lazy(() => import('./ReplacePanel'))
+const Components = lazy(() => import('../photo/Components'))
 const Artboards = lazy(() => import('../photo/Artboards'))
 const Silence = lazy(() => import('../video/Silence'))
 const Creative = lazy(() => import('./CreativePanel'))
@@ -302,7 +303,13 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
             name: 'Artboards',
             icon: Palette,
             run: () => show('artboards'),
-            hint: 'Name, frame and export multiple PNGs',
+            hint: 'Arrange independent layer stacks and export PNGs',
+          },
+          {
+            name: 'Linked components',
+            icon: Link2,
+            run: () => show('components'),
+            hint: 'Reuse editable layers and update chosen instances',
           },
         ]
       : kind === 'video'
@@ -381,6 +388,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
   const title = (
     {
       artboards: 'Artboards',
+      components: 'Linked components',
       silence: 'Remove silence',
       creative: 'Creative library',
       styles: 'Style kits',
@@ -552,6 +560,11 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           {dialog === 'assistant' && (
             <Suspense fallback={<Help>Opening the assistant…</Help>}>
               <Ask w={w} />
+            </Suspense>
+          )}
+          {dialog === 'components' && (
+            <Suspense fallback={<Help>Opening linked components…</Help>}>
+              <Components w={w} />
             </Suspense>
           )}
           {dialog === 'artboards' && (

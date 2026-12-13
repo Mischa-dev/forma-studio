@@ -385,6 +385,7 @@ export const songSectionSchema = z.object({
 })
 export const itemSchema = z.object({
   section: songSectionSchema.optional(),
+  component: id.optional(),
   develop: developmentSchema.optional(),
   contours: z
     .array(contour)
@@ -466,6 +467,7 @@ export const itemSchema = z.object({
         .array(z.object({ keep: z.boolean(), radius: num(0.001, 0.2), path: z.array(uv).min(1).max(8000) }))
         .max(512),
       bias: ratio,
+      subjects: z.enum(['all', 'largest', 'marked']).optional(),
       grow: num(-32, 32),
       detail: num(0, 100),
     })
@@ -538,6 +540,12 @@ export const styleSchema = z.object({
 })
 export type Identity = z.infer<typeof styleSchema>
 export const artboardSchema = z.strictObject({
+  stack: z
+    .array(z.strictObject({ id, dx: coordinate.optional(), dy: coordinate.optional() }))
+    .max(3000)
+    .refine(unique)
+    .optional(),
+  background: z.union([hex, z.literal('transparent')]).optional(),
   id,
   name: name.min(1),
   x: coordinate,

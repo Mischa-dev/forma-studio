@@ -1,4 +1,4 @@
-import { smallRaster, segment, refineCutout, type Settings, type Raster } from './cutout'
+import { smallRaster, segment, selectSubjects, refineCutout, type Settings, type Raster } from './cutout'
 export type Request = { id: number; preview?: Raster; output?: Raster; options: Settings }
 export type Reply = { id: number; mask?: Uint8Array; error?: string; visible: number }
 let baseline: Uint8Array | undefined,
@@ -16,7 +16,7 @@ worker.onmessage = ({
     id,
     preview: input,
     output,
-    options: { marks, bias, grow, detail },
+    options: { marks, bias, grow, detail, subjects },
   },
 }) => {
   try {
@@ -36,7 +36,8 @@ worker.onmessage = ({
       matte = marks.length ? segment(guide, marks, bias, baseline) : baseline!
       last = next
     }
-    const mask = refineCutout(output || preview, guide, matte, detail, grow)
+    const selected = selectSubjects(matte, guide.width, marks, subjects)
+    const mask = refineCutout(output || preview, guide, selected, detail, grow)
     let visible = 0
     for (let i = 0; i < mask.length; i++) if (mask[i] >= 128) visible++
     worker.postMessage({ id, mask, visible }, [mask.buffer])

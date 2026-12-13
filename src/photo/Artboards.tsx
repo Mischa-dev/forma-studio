@@ -5,7 +5,8 @@ import { nano, docSchema, errorText, type Artboard } from '../suite/model'
 import { enclose, bounds } from '../suite/geometry'
 import type { WorkProps } from '../suite/workbench'
 import { snapshot } from '../sdk/capture'
-import { cropDoc } from './operations'
+import { artDocument, slotList } from './design'
+import ArtStack from './ArtStack'
 import '../suite/creative.css'
 
 export default function Artboards({ w }: WorkProps) {
@@ -26,7 +27,7 @@ export default function Artboards({ w }: WorkProps) {
     if (!row || !valid) return
     const id = setTimeout(
       () =>
-        void snapshot(w, cropDoc(doc, row), 0)
+        void snapshot(w, artDocument(doc, row), 0)
           .then((c) => {
             if (live) show(c.toDataURL())
           })
@@ -73,7 +74,7 @@ export default function Artboards({ w }: WorkProps) {
       await w.media.ready(doc)
       let bytes = 0
       for (const [j, a] of (all ? rows : [row]).entries()) {
-        const canvas = w.paint.render(cropDoc(doc, a))
+        const canvas = w.paint.render(artDocument(doc, a))
         const png = await encode(canvas)
         canvas.width = canvas.height = 1
         if (!all) {
@@ -97,8 +98,10 @@ export default function Artboards({ w }: WorkProps) {
     }
   }
   return (
-    <div className="cr-pane">
-      <small>Named export areas share the same layers. Guides stay out of the exported PNGs.</small>
+    <div className="cr-pane ph-boards">
+      <small>
+        Use all canvas layers or a separate layer stack for each PNG. Guides stay out of the export.
+      </small>
       <div className="s-strip">
         {['Canvas', 'Selection', 'Square'].map((label) => (
           <button
@@ -140,7 +143,21 @@ export default function Artboards({ w }: WorkProps) {
               </label>
             ))}
           </div>
+          <ArtStack key={row.id} doc={doc} row={row} selected={w.selected} patch={patch} />
           <div className="s-strip">
+            <button
+              className="s-secondary"
+              disabled={rows.length >= 64 || !valid}
+              onClick={() => {
+                set([
+                  ...rows,
+                  { ...row, id: nano(), name: (row.name + ' copy').slice(0, 120), stack: slotList(doc, row) },
+                ])
+                pick(rows.length)
+              }}
+            >
+              Duplicate board
+            </button>
             <button
               type="button"
               className="s-secondary"
@@ -154,7 +171,7 @@ export default function Artboards({ w }: WorkProps) {
             <button
               type="button"
               className="s-secondary"
-              disabled={!valid || busy}
+              disabled={!valid || busy || w.d !== doc}
               onClick={() => save(false)}
             >
               Export PNG
@@ -162,7 +179,7 @@ export default function Artboards({ w }: WorkProps) {
             <button
               type="button"
               className="s-secondary"
-              disabled={!valid || busy}
+              disabled={!valid || busy || w.d !== doc}
               onClick={() => save(true)}
             >
               ZIP all
@@ -186,6 +203,7 @@ export default function Artboards({ w }: WorkProps) {
           className="s-action grow"
           disabled={!valid || busy || w.d !== doc}
           onClick={() => {
+            if (w.d !== doc) return
             w.s.edit(next, 'Artboards')
             w.close()
           }}

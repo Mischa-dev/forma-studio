@@ -17,7 +17,7 @@ import { draw, canvas } from '../suite/media'
 import { Help, Slider, Tabs, IconButton, trackPointer, cx } from '../suite/widgets'
 import { asSource } from './operations'
 import { fromAlpha } from './pixels'
-import type { Raster, Settings, Scribble } from './cutout'
+import type { Raster, Settings, Scribble, Subjects } from './cutout'
 import type { Reply, Request } from './cutout.worker'
 import '../suite/warp.css'
 import './cutout.css'
@@ -50,6 +50,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
     [lines, visible] = useState(true)
   const [marks, set] = useState<Scribble[]>(i.cutout?.marks || []),
     [future, redo] = useState<Scribble[]>([])
+  const [subjects, focus] = useState<Subjects>(i.cutout?.subjects ?? 'all')
   const [size, radius] = useState(5)
   const [grow, expand] = useState(i.cutout?.grow ?? 0),
     [detail, refine] = useState(i.cutout?.detail ?? 65),
@@ -73,7 +74,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
     first = useRef(true),
     id = useRef(0)
   const data = useRef<{ options: Settings; current: number }>({
-    options: { marks, bias, detail, grow },
+    options: { marks, bias, detail, subjects, grow },
     current: 0,
   })
   const native = w.d.sources.find((q) => q.id === i.source)
@@ -112,6 +113,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
     }
   }
   function reset() {
+    focus('all')
     set([])
     redo([])
     expand(0)
@@ -156,7 +158,13 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
     const current = ++id.current
     working(true)
     warn('')
-    const options: Settings = { marks, bias, detail, grow: Math.round((grow * surface.width) / i.w) }
+    const options: Settings = {
+      marks,
+      bias,
+      detail,
+      subjects,
+      grow: Math.round((grow * surface.width) / i.w),
+    }
     data.current = { options, current }
     const timer = setTimeout(
       () => {
@@ -179,7 +187,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
       first.current ? 0 : 80,
     )
     return () => clearTimeout(timer)
-  }, [surface, marks, bias, grow, detail, final])
+  }, [surface, marks, bias, grow, detail, subjects, final])
   useLayoutEffect(() => {
     if (!surface || !target.current) return
     const c = target.current
@@ -309,7 +317,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
           ? q
           : {
               ...q,
-              cutout: { marks, bias, grow, detail },
+              cutout: { marks, bias, grow, detail, subjects },
               maskSource: src.id,
               maskInverted: false,
               maskDisabled: false,
@@ -448,6 +456,20 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
             Paint inside the subject to keep it. Mark unwanted areas to remove them. A few short strokes are
             enough.
           </Help>
+          <label>
+            Subjects{' '}
+            <select
+              className="s-chip"
+              aria-label="Retain subjects"
+              value={subjects}
+              disabled={final}
+              onChange={(e) => focus(e.target.value as Subjects)}
+            >
+              <option value="all">All regions</option>
+              <option value="largest">Largest region</option>
+              <option value="marked">Only with Keep marks</option>
+            </select>
+          </label>
           <Slider label="Brush size" value={size} min={1} max={30} reset={5} set={radius} unit="%" />
           <Slider label="Balance" value={bias} min={-100} set={balance} />
           <Slider label="Edge detail" value={detail} reset={65} set={refine} unit="%" />
