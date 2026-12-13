@@ -49,6 +49,29 @@ test('The very first downbeat is a playable hit, not a Flex marker; quiet taps c
   assert.equal(pattern.notes.at(-1)!.duration, 0.125)
   assert.deepEqual(base.notes, [])
 })
+test('A trim through a ringing tap does not invent a downbeat or count the lead-in peak', () => {
+  for (const rate of [8000, 44100, 48000]) {
+    const source = new Float32Array(rate * 2)
+    for (const at of [0, 0.5, 1, 1.5]) {
+      for (let i = 0; i < rate * 0.25; i++)
+        source[at * rate + i] =
+          (at === 0 ? 1 : 0.5) * Math.exp((-i / rate) * 26) * Math.cos((i / rate) * 2 * Math.PI * 200)
+    }
+    for (const after of [0.002, 0.03, 0.08]) {
+      const start = Math.round(rate * after),
+        lead = Math.min(start, Math.round(rate * 0.06))
+      const info = analyzeRhythm([source.slice(start - lead)], rate, undefined, lead)
+      assert.equal(info.attacks.length, 3)
+      const times = info.attacks.map((x) => x.seconds).sort((a, b) => a - b)
+      times.forEach((v, i) => assert.ok(Math.abs(v - ((i + 1) * 0.5 - after)) < 0.006))
+      if (after >= 0.03) assert.equal(info.peak, 0.5)
+    }
+    const lead = Math.round(rate * 0.06)
+    const intact = analyzeRhythm([source.slice(rate / 2 - lead)], rate, undefined, lead)
+    assert.equal(intact.attacks.length, 3)
+    assert.ok(intact.attacks.some((x) => x.seconds === 0 && x.level === 1))
+  }
+})
 test('Reversed audio follows the reversed recording clock, including tempo ramps and short last notes', () => {
   const song = blank()
   song.bpm = 90

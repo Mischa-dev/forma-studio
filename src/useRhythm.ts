@@ -21,8 +21,12 @@ export function useRhythm(clip: Clip, seconds: number) {
         if (end <= start) throw new Error('This region contains no audio.')
         if ((end - start) * buffer.numberOfChannels > 64_000_000)
           throw new Error('Choose a shorter section for transient analysis.')
+        // Warm up the detector from just before the audible edge, in playback order.
+        const lead = Math.min(clip.reverse ? buffer.length - end : start, Math.round(rate * 0.06))
         const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => {
-          const signal = buffer.getChannelData(i).slice(start, end)
+          const signal = buffer
+            .getChannelData(i)
+            .slice(clip.reverse ? start : start - lead, clip.reverse ? end + lead : end)
           return clip.reverse ? signal.reverse() : signal
         })
         worker = new Worker(new URL('./rhythm.worker.ts', import.meta.url), { type: 'module' })
@@ -35,7 +39,7 @@ export function useRhythm(clip: Clip, seconds: number) {
           worker?.terminate()
         }
         worker.postMessage(
-          { channels, rate, preferred: clip.sourceBpm },
+          { channels, rate, preferred: clip.sourceBpm, lead },
           channels.map((channel) => channel.buffer),
         )
       })
