@@ -13,6 +13,7 @@ import { encodePacket, decodePacket } from '../src/syncPacket'
 import { applyDelta, type Delta } from '../src/delta'
 import type { Project } from '../src/model'
 import { models, generate, mediaModels } from './models'
+import {remaining,usageTables} from './usage'
 
 const dir = process.env.FORMA_DATA
 const code = process.env.FORMA_INVITE_CODE
@@ -57,6 +58,7 @@ function database(folder: string) {
   return db
 }
 const db = dir ? database(dir) : null
+if(db)usageTables(db)
 if (process.argv[2] === 'account') {
   const name = process.argv[3]
   if (!db || !name || !/^[a-zA-Z0-9_-]{1,32}$/.test(name))
@@ -186,7 +188,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         signup: !oidcOnly && canJoin(),
         user,
         models: db && user ? models() : [],
-        ...(db && user && models().length ? {mediaModels:mediaModels()} : {}),
+        ...(db && user && models().length ? {mediaModels:mediaModels(),assistantUsage:remaining(user,db)} : {}),
       })
     if (!db) return reply({}, 404)
     if (oidc && (path === '/auth/oidc/start' || path === '/auth/oidc/callback')) {
@@ -420,7 +422,23 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
           )
           .all({ user }),
       )
-    if (path === '/api/compose' && req.method === 'POST') return reply(await generate(user, await body(req, 4800000)))
+    if(path==='/api/compose'&&req.method==='POST'){
+      const abort=new AbortController()
+      const stop=()=>{if(!res.writableEnded)abort.abort()}
+      res.once('close',stop)
+      try{
+        const input=await body(req,4800000)
+        if(res.destroyed)return
+        const plan=await generate(user,input,{db,signal:abort.signal,meter:value=>{
+          if(!res.destroyed&&!res.headersSent)res.setHeader('X-Forma-Usage',JSON.stringify(value))
+        }})
+        if(!res.destroyed)reply(plan)
+        return
+      }catch(err){
+        if(abort.signal.aborted||res.destroyed)return
+        throw err
+      }finally{res.off('close',stop)}
+    }
     reply({}, 404)
   } catch {
     reply({ error: 'Request failed. Check the provider settings and try again.' }, 400)

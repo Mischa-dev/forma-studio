@@ -1,5 +1,11 @@
 # Forma Assistant
 
+### Before sending to a provider
+
+Only hosted provider models use these controls. **Panel requests** sets a limit for this open assistant panel (three by default). The limit follows you between provider choices and includes every draft review. Lower it to one for a single pass. **Output cap** bounds the response, not the prompt or media. Raise the limit yourself if you want another paid request. Closing and reopening starts a fresh panel, not a fresh daily account allowance.
+
+The receipt shows the latest reported tokens and the host’s last known daily allowance. Only a configured host can estimate standard text rates. A token estimate is not a bill. **Cancel request** drops pending edits and asks the provider connection to stop; already received content or charges cannot be recalled. There are no automatic retries. A solo excerpt stays on that track for a follow-up review. You can always discard a draft or listen locally without sending another request.
+
 For OpenAI, Anthropic and compatible model setup, see [hosted models](RED-HAT.md). The default built-in mode is described below.
 
 Select a clip and open Assistant. The label above the prompt shows which clip is selected. Use the small × beside that label to work on the whole track. Ask in English, then press Enter. The assistant describes the change and offers **Undo edit**. Changes to a shared project are visible to everyone in the room.

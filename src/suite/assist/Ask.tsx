@@ -19,6 +19,7 @@ import { type Workbench, type WorkProps } from '../workbench'
 import { type Doc, getTime, timecode, errorText } from '../model'
 import { Help, Tabs } from '../widgets'
 import { home } from '../../home'
+import { Budget, useBudget, type SendPlan } from '../../sdk/Budget'
 import { type Plan, contextFor, visualPlan } from './protocol'
 import { prompts, localPlan } from './local'
 import { type Change, planChanges } from './actions'
@@ -117,11 +118,18 @@ async function ask(
   prompt: string,
   sendText: boolean,
   signal: AbortSignal,
+  post: SendPlan,
   media?: Attachment[],
 ): Promise<Plan> {
   if (!model) return localPlan(doc, ids, t, prompt)
   const workspace = contextFor(doc, ids, t, sendText)
-  const res = await fetch(model === 'ollama' ? '/api/assistant' : '/api/compose', {
+  if (model !== 'ollama') {
+    const reply = await post({ model, workspace, prompt, media }, signal)
+    const parsed = visualPlan.safeParse(reply)
+    if (!parsed.success) throw Error('Unsupported response. Try a smaller edit.')
+    return parsed.data
+  }
+  const res = await fetch('/api/assistant', {
     method: 'POST',
     headers: { 'X-Forma': 'studio', 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, workspace, prompt, media }),
@@ -149,6 +157,8 @@ export default function Ask({ w }: WorkProps) {
     [warning, warn] = useState(''),
     [answer, reply] = useState('')
   const [proposal, draft] = useState<Proposal>()
+  const budget = useBudget()
+  const paid = !!model && model !== 'ollama'
   const [pending, wait] = useState(false)
   const [choice, attach] = useState<Channels>({})
   const [only, isolate] = useState(false)
@@ -185,7 +195,7 @@ export default function Ask({ w }: WorkProps) {
   }, [])
   async function run(text: string) {
     text = text.trim()
-    if (!text || pending) return
+    if (!text || pending || (paid && budget.exhausted)) return
     const abort = (ctrl.current = new AbortController())
     const timeout = window.setTimeout(() => abort.abort(), 100000)
     const ids = [...s.ids]
@@ -205,7 +215,7 @@ export default function Ask({ w }: WorkProps) {
           ? await capture(w, preview, ids, time, choice)
           : undefined
       if (s.doc !== d || abort.signal.aborted) throw Error('The project changed. Try again.')
-      const plan = await ask(model, w, d, ids, time, text, include, abort.signal, media)
+      const plan = await ask(model, w, d, ids, time, text, include, abort.signal, budget.post, media)
       if (media) sent(media.map((m) => m.label).join(' · '))
       if (abort.signal.aborted) return
       if (!plan.actions.length) {
@@ -229,7 +239,7 @@ export default function Ask({ w }: WorkProps) {
     }
   }
   async function review() {
-    if (!proposal?.channels || pending || stale) return
+    if (!proposal?.channels || pending || stale || (paid && budget.exhausted)) return
     const abort = (ctrl.current = new AbortController())
     const timer = setTimeout(() => abort.abort(), 100000)
     wait(true)
@@ -240,12 +250,23 @@ export default function Ask({ w }: WorkProps) {
       const preview = ids ? { ...doc, items: doc.items.filter((v) => ids.includes(v.id) && !v.hidden) } : doc
       if (!preview.items.length) throw Error('Original items unavailable in this draft.')
       const media = await capture(w, preview, ids || selection, time, proposal.channels)
-      if (s.doc !== d || abort.signal.aborted) return
+      if (s.doc !== d || abort.signal.aborted) throw Error('Request cancelled or original changed.')
       const prompt = (
         'Review the attached draft. The original request has already been attempted. Return only additional refinements, or empty actions if satisfied. Request: ' +
         proposal.input
       ).slice(0, 2000)
-      const plan = await ask(model, w, doc, selection, time, prompt, include, abort.signal, media)
+      const plan = await ask(
+        model,
+        w,
+        doc,
+        selection,
+        time,
+        prompt,
+        include,
+        abort.signal,
+        budget.post,
+        media,
+      )
       if (abort.signal.aborted || s.doc !== d) return
       const change = plan.actions.length ? planChanges(doc, selection, time, plan) : proposal.change
       draft({
@@ -255,7 +276,7 @@ export default function Ask({ w }: WorkProps) {
       })
       sent('Draft · ' + media.map((m) => m.label).join(' · '))
     } catch (e) {
-      warn(errorText(e))
+      warn(abort.signal.aborted ? 'Request cancelled. Your draft is intact.' : errorText(e))
     } finally {
       clearTimeout(timer)
       wait(false)
@@ -328,8 +349,9 @@ export default function Ask({ w }: WorkProps) {
             </button>
           )}
         </div>
+        {paid && <Budget state={budget} busy={pending} cancel={() => ctrl.current?.abort()} />}
         {proposal.channels && !stale && (
-          <button className="s-secondary" disabled={pending} onClick={review}>
+          <button className="s-secondary" disabled={pending || (paid && budget.exhausted)} onClick={review}>
             {pending
               ? 'Reviewing…'
               : (proposal.isolated ? 'Send isolated draft ' : 'Send draft ') +
@@ -377,6 +399,7 @@ export default function Ask({ w }: WorkProps) {
           ))}
         </select>
       </div>
+      {paid && <Budget state={budget} busy={pending} />}
       {online && (
         <Inputs
           kind={d.kind}
@@ -442,7 +465,7 @@ export default function Ask({ w }: WorkProps) {
               Cancel
             </button>
           ) : (
-            <button className="s-action" disabled={!prompt.trim()}>
+            <button className="s-action" disabled={!prompt.trim() || (paid && budget.exhausted)}>
               <span>Preview</span>
               <ArrowUp size={15} />
             </button>
