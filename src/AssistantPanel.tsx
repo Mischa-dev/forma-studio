@@ -545,6 +545,7 @@ export default function Assistant({ s }: S) {
       {s.ai && !busy && !draft && (
         <Pair
           kind="music"
+          catalog={(v) => v.project}
           base={{
             project: s.project,
             selection: { trackId: t.id, clipId: c?.id } as Selection,

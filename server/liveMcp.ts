@@ -28,7 +28,7 @@ export function liveTools(server: McpServer, origin: string, code: string) {
     'studio_library',
     {
       description:
-        'Find music and visual resources. Use kind visual for native graphic, type, motion and planning assets (op asset with id). Use kind synth for Orbit base names. Returns 24 matches per page with ids, kit maps or effect parameters. Use soundId for instrument, preset and loop, sampleId for individual drum pads.',
+        'Search all for the built-in catalog, project for scoped visible item/track/clip numbers (no shelf or hidden media), font for typefaces and audioLoop for file-loop credits (not MIDI soundId). Use kind visual for native graphic, type, motion and planning assets (op asset with id). Use kind synth for Orbit base names. Returns 24 matches per page with ids, kit maps or effect parameters. Use soundId for instrument, preset and loop, sampleId for individual drum pads.',
       inputSchema: {
         kind: z.enum(kinds),
         query: z.string().max(150).default(''),

@@ -498,6 +498,7 @@ export default function Ask({ w }: WorkProps) {
       {!pending && (
         <Pair
           kind={d.kind}
+          catalog={(v) => v.doc}
           base={{ doc: d, selection: [...s.ids], time, steps: [] as string[] }}
           current={() => s.doc === d}
           outline={(v, page, at) => contextFor(v.doc, v.selection, at ?? v.time, false, page.firstItem)}

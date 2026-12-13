@@ -70,6 +70,7 @@ function Sample({ entry }: { entry: Entry }) {
 }
 type Props = {
   app?: Workspace
+  builtins?: (query: string) => import('react').ReactNode
   bring?: (file: File, entry: ShelfItem) => void | Promise<void>
   beforeSwitch?: () => Promise<void>
   close: () => void
@@ -79,8 +80,9 @@ const accepts = (app: Workspace, type: string) =>
   app === 'video' ||
   app === 'board' ||
   (app === 'studio' ? type === 'audio' || type === 'video' : type === 'image')
-export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
+export function Shelf({ app, bring, beforeSwitch, close, folder, builtins }: Props) {
   const [explore, discover] = useState(false)
+  const [browse, showCatalog] = useState(false)
   const signed = !!(home.hosted && home.user)
   const [account, scope] = useState(signed && folder !== undefined)
   const [list, items] = useState<Entry[]>([]),
@@ -358,6 +360,28 @@ export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
         </label>
       </div>
       <Tabs value={kind} options={['All', 'Audio', 'Image', 'Video']} set={tab} label="Media type" />
+      {builtins && (
+        <div style={{ minWidth: 0, marginBlock: '8px' }}>
+          <button
+            type="button"
+            className="s-chip"
+            aria-expanded={browse}
+            disabled={busy}
+            onClick={() => showCatalog(!browse)}
+          >
+            {browse ? 'Hide catalog' : app === 'studio' ? 'Browse sounds & patches' : 'Browse artwork & type'}
+          </button>
+          {browse && !busy && (
+            <>
+              <Help>
+                Search above to filter both the catalog and your shelf. Folder and file filters apply only to
+                shelf files.
+              </Help>
+              {builtins(query)}
+            </>
+          )}
+        </div>
+      )}
       {err && <p role="alert">{err}</p>}
       {message && !busy && (
         <p role="status" className="sh-success">

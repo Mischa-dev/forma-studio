@@ -41,6 +41,13 @@ export const assets: Asset[] = [
     tags: 'feedback revisions keep change decisions',
     only: 'board',
   },
+  {
+    id: 'paper-grid',
+    name: 'Drafting paper',
+    category: 'Graphic',
+    tags: 'texture grid vector square millimeter graph blueprint',
+  },
+  { id: 'twill', name: 'Twill', category: 'Graphic', tags: 'texture textile weave vector fabric lines' },
   ...motions.map((id) => ({
     id,
     name: id[0].toUpperCase() + id.slice(1),
@@ -49,7 +56,14 @@ export const assets: Asset[] = [
     only: 'video' as const,
   })),
 ]
-export type AssetOptions = { id: string; color?: string; title?: string; subtitle?: string; tempo?: number }
+export type AssetOptions = {
+  id: string
+  font?: Item['font']
+  color?: string
+  title?: string
+  subtitle?: string
+  tempo?: number
+}
 export function placeAsset(source: Doc, time: number, options: AssetOptions) {
   const asset = assets.find((a) => a.id === options.id)
   if (!asset || (asset.only && asset.only !== source.kind)) throw Error('Choose an asset for this workspace.')
@@ -111,7 +125,23 @@ export function placeAsset(source: Doc, time: number, options: AssetOptions) {
     })
   } else if (asset.category === 'Graphic') {
     const outline = { fill: false, outline: Math.max(1, u * 0.0045), strokeColor: color }
-    if (id === 'halftone') {
+    if (id === 'paper-grid') {
+      const step = u * 0.043
+      for (let n = -8; n <= 8; n++) {
+        const line = Math.max(1, u * (n % 4 === 0 ? 0.0024 : 0.001))
+        const opacity = n % 4 === 0 ? 0.88 : 0.4
+        shape(n * step, 0, line, 16 * step, { opacity })
+        shape(0, n * step, 16 * step, line, { opacity })
+      }
+    } else if (id === 'twill') {
+      for (let row = 0; row < 8; row++)
+        for (let col = 0; col < 10; col++) {
+          shape((col - 4.5) * u * 0.064, (row - 3.5) * u * 0.064, u * 0.075, u * 0.018, {
+            rotation: col % 2 ? 45 : -45,
+            opacity: (col + row) % 3 === 0 ? 0.45 : 0.94,
+          })
+        }
+    } else if (id === 'halftone') {
       for (let y = -4; y <= 4; y++)
         for (let x = -6; x <= 6; x++) {
           const s = u * 0.052 * (0.56 + 0.43 * Math.cos(Math.hypot(x, y) * 0.85))
@@ -164,7 +194,7 @@ export function placeAsset(source: Doc, time: number, options: AssetOptions) {
     for (let j = id === 'echo' ? 3 : 0; j >= 0; j--)
       add('text', title, 0, base + (j * 0.084 - 0.22) * size, w * 0.87, size * 1.34, {
         text: title,
-        font: serif ? 'Bodoni Moda Variable' : low ? 'Space Grotesk Variable' : 'Anton',
+        font: options.font ?? (serif ? 'Bodoni Moda Variable' : low ? 'Space Grotesk Variable' : 'Anton'),
         weight: serif ? 700 : low ? 600 : 400,
         size,
         opacity: j ? 0.18 : 1,

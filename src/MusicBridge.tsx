@@ -1,6 +1,7 @@
 import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+const ShelfSounds = lazy(() => import('./ShelfSounds'))
 import { midiMarkers } from './videoCues'
 import {
   HardDrive,
@@ -622,6 +623,11 @@ export default function MusicBridge({ s }: S) {
     <Modal title="Media shelf" subtitle="FORMA  /  MUSIC" width={690} close={close}>
       <Shelf
         app="studio"
+        builtins={(query) => (
+          <Suspense fallback={<Help>Opening sound catalog…</Help>}>
+            <ShelfSounds s={s} query={query} close={close} />
+          </Suspense>
+        )}
         beforeSwitch={async () => s.allowNavigation()}
         close={close}
         bring={async (file, entry) => {

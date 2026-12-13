@@ -8,6 +8,7 @@ import { uid, type Project, type Track, type Clip } from './model'
 import { AudioEngine } from './audio'
 import { importAudio } from './media'
 import { makeSampler } from './samplerVoice'
+import { synthPatch, type Preset as Voice } from './orbit/schema'
 import type { Studio } from './studio'
 
 export interface Entry {
@@ -20,6 +21,7 @@ export interface Entry {
   bpm?: number
   key?: string
   patch?: number
+  voice?: Voice
   preset?: Preset
   phrase?: Loop
   sample?: Sound
@@ -108,6 +110,10 @@ export function searchEntries(entries: Entry[], q: string) {
 }
 
 export function createInstrument(entry: Entry, index: number) {
+  if (entry.voice) {
+    const track = makeTrack('lead', index)
+    return { ...track, ...synthPatch(track, structuredClone(entry.voice)), name: entry.voice.orbit.name }
+  }
   if (entry.preset) return presetTrack(entry.preset, index)
   const patch = catalog[entry.patch!]
   if (!patch) throw new Error('Choose an instrument.')

@@ -617,6 +617,11 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           {dialog === 'shelf' && (
             <Shelf
               app={kind}
+              builtins={(query) => (
+                <Suspense fallback={<Help>Opening catalog…</Help>}>
+                  <Creative w={w} shelfQuery={query} />
+                </Suspense>
+              )}
               bring={async (file) => {
                 await w.bring([file])
               }}
