@@ -1,8 +1,7 @@
 // Portable, dependency-free copy check. This is not a publisher signature.
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { readFileSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 
 export function verify(folder) {
   const files = JSON.parse(readFileSync(join(folder, 'release-checksums.json'), 'utf8'))
@@ -26,7 +25,12 @@ export function verify(folder) {
   return Object.keys(files).length
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+// Node 24.0–24.1 predates import.meta.main. Resolve links in the fallback
+// too, so invoking the portable checker through a shortcut never skips it.
+if (
+  import.meta.main ??
+  (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))
+) {
   console.log(
     'Verified ' + verify(import.meta.dirname) + ' packaged files. No account or project data was checked.',
   )
