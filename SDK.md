@@ -63,6 +63,10 @@ In any editor open **Media shelf**. Expand **Browse sounds & patches** in Music 
 
 For SDK searchLibrary or paired studio_library, kind **all** pages over built-ins, not private files. **font** lists the exact IDs accepted by the asset action (for example `{op:"asset",id:"signal",title:"Daybreak",font:"Bodoni Moda Variable"}`). **audioLoop** is a recorded loop, not a MIDI soundId (add a new track with paired action `{audioLoop:id,bar:1,sync:true}`); sample and audioLoop results include source terms. The installed SDK defaults to its offline bank; pass a Sound array as argument four for other installed catalogs. **project** returns track, clip or visible layer numbers from the paired original only; pass a native song or visual document as argument five offline. Use inspection for draft positions. No account-wide listing, private patch bank, file data or text contents are returned. Share new media deliberately through the editor.
 
+## Mixer edits and automation
+
+Use **studio_inspect** for one-based track and bus numbers. The selected track’s rides show 24 points per lane; request `page: { firstPoint: 25 }` for the next page. `{busMix:1,settings:{volume:0.8}}` touches only group or return 1. `{track:2,sendMix:3,level:0.2}` adjusts an existing send to return 3. To draw a pan gesture without changing earlier and later bars, use `{ride:"pan",track:2,from:4,to:8,points:[[5,0.2],[7,0.85]]}`. Points use absolute beats strictly inside the range, with 0–1 normalized values (0.5 is center pan). Volume is a 0–4 gain multiplier. Boundary values are sampled before editing.
+
 ## Node SDK
 
 Use the included sdk.mjs or import src/sdk/index.ts from TypeScript. This example expects a selected MIDI clip and permission to hear the mix. The server URL and private code come from the environment.
