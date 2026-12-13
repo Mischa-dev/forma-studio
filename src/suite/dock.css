@@ -1,0 +1,80 @@
+.dock-edge {
+  display: none;
+}
+@media (min-width: 861px) {
+  .suite .s-main .s-inspector {
+    width: var(--panel-width);
+  }
+  .suite.dock-left .s-main > .s-rail {
+    order: -2;
+  }
+  .suite.dock-left .s-main > .s-inspector {
+    order: -1;
+    border-left: 0;
+    border-right: 1px solid var(--edge);
+  }
+  .suite .dock-edge {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    width: 8px;
+    touch-action: none;
+    cursor: ew-resize;
+    z-index: 8;
+    outline: 0;
+  }
+  .suite.dock-left .dock-edge {
+    left: auto;
+    right: -4px;
+  }
+  .dock-edge::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    width: 2px;
+    top: 45%;
+    height: 38px;
+    border-radius: 2px;
+    background: var(--hint);
+    opacity: 0.5;
+  }
+  .dock-edge:is(:hover, :focus-visible, :active)::before {
+    top: 0;
+    height: 100%;
+    background: var(--accent);
+    opacity: 1;
+  }
+}
+.dock-settings {
+  display: grid;
+  gap: 15px;
+  margin: 5px 0;
+  line-height: 1.55;
+}
+.dock-settings p {
+  margin: 0;
+  color: var(--hint);
+}
+.dock-settings > div {
+  display: flex;
+  gap: 8px;
+}
+.dock-settings button[aria-pressed='true'] {
+  color: var(--accent);
+  border: 1px solid currentColor;
+}
+.dock-settings input {
+  accent-color: var(--accent);
+}
+.dock-settings input[type='range'] {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.dock-settings label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

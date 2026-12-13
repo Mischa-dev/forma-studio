@@ -41,6 +41,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { home } from '../home'
+import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
 import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
 import { Files, receive } from './storage'
@@ -174,7 +175,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
   const { kind } = d
   const input = useRef<HTMLInputElement>(null)
   const [drag, dragging] = useState(false)
-  const [focus, focusMode] = useState(false)
+  const dock = useDock(kind, () => show('layout'))
   useEffect(() => {
     if (!revision || status !== 'Saved' || s.dirty) return
     let live = true
@@ -341,6 +342,12 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       disabled: !w.d.sources.length,
       hint: 'Keep position, masks, motion and timing',
     },
+    {
+      name: 'Panel layout',
+      icon: Palette,
+      run: dock.open,
+      hint: 'Resize and dock the inspector or follow your home accent',
+    },
     { name: 'Rename…', icon: FilePenLine, run: () => show('rename') },
     ...(kind !== 'board' ? [{ name: 'Project size…', icon: Maximize2, run: () => show('resize') }] : []),
     { name: 'Save', icon: Save, run: saveNow, keys: '⌘ S' },
@@ -357,6 +364,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
     { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
   ]
   const utility: Command[] = [
+    ...dock.commands,
     { name: 'Undo ' + undo, icon: Undo2, disabled: !undo, run: s.undo, keys: '⌘ Z' },
     { name: 'Redo ' + redo, icon: Redo2, disabled: !redo, run: s.redo, keys: '⇧ ⌘ Z' },
     { name: 'Find a command', icon: Search, run: () => show('find'), keys: '⌘ K' },
@@ -387,6 +395,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
   }
   const title = (
     {
+      layout: 'Panel layout',
       artboards: 'Artboards',
       components: 'Linked components',
       silence: 'Remove silence',
@@ -412,8 +421,13 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
   const saveTarget = home.hosted ? 'Your library' : 'This device'
   return (
     <div
-      className={cx('suite', 'suite-' + kind, drag && 's-drag')}
-      style={{ '--accent': accent } as CSSProperties}
+      className={cx('suite', 'suite-' + kind, drag && 's-drag', dock.layout.left && 'dock-left')}
+      style={
+        {
+          '--accent': dock.layout.studio ? 'var(--lime)' : accent,
+          '--panel-width': dock.width + 'px',
+        } as CSSProperties
+      }
       onKeyDownCapture={(e) => {
         // Validate before the field handles the key. An invalid draft must
         // stay editable, not be cleared or reported as saved.
@@ -499,7 +513,9 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           <button onClick={() => saveArchive(w)}>Download</button>
         </div>
       )}
-      <Component w={w} />
+      <DockContext.Provider value={dock}>
+        <Component w={w} />
+      </DockContext.Provider>
       <input
         hidden
         ref={input}
@@ -633,6 +649,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
             />
           )}
           {dialog === 'resize' && (w.tools?.resize?.() || <Resize w={w} />)}
+          {dialog === 'layout' && <DockSettings dock={dock} />}
           {dialog === 'versions' && <Versions w={w} />}
           {dialog === 'export' && w.tools?.export()}
           {dialog === 'send' && w.tools?.send?.()}

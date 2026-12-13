@@ -340,18 +340,28 @@ function unchanged(a: Item, b: Item) {
 }
 export class Painter {
   private cache = new Map<string, CacheEntry>()
+  private pixels = 0
   constructor(readonly resources: Resources) {}
   clear() {
     this.cache.clear()
+    this.pixels = 0
   }
   private keep(id: string, entry: CacheEntry) {
-    this.cache.delete(id)
-    this.cache.set(id, entry)
-    let pixels = 0
-    for (const [key, v] of Array.from(this.cache.entries()).reverse()) {
-      pixels += v.w * v.h
-      if (pixels > 28e6) this.cache.delete(key)
+    // Repainting many layers at once must not rebuild and scan a complete
+    // cache array on every insertion. Map order is oldest insertion first.
+    const drop = (key: string) => {
+      const old = this.cache.get(key)
+      if (old) {
+        this.pixels -= old.w * old.h
+        this.cache.delete(key)
+      }
     }
+    drop(id)
+    const size = entry.w * entry.h
+    if (size > 28e6) return
+    while (this.pixels + size > 28e6 && this.cache.size) drop(this.cache.keys().next().value!)
+    this.cache.set(id, entry)
+    this.pixels += size
   }
   layer(i: Item, z: number, source?: Image, options: RenderOptions = {}) {
     const scale = Math.min(

@@ -367,16 +367,26 @@ export function Stage(o: StageProps) {
     check()
     const ro = new ResizeObserver(check)
     ro.observe(t)
+    let wheelFrame = 0,
+      pending: View | undefined
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       const { v, board } = current.current,
-        r = t.getBoundingClientRect()
+        r = t.getBoundingClientRect(),
+        base = pending ?? v.view
       if (board && !e.ctrlKey && !e.metaKey && (Math.abs(e.deltaX) > 0 || Math.abs(e.deltaY) < 50))
-        v.camera({ ...v.view, x: v.view.x - e.deltaX, y: v.view.y - e.deltaY })
+        pending = { ...base, x: base.x - e.deltaX, y: base.y - e.deltaY }
       else
-        v.zoom(v.view.zoom * Math.exp(-clamp(e.deltaY * (e.ctrlKey ? 0.009 : 0.0025), -0.55, 0.55)), {
-          x: e.clientX - r.left,
-          y: e.clientY - r.top,
+        pending = zoomAt(
+          base,
+          { x: e.clientX - r.left, y: e.clientY - r.top },
+          base.zoom * Math.exp(-clamp(e.deltaY * (e.ctrlKey ? 0.009 : 0.0025), -0.55, 0.55)),
+        )
+      if (!wheelFrame)
+        wheelFrame = requestAnimationFrame(() => {
+          wheelFrame = 0
+          if (pending) current.current.v.camera(pending)
+          pending = undefined
         })
     }
     t.addEventListener('wheel', wheel, { passive: false })
@@ -399,6 +409,7 @@ export function Stage(o: StageProps) {
     window.addEventListener('blur', blur)
     return () => {
       ro.disconnect()
+      cancelAnimationFrame(wheelFrame)
       t.removeEventListener('wheel', wheel)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)

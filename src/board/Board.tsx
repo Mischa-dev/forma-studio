@@ -1,3 +1,4 @@
+import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useEffect, useRef, useState, useReducer } from 'react'
 import {
   CalendarDays,
@@ -1107,6 +1108,7 @@ export default function Board({ w }: WorkProps) {
         </div>
         {open && <button className="s-dismiss" aria-label="Close inspector" onClick={() => panel(false)} />}
         <div className="s-inspector">
+          <DockEdge />
           <div className="s-section-tabs">
             <Tabs value={tab} options={['Properties', 'Frames']} set={show} />
             <IconButton
