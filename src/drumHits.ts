@@ -6,9 +6,11 @@ import { drums } from './rhythm'
 import type { Rhythm } from './warp'
 
 // The audio player's steady-rate path leaves untagged audio at native
-// speed. Ramped playback uses the source map, falling back to project BPM.
+// speed. Mapped playback (including clips with their own tempo points)
+// instead starts its source clock at the project base BPM.
 export function sourceClock(p: Project, c: Clip) {
-  return sourceMap(c, timing(p).steady(c.start, c.start + c.duration) || p.bpm)
+  const steady = !c.sourceTempos?.length && timing(p).steady(c.start, c.start + c.duration)
+  return sourceMap(c, steady || p.bpm)
 }
 
 export function stillCurrent(p: Project, source: Project, trackId: string, c: Clip) {

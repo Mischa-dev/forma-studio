@@ -72,6 +72,40 @@ test('A trim through a ringing tap does not invent a downbeat or count the lead-
     assert.ok(intact.attacks.some((x) => x.seconds === 0 && x.level === 1))
   }
 })
+test('A quiet gap after a loud pre-roll click keeps a real new strike at the cut', () => {
+  const rate = 48000
+  const lead = Math.round(rate * 0.06)
+  const source = new Float32Array(lead + 72000)
+  source.fill(1, lead - 240, lead - 192)
+  for (const at of [0, 0.5, 1]) source.fill(0.4, lead + rate * at, lead + rate * at + 48)
+  const audible = analyzeRhythm([source.slice(lead)], rate)
+  assert.equal(audible.attacks.length, 3)
+  assert.deepEqual(analyzeRhythm([source], rate, undefined, lead), audible)
+})
+
+test('Source tempo points without a starting BPM use the project base, not a later steady tempo', () => {
+  const p = blank()
+  p.tempos = [{ id: 'later', beat: 2, bpm: 60 }]
+  const c = { ...base, sourceBpm: undefined, sourceTempos: [{ id: 'slow', beat: 2, bpm: 80 }] }
+  assert.equal(sourceClock(p, c).seconds(c.duration), 2.5)
+  const { pattern } = drumHits(
+    p,
+    c,
+    {
+      attacks: [
+        { seconds: 0.75, level: 0.5 },
+        { seconds: 1.75, level: 0.8 },
+      ],
+    },
+    36,
+  )
+  assert.deepEqual(
+    pattern.notes.map((n) => n.start),
+    [1.5, 3],
+  )
+  assert.equal(sourceClock(p, { ...c, sourceTempos: [] }).seconds(c.duration), 4)
+})
+
 test('Reversed audio follows the reversed recording clock, including tempo ramps and short last notes', () => {
   const song = blank()
   song.bpm = 90

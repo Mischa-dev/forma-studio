@@ -133,9 +133,14 @@ export function analyzeRhythm(channels: Float32Array[], rate: number, preferred?
       hiEnergy = 0,
       power = 0
     const coef = 1 - Math.exp((-2 * Math.PI * 180) / rate)
+    // Start fresh after a quiet gap. A loud click just before that gap
+    // must not raise the threshold for the first tap in this region.
+    const sounding = signal
+      .subarray(Math.max(0, lead - Math.ceil(0.002 * rate)), lead)
+      .some((x) => Math.abs(x) > 0.0001)
     // Negative windows seed the energy history but never contribute to
     // the region's peaks, tempo, marker positions or detected attacks.
-    for (let i = -Math.ceil(lead / hop); i < count; i++) {
+    for (let i = sounding ? -Math.ceil(lead / hop) : 0; i < count; i++) {
       let l = 0,
         h = 0,
         p = 0
