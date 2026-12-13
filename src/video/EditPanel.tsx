@@ -36,6 +36,30 @@ export function editCommands(desk: Desk): Command[] {
       },
     },
     {
+      name: 'Transcript cut',
+      icon: Scissors,
+      run: () => {
+        p.pause()
+        desk.set({ sheet: 'Transcript cut' })
+      },
+    },
+    {
+      name: 'Multicam',
+      icon: Camera,
+      run: () => {
+        p.pause()
+        desk.set({ sheet: 'Multicam' })
+      },
+    },
+    {
+      name: 'Nested sequences',
+      icon: Clapperboard,
+      run: () => {
+        p.pause()
+        desk.set({ sheet: 'Nested sequences' })
+      },
+    },
+    {
       name: 'Mark selected clips',
       keys: 'X',
       icon: LocateFixed,

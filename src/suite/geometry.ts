@@ -219,11 +219,13 @@ export function copySections(items: Item[], ids: Map<string, string>) {
 export function copyItems(items: Item[], dx = 24, dy = 24): Item[] {
   const ids = new Map(items.map((i) => [i.id, nano()]))
   const section = copySections(items, ids)
+  const nests = new Map(items.flatMap((i) => (i.sequence || []).map((q) => [q.id, nano()] as const)))
   const groups = new Map(items.filter((i) => i.group).map((i) => [i.group, nano()]))
   return items.map((i) => ({
     ...move(i, dx, dy),
     id: ids.get(i.id)!,
     section: section(i.section),
+    ...(i.sequence ? { sequence: i.sequence.map((q) => ({ ...q, id: nests.get(q.id)! })) } : {}),
     name: (i.name + ' copy').slice(0, 255),
     locked: false,
     group: groups.get(i.group),
