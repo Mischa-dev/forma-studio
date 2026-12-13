@@ -54,7 +54,7 @@ export default function ArtStack({
         <>
           <small>
             Top layer first. Reorder and offset here without moving the original. Hidden layers stay hidden.
-            Clip and adjustment layers use this stack.
+            Clip and adjustment layers use this stack. Clipped layers without a visible base are omitted.
           </small>
           <label>
             Layer stack ({list.length})
@@ -97,7 +97,8 @@ export default function ArtStack({
                       Offset {field === 'dx' ? 'X' : 'Y'}
                       <input
                         type="number"
-                        value={active[field] ?? 0}
+                        key={active.id}
+                        defaultValue={active[field] ?? 0}
                         onChange={(e) =>
                           update(list.map((x) => (x === active ? { ...x, [field]: +e.target.value } : x)))
                         }

@@ -398,7 +398,17 @@ export function contextFor(
     width,
     height,
     background,
-    artboards: doc.artboards,
+    // A placement stack can contain thousands of internal layer IDs.
+    // Framing suggestions only need the named rectangles.
+    artboards: doc.artboards?.map(({ id, name, x, y, w, h, background }) => ({
+      id,
+      name: shorten(name) || 'Artboard',
+      x,
+      y,
+      w,
+      h,
+      background,
+    })),
     count: doc.items.length,
     selection,
     items,

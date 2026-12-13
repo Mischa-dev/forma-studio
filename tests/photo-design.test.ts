@@ -5,6 +5,7 @@ import { artDocument, slotList, syncComponent, instance, detach } from '../src/p
 import { resizeDoc } from '../src/suite/geometry'
 import { rotateDoc, cropDoc } from '../src/photo/operations'
 import { mergeDoc } from '../src/suite/merge'
+import { contextFor } from '../src/suite/assist/protocol'
 import { selectSubjects } from '../src/photo/cutout'
 test('independent stack placements follow resize, crop, turn and merge, not the original layer', () => {
   const d = blank('photo', 300, 200)
@@ -100,4 +101,29 @@ test('cutout retains largest or all explicitly marked disconnected subjects, wit
   assert.deepEqual([...selectSubjects(mask, 4, [mark], 'marked')], [0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0])
   assert.equal(selectSubjects(mask, 4, [mark, { ...mark, keep: false }], 'marked').some(Boolean), false)
   assert.deepEqual(mask, before)
+})
+
+test('gradients sync, clipped orphans stay private and large stacks do not travel in assistant context', () => {
+  const d = blank('photo', 300, 300)
+  const p = item('shape', 'Gradient', { shape: 'gradient', colors: ['#112233', '#ffffff'] })
+  d.items = [p]
+  const linked = instance(d, p)
+  const [a, b] = linked.items
+  a.colors = ['#ddd111', '#000000', '#ffffff']
+  assert.deepEqual(syncComponent(linked, a, [b.id], true, false).items[1].colors, a.colors)
+  b.clipBelow = true
+  assert.throws(() => instance(linked, b), /clipping/)
+  const board: Artboard = { id: nano(), name: 'Cut', x: 0, y: 0, w: 120, h: 160, stack: [{ id: b.id }] }
+  assert.equal(artDocument(linked, board).items.length, 0)
+  board.stack!.unshift({ id: a.id })
+  assert.equal(artDocument(linked, board).items.length, 2)
+  a.hidden = true
+  assert.equal(
+    artDocument(linked, board).items.some((i) => i.id === b.id),
+    false,
+  )
+  d.artboards = [{ ...board, stack: Array.from({ length: 2000 }, () => ({ id: nano() })) }]
+  const ctx = JSON.stringify(contextFor(d, [], 0))
+  assert.ok(ctx.length < 3000)
+  assert.equal(ctx.includes(d.artboards[0].stack![0].id), false)
 })

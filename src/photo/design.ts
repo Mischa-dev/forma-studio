@@ -11,8 +11,13 @@ export function slotList(doc: Doc, board: Artboard): Slot[] {
 // unhides a source layer. A missing layer stays missing, even if the list empties.
 export function artDocument(doc: Doc, a: Artboard) {
   const all = new Map(doc.items.map((i) => [i.id, i]))
-  const items = slotList(doc, a).map((slot) => {
+  // A custom stack may have dropped the original clipping base. Never
+  // expose the unclipped pixels of those layers in a preview or an export.
+  let base: Item | undefined
+  const items = slotList(doc, a).flatMap((slot) => {
     const layer = all.get(slot.id)!
+    if (!layer.clipBelow) base = layer
+    else if (a.stack && (!base || base.hidden || base.type === 'adjust')) return []
     return slot.dx || slot.dy ? move(layer, slot.dx || 0, slot.dy || 0) : layer
   })
   return cropDoc({ ...doc, items, background: a.background ?? doc.background }, a)
@@ -31,6 +36,10 @@ function validSource(d: Doc, layer: Item) {
 }
 export function instance(doc: Doc, layer: Item) {
   validSource(doc, layer)
+  if (layer.clipBelow)
+    throw Error(
+      'A new copy would lose its clipping base. Unclip it first, or include both layers in another artboard.',
+    )
   const component = layer.component || nano()
   const copy = copyItems([layer])[0]
   const items = doc.items.map((i) => (i === layer ? { ...layer, component } : i))
@@ -63,6 +72,7 @@ const style: (keyof Item)[] = [
   'shadowX',
   'shadowY',
   'gradientAngle',
+  'colors',
   'ink',
   'strokeInk',
   'fillAlpha',
