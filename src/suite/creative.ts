@@ -220,22 +220,18 @@ export function placeAsset(source: Doc, time: number, options: AssetOptions) {
       })
     })
     if (song) {
-      const map = {
-        id: rows[0].id,
-        sections: sections.map((_, j) => ({
-          id: rows[1 + 2 * j].id,
+      sections.forEach((_, j) => {
+        const head = rows[1 + 2 * j]
+        head.section = {
+          map: rows[0].id,
+          slot: String(j).padStart(8, '0') + ':' + head.id,
           detail: rows[2 + 2 * j].id,
           bars: j === 0 || j === 5 ? 4 : 8,
           numerator: 4,
-          denominator: 4 as const,
+          denominator: 4,
           bpm,
-        })),
-      }
-      return {
-        doc: { ...doc, items: [...doc.items, ...rows], songMaps: [...(doc.songMaps || []), map] },
-        rows,
-        asset,
-      }
+        }
+      })
     }
   }
   return { doc: { ...doc, items: [...doc.items, ...rows] }, rows, asset }

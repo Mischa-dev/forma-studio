@@ -2,8 +2,27 @@ import { type Doc, type Item, item, round, songSectionSchema } from '../suite/mo
 import { bounds } from '../suite/geometry'
 import { table } from '../suite/table'
 
-export type SongMap = NonNullable<Doc['songMaps']>[number]
-export type Section = SongMap['sections'][number]
+export type Section = NonNullable<Item['section']> & { id: string }
+export type SongMap = { id: string; sections: Section[] }
+// A section lives on its header, rather than in a second collection. Both
+// deleting the final card and undoing the first insert now remove its map.
+// Swapping two slot keys touches just those cards, not another writer's order.
+export function songMaps(d: Doc) {
+  const groups = new Map<string, SongMap>()
+  for (const { id, section, type } of d.items)
+    if (section && type === 'note') {
+      let group = groups.get(section.map)
+      if (!group) {
+        group = { id: section.map, sections: [] }
+        groups.set(section.map, group)
+      }
+      group.sections.push({ ...section, id })
+    }
+  return Array.from(groups.values(), (m) => ({
+    ...m,
+    sections: m.sections.sort((a, b) => (a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : 0)),
+  }))
+}
 export type Timing = Pick<Section, 'bars' | 'numerator' | 'denominator' | 'bpm'>
 export const duration = (s: Timing) => (s.bars * s.numerator * 240) / (s.denominator * s.bpm)
 
@@ -33,7 +52,7 @@ export function arrangement(d: Doc, map: SongMap) {
 }
 export function songStamps(d: Doc) {
   const stamps = new Map<string, string>()
-  for (const m of d.songMaps || [])
+  for (const m of songMaps(d))
     for (const { head, section: s, start } of arrangement(d, m))
       stamps.set(
         head.id,
@@ -107,15 +126,18 @@ type Command =
   | { type: 'move'; id: string; by: -1 | 1 }
   | { type: 'detach'; id: string }
 export function reviseMap(d: Doc, map: SongMap, c: Command): Doc {
-  if (d.kind !== 'board' || !d.songMaps?.includes(map))
+  if (
+    d.kind !== 'board' ||
+    JSON.stringify(songMaps(d).find((m) => m.id === map.id)?.sections) !== JSON.stringify(map.sections)
+  )
     throw Error('The map changed. Reopen the arrangement.')
   const rows = arrangement(d, map)
-  const sections = [...map.sections]
+
   const changed = new Map<string, Item>()
   const additions: Item[] = []
   function patch(card: Item, p: Partial<Item>) {
     if (card.locked) throw Error('Unlock ' + card.name + ' before moving or changing it.')
-    changed.set(card.id, { ...card, ...p })
+    changed.set(card.id, { ...(changed.get(card.id) ?? card), ...p })
   }
   if (c.type === 'add') {
     if (map.sections.length >= 128 || d.items.length > 2998) throw Error('This arrangement or board is full.')
@@ -149,47 +171,53 @@ export function reviseMap(d: Doc, map: SongMap, c: Command): Doc {
     })
     additions.push(head, detail)
     const s = last?.section
-    sections.push({
-      id: head.id,
+    head.section = {
+      map: map.id,
+      slot: String(Number(map.sections.at(-1)?.slot.slice(0, 8) ?? 0) + 1).padStart(8, '0') + ':' + head.id,
       detail: detail.id,
       bars: s?.bars ?? 4,
       numerator: s?.numerator ?? 4,
       denominator: s?.denominator ?? 4,
       bpm: s?.bpm ?? d.bpm,
-    })
+    }
   } else {
     const i = rows.findIndex((r) => r.section.id === c.id),
       current = rows[i]
     if (!current) throw Error('That section is no longer visible.')
     if (current.head.locked) throw Error('Unlock ' + current.head.name + ' before changing it.')
-    const p = sections.indexOf(current.section)
+
     if (c.type === 'move') {
       const next = rows[i + c.by]
       if (!next) return d
-      const q = sections.indexOf(next.section)
+
       const dx = next.head.x - current.head.x,
         dy = next.head.y - current.head.y
-      for (const { head, detail } of [current, next]) {
+      for (const { head, section } of [current, next]) {
+        const detail = d.items.find((i) => i.id === section.detail && i.type === 'note')
+        patch(head, {
+          section: {
+            ...head.section!,
+            slot: head === current.head ? next.section.slot : current.section.slot,
+          },
+        })
         const sign = head === current.head ? 1 : -1
         for (const card of [head, detail])
           if (card) patch(card, { x: card.x + sign * dx, y: card.y + sign * dy })
       }
-      ;[sections[p], sections[q]] = [sections[q], sections[p]]
     } else if (c.type === 'set') {
       const check = songSectionSchema.safeParse({ ...current.section, ...c.patch })
       if (!check.success)
         throw Error('Use 1–512 bars, 1–32 beats per bar and 20–400 quarter notes per minute.')
-      sections[p] = check.data
+      patch(current.head, { section: check.data })
       if (c.name !== undefined) {
         if (!c.name.trim() || c.name.length > 120)
           throw Error('Give the section a name of at most 120 characters.')
         patch(current.head, { name: c.name.trim() })
       }
-    } else sections.splice(p, 1)
+    } else patch(current.head, { section: undefined })
   }
   return {
     ...d,
     items: [...d.items.map((i) => changed.get(i.id) || i), ...additions],
-    songMaps: d.songMaps.map((m) => (m === map ? { ...m, sections } : m)),
   }
 }

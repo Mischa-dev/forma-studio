@@ -10,6 +10,7 @@ import { isClip } from './media'
 import {
   arrangement,
   arrangementCSV,
+  songMaps,
   duration,
   mapCSV,
   reviseMap,
@@ -160,7 +161,7 @@ export default function SongPlan({
   close,
 }: WorkProps & { focus: (i: Item) => void; play: (i: Item) => void; close: () => void }) {
   const { doc: d, undo, redo } = useDoc(w.s)
-  const maps = d.songMaps || []
+  const maps = songMaps(d)
   const [id, pick] = useState(
     () =>
       maps.find(
