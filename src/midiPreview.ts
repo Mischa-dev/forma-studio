@@ -82,10 +82,11 @@ export function audition(
           mix.channels.get(track.id)!.sequence,
           track,
           n.pitch,
-          n.velocity * gain,
+          n.velocity,
           start + span(startBeat, from),
           span(from, from + play),
           span(n.start, from),
+          gain,
         )
       }
       if (span(clip.duration, now) > release) {

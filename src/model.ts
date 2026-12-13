@@ -153,6 +153,9 @@ export interface Track {
   solo: boolean
   program?: number
   sampler?: SampleSource
+  zones?: import('./performanceMap').Zone[]
+  articulation?: string
+  midiFx?: import('./performanceMap').MidiFx
   mapping?: SampleSettings
   fx?: Fx[]
   wave: Wave

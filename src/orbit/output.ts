@@ -1,5 +1,6 @@
 import type { Track, Project } from '../model'
 import type { TempoMap } from '../conductor'
+import { processNote } from '../performanceMap'
 import { scheduleCurve } from '../automation'
 import { bendSignal } from '../bend'
 import { active, inputs, outputs, divisions, settings } from './schema'
@@ -60,7 +61,9 @@ class PatchOutput {
       notes: Note[] = []
     for (const clip of this.t.clips) {
       if (clip.audio || clip.muted) continue
-      for (const n of clip.notes) {
+      for (const raw of clip.notes) {
+        const n = processNote(this.t, raw)
+        if (!n || n.velocity <= 0 || clip.gain === 0) continue
         const from = clip.start + n.start,
           to = Math.min(clip.start + clip.duration, from + n.duration)
         if (from >= to) continue

@@ -6,6 +6,7 @@ import { clamp } from './model'
 import type { Track, Wave } from './model'
 import { instrumentVoice } from './instruments'
 import { sampleVoice } from './samplerVoice'
+import { processNote } from './performanceMap'
 
 type Shape = Wave | PeriodicWave
 const strings = new WeakMap<BaseAudioContext, Record<'piano' | 'guitar', PeriodicWave>>()
@@ -52,7 +53,12 @@ export function voice(
   at: number,
   gate?: number,
   elapsed = 0,
+  regionGain = 1,
 ): () => void {
+  const struck = processNote(track, { pitch, velocity })
+  if (!struck || struck.velocity <= 0 || regionGain <= 0) return () => {}
+  pitch = struck.pitch
+  velocity = struck.velocity * regionGain
   if (active(track)) return orbitVoice(out, track, pitch, velocity, at, gate, elapsed)
   if (track.instrument === 'drums' && track.pads?.length && !track.sampler) {
     const hit = padVoice(out, track, pitch, at)
@@ -60,7 +66,7 @@ export function voice(
     out = hit.out
     track = hit.track
   }
-  if (track.sampler) return sampleVoice(out, track, pitch, velocity, at, gate, elapsed)
+  if (track.sampler) return sampleVoice(out, track, pitch, velocity, at, gate, elapsed, struck.velocity)
   if (track.program !== undefined) return instrumentVoice(out, track, pitch, velocity, at, gate, elapsed)
   const ctx = out.context
   const kind = track.instrument

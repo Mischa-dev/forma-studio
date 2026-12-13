@@ -315,6 +315,8 @@ export function useStudio() {
         macroY: t.macroY,
         program: t.program,
         sampler: t.sampler,
+        zones: t.zones,
+        articulation: t.articulation,
         pads: t.pads,
         kitName: t.kitName,
         mapping: t.mapping,

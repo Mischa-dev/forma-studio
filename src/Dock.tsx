@@ -159,7 +159,9 @@ function Bank({ s, title, fields }: { title: string; fields: Param[] } & S) {
     </div>
   )
 }
+const PerformanceRack = lazy(() => import('./PerformanceRack'))
 function Oscillator({ s }: S) {
+  const [rack, setRack] = useState(false)
   const t = s.track
   const orbit = selectedOrbit(t)
   const trace = orbit ? wavePreview(orbit.a, orbit.b, orbit.morph, 128) : undefined
@@ -198,6 +200,11 @@ function Oscillator({ s }: S) {
   })
   return (
     <div className="oscillator">
+      {rack && (
+        <Suspense>
+          <PerformanceRack s={s} close={() => setRack(false)} />
+        </Suspense>
+      )}
       <div className="osc-name">
         <Menu
           label="Choose instrument"
@@ -208,6 +215,10 @@ function Oscillator({ s }: S) {
             </>
           }
         >
+          <button onClick={() => setRack(true)}>
+            <SlidersHorizontal />
+            Performance rack · MIDI FX
+          </button>
           <button onClick={() => s.openSounds('Instruments')}>
             <LibraryBig />
             Browse all instruments
@@ -230,6 +241,8 @@ function Oscillator({ s }: S) {
                     macroY: undefined,
                     program: undefined,
                     sampler: undefined,
+                    zones: undefined,
+                    articulation: undefined,
                     pads: undefined,
                     kitName: undefined,
                     mapping: undefined,

@@ -1,4 +1,5 @@
 import { Transform } from './fft'
+import { separate } from './separate'
 import type { Repair, Channel } from './model'
 
 export type Audio = Float32Array[]
@@ -177,6 +178,9 @@ function declick(data: Float32Array, rate: number, amount: number, sensitivity: 
 function processChannel(raw: Float32Array, rate: number, spec: Repair, a: number, b: number, peak: number) {
   const start = raw.subarray(a, b)
   switch (spec.kind) {
+    case 'Tonal':
+    case 'Transients':
+      return separate(raw, rate, a, b, spec.kind === 'Tonal', spec.amount)
     case 'De-click':
       return declick(start, rate, spec.amount, spec.sensitivity)
     case 'De-hum':

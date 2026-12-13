@@ -167,6 +167,8 @@ export function synthPatch(t: Track, p: Preset): Partial<Track> {
     ...presetPatch(p),
     program: undefined,
     sampler: undefined,
+    zones: undefined,
+    articulation: undefined,
     mapping: undefined,
     pads: undefined,
     kitName: undefined,

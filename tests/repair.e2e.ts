@@ -169,6 +169,13 @@ async function exercise(app: 'music' | 'video') {
   await fill('Gain', -30)
   await modal.locator('.rp-bottom .s-action:enabled').waitFor()
   if (app === 'music') {
+    await hit('Finish edit')
+    await label('Repair tool').selectOption('Tonal')
+    await hit('Add repair')
+    await modal.getByLabel('Edit Separate · sustained 2').waitFor()
+    await modal.locator('.rp-bottom .s-action:enabled').waitFor()
+    await hit('Remove repair 2')
+    await hit('Edit Spectral gain 1')
     await hit('Spectrogram settings')
     await label('FFT size').selectOption('2048')
     await hit('Play repair preview')

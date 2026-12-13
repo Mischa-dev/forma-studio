@@ -1,4 +1,4 @@
-import {liveTools} from './liveMcp'
+import { liveTools } from './liveMcp'
 import { visualTools } from './visualMcp'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
@@ -107,9 +107,13 @@ server.registerTool(
       return {
         value: {
           ...summary,
-          tracks: tracks.map(({ clips, automation, sampler, pads, ...track }) => ({
+          tracks: tracks.map(({ clips, automation, sampler, pads, zones, ...track }) => ({
             ...track,
             sampler: sampler && { name: sampler.name, length: sampler.length },
+            zones: zones?.map(({ sample, ...zone }) => ({
+              ...zone,
+              sample: { name: sample.name, length: sample.length },
+            })),
             pads: pads?.map(({ sample, ...pad }) => ({
               ...pad,
               sample: sample && { name: sample.name, length: sample.length },

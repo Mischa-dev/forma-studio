@@ -15,6 +15,7 @@ export interface Delta extends RowChanges {
   buses?: RowChanges
   sends?: RowChanges
   pads?: RowChanges
+  zones?: RowChanges
   eq?: RowChanges
   tempos?: RowChanges
   meters?: RowChanges
@@ -97,7 +98,7 @@ function diff(before: object, after: object, depth: number): Delta | undefined {
           key === 'tempos' ||
           key === 'meters' ||
           key === 'chords')) ||
-      (depth === 1 && (key === 'sends' || key === 'pads')) ||
+      (depth === 1 && (key === 'sends' || key === 'pads' || key === 'zones')) ||
       (depth <= 1 && (key === 'fx' || key === 'eq'))
     ) {
       const edit = diffRows(children(before, key), children(after, key), key === 'buses' ? 1 : leafDepth)
@@ -164,6 +165,7 @@ function merge<T extends object>(before: T, patch: Delta, depth: number): T {
       'buses',
       'sends',
       'pads',
+      'zones',
     ] as const) {
       const edit = patch[key]
       if (
@@ -174,7 +176,7 @@ function merge<T extends object>(before: T, patch: Delta, depth: number): T {
             key === 'tempos' ||
             key === 'meters' ||
             key === 'chords')) ||
-        (depth !== 1 && (key === 'sends' || key === 'pads'))
+        (depth !== 1 && (key === 'sends' || key === 'pads' || key === 'zones'))
       )
         continue
       const rows = mergeRows(children(before, key), edit, key === 'buses' ? 1 : leafDepth)

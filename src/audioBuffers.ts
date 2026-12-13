@@ -203,7 +203,11 @@ export async function loadClips(ctx: BaseAudioContext, project: Project) {
     }
   // Avoid retaining old recordings and pitch variants after a project change.
   const samples = new Set(
-    project.tracks.flatMap((t) => [t.sampler?.audio, ...(t.pads || []).map((p) => p.sample?.audio)]),
+    project.tracks.flatMap((t) => [
+      t.sampler?.audio,
+      ...(t.zones || []).map((z) => z.sample.audio),
+      ...(t.pads || []).map((p) => p.sample?.audio),
+    ]),
   )
   for (const source of base.keys())
     if (!pool.has(source) && !samples.has(source)) {

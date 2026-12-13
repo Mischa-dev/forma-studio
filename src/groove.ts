@@ -1,5 +1,6 @@
 import type { Clip, Note, Project, Track } from './model'
 import { silentPad } from './drumVoice'
+import { processNote, zoneFor } from './performanceMap'
 import { boundaries } from './samplerVoice'
 
 export type Guide = { track: Track; clip: Clip }
@@ -20,9 +21,19 @@ export function asGuide(track: Track, part: Clip): Clip {
     const limit = m.root + boundaries(m).length - 1
     return { ...part, notes: part.notes.filter((n) => n.pitch >= m.root && n.pitch < limit) }
   }
-  if (track.instrument === 'drums' && !track.sampler && track.pads?.length)
-    return { ...part, notes: part.notes.filter((n) => !silentPad(track, n.pitch)) }
-  return part
+  // Audition feeds these dry notes back through voice. Filter them using
+  // their sounding pitch, but never print the transformation twice.
+  const kit = track.instrument === 'drums' && !track.sampler && track.pads?.length
+  if (!kit && !track.midiFx?.enabled && !track.zones?.length) return part
+  return {
+    ...part,
+    notes: part.notes.filter((n) => {
+      const hit = processNote(track, n)
+      if (!hit || hit.velocity <= 0) return false
+      if (kit && silentPad(track, hit.pitch)) return false
+      return zoneFor(track, hit.pitch, hit.velocity)?.level !== 0
+    }),
+  }
 }
 
 export function guides(p: Project, trackId: string, clip: Clip) {

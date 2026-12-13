@@ -1,3 +1,4 @@
+import { zoneFor } from './performanceMap'
 import { texture } from './grains'
 import { cutCurve } from './automation'
 import { timing } from './conductor'
@@ -42,7 +43,11 @@ async function prepare(ctx: BaseAudioContext, s: SampleSource) {
   return p
 }
 export async function loadSamplers(ctx: BaseAudioContext, p: Project) {
-  const sources = p.tracks.flatMap((t) => [t.sampler, ...(t.pads || []).map((q) => q.sample)])
+  const sources = p.tracks.flatMap((t) => [
+    t.sampler,
+    ...(t.zones || []).map((z) => z.sample),
+    ...(t.pads || []).map((q) => q.sample),
+  ])
   await Promise.all(sources.map((s) => (s ? prepare(ctx, s) : null)))
 }
 export const defaultMap = (): SampleSettings => ({
@@ -156,10 +161,13 @@ export function sampleVoice(
   at: number,
   gate?: number,
   elapsed = 0,
+  strike = velocity,
 ) {
   const ctx = out.context
-  const source = track.sampler!
-  const m = track.mapping || defaultMap()
+  const zone = zoneFor(track, pitch, strike)
+  const source = zone?.sample ?? track.sampler!
+  const shared = track.mapping || defaultMap()
+  const m = zone ? { ...shared, root: zone.root } : shared
   let release: (() => void) | undefined
   let cancelled = false
   const one = m.mode === 'one-shot' || m.mode === 'slice'
@@ -206,7 +214,7 @@ export function sampleVoice(
       src.loopEnd = to * buffer.duration
     }
     const env = ctx.createGain()
-    const vol = clamp(velocity, 0, 1)
+    const vol = clamp(velocity, 0, 1) * (zone?.level ?? 1)
     const attack = Math.min(Math.max(0.002, track.attack), dur * 0.35, one ? Infinity : (gate ?? Infinity))
     const decay = Math.max(0.004, track.decay)
     const level = (s: number) =>
