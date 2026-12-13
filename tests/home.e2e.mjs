@@ -9,10 +9,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 const seen = []
+const started=Promise.withResolvers(),stopped=Promise.withResolvers()
+const latency=(promise)=>Promise.race([promise,new Promise((_,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('Expected provider cancellation.')),6500)
+  timer.unref()
+})])
 const mock = createServer(async (req, res) => {
   let body = ''
   for await (const chunk of req) body += chunk
   const data = JSON.parse(body)
+  if(body.includes('cancel this fixture')){
+    res.on('close',()=>stopped.resolve())
+    started.resolve()
+    return
+  }
+  assert.equal(data.max_completion_tokens??data.max_tokens,1024)
   if (data.model === 'test-gpt') {
     const wav = Buffer.from(data.messages.at(-1).content.at(-1).input_audio.data, 'base64')
     assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
@@ -40,8 +51,8 @@ const mock = createServer(async (req, res) => {
   res.end(
     JSON.stringify(
       req.url.endsWith('/messages')
-        ? { content: [{ type: 'text', text }] }
-        : { choices: [{ message: { content: text } }] },
+        ? { usage:{input_tokens:1000,output_tokens:500},content: [{ type: 'text', text }] }
+        : { usage:{prompt_tokens:610,completion_tokens:92},choices: [{ message: { content: text } }] },
     ),
   )
 })
@@ -51,6 +62,8 @@ const base = 'http://127.0.0.1:' + mock.address().port + '/v1'
 const env = {
   ...process.env,
   PORT: '36091',
+  FORMA_DAILY_LIMIT:'4',
+  FORMA_TEXT_RATES:'{"Anthropic / test-claude":[2,8]}',
   HOST: '127.0.0.1',
   PUBLIC_ORIGIN: '',
   FORMA_INVITE_CODE: String(randomInt(10000, 100000)),
@@ -175,12 +188,33 @@ try {
   for (const label of ['OpenAI / test-gpt', 'Anthropic / test-claude']) {
     await a.getByLabel('Assistant model').selectOption(label)
     if (label.startsWith('OpenAI')) {
+      await a.getByLabel('Panel request limit').selectOption('1')
+      await a.getByLabel('Output token cap').selectOption('1024')
       await a.getByLabel('Send audio excerpt').check()
       await a.getByLabel('Audio excerpt', {exact:true}).selectOption('solo')
     }
     await a.getByLabel('Ask assistant').fill('compose my riff')
     await a.getByLabel('Ask assistant').press('Enter')
-    if (label.startsWith('OpenAI')) await click(a, 'Send draft mix for review · 1 request')
+    if (label.startsWith('OpenAI')) {
+      const review=a.getByRole('button',{name:'Send isolated draft track for review · 1 request'})
+      await review.waitFor()
+      assert.ok(await review.isDisabled())
+      await a.getByText(/610 in \/ 92 out tokens.*Price unavailable/).waitFor()
+      assert.equal(seen.length,1)
+      await click(a,'Hear draft')
+      const player=a.locator('.assistant audio')
+      await player.waitFor()
+      const mix=await player.getAttribute('src')
+      await click(a,'Preview shared excerpt')
+      await player.waitFor()
+      assert.notEqual(await player.getAttribute('src'),mix)
+      await a.getByText(/Isolated track .* from beat .* up to 8 seconds/).waitFor()
+      assert.equal(seen.length,1)
+      await a.getByLabel('Panel request limit').selectOption('3')
+      await review.click()
+    } else {
+      await a.getByText(/Text estimate \$0\.00600/).waitFor()
+    }
     await click(a, 'Apply changes')
     await b
       .locator('.track-name')
@@ -192,6 +226,25 @@ try {
     ['/v1/chat/completions', 'test-gpt', false],
     ['/v1/messages', 'test-claude', false],
   ])
+  for (const text of ['Undo', 'Redo']) {
+    await a.getByLabel('Ask assistant').fill(text)
+    assert.equal(await a.getByRole('button',{name:'Send message'}).isDisabled(), false)
+    await a.getByLabel('Ask assistant').press('Enter')
+    await a.getByText(text==='Undo'?'Undid the last edit.':'Redid the last edit.').waitFor()
+  }
+  assert.equal(seen.length,3)
+  await click(a,'Hide assistant')
+  await click(a,'Show assistant')
+  await a.locator('[aria-label="Panel request limit"] option:checked',{hasText:'0 / 3'}).waitFor({state:'attached'})
+  await a.getByLabel('Panel request limit').selectOption('5')
+  await a.getByLabel('Ask assistant').fill('cancel this fixture')
+  await a.getByLabel('Ask assistant').press('Enter')
+  await latency(started.promise)
+  await click(a,'Cancel request')
+  await latency(stopped.promise)
+  await a.getByText(/Request cancelled. No edits applied/).waitFor()
+  assert.equal(await a.getByRole('button',{name:'Apply changes'}).count(),0)
+  assert.equal((await (await a.request.get(url+'/api/home')).json()).assistantUsage.remaining,0)
   if (process.env.CAPTURE) {
     await click(a, 'Server projects')
     await a.locator('.option').first().waitFor()
@@ -221,6 +274,8 @@ try {
   await click(c, 'Create project')
   await c.getByText('1 live').waitFor()
   const d = await login('one')
+  assert.equal((await (await d.request.get(url+'/api/home')).json()).assistantUsage.remaining,0)
+  assert.equal((await (await c.request.get(url+'/api/home')).json()).assistantUsage.remaining,4)
   await d.locator('.lib-song').first().waitFor()
   assert.equal(await d.getByText('Sketches').count(), 0)
   assert.equal(await d.getByText('Untitled').count(), 0)

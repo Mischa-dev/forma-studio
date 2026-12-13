@@ -1,11 +1,13 @@
 import { Pair, Inputs, useAlternatives } from './sdk/Controls'
+import { reviewScope, pairedPreview, undoCommand, loopCommand, localAtCap } from './sdk/musicReview'
 import { excerpt } from './sdk/capture'
 import type { Channels } from './sdk/media'
 import type { Selection } from './model'
 import { summary } from './cloud'
 import { forceModel } from './assistantSyntax'
 import { octaveRequest, selectNotes } from './phraseRequest'
-import { home, request } from './home'
+import { home } from './home'
+import { useBudget, Budget } from './sdk/Budget'
 import { memo, useState, useRef, useEffect } from 'react'
 import {
   LibraryBig,
@@ -86,8 +88,13 @@ export default function Assistant({ s }: S) {
     at: number
     answer: string
     intent?: string
+    reviewTrack?: string
+    reviewAt?: number
   }>()
   const [preview, listen] = useState('')
+  const budget = useBudget(s.ai)
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => () => active.current?.abort(), [s.ai])
   async function audition(song: Project, at: number, trackId?: string) {
     setBusy(true)
     listen('')
@@ -99,36 +106,75 @@ export default function Assistant({ s }: S) {
       setBusy(false)
     }
   }
+  // Paired offers keep the agent's playhead. Local A/B always compares
+  // full mixes. Sharing is a separate, explicitly labelled preview.
+  const [anchor, setAnchor] = useState<{ project: Project; beat: number }>()
+  useEffect(() => {
+    if (!draft) setAnchor(undefined)
+  }, [draft])
+  const clipAt = draft ? reviewScope(draft.project, draft.selection, draft.at).at : 0
+  const comparisonAt = !draft
+    ? 0
+    : anchor?.project === draft.project
+      ? anchor.beat
+      : draft.intent
+        ? clipAt
+        : pairedPreview(draft.project, draft.selection, draft.at, draft.original)
+  const targetAudio =
+    draft?.intent && (!draft.reviewTrack || draft.project.tracks.some((t) => t.id === draft.reviewTrack))
+      ? reviewScope(draft.project, draft.selection, draft.at, draft.reviewTrack, draft.reviewAt)
+      : undefined
   async function review() {
-    if (!draft?.intent || busy || s.current.current !== draft.original) return
+    if (!draft?.intent || !targetAudio || busy || budget.exhausted || s.current.current !== draft.original)
+      return
+    const call = (active.current = new AbortController())
     setBusy(true)
     listen('')
     try {
       const { perform, suggestions } = await import('./sdk/perform')
-      const media = [await excerpt(draft.project, draft.at)]
+      const target = targetAudio
+      const audio = await excerpt(draft.project, target.at, draft.reviewTrack)
+      const media = [
+        { ...audio, label: audio.label.replace('Selected track', target.label.split(' from beat')[0]) },
+      ]
+      const library = await suggestions(draft.intent)
       if (s.current.current !== draft.original) return
-      const plan = await request('compose', {
-        model,
-        media,
-        song: {
-          ...summary(draft.project, draft.selection, draft.at),
-          library: await suggestions(draft.intent),
+      const plan = await budget.post(
+        {
+          model,
+          media,
+          song: {
+            ...summary(draft.project, draft.selection, target.at),
+            library,
+          },
+          prompt: (
+            'Listen to this already edited draft. Suggest only further refinements, or return empty actions if satisfied. Original request: ' +
+            draft.intent
+          ).slice(0, 2000),
         },
-        prompt: (
-          'Listen to this already edited draft. Suggest only further refinements, or return empty actions if satisfied. Original request: ' +
-          draft.intent
-        ).slice(0, 2000),
-      })
-      const r = await perform(plan, draft.project, draft.selection, draft.at, model)
+        call.signal,
+      )
+      const r = await perform(plan, draft.project, draft.selection, target.at, model)
+      call.signal.throwIfAborted()
+      if (s.current.current !== draft.original) return
       propose({
         ...draft,
         project: r.project ?? draft.project,
         selection: r.selection ?? draft.selection,
         answer: 'Sent draft · ' + media[0].label + ' — ' + (r.message || 'Review the draft.'),
       })
-    } catch {
-      propose({ ...draft, answer: 'Review unavailable. Your previous draft is intact.' })
+    } catch (err) {
+      propose({
+        ...draft,
+        answer:
+          (call.signal.aborted
+            ? 'Request cancelled.'
+            : err instanceof Error
+              ? err.message
+              : 'Review unavailable.') + ' Your previous draft is intact.',
+      })
     } finally {
+      active.current = null
       setBusy(false)
     }
   }
@@ -168,7 +214,8 @@ export default function Assistant({ s }: S) {
   }, [entries, busy])
   async function submit(text: string) {
     const prompt = text.trim()
-    if (!prompt || busy || draft) return
+    if (!prompt || busy || draft || (model && budget.exhausted && !localAtCap(prompt, !!c))) return
+    const call = (active.current = model ? new AbortController() : null)
     attach({})
     scope('mix')
     type('')
@@ -245,7 +292,7 @@ export default function Assistant({ s }: S) {
         ])
         return
       }
-      if (/^(undo|redo)( that| it| edit| last edit)?$/.test(command)) {
+      if (undoCommand.test(command)) {
         const redo = command.startsWith('redo')
         const available = redo ? s.history.next.length : s.history.past.length
         if (available) s.undo(redo)
@@ -262,7 +309,7 @@ export default function Assistant({ s }: S) {
         ])
         return
       }
-      if (c && /^loop (this|it|this clip|the selection)$/.test(command)) {
+      if (c && loopCommand.test(command)) {
         s.patch({ loopStart: c.start, loopEnd: c.start + c.duration })
         s.setLoop(true)
         s.seek(c.start)
@@ -291,18 +338,23 @@ export default function Assistant({ s }: S) {
               ),
             ]
           : undefined
+        const library = await suggestions(prompt)
         if (s.current.current !== s.project) throw Error('Song changed. Try again.')
-        const plan = await request('compose', {
-          model,
-          prompt,
-          media,
-          song: { ...summary(s.project, selection, beat), library: await suggestions(prompt) },
-          history: entries
-            .filter((e) => e.source === model)
-            .slice(-4)
-            .map((e) => [e.prompt, e.answer.slice(0, 600)]),
-        })
+        const plan = await budget.post(
+          {
+            model,
+            prompt,
+            media,
+            song: { ...summary(s.project, selection, beat), library },
+            history: entries
+              .filter((e) => e.source === model)
+              .slice(-4)
+              .map((e) => [e.prompt, e.answer.slice(0, 600)]),
+          },
+          call!.signal,
+        )
         const reply = await perform(plan, s.project, selection, beat, model)
+        call!.signal.throwIfAborted()
         if (media) reply.message = 'Sent · ' + media[0].label + ' — ' + reply.message
         return reply
       })()
@@ -327,6 +379,9 @@ export default function Assistant({ s }: S) {
           selection: next,
           at,
           intent: prompt,
+          reviewTrack: choice.audio && audience !== 'mix' ? t.id : undefined,
+          reviewAt:
+            choice.audio && audience !== 'mix' ? (audience === 'region' && c ? c.start : beat) : undefined,
           answer: planLabel(result.project, next),
         })
         set(
@@ -376,14 +431,17 @@ export default function Assistant({ s }: S) {
         ...entries,
         {
           ...entry,
-          answer: model
-            ? err instanceof Error
-              ? err.message
-              : 'Model request failed'
-            : 'I couldn’t complete that edit. Try “add a hyperpop beat” or “transpose up 3 semitones”.',
+          answer: call?.signal.aborted
+            ? 'Request cancelled. No edits applied.'
+            : model
+              ? err instanceof Error
+                ? err.message
+                : 'Model request failed'
+              : 'I couldn’t complete that edit. Try “add a hyperpop beat” or “transpose up 3 semitones”.',
         },
       ])
     } finally {
+      active.current = null
       setBusy(false)
       input.current?.blur()
     }
@@ -495,6 +553,13 @@ export default function Assistant({ s }: S) {
         </div>
       )}
       {alternatives}
+      {model && (
+        <Budget
+          state={budget}
+          busy={busy}
+          cancel={active.current ? () => active.current?.abort() : undefined}
+        />
+      )}
       {draft && (
         <div className="agent-review">
           <strong>{draft.answer}</strong>
@@ -502,16 +567,33 @@ export default function Assistant({ s }: S) {
             <p>Song changed. Discard and request a fresh draft.</p>
           ) : (
             <>
+              {clipAt !== draft.at && (
+                <label>
+                  Compare from
+                  <select
+                    aria-label="Compare from"
+                    disabled={busy}
+                    value={comparisonAt}
+                    onChange={(e) => {
+                      listen('')
+                      setAnchor({ project: draft.project, beat: Number(e.target.value) })
+                    }}
+                  >
+                    <option value={draft.at}>Original position · {draft.at.toFixed(2)}</option>
+                    <option value={clipAt}>Draft clip · {clipAt.toFixed(2)}</option>
+                  </select>
+                </label>
+              )}
               <div>
-                <button disabled={busy} onClick={() => audition(draft.original, draft.at)}>
+                <button disabled={busy} onClick={() => audition(draft.original, comparisonAt)}>
                   Hear original
                 </button>
-                <button disabled={busy} onClick={() => audition(draft.project, draft.at)}>
+                <button disabled={busy} onClick={() => audition(draft.project, comparisonAt)}>
                   Hear draft
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() => audition(draft.project, draft.at, draft.selection.trackId)}
+                  onClick={() => audition(draft.project, comparisonAt, draft.selection.trackId)}
                 >
                   Solo draft track
                 </button>
@@ -522,9 +604,22 @@ export default function Assistant({ s }: S) {
                 preview && <audio controls autoPlay src={preview} />
               )}
               {draft.intent && home.mediaModels[model]?.audio && (
-                <button disabled={busy} onClick={review}>
-                  Send draft mix for review · 1 request
-                </button>
+                <>
+                  <small>
+                    {targetAudio ? targetAudio.label + ' · up to 8 seconds' : 'Isolated track unavailable'}
+                  </small>
+                  <button
+                    disabled={busy || !targetAudio}
+                    onClick={() => targetAudio && audition(draft.project, targetAudio.at, draft.reviewTrack)}
+                  >
+                    Preview shared excerpt
+                  </button>
+                  <button disabled={busy || !targetAudio || budget.exhausted} onClick={review}>
+                    {draft.reviewTrack
+                      ? 'Send isolated draft track for review · 1 request'
+                      : 'Send draft mix for review · 1 request'}
+                  </button>
+                </>
               )}
               <button disabled={busy || s.recording} onClick={commit}>
                 Apply changes
@@ -641,7 +736,7 @@ export default function Assistant({ s }: S) {
             <button
               className="send"
               aria-label="Send message"
-              disabled={!prompt.trim() || busy}
+              disabled={!prompt.trim() || busy || (!!model && budget.exhausted && !localAtCap(prompt, !!c))}
               onClick={() => submit(prompt)}
             >
               <ArrowUp size={17} strokeWidth={2.4} />

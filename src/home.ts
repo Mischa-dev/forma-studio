@@ -8,6 +8,7 @@ export const home = {
   user: '',
   mediaModels: {} as Record<string,import('./sdk/media').Channels>,
   models: [] as string[],
+  assistantUsage:undefined as import('../server/usage').Usage|undefined,
 }
 export const localKey = () => (home.hosted ? 'local-' + home.user : 'local')
 export async function request(path: string, data?: object) {
