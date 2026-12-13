@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { blank, item, nano, docSchema, type Doc } from '../src/suite/model'
 import { planPulse, withPulse } from '../src/video/pulse'
-import { tween } from '../src/video/timeline'
+import { frame, tween } from '../src/video/timeline'
 import { type Plan } from '../src/video/beats'
 
 const tempo: Plan = { mode: 'Tempo', from: 0, to: 4, every: 1, bpm: 120, phase: 0 }
@@ -80,6 +80,39 @@ test('Keep automation before In untouched and include the first visible frame of
   const first = pulse(d, { ...tempo, from: 0.01 })
   assert.equal(first.hits[0], 1 / d.fps)
   assert.equal(tween(withPulse(d, first).items[0], 1 / d.fps).scale, first.peak)
+})
+
+test('A one-frame hit at In is visible in the monitor, range and full export, but not earlier', () => {
+  const d = setup()
+  d.fps = 24
+  const from = frame(14 / d.fps, d.fps)
+  const plan = planPulse(d, [d.items[0]], { ...tempo, from }, 10, 50)
+  if (typeof plan === 'string') throw Error(plan)
+  const edited = withPulse(d, plan).items[0]
+  assert.equal(tween(edited, from - 0.00001).scale, d.items[0].scale)
+  for (const at of [from, 14 / d.fps]) {
+    assert.equal(tween(edited, at).scale, plan.peak)
+    assert.ok(Math.abs(tween(edited, at + 1 / d.fps).scale - d.items[0].scale) < 1e-7)
+  }
+})
+test('Accent spacing uses unsnapped attacks and still leaves one return frame between hits', () => {
+  const d = setup()
+  d.fps = 25
+  const p = { ...tempo, mode: 'Accents' as const, hits: [0.14, 0.64, 1.14] }
+  assert.deepEqual(
+    pulse(d, p).hits.map((x) => Math.round(x * d.fps)),
+    [4, 16, 29],
+  )
+  const strong = pulse(d, { ...p, hits: [0.64, 0.16, 1.14] })
+  assert.deepEqual(
+    strong.hits.map((x) => Math.round(x * d.fps)),
+    [16, 29],
+  )
+  const crowded = pulse(d, { ...p, bpm: 400, every: 0.25, hits: [0.1, 0.14, 0.18] })
+  assert.deepEqual(
+    crowded.hits.map((x) => Math.round(x * d.fps)),
+    [3, 5],
+  )
 })
 
 test('An unselected, locked, hidden, out-of-range, already animated or crowded clip is not overwritten', () => {

@@ -129,6 +129,9 @@ export function atValue(i: Item, ch: Channel, at: number) {
     r = line[j + 1]
   if (!l) return r?.values[ch] ?? i[ch]
   if (!r) return l.values[ch]!
+  // A snapped In point stores seven decimals, but export uses frame / fps.
+  // Don't miss a Hold transition when both spellings identify the same key.
+  if (r.at - at < 1e-7 && at - l.at > 1e-7 && curveOf(l, ch).mode === 'hold') return r.values[ch]!
   return value(ch, l, r, (at - l.at) / (r.at - l.at))
 }
 export function speed(i: Item, ch: Channel, at: number) {

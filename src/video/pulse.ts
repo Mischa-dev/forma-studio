@@ -34,23 +34,32 @@ export function planPulse(
   const gap = (60 * every) / bpm
   if (!(bpm >= 20 && bpm <= 400 && every >= 0.25 && every <= 16 && Math.abs(phase) <= 4 && decay > 0))
     return 'Check the tempo and spacing.'
-  const frames: number[] = []
-  const add = (at: number, spacing = 2) => {
-    if (frames.length > limit) return
-    const f = Math.max(Math.ceil((a - 1e-7) * fps), Math.round(at * fps))
+  const chosen: { at: number; frame: number }[] = []
+  const add = (at: number) => {
+    if (chosen.length > limit) return
+    const f = Math.max(Math.ceil((a - 1e-7) * fps), Math.round(at * fps + 1e-9))
     if (at < a - 1e-7 || at >= b - 1e-7 || (f + 1) / fps > b + 1e-7) return
-    if (!frames.some((old) => Math.abs(f - old) < spacing)) frames.push(f)
+    // At 25 fps a half-second spans alternately 12 and 13 frames.
+    // Enforce musical spacing in seconds; reserve one recovery frame separately.
+    if (
+      chosen.some(
+        (hit) => Math.abs(f - hit.frame) < 2 || (mode === 'Accents' && Math.abs(at - hit.at) < gap - 1e-7),
+      )
+    )
+      return
+    chosen.push({ at, frame: f })
   }
   if (mode === 'Tempo') {
     const zero = from + phase
-    for (let k = Math.ceil((a - zero - 1e-7) / gap); zero + gap * k < b && frames.length <= limit; k++)
+    for (let k = Math.ceil((a - zero - 1e-7) / gap); zero + gap * k < b && chosen.length <= limit; k++)
       add(zero + gap * k)
   } else if (mode === 'Markers') {
     for (const m of d.markers.slice().sort((x, y) => x.at - y.at)) add(m.at)
   } else {
     // The detector returns strongest first. Resolve collisions before sorting.
-    for (const t of hits ?? []) add(t + phase, Math.max(2, Math.round(gap * fps)))
+    for (const t of hits ?? []) add(t + phase)
   }
+  const frames = chosen.map((hit) => hit.frame)
   if (!frames.length) return 'No beats fit this clip. Change the rhythm or range, or add a marker with M.'
   if (frames.length > limit) return 'Choose a shorter range or wider spacing for up to ' + limit + ' pulses.'
   frames.sort((x, y) => x - y)

@@ -42,6 +42,7 @@ const clip = page.locator('.vt-clip[aria-label^="Clip Badge at"]').first()
 try {
   const d = blank('video', 640, 360)
   d.name = 'Two accents'
+  d.fps = 24
   d.items = [
     item('shape', 'Badge', {
       lane: d.lanes[0].id,
@@ -100,6 +101,23 @@ try {
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+z')
   assert.deepEqual((await archive()).items, before.items)
+  // In stores a rounded time. A one-frame pulse must appear on that very frame.
+  await clip.click()
+  await page.keyboard.press('Home')
+  for (let j = 0; j < 14; j++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('i')
+  await click('Cut to beat')
+  await click('Pulse clip')
+  const short = panel.getByLabel('Release', { exact: true })
+  await short.fill('50')
+  await short.press('Enter')
+  await click('Add pulses')
+  await panel.waitFor({ state: 'detached' })
+  assert.equal(await width(), 216)
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await width(), 200)
+  const entry = (await archive()).items[0].keys!.find((k) => (k.values.scale ?? 1) > 1)!
+  assert.equal(Math.round(entry.at * 24), 14)
   // The detector estimates tempo phase from an off-grid pickup. Accents
   // already have absolute times and must not inherit that phase a second time.
   const id = nano()
