@@ -1,17 +1,27 @@
-import { useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { home } from '../home'
 import type { Usage } from '../../server/usage'
 import './budget.css'
 
 // Session limits are local, per open assistant. The account's daily ceiling
 // is independently enforced by the host, including after a host restart.
-export function useBudget() {
+export function useBudget(open = true) {
   const sent = useRef(0)
   const [calls, count] = useState(0),
     [cap, allow] = useState(3),
     [maxTokens, output] = useState(4096)
   const [meter, read] = useState<Usage | undefined>(home.assistantUsage)
   const [uncertain, unknown] = useState(false)
+  const visible = useRef(open)
+  useEffect(() => {
+    if (open && !visible.current) {
+      sent.current = 0
+      count(0)
+      allow(3)
+      // Keep any stricter output cap, daily receipt and uncertain-call warning.
+    }
+    visible.current = open
+  }, [open])
   const exhausted = calls >= cap
   async function post(input: object, signal: AbortSignal) {
     signal.throwIfAborted()

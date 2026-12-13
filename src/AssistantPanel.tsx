@@ -1,4 +1,5 @@
 import { Pair, Inputs, useAlternatives } from './sdk/Controls'
+import { reviewScope, undoCommand, loopCommand, localAtCap } from './sdk/musicReview'
 import { excerpt } from './sdk/capture'
 import type { Channels } from './sdk/media'
 import type { Selection } from './model'
@@ -91,9 +92,9 @@ export default function Assistant({ s }: S) {
     reviewAt?: number
   }>()
   const [preview, listen] = useState('')
-  const budget = useBudget()
+  const budget = useBudget(s.ai)
   const active = useRef<AbortController | null>(null)
-  useEffect(() => () => active.current?.abort(), [])
+  useEffect(() => () => active.current?.abort(), [s.ai])
   async function audition(song: Project, at: number, trackId?: string) {
     setBusy(true)
     listen('')
@@ -112,9 +113,11 @@ export default function Assistant({ s }: S) {
     listen('')
     try {
       const { perform, suggestions } = await import('./sdk/perform')
-      if (draft.reviewTrack && !draft.project.tracks.some((t) => t.id === draft.reviewTrack))
-        throw Error('The previously shared track is no longer available.')
-      const media = [await excerpt(draft.project, draft.reviewAt ?? draft.at, draft.reviewTrack)]
+      const target = reviewScope(draft.project, draft.selection, draft.at, draft.reviewTrack, draft.reviewAt)
+      const audio = await excerpt(draft.project, target.at, draft.reviewTrack)
+      const media = [
+        { ...audio, label: audio.label.replace('Selected track', target.label.split(' from beat')[0]) },
+      ]
       const library = await suggestions(draft.intent)
       if (s.current.current !== draft.original) return
       const plan = await budget.post(
@@ -122,7 +125,7 @@ export default function Assistant({ s }: S) {
           model,
           media,
           song: {
-            ...summary(draft.project, draft.selection, draft.at),
+            ...summary(draft.project, draft.selection, target.at),
             library,
           },
           prompt: (
@@ -132,7 +135,7 @@ export default function Assistant({ s }: S) {
         },
         call.signal,
       )
-      const r = await perform(plan, draft.project, draft.selection, draft.at, model)
+      const r = await perform(plan, draft.project, draft.selection, target.at, model)
       call.signal.throwIfAborted()
       if (s.current.current !== draft.original) return
       propose({
@@ -192,7 +195,7 @@ export default function Assistant({ s }: S) {
   }, [entries, busy])
   async function submit(text: string) {
     const prompt = text.trim()
-    if (!prompt || busy || draft || (model && budget.exhausted)) return
+    if (!prompt || busy || draft || (model && budget.exhausted && !localAtCap(prompt, !!c))) return
     const call = (active.current = model ? new AbortController() : null)
     attach({})
     scope('mix')
@@ -270,7 +273,7 @@ export default function Assistant({ s }: S) {
         ])
         return
       }
-      if (/^(undo|redo)( that| it| edit| last edit)?$/.test(command)) {
+      if (undoCommand.test(command)) {
         const redo = command.startsWith('redo')
         const available = redo ? s.history.next.length : s.history.past.length
         if (available) s.undo(redo)
@@ -287,7 +290,7 @@ export default function Assistant({ s }: S) {
         ])
         return
       }
-      if (c && /^loop (this|it|this clip|the selection)$/.test(command)) {
+      if (c && loopCommand.test(command)) {
         s.patch({ loopStart: c.start, loopEnd: c.start + c.duration })
         s.setLoop(true)
         s.seek(c.start)
@@ -358,7 +361,8 @@ export default function Assistant({ s }: S) {
           at,
           intent: prompt,
           reviewTrack: choice.audio && audience !== 'mix' ? t.id : undefined,
-          reviewAt: choice.audio ? (audience === 'region' && c ? c.start : beat) : undefined,
+          reviewAt:
+            choice.audio && audience !== 'mix' ? (audience === 'region' && c ? c.start : beat) : undefined,
           answer: planLabel(result.project, next),
         })
         set(
@@ -564,11 +568,25 @@ export default function Assistant({ s }: S) {
                 preview && <audio controls autoPlay src={preview} />
               )}
               {draft.intent && home.mediaModels[model]?.audio && (
-                <button disabled={busy || budget.exhausted} onClick={review}>
-                  {draft.reviewTrack
-                    ? 'Send isolated draft track for review · 1 request'
-                    : 'Send draft mix for review · 1 request'}
-                </button>
+                <>
+                  <small>
+                    {draft.reviewTrack && !draft.project.tracks.some((t) => t.id === draft.reviewTrack)
+                      ? 'Isolated track unavailable'
+                      : reviewScope(
+                          draft.project,
+                          draft.selection,
+                          draft.at,
+                          draft.reviewTrack,
+                          draft.reviewAt,
+                        ).label}{' '}
+                    · 8 seconds
+                  </small>
+                  <button disabled={busy || budget.exhausted} onClick={review}>
+                    {draft.reviewTrack
+                      ? 'Send isolated draft track for review · 1 request'
+                      : 'Send draft mix for review · 1 request'}
+                  </button>
+                </>
               )}
               <button disabled={busy || s.recording} onClick={commit}>
                 Apply changes
@@ -685,7 +703,7 @@ export default function Assistant({ s }: S) {
             <button
               className="send"
               aria-label="Send message"
-              disabled={!prompt.trim() || busy || (!!model && budget.exhausted)}
+              disabled={!prompt.trim() || busy || (!!model && budget.exhausted && !localAtCap(prompt, !!c))}
               onClick={() => submit(prompt)}
             >
               <ArrowUp size={17} strokeWidth={2.4} />

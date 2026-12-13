@@ -217,6 +217,16 @@ try {
     ['/v1/chat/completions', 'test-gpt', false],
     ['/v1/messages', 'test-claude', false],
   ])
+  for (const text of ['Undo', 'Redo']) {
+    await a.getByLabel('Ask assistant').fill(text)
+    assert.equal(await a.getByRole('button',{name:'Send message'}).isDisabled(), false)
+    await a.getByLabel('Ask assistant').press('Enter')
+    await a.getByText(text==='Undo'?'Undid the last edit.':'Redid the last edit.').waitFor()
+  }
+  assert.equal(seen.length,3)
+  await click(a,'Hide assistant')
+  await click(a,'Show assistant')
+  await a.locator('[aria-label="Panel request limit"] option:checked',{hasText:'0 / 3'}).waitFor({state:'attached'})
   await a.getByLabel('Panel request limit').selectOption('5')
   await a.getByLabel('Ask assistant').fill('cancel this fixture')
   await a.getByLabel('Ask assistant').press('Enter')

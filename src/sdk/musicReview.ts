@@ -1,0 +1,26 @@
+import type { Project, Selection } from '../model'
+
+export function reviewScope(
+  project: Project,
+  selection: Selection,
+  fallback: number,
+  trackId?: string,
+  approvedAt?: number,
+) {
+  const track = project.tracks.find((t) => t.id === (trackId ?? selection.trackId))
+  if (trackId && !track) throw Error('The previously shared track is no longer available.')
+  const draftBeat = track?.clips.find((c) => c.id === selection.clipId)?.start ?? fallback
+  // A region or solo review never widens to a different track or time.
+  const at = trackId ? (approvedAt ?? fallback) : draftBeat
+  const label = trackId && track ? 'Isolated track ' + (project.tracks.indexOf(track) + 1) : 'Draft mix'
+  return { at, label: label + ' from beat ' + at.toFixed(2) }
+}
+export const undoCommand = /^(undo|redo)( that| it| edit| last edit)?$/
+export const loopCommand = /^loop (this|it|this clip|the selection)$/
+export function localAtCap(text: string, hasClip: boolean) {
+  const command = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/, '')
+  return undoCommand.test(command) || (hasClip && loopCommand.test(command))
+}
