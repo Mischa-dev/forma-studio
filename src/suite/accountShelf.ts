@@ -1,3 +1,4 @@
+import { creditOf, attachCredit } from './credit'
 import { home, request } from '../home'
 import { partner, type FolderInfo } from '../Access'
 import { nano, type Workspace, mediaMimes } from './model'
@@ -20,7 +21,7 @@ export function shareCheck(folder: FolderInfo | undefined, count: number) {
         other +
         ' in “' +
         folder?.title +
-        '”? They can download and reuse the media in their own projects.',
+        '”? They can read the credits, download and reuse the media in their own projects.',
     )
   )
 }
@@ -50,6 +51,7 @@ export async function addFile(
     app: source,
     action: 'add',
     bpm: existing?.bpm,
+    credit: existing?.credit ?? creditOf(file),
     folder: folder?.id || 0,
     peer: partner(folder),
   })
@@ -61,7 +63,7 @@ export async function fetchEntry(entry: Entry, signal?: AbortSignal) {
   if (!res.ok) throw Error('Shelf item unavailable. Refresh to check access.')
   const blob = await res.blob()
   if (blob.size !== entry.bytes) throw Error('Incomplete media download. Try again.')
-  return new File([blob], entry.name, { type: entry.mime })
+  return attachCredit(new File([blob], entry.name, { type: entry.mime }), entry.credit)
 }
 // Transfers and music picture links point to device-local shelf IDs. Copy
 // explicitly chosen account files so later revocation cannot break a saved edit.

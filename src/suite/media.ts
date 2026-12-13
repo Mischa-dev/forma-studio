@@ -1,3 +1,4 @@
+import { creditOf } from './credit'
 import type { Files } from './storage'
 import { type Source, type Doc, type Item, nano, round, clamp, fit, item, mediaMimes } from './model'
 
@@ -182,6 +183,7 @@ export class Resources {
     const src: Source = {
       id: nano(),
       name: file.name.slice(0, 240),
+      ...(creditOf(file)?{credit:creditOf(file)}:{}),
       width: 0,
       height: 0,
       duration: 0,

@@ -1,3 +1,4 @@
+import { attachCredit, creditOf, creditsFile, type Credit } from './credit'
 import type { Project } from '../model'
 import { home } from '../home'
 import { docSchema, validID, nano, type Doc, type Source, type Workspace, builtins } from './model'
@@ -6,6 +7,7 @@ import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
 export type Saved = { revision: number; doc: Doc; id: string; updated: number }
 export type Version = { title: string; author: string; created: number; seq: number; checkpointId?: string }
 export type ShelfItem = {
+  credit?: Credit
   id: string
   name: string
   app: Workspace
@@ -199,7 +201,14 @@ export async function localDelete(expected: LocalEntry) {
     },
   )
 }
-export async function toShelf(blob: Blob, name: string, app: Workspace, bpm?: number, thumb?: string) {
+export async function toShelf(
+  blob: Blob,
+  name: string,
+  app: Workspace,
+  bpm?: number,
+  thumb?: string,
+  credit = creditOf(blob),
+) {
   const id = nano()
   const item: ShelfItem = {
     id,
@@ -209,6 +218,7 @@ export async function toShelf(blob: Blob, name: string, app: Workspace, bpm?: nu
     created: Date.now(),
     bytes: blob.size,
     thumb,
+    credit,
     bpm,
   }
   await useDB<void>(['files', 'shelf'], true, (tx, done) => {
@@ -224,7 +234,20 @@ export async function shelfList() {
 export async function shelfFile(id: string) {
   const [blob, meta] = await Promise.all([read<Blob>('files', id), read<ShelfItem>('shelf', id)])
   if (!blob || !meta) throw Error('This item is no longer on this device.')
-  return new File([blob], meta.name, { type: meta.mime })
+  return attachCredit(new File([blob], meta.name, { type: meta.mime }), meta.credit)
+}
+export async function setShelfCredit(id: string, credit: Credit, expected?: Credit) {
+  const saved = await useDB<boolean>(['shelf'], true, (tx, done) => {
+    const store = tx.objectStore('shelf')
+    const r = store.get(id)
+    r.onsuccess = () => {
+      const entry: ShelfItem | undefined = r.result
+      if (!entry || JSON.stringify(entry.credit) !== JSON.stringify(expected)) return done(false)
+      store.put({ ...entry, credit }, id)
+      done(true)
+    }
+  })
+  if (!saved) throw Error('The shelf item changed. Refresh and check the current credits.')
 }
 export async function forgetShelf(id: string) {
   return useDB<void>(['files', 'shelf'], true, (tx, done) => {
@@ -493,7 +516,7 @@ export class Files {
   }
 }
 
-export async function archive(doc: Doc, files: Pick<Files,'blob'>) {
+export async function archive(doc: Doc, files: Pick<Files, 'blob'>) {
   const data: Record<string, Uint8Array> = {}
   const copy = { ...doc, sources: [...doc.sources] }
   let size = 0
@@ -504,10 +527,12 @@ export async function archive(doc: Doc, files: Pick<Files,'blob'>) {
     data['media/' + src.id] = new Uint8Array(await file.arrayBuffer())
     copy.sources[i] = { ...src, bytes: file.size, builtin: undefined, project: undefined }
   }
+  const credits = creditsFile(copy.sources)
+  if (credits) data['CREDITS.txt'] = strToU8(credits)
   data['project.json'] = strToU8(JSON.stringify(copy))
   return new Blob([zipSync(data, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
 }
-export async function unarchive(file: File, files: Pick<Files,'add'>) {
+export async function unarchive(file: File, files: Pick<Files, 'add'>) {
   if (file.size > 528 * 1024 * 1024) throw Error('Archive is too large.')
   let bytes = 0
   const bundle = unzipSync(new Uint8Array(await file.arrayBuffer()), {

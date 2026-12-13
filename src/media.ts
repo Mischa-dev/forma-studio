@@ -1,5 +1,6 @@
 import { portName, pitchWheel, type Controller, type Performance } from './controller'
 import { timing, meter, ordered, type TimeBase, maxTempoPoints, maxMeters } from './conductor'
+import { originOf } from './suite/credit'
 import { captureTiming } from './tempoEdits'
 import { parseChord, chordName, type Chord, maxChords } from './chords'
 import type { BeatUnit, TempoPoint, MeterPoint, Marker } from './model'
@@ -129,6 +130,7 @@ export async function importAudio(
     start,
     notes: [],
     peaks: getPeaks(buffer),
+    ...originOf(file),
     audio: await asDataUrl(file),
   }
 }

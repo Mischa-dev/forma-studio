@@ -1,5 +1,7 @@
 # Finding sounds in Forma
 
+See [source terms and the media shelf](SOURCES.md) for keeping credits with project copies and releases.
+
 Open **Sounds** and press the play button beside a result to listen. Drag the name to a track or press **+** to add it on its own track. Click the name once to see credits and the **Source** link. **Play as instrument** lets you try a sound across your keyboard. Use the heart to keep a favorite handy.
 
 - For a hyperpop beat, search for `808 kick`, try a House Core clap, then layer a short Digital FX sound or a Vocal Cues countdown on the pickup.
