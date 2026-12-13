@@ -1,6 +1,8 @@
 // Run after npm run build. Optional arguments select a test dist directory and output ZIP.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { notices } from './notices.ts'
+import { createHash } from 'node:crypto'
+import { releaseInputs, browserFile, guides } from './distribution.mjs'
 import { sourcePackages } from './upstream.mjs'
 import { dirname, join, resolve } from 'node:path'
 import { isBuiltin } from 'node:module'
@@ -10,6 +12,7 @@ import { zipSync } from 'fflate'
 const root = resolve(import.meta.dirname, '..')
 const dist = resolve(process.argv[2] || join(root, 'dist'))
 const output = resolve(process.argv[3] || join(root, 'Forma-Studio.zip'))
+const allowed = releaseInputs(root)
 const text = (file) => readFileSync(join(root, file), 'utf8')
 if (!existsSync(join(dist, 'index.html'))) throw new Error('Run npm run build before making the release.')
 
@@ -24,7 +27,8 @@ Open your workspace
 1. Extract the entire ZIP. Keep the dist folder beside studio.mjs.
 2. On the host computer, install Node.js 24 LTS from https://nodejs.org/en/download
    if you do not already have it. The guest only needs a browser.
-3. Double-click Start Forma.command on Mac or Start Forma.cmd on Windows.
+3. Run node verify-release.mjs in this folder to check the extracted files.
+   Double-click Start Forma.command on Mac or Start Forma.cmd on Windows.
    Leave the terminal window open while you work.
 4. In Chrome or Edge, open http://localhost:3000 and pick a workspace.
    Music opens the DAW. Photo edits images and Video edits movies. Boards
@@ -124,7 +128,17 @@ function tree(zip, folder, path) {
     const file = join(folder, entry.name)
     const target = path + '/' + entry.name
     if (entry.isDirectory()) tree(zip, file, target)
-    else if (entry.isFile()) put(zip, target, readFileSync(file))
+    else if (entry.isFile()) {
+      if (target.startsWith('Forma-source/') && !allowed.has(target.slice('Forma-source/'.length))) continue
+      if (target.startsWith('public/') && !allowed.has(target))
+        throw Error('Only publish indexed public assets: ' + target)
+      if (
+        target.startsWith('Forma Studio/dist/') &&
+        !browserFile(target.slice('Forma Studio/dist/'.length), allowed)
+      )
+        throw Error('Unexpected file in the built client. Rebuild from a clean checkout: ' + target)
+      put(zip, target, readFileSync(file))
+    }
   }
 }
 
@@ -177,7 +191,7 @@ process.chdir(import.meta.dirname);`
 add('forma-host.sh', text('scripts/forma-host.sh'), 0o100755)
 await bundle('server/index.ts', 'studio.mjs', true)
 await bundle('server/mcp.ts', 'mcp.mjs')
-await bundle('src/sdk/index.ts','sdk.mjs')
+await bundle('src/sdk/index.ts', 'sdk.mjs')
 await bundle('scripts/speech-cache.ts', 'speech-cache.mjs')
 add('Start Forma.command', mac, 0o100755)
 add('Start Forma.cmd', windows)
@@ -223,7 +237,7 @@ for (const song of ['Candy-Circuit', 'Front-Porch', 'Seven-Rooms']) {
   for (const ext of ['wav', 'forma']) {
     const name = song + '.' + ext
     const path = join(root, name)
-    if (existsSync(path)) add('Examples/' + name, readFileSync(path))
+    if (allowed.has(name) && existsSync(path)) add('Examples/' + name, readFileSync(path))
   }
 }
 add('forma-playground.mjs', text('scripts/forma-playground.mjs'))
@@ -231,13 +245,11 @@ add('skills/forma/SKILL.md', text('skills/forma/SKILL.md'))
 put(source, 'Forma-source/skills/forma/SKILL.md', text('skills/forma/SKILL.md'))
 add('HOSTING.md', hosting)
 add('ASSISTANT.md', assistant)
-const docs = readdirSync(root, { withFileTypes: true })
-  .filter(
-    (file) =>
-      file.isFile() &&
-      (/\.md$/i.test(file.name) || /^(?:licen[sc]e|notice|credits)(?:\.|$)/i.test(file.name)),
-  )
-  .map((file) => file.name)
+const docs = [
+  ...guides,
+  ...[...allowed].filter((name) => /^(?:licen[sc]e|notice|credits)(?:\.(?:md|txt))?$/i.test(name)),
+]
+put(source, 'Forma-source/release-inputs.json', JSON.stringify([...allowed].sort(), null, 2))
 for (const doc of docs) {
   if (!['HOSTING.md', 'ASSISTANT.md'].includes(doc)) add(doc, text(doc))
 }
@@ -318,6 +330,14 @@ add(
   start + (restore.length ? 'For source builds, read Source/RESTORE-PUBLIC.txt first.\n' : ''),
 )
 add('Source/Forma-source.zip', zipSync(source))
+add('verify-release.mjs', text('scripts/verify-release.mjs'))
+const checksums = Object.fromEntries(
+  Object.entries(files).map(([path, [content]]) => [
+    path.slice('Forma Studio/'.length),
+    createHash('sha256').update(content).digest('hex'),
+  ]),
+)
+add('release-checksums.json', JSON.stringify(checksums, null, 2))
 const bytes = zipSync(files)
 writeFileSync(output, bytes)
 console.log('Created ' + output + ' (' + (bytes.length / 1048576).toFixed(1) + ' MiB)')

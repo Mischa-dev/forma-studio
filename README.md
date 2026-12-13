@@ -96,6 +96,8 @@ If you extracted the source ZIP, run `node restore-public.mjs` inside Forma-sour
 
 The browser tests use Chromium, FFmpeg and ffprobe. For a subset after building, run `node scripts/studio-tests.mjs motion planner`. To include real local transcription, run `npm run speech -- base` **after** building, then `FORMA_TEST_SPEECH=1 node scripts/studio-tests.mjs` with an FFmpeg build that includes Flite. Vite clears dist on each rebuild.
 
+Package from a reviewed Git checkout or the extracted Forma source distribution. The ZIP uses indexed source and public paths, an explicit guide list, and generated browser chunks. It skips private handoff notes and fails on unexpected public assets. The inventory selects paths, not the state of your edits: review the actual checkout, keep recordings and host notes outside it, and never put private material in `public` or imported code. Use `node verify-release.mjs` in the unpacked folder to detect missing or changed files. This compares to the included inventory, not a publisher signature.
+
 Only the portable release step fetches additional upstream source archives from GitHub. It verifies the pinned SHA-256 digests in `scripts/upstream.mjs`. To reuse the files in an extracted release, set `FORMA_SOURCES` to the absolute path of its `Source/Upstream` folder. See [source and license notes](third-party/SOURCES.txt).
 
 Set `CHROMIUM_PATH` if Chromium is installed somewhere other than /usr/bin/chromium. See [HOSTING.md](HOSTING.md) for network and Quick Tunnel options and [ASSISTANT.md](ASSISTANT.md) for example prompts and MCP configuration.

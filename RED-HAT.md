@@ -21,6 +21,10 @@ Rerun the gate command to rotate the code. Without FORMA_INVITE_CODE, self-regis
 
 The installer pulls Node 24, copies the prebuilt website and server, and starts a user service called forma. The listener is bound to the server's loopback address. Test it with `curl http://127.0.0.1:3000/api/home`. It should report hosted mode and an empty user. Use `systemctl --user status forma.service` or `journalctl --user -u forma.service` for startup errors. The app and database have separate directories. Keep the original ZIP for upgrades and recovery.
 
+## Check an unpacked release
+
+From a fresh, trusted **Forma Studio** directory, run `node verify-release.mjs` before stopping the old service. The check reads the shipped files against their SHA-256 inventory, without starting a server or using your account, settings or project store. A mismatch means stop and re-extract. It detects damaged copies, not the publisher's identity. Keep private handoff notes, configuration, backup paths and recordings outside the source, release and public directories.
+
 ## Upgrade an existing installation
 
 Use the same Linux account. Wait for all edits to save and ask everyone to close the app. Keep the previous installer. Stop the service and make a private backup of the **entire** data directory, including media, plus the separate settings. Save any external OpenID Connect configuration and custom Quadlet settings separately.
