@@ -1,4 +1,5 @@
 import { sendKinds } from '../routing'
+import { busEdit, sendEdit, rideEdit } from './rides'
 import { z } from 'zod'
 import { designSchema, sampleInstrument } from './design'
 import { noteTools } from '../noteTransforms'
@@ -15,6 +16,9 @@ const notes = z
   .max(2048)
 const part = { track: index.optional(), clip: index.optional() }
 export const scoreAction = z.union([
+  busEdit,
+  sendEdit,
+  rideEdit,
   z.strictObject({ groupTracks: z.array(index).min(1).max(128), name: z.string().max(60).optional() }),
   z.strictObject({
     sendTracks: z.array(index).min(1).max(128),
@@ -159,4 +163,5 @@ export const scorePlan = z.object({
 })
 export type ScoreAction = z.infer<typeof scoreAction>
 export const scoreGuide =
+  'Edit a group or return with {"busMix":1,"settings":{"volume":0.8}}. Adjust an existing return send with {"sendMix":2,"track":1,"level":0.2}. Draw a bounded ride using {"ride":"pan","track":1,"from":4,"to":8,"points":[[5,0.2],[7,0.85]]}. Use interior beats only. Normalized 0 to 1, volume gain 0 to 4. Both boundary values stay unchanged. ' +
   'Route tracks through a new group with {"groupTracks":[1,2],"name":"Backing vocals"}. Create a shared return with {"sendTracks":[1,2],"effect":"plate","level":0.2}. Options plate, reverb, delay, chorus, shimmer, compressor. Numbers for track, clip and note start at 1. Clip numbers are local to a track. Select with {"select":true,"track":2,"clip":1}. Edit individual notes on selected MIDI clip with {"editNotes":[{"number":2,"velocity":0.62},{"number":5,"pitch":68}]} preserving other notes. Each edit can set pitch, velocity, relative start, duration or remove:true. Repeat a selected MIDI clip with {"repeat":2,"gap":0,"transpose":-2} to add 2 copies, each shifted -2 semitones from original, gap in beats. Select, repeat, editNotes and replaceNotes accept optional track and clip. Add a new phrase to an existing MIDI track with {"addClip":true,"track":1,"bar":5,"bars":4,"name":"Response","notes":[[68,0,1,0.7]]}. Overlapping clips play together. New instruments accept optional General MIDI program 0-127. Use distinctive phrasing, rests and variations appropriate to the material. Preserve unrelated work. Load by id from the catalog, e.g. {"library":"instrument","soundId":"25"} or {"library":"loop","soundId":"ID","bar":5} (new track) or {"library":"preset","soundId":"ID"}. Edit an existing insert {"slot":1,"bypass":false,"params":{},"wet":0.7,"to":2} (all fields except slot optional, to moves to a new one-based position; remove:true deletes it). Track 0 targets master inserts. In paired and in-app sessions, load drums on an existing or newly created drum track with {"kit":"Fluid Standard"} (also Fluid Room, Fluid Power, Fluid Electronic, Fluid TR-808, Fluid Jazz, Fluid Brush). Replace an individual drum by MIDI pitch with {"pad":46,"sampleId":"ID"}. Adjust one pad with {"pad":46,"settings":{"decay":0.7,"level":0.6,"choke":1}}. Optional tune in semitones, pan, reverse, mute, solo and from/to (0..1). Append an entire chain with {"chain":"hyperpop"}. Use library results for precise ids. In paired sessions a recorded loop (kind audioLoop) adds a new track: {"audioLoop":"ID","bar":1,"sync":true}. Design or refine an editable Orbit synth on a melodic track, e.g. {"synth":{"name":"Tide","a":{"harmonics":[1,0.3,0.12]},"b":{"shape":"Glass","fine":6},"amp":{"attack":0.04,"release":0.6},"filter":"Low-pass","hz":1800,"lfo1":{"shape":"Triangle","cycle":"1/4"},"routes":[["LFO 1","Morph",0.4],["Velocity","Cutoff",0.25]]}}. Omitted fields stay unchanged. Use base Init or exact synth factory name to reset. Use {"sampleInstrument":{"id":"ID","root":60,"mode":"classic"}} to turn a one-shot into a keyboard instrument. For a looping texture choose granular mode with grainMs (12–300), scatter (0–1) and scan (-1 to 1, 0 freezes). Edit notes with {"transform":"Strum","step":0.25,"numbers":[1,2,3]}. Omit numbers for whole clip. Options Legato, Glue, Chop, Strum, Flam, Flip time, Flip pitch, Grid lengths, Scale velocity (amount), Arpeggiate.'

@@ -1,4 +1,5 @@
 import { routeSelection } from './routing'
+import { mixerEdit, rideSummary } from './sdk/rides'
 import { bundledKit, bundledSource, percussion, categories } from './percussion'
 import { kit } from './rhythm'
 import { patchPad } from './drumVoice'
@@ -34,6 +35,14 @@ export function summary(
     tempos: p.tempos?.slice(0, 48).map((t) => [t.beat, t.bpm, !!t.ramp]),
     meters: p.meters?.slice(0, 48).map((m) => [m.beat, m.beats, m.unit]),
     buses: p.buses?.map((b) => [b.name, b.kind]),
+    busMix: p.buses?.map((b, i) => ({
+      number: i + 1,
+      pan: b.pan,
+      volume: b.volume,
+      solo: b.solo,
+      mute: b.mute,
+    })),
+    rides: rideSummary(track, page.firstPoint),
     chords: p.chords?.slice(0, 64).map((c) => [c.beat, c.duration, chordName(c, p.key)]),
     markers: p.markers?.slice(0, 48).map((m) => [m.beat, m.name]),
     beat,
@@ -117,6 +126,10 @@ export function execute(
     }
     const t = a.track === undefined ? p.tracks.find((t) => t.id === s.trackId) : p.tracks[a.track - 1]
     let patch: Partial<Track> = {}
+    if (a.ride || a.busMix || a.sendMix) {
+      p = mixerEdit(p, t, a)
+      continue
+    }
     if (a.groupTracks || a.sendTracks) {
       p = routeSelection(p, a.groupTracks || a.sendTracks, a)
       continue

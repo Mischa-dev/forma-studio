@@ -180,6 +180,23 @@ try {
           assert.equal(draft.outline.tracks.length, trackCount + 1)
           assert.equal(draft.outline.tracks.at(-1).instrument, 'audio')
           assert.equal(draft.outline.tracks.at(-1).clips[0][1], 0)
+          draft = await call('draft', {
+            state: 'draft',
+            revision: draft.revision,
+            actions: [
+              {
+                ride: 'volume',
+                from: 0,
+                to: 3,
+                points: [
+                  [1, 0.85],
+                  [2, 0.7],
+                ],
+              },
+            ],
+          })
+          const inspected = await call('inspect', { state: 'draft', page: { firstPoint: 2 } })
+          assert.deepEqual(inspected.outline.rides[0].points[0], [1, 0.85])
         }
         const saved = await call('variants', { action: 'save', name: 'Mix A', revision: draft.revision })
         assert.deepEqual(saved.variants, ['Mix A'])
