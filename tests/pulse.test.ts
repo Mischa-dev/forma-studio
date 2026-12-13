@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { blank, item, nano, docSchema, type Doc } from '../src/suite/model'
 import { planPulse, withPulse } from '../src/video/pulse'
-import { frame, tween } from '../src/video/timeline'
+import { frame, setKey, tween } from '../src/video/timeline'
 import { type Plan } from '../src/video/beats'
 
 const tempo: Plan = { mode: 'Tempo', from: 0, to: 4, every: 1, bpm: 120, phase: 0 }
@@ -95,6 +95,43 @@ test('A one-frame hit at In is visible in the monitor, range and full export, bu
     assert.ok(Math.abs(tween(edited, at + 1 / d.fps).scale - d.items[0].scale) < 1e-7)
   }
 })
+test('Independently rounded shared keys and range starts agree at every supported frame rate', () => {
+  const d = setup()
+  for (let fps = 1; fps <= 120; fps++) {
+    d.fps = fps
+    for (const [start, hit] of [
+      [1, 5],
+      [2, 7],
+      [3, 11],
+      [5, 16],
+      [11, 19],
+    ]) {
+      const sequence = hit / fps
+      const from = frame(sequence, fps)
+      const key = setKey(
+        { ...d.items[0], start: frame(start / fps, fps), duration: 20, keys: [] },
+        from,
+        fps,
+        { opacity: 0.75 },
+      )
+      d.items[0] = key
+      const plan = planPulse(d, [key], { ...tempo, from, to: from + 1.1 / fps }, 10, 50)
+      if (typeof plan === 'string') throw Error(plan)
+      const animated = withPulse(d, plan).items[0]
+      assert.equal(animated.keys?.find((k) => k.id === key.keys![0].id)?.at, key.keys![0].at)
+      for (const time of [from, sequence]) {
+        const shown = tween(animated, time)
+        assert.ok(
+          Math.abs(shown.scale - plan.peak) < 0.00001,
+          'missed ' + fps + ' fps frame ' + hit + ' at ' + time,
+        )
+        assert.equal(shown.opacity, tween(key, time).opacity)
+        assert.equal(tween(animated, time - 0.000001).scale, key.scale)
+      }
+    }
+  }
+})
+
 test('Accent spacing uses unsnapped attacks and still leaves one return frame between hits', () => {
   const d = setup()
   d.fps = 25
