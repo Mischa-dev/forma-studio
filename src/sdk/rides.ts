@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { targets, type Track, type Project } from '../model'
-import { initial, points, orderedPoints, curvePatch, valueAt, lanes } from '../automation'
+import { initial, points, orderedPoints, curvePatch, valueAt, lanes, toValue } from '../automation'
 import { active } from '../orbit/schema'
 const track = z.int().positive().optional(),
   bus = z.int().min(1).max(16)
@@ -46,6 +46,21 @@ function segment(t: Track, a: Ride) {
   const sorted = orderedPoints(existing)
   if (sorted.length !== existing.length)
     throw Error('Multiple points share a beat. Resolve those points before drawing a ride.')
+  if (k === 'cutoff') {
+    // The mixer caps cutoff before interpolating in Hz. On a high ramp,
+    // one normalized midpoint cannot preserve both 44.1 and 48 kHz playback.
+    // Leave it intact and ask for existing knots rather than changing its slope.
+    for (const beat of [a.from, a.to]) {
+      const i = sorted.findIndex((p) => p.beat >= beat)
+      if (i <= 0 || sorted[i].beat === beat) continue
+      const left = sorted[i - 1].value,
+        right = sorted[i].value
+      if (left !== right && toValue('cutoff', Math.max(left, right)) > 44100 * 0.48)
+        throw Error(
+          'This cutoff ramp reaches the audio rate limit. Start and end on existing points to preserve playback.',
+        )
+    }
+  }
   let prev = a.from
   for (const [beat, value] of a.points) {
     if (!(beat > prev && beat < a.to))

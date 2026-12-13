@@ -70,6 +70,37 @@ test('Bus and existing send edits preserve inserts, routing and selection. Bad b
     assert.deepEqual(song, before)
   }
 })
+test('Rate-limited filter ramps are never split at a rate-dependent value', () => {
+  const p = createMusic()
+  for (const pair of [
+    [0.5, 1],
+    [1, 0.5],
+    [0.99, 1],
+  ]) {
+    p.tracks[0].curves = {
+      cutoff: [
+        { beat: 0, value: pair[0] },
+        { beat: 8, value: pair[1] },
+      ],
+    }
+    const before = structuredClone(p)
+    const ride = { ride: 'cutoff', from: 0, to: 8, points: [[4, 0.4]] }
+    assert.throws(() => run(p, { ...ride, from: 2 }), /existing points/)
+    assert.throws(() => run(p, { ...ride, to: 6 }), /existing points/)
+    assert.equal(points(run(p, ride).tracks[0], 'cutoff').length, 3)
+    assert.deepEqual(p, before)
+  }
+  p.tracks[0].curves = {
+    cutoff: [
+      { beat: 0, value: 0.1 },
+      { beat: 8, value: 0.8 },
+    ],
+  }
+  assert.equal(
+    points(run(p, { ride: 'cutoff', from: 1, to: 6, points: [[4, 0.4]] }).tracks[0], 'cutoff').length,
+    5,
+  )
+})
 test('Long lanes are inspected in bounded pages, and schemas are addressable', () => {
   const p = createMusic(),
     t = p.tracks[0]
