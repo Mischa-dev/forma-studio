@@ -73,6 +73,19 @@ test('Bus and existing send edits preserve inserts, routing and selection. Bad b
 test('Rate-limited filter ramps are never split at a rate-dependent value', () => {
   const p = createMusic()
   for (const pair of [
+    [0.997, 1],
+    [0.986, 0.989],
+  ]) {
+    p.tracks[0].curves = {
+      cutoff: [
+        { beat: 0, value: pair[0] },
+        { beat: 8, value: pair[1] },
+      ],
+    }
+    const lane = points(run(p, { ride: 'cutoff', from: 2, to: 6, points: [[4, 0.4]] }).tracks[0], 'cutoff')
+    assert.equal(lane.length, 5)
+  }
+  for (const pair of [
     [0.5, 1],
     [1, 0.5],
     [0.99, 1],

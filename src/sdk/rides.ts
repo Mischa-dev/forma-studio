@@ -55,7 +55,9 @@ function segment(t: Track, a: Ride) {
       if (i <= 0 || sorted[i].beat === beat) continue
       const left = sorted[i - 1].value,
         right = sorted[i].value
-      if (left !== right && toValue('cutoff', Math.max(left, right)) > 44100 * 0.48)
+      const low = toValue('cutoff', Math.min(left, right)),
+        high = toValue('cutoff', Math.max(left, right))
+      if ([44100, 48000].some((rate) => low < rate * 0.48 && high > rate * 0.48))
         throw Error(
           'This cutoff ramp reaches the audio rate limit. Start and end on existing points to preserve playback.',
         )
