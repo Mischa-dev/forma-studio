@@ -123,6 +123,7 @@ export type Dialog =
   | 'review'
   | 'copyTracks'
   | 'repair'
+  | 'drumHits'
   | 'release'
   | 'linkVideo'
   | 'shelf'

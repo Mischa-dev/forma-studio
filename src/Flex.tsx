@@ -2,71 +2,17 @@ import { timing, meter } from './conductor'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Magnet, Minus, Plus, Play, RotateCcw, Square, Trash2, ScanLine } from 'lucide-react'
 import { clamp, type Clip } from './model'
-import { sourceBuffer, prepareClip } from './audioBuffers'
+import { prepareClip } from './audioBuffers'
+import { useRhythm } from './useRhythm'
 import { type S, Btn } from './ui'
 import { drag, vol } from './utils'
 import { Waveform } from './Arrangement'
-import {
-  type Anchor,
-  type Rhythm,
-  nativeSeconds,
-  limitPin,
-  quantizeAnchors,
-  warpPosition,
-  warpClip,
-} from './warp'
+import { type Anchor, nativeSeconds, limitPin, quantizeAnchors, warpPosition, warpClip } from './warp'
 import './flex.css'
 
 const pct = (x: number) => x * 100 + '%'
 const rounded = (n: number) => Number(n.toFixed(3))
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not analyze this audio.')
-
-function useRhythm(clip: Clip, seconds: number) {
-  const [info, setInfo] = useState<Rhythm & { samples: number }>()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let worker: Worker | undefined,
-      closed = false
-    setError('')
-    setInfo(undefined)
-    sourceBuffer(new OfflineAudioContext(1, 1, 44100), clip.audio!)
-      .then((buffer) => {
-        if (closed) return
-        const rate = buffer.sampleRate
-        const start = Math.round((clip.offset || 0) * rate)
-        const end = Math.min(buffer.length, start + Math.round(seconds * rate))
-        const samples = buffer.length * buffer.numberOfChannels
-        if (end <= start) throw new Error('This region contains no audio.')
-        if ((end - start) * buffer.numberOfChannels > 64_000_000)
-          throw new Error('Choose a shorter section for transient analysis.')
-        const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => {
-          const signal = buffer.getChannelData(i).slice(start, end)
-          return clip.reverse ? signal.reverse() : signal
-        })
-        worker = new Worker(new URL('./rhythm.worker.ts', import.meta.url), { type: 'module' })
-        worker.onmessage = ({ data }) => {
-          if (!closed) setInfo({ ...data, samples })
-          worker?.terminate()
-        }
-        worker.onerror = () => {
-          if (!closed) setError('Could not analyze transients.')
-          worker?.terminate()
-        }
-        worker.postMessage(
-          { channels, rate, preferred: clip.sourceBpm },
-          channels.map((channel) => channel.buffer),
-        )
-      })
-      .catch((e) => {
-        if (!closed) setError(message(e))
-      })
-    return () => {
-      closed = true
-      worker?.terminate()
-    }
-  }, [clip.audio, clip.reverse, clip.offset, clip.sourceBpm, seconds])
-  return { info, error }
-}
 
 function usePreview(s: S['s'], parts: Clip[]) {
   const context = useRef<AudioContext | null>(null)

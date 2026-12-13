@@ -313,6 +313,7 @@ const titles: Record<Dialog, string> = {
   review: 'Project notes',
   copyTracks: 'Import tracks',
   repair: 'Audio repair',
+  drumHits: 'Hits to MIDI',
   release: 'Release kit',
   linkVideo: 'Score to picture',
   shelf: 'Media shelf',
