@@ -14,7 +14,7 @@ import {
   type VideoCodec,
 } from 'mediabunny'
 import { type Doc, type Item, type Source, getTime } from '../suite/model'
-import { type Resources, canvas, mini } from '../suite/media'
+import { type Resources, canvas, mini, openVideo, releaseMedia, when } from '../suite/media'
 import { type Image, Painter } from '../suite/render'
 import { spectrumAt } from '../suite/analysis'
 import { audioInRange, mix, mixRate } from './mix'
@@ -110,8 +110,30 @@ class Frames {
     this.inputs.clear()
   }
 }
+// The monitor can still play local footage on LAN HTTP. Without WebCodecs,
+// seek one independent native element per visible clip, leaving playback alone.
+async function nativeStills(r: Resources, d: Doc, t: number, opened: HTMLVideoElement[]) {
+  const frames = new Map<string, Image>()
+  for (const i of stack(d, t)) {
+    if (i.type !== 'video') continue
+    const src = d.sources.find((s) => s.id === i.source)
+    if (!src) throw Error('Missing video source.')
+    const el = openVideo(await r.files.url(src))
+    opened.push(el)
+    if (el.readyState < 2) await when(el, 'loadeddata')
+    const at = Math.min(sourceTime(i, t), Math.max(0, el.duration - 0.00001))
+    if (at > 0) {
+      const pending = when(el, 'seeked')
+      el.currentTime = at
+      await pending
+    }
+    frames.set(i.id, el)
+  }
+  return frames
+}
 export async function still(r: Resources, d: Doc, t: number, scale = 1) {
   const time = monitorTime(t, getTime(d))
+  const opened: HTMLVideoElement[] = []
   const media = new Frames(r, d, time, d.fps, 1),
     painter = new Painter(r)
   try {
@@ -124,12 +146,13 @@ export async function still(r: Resources, d: Doc, t: number, scale = 1) {
       painter,
       d,
       time,
-      await media.read(0),
+      typeof VideoDecoder === 'undefined' ? await nativeStills(r, d, time, opened) : await media.read(0),
       target,
       sound ? spectrumAt(sound, Math.min(0.05, time)) : undefined,
     )
     return target
   } finally {
+    for (const element of opened) releaseMedia(element)
     await media.close()
   }
 }

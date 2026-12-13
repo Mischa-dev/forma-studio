@@ -25,6 +25,8 @@ To score an existing cut, find **Link Video project to score** in Music. Work ag
 
 In Photo or Video, open **Export → Frame pack**. Tap a subject in the artwork or current video frame to see four crops together. Arrow keys move the focus 1% at a time (Shift: 10%). Download one ZIP with square, 4:5, 9:16 and 16:9 PNGs. Each crop uses the largest whole-pixel rectangle at that ratio, from a snapshot up to 2048 pixels on its long edge. The frame pack never changes the canvas or sequence.
 
+To reuse the colors of a cover, video frame or board, open **File → Style kits** and choose **Sample artwork**, **Sample frame** or **Sample board**. Adjust the swatches and choose **Save only** to keep the layers untouched. In the next project, pick the saved project in **From project…**. The ratio compares only Ink and Paper, not text over a changing image.
+
 ## Plan and review in Boards
 
 Collect references, draw, pin colors and record a voice memo. Start from a storyboard template or draw frames around groups of references. Arrange the shots, set durations against a soundtrack, present the sequence and send it to Video as an animatic.

@@ -1,44 +1,71 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, Palette } from 'lucide-react'
-import { fonts, names, errorText, type Identity } from './model'
+import { fonts, names, errorText, getTime, type Identity } from './model'
 import { roles, roleNames, swatches, chooseStyle, kits, restyle, type ApplyStyle } from './identity'
 import { projects, type Available } from './links'
 import { load } from './storage'
-import type { WorkProps } from './workbench'
+import type { WorkProps, Workbench } from './workbench'
+import { draw } from './media'
+import { inkRatio, sampledColors } from './palette'
 import { Color, Help, Select, Slider, Tabs } from './widgets'
 import './styles.css'
 
 const face = (name: string) => name.replace(' Variable', '')
+// Sample a bounded copy of the composition. In Video, decode the frame
+// at the playhead, not a stale monitor canvas rendered during a seek.
+async function capture(w: Workbench) {
+  const d = w.d
+  if (d.kind === 'video' && getTime(d) <= 0) throw Error('Add a clip to sample a frame.')
+  const at = w.tools?.time?.() ?? 0
+  const image =
+    d.kind === 'video'
+      ? await (
+          await import('../video/encode')
+        ).still(w.media, d, at, Math.min(1, 160 / Math.max(d.width, d.height)))
+      : await w.tools?.cover?.()
+  if (!image) throw Error('Open a composition before sampling.')
+  // The artwork and board covers are already bounded. Don't shrink fine strokes twice.
+  return sampledColors(draw(image).getImageData(0, 0, image.width, image.height).data)
+}
+
 export function StyleControls({
   value,
   set,
   options,
   current = '',
   compact = false,
+  sample,
+  pending,
 }: {
   value: Identity
   set: (style: Identity) => void
   options: Available[]
   current?: string
   compact?: boolean
+  sample?: Workbench
+  pending?: (loading: boolean) => void
 }) {
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
   const other = options.filter((o) => o.kind !== 'studio' && o.id !== current)
   const edit = (change: Partial<Identity>) =>
     set({ ...value, name: kits.some((k) => k.name === value.name) ? 'Custom' : value.name, ...change })
-  const take = async (id: string) => {
-    if (!id) return
+  const take = async (id?: string) => {
+    if (busy || (!id && !sample)) return
     wait(true)
+    pending?.(true)
     warn('')
     try {
-      const { doc } = await load(id)
-      if (!doc) throw Error('Project unavailable.')
-      set(chooseStyle(doc))
+      if (id) {
+        const { doc } = await load(id)
+        if (!doc) throw Error('Project unavailable.')
+        set(chooseStyle(doc))
+      } else if (sample) edit(await capture(sample))
     } catch (e) {
       warn(errorText(e))
     } finally {
       wait(false)
+      pending?.(false)
     }
   }
   return (
@@ -64,6 +91,25 @@ export function StyleControls({
           </select>
         )}
       </div>
+      {sample && (
+        <div className="style-capture">
+          <button type="button" className="s-secondary" onClick={() => void take()} disabled={busy}>
+            <Palette size={14} />
+            {sample.d.kind === 'video'
+              ? 'Sample frame'
+              : sample.d.kind === 'photo'
+                ? 'Sample artwork'
+                : 'Sample board'}
+          </button>
+          <span role="status">
+            {busy
+              ? 'Reading colors…'
+              : 'Ink on paper · ' +
+                (Math.floor(inkRatio(value.ink, value.paper) * 100) / 100).toFixed(2) +
+                ':1'}
+          </span>
+        </div>
+      )}
       {error && <span role="alert">{error}</span>}
       <div className={'style-presets' + (compact ? ' small' : '')}>
         {kits.map((kit) => (
@@ -88,7 +134,7 @@ export function StyleControls({
           </button>
         ))}
       </div>
-      <details open={!compact || undefined}>
+      <details inert={busy} open={!compact || undefined}>
         <summary>
           <ChevronDown size={13} /> Customize colors and type
         </summary>
@@ -145,6 +191,7 @@ export default function StylePanel({ w }: WorkProps) {
   const [options, list] = useState<Available[]>([])
   const [style, choose] = useState(() => chooseStyle(w.d))
   const [mode, change] = useState<ApplyStyle>('Match colors')
+  const [busy, pending] = useState(false)
   const [only, scope] = useState(false)
   useEffect(() => {
     projects()
@@ -164,7 +211,14 @@ export default function StylePanel({ w }: WorkProps) {
           ))}
         </div>
       </div>
-      <StyleControls value={style} set={choose} options={options} current={w.s.id} />
+      <StyleControls
+        value={style}
+        set={choose}
+        options={options}
+        current={w.s.id}
+        sample={w}
+        pending={pending}
+      />
       <Tabs
         label="Apply style"
         value={mode}
@@ -186,7 +240,7 @@ export default function StylePanel({ w }: WorkProps) {
         </button>
         <button
           type="button"
-          disabled={!style.name.trim()}
+          disabled={busy || !style.name.trim()}
           className="s-action grow"
           onClick={() => {
             w.s.edit(
