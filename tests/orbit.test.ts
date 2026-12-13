@@ -207,6 +207,12 @@ test(
           { beat: 4, value: 0.5 },
         ],
       }
+      // The offline worklet prequeues rather than streaming MIDI messages.
+      // Exercise the rack at that entry point, including a filtered note
+      // which would otherwise fill the silent gap below.
+      t.midiFx = { enabled: true, low: 52, high: 96, transpose: 12, curve: 1.5, floor: 1, ceiling: 127 }
+      for (const n of t.clips[0].notes) n.pitch = 57
+      t.clips[0].notes.push({ id: 'filtered', pitch: 40, start: 4.5, duration: 2, velocity: 0.9 })
       const blob = await engine.render(p, { rate: 48000 })
       const buffer = new Int16Array(await blob.arrayBuffer(), 44)
       const samples = buffer.filter((_, k) => !(k % 2))

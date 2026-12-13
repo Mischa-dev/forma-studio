@@ -1,4 +1,5 @@
 import { timing } from './conductor'
+import { processNote } from './performanceMap'
 import { asGuide } from './groove'
 import { noteName, type Project } from './model'
 import { drums, kitRow } from './rhythm'
@@ -18,7 +19,9 @@ export function midiMarkers(project: Project, trackId: string, filter: string, l
   for (const c of track.clips) {
     const stop = Math.min(end, c.start + c.duration)
     if (c.audio || c.muted || c.start >= end || stop <= first) continue
-    for (const n of asGuide(track, c).notes) {
+    for (const raw of asGuide(track, c).notes) {
+      const n = processNote(track, raw)
+      if (!n) continue
       const at = c.start + n.start
       // Match audio.schedule's minimum sounding duration in absolute beats.
       // An imported offset and a dragged edge can round in opposite directions.

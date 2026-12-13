@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { unzipSync } from 'fflate'
+import { asGuide } from '../src/groove'
+import { midiMarkers } from '../src/videoCues'
 import { instrument, sample } from './performanceFixture'
 import { zoneFrom, zoneFor, processNote, neutral, printedPart } from '../src/performanceMap'
 import { applyDelta, projectDelta } from '../src/delta'
@@ -52,6 +54,22 @@ test('Zone samples deduplicate, validate, retain credits, rebase independent edi
   assert.throws(() => validateProject(p, t.sampler!.audio.length), /limit/)
   t.zones![0].sample.audio = 'https://example.invalid/audio'
   assert.throws(() => validateProject(p), /audio/)
+})
+test('timing guides drop filtered notes, audition dry pitches and label cues by the processed pitch', () => {
+  const p = instrument(),
+    t = p.tracks[0],
+    c = t.clips[0]
+  c.notes[0].pitch = 47
+  t.midiFx = { ...neutral, enabled: true, low: 48, transpose: 12 }
+  assert.deepEqual(
+    asGuide(t, c).notes.map((n) => n.pitch),
+    [60],
+  )
+  assert.equal(midiMarkers(p, t.id, 'note:72', false)?.count, 1)
+  assert.equal(midiMarkers(p, t.id, 'note:60', false)?.count, 0)
+  t.zones![0].level = 0
+  assert.equal(asGuide(t, c).notes.length, 0)
+  assert.equal(midiMarkers(p, t.id, '', false)?.count, 0)
 })
 const executablePath = process.env.CHROMIUM_PATH || '/usr/bin/chromium'
 test(
