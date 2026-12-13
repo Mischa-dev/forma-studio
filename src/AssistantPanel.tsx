@@ -119,7 +119,7 @@ export default function Assistant({ s }: S) {
       ? anchor.beat
       : draft.intent
         ? clipAt
-        : pairedPreview(draft.project, draft.selection, draft.at)
+        : pairedPreview(draft.project, draft.selection, draft.at, draft.original)
   const targetAudio =
     draft?.intent && (!draft.reviewTrack || draft.project.tracks.some((t) => t.id === draft.reviewTrack))
       ? reviewScope(draft.project, draft.selection, draft.at, draft.reviewTrack, draft.reviewAt)

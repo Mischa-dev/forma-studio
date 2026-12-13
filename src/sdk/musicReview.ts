@@ -16,8 +16,11 @@ export function reviewScope(
   return { at, label: label + ' from beat ' + at.toFixed(2) }
 }
 /** A paired edit can modify an already-playing clip or create a distant one. */
-export function pairedPreview(project: Project, selection: Selection, beat: number) {
+export function pairedPreview(project: Project, selection: Selection, beat: number, original?: Project) {
   const track = project.tracks.find((t) => t.id === selection.trackId)
+  // Draft edits use immutable tracks. An untouched selection can belong to
+  // a different section than the edited mix. Keep the user's position.
+  if (track && original?.tracks.includes(track)) return beat
   const clip = track?.clips.find((c) => c.id === selection.clipId)
   if (!clip || (beat >= clip.start && beat < clip.start + clip.duration)) return beat
   return clip.start

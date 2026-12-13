@@ -57,7 +57,7 @@ try {
                 {
                   instrument: 'lead',
                   name: 'Duet phrase',
-                  bar: 1,
+                  bar: 17,
                   bars: 1,
                   notes: [
                     [60, 0, 0.8, 0.7],
@@ -75,7 +75,7 @@ try {
         const next = await edit(draft.revision, follow, 'draft')
         assert.notEqual(next.revision, draft.revision)
         assert.equal((await inspect()).revision, original.revision)
-        const at = kind === 'video' ? 1 : 0
+        const at = music ? 64 : kind === 'video' ? 1 : 0
         const isolate = music ? next.outline.selectedTrack : undefined
         const out = api
           ? await api.render('draft', at, isolate)
@@ -92,6 +92,22 @@ try {
           ? await api.offer(next.revision, 'Editable Duet')
           : await call('offer', { revision: next.revision, answer: 'Editable Duet' })
         assert.ok(proposal.offered)
+        if (music) {
+          const compare = p.getByLabel('Compare from', { exact: true })
+          assert.equal(await compare.inputValue(), '64')
+          await compare.selectOption({ index: 0 })
+          assert.notEqual(await compare.inputValue(), '64')
+          await click('Hear original')
+          await p.locator('.assistant audio').waitFor()
+          await compare.selectOption('64')
+          await click('Solo draft track')
+          const solo = await p.locator('.assistant audio').getAttribute('src')
+          assert.ok(
+            Buffer.from(solo!.split(',')[1], 'base64')
+              .subarray(44)
+              .some((x) => x !== 0),
+          )
+        }
         await click('Apply changes')
         if (music) await p.locator('.track-name').filter({ hasText: 'Duet phrase' }).waitFor()
         else await p.locator('dialog[open]').waitFor({ state: 'detached' })
