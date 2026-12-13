@@ -15,6 +15,13 @@ export function reviewScope(
   const label = trackId && track ? 'Isolated track ' + (project.tracks.indexOf(track) + 1) : 'Draft mix'
   return { at, label: label + ' from beat ' + at.toFixed(2) }
 }
+/** A paired edit can modify an already-playing clip or create a distant one. */
+export function pairedPreview(project: Project, selection: Selection, beat: number) {
+  const track = project.tracks.find((t) => t.id === selection.trackId)
+  const clip = track?.clips.find((c) => c.id === selection.clipId)
+  if (!clip || (beat >= clip.start && beat < clip.start + clip.duration)) return beat
+  return clip.start
+}
 export const undoCommand = /^(undo|redo)( that| it| edit| last edit)?$/
 export const loopCommand = /^loop (this|it|this clip|the selection)$/
 export function localAtCap(text: string, hasClip: boolean) {

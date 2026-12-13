@@ -1,5 +1,5 @@
 import { Pair, Inputs, useAlternatives } from './sdk/Controls'
-import { reviewScope, undoCommand, loopCommand, localAtCap } from './sdk/musicReview'
+import { reviewScope, pairedPreview, undoCommand, loopCommand, localAtCap } from './sdk/musicReview'
 import { excerpt } from './sdk/capture'
 import type { Channels } from './sdk/media'
 import type { Selection } from './model'
@@ -108,9 +108,18 @@ export default function Assistant({ s }: S) {
   }
   // Paired offers keep the agent's playhead. Local A/B always compares
   // full mixes. Sharing is a separate, explicitly labelled preview.
-  const comparisonAt = draft?.intent
-    ? reviewScope(draft.project, draft.selection, draft.at).at
-    : (draft?.at ?? 0)
+  const [anchor, setAnchor] = useState<{ project: Project; beat: number }>()
+  useEffect(() => {
+    if (!draft) setAnchor(undefined)
+  }, [draft])
+  const clipAt = draft ? reviewScope(draft.project, draft.selection, draft.at).at : 0
+  const comparisonAt = !draft
+    ? 0
+    : anchor?.project === draft.project
+      ? anchor.beat
+      : draft.intent
+        ? clipAt
+        : pairedPreview(draft.project, draft.selection, draft.at)
   const targetAudio =
     draft?.intent && (!draft.reviewTrack || draft.project.tracks.some((t) => t.id === draft.reviewTrack))
       ? reviewScope(draft.project, draft.selection, draft.at, draft.reviewTrack, draft.reviewAt)
@@ -558,6 +567,23 @@ export default function Assistant({ s }: S) {
             <p>Song changed. Discard and request a fresh draft.</p>
           ) : (
             <>
+              {clipAt !== draft.at && (
+                <label>
+                  Compare from
+                  <select
+                    aria-label="Compare from"
+                    disabled={busy}
+                    value={comparisonAt}
+                    onChange={(e) => {
+                      listen('')
+                      setAnchor({ project: draft.project, beat: Number(e.target.value) })
+                    }}
+                  >
+                    <option value={draft.at}>Original position · {draft.at.toFixed(2)}</option>
+                    <option value={clipAt}>Draft clip · {clipAt.toFixed(2)}</option>
+                  </select>
+                </label>
+              )}
               <div>
                 <button disabled={busy} onClick={() => audition(draft.original, comparisonAt)}>
                   Hear original
