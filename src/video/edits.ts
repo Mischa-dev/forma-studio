@@ -33,6 +33,7 @@ export function editRange(d: Doc, a: number, b: number, op: RangeEdit, track?: s
   if (a < 0 || span < 0.98 / d.fps) throw Error('Set an In and Out at least one frame apart.')
   const items: Item[] = [],
     selected: string[] = []
+  const repeats = new Map<string, string>()
   const markers = d.markers
     .filter((m) =>
       op === 'Keep'
@@ -70,6 +71,11 @@ export function editRange(d: Doc, a: number, b: number, op: RangeEdit, track?: s
       }
       if (inside >= min) {
         const q = shift(segment(d, i, a, b, nano()), span)
+        if (q.sequence)
+          q.sequence = q.sequence.map((node) => {
+            if (!repeats.has(node.id)) repeats.set(node.id, nano())
+            return { ...node, id: repeats.get(node.id)! }
+          })
         items.push(q)
         selected.push(q.id)
       }

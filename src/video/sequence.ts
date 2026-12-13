@@ -18,10 +18,10 @@ function checked(doc: Doc) {
 }
 // Never guess word boundaries. Partial or untimed captions are selectable as
 // whole phrases; accept word-level cuts only at authored attack times.
-export function transcript(d: Doc) {
+export function transcript(d: Doc, includeHidden = false) {
   const result: Cue[] = []
   for (const i of d.items) {
-    if (i.type !== 'caption' || !unlocked(d, i) || i.hidden || !i.text?.trim()) continue
+    if (i.type !== 'caption' || !unlocked(d, i) || (!includeHidden && i.hidden) || !i.text?.trim()) continue
     const parts = words(i.text)
     const authored = i.lyrics?.times
     const span = i.lyrics?.span
@@ -51,7 +51,7 @@ export function transcript(d: Doc) {
 
 export function cutTranscript(doc: Doc, chosen: string[], mode: 'Extract' | 'Lift') {
   const wanted = new Set(chosen),
-    rows = transcript(doc),
+    rows = transcript(doc, true),
     selected = rows.filter((c) => wanted.has(c.key))
   if (!selected.length || selected.length !== wanted.size)
     throw Error('Choose current, unlocked words or captions.')
@@ -88,7 +88,11 @@ export function cutTranscript(doc: Doc, chosen: string[], mode: 'Extract' | 'Lif
         (r) => !wanted.has(r.key) && cuts.some((c) => c.start < r.end - eps && c.end > r.start + eps),
       )
     )
-      throw Error('The selection overlaps another caption. Include it or lock its track before cutting.')
+      throw Error(
+        i.hidden
+          ? 'The selection overlaps a hidden caption. Include hidden captions and select it, or lock its track.'
+          : 'The selection overlaps another caption. Include it or lock its track before cutting.',
+      )
     const parts = words(i.text || ''),
       times = wordTimes(i, parts)
     let keepID = true
@@ -105,6 +109,8 @@ export function cutTranscript(doc: Doc, chosen: string[], mode: 'Extract' | 'Lif
       const clip = trim(i, a, b, doc.fps)
       next.push({
         ...clip,
+        ...(first > 0 ? { transitionIn: 'none' as const, fadeIn: 0 } : {}),
+        ...(n < group.length ? { transitionOut: 'none' as const, fadeOut: 0 } : {}),
         id: keepID ? i.id : nano(),
         name: text.slice(0, 100),
         text,
@@ -143,7 +149,7 @@ export function programCut(doc: Doc, requests: Switch[], stop: number) {
   const target = lane('picture', 'Camera program')
   const shots = switches.map((q, k) => {
     const i = sources.get(q.id),
-      to = switches[k + 1]?.at ?? frame(stop, doc.fps)
+      to = switches[k + 1]?.at ?? stop
     if (
       !i ||
       !Number.isFinite(q.at) ||

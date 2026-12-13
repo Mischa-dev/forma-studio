@@ -29,7 +29,12 @@ const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
 
 function Paper({ doc, desk, stale, apply }: Props) {
-  const rows = useMemo(() => transcript(doc), [doc])
+  const [hidden, include] = useState(false)
+  const rows = useMemo(() => transcript(doc, true), [doc])
+  const concealed = useMemo(
+    () => new Set(doc.items.filter((i) => i.type === 'caption' && i.hidden).map((i) => i.id)),
+    [doc],
+  )
   const [at, seek] = useState<number>()
   const [still, show] = useState('')
   useEffect(() => {
@@ -58,7 +63,11 @@ function Paper({ doc, desk, stale, apply }: Props) {
   const [review, inspect] = useState(false)
   const chosen = new Set(ids)
   const selected = rows.filter((x) => chosen.has(x.key))
-  const shown = review ? selected : rows.filter((r) => r.text.toLowerCase().includes(search.toLowerCase()))
+  const shown = review
+    ? selected
+    : rows.filter(
+        (r) => (hidden || !concealed.has(r.clip)) && r.text.toLowerCase().includes(search.toLowerCase()),
+      )
   if (!rows.length)
     return <p>Add or unlock captions first. Use the Captions panel to import, transcribe or type them.</p>
   return (
@@ -73,6 +82,11 @@ function Paper({ doc, desk, stale, apply }: Props) {
         ) : (
           <div className="cr-preview">{still && <img alt="Transcript frame" src={still} />}</div>
         ))}
+      {!!concealed.size && !review && (
+        <button className="s-secondary" aria-pressed={hidden} onClick={() => include(!hidden)}>
+          Include hidden captions
+        </button>
+      )}
       {!review && (
         <input
           aria-label="Search transcript"
@@ -102,7 +116,10 @@ function Paper({ doc, desk, stale, apply }: Props) {
                 checked={chosen.has(r.key)}
                 onChange={() => pick(toggle(ids, r.key))}
               />
-              <span>{r.text}</span>
+              <span>
+                {concealed.has(r.clip) ? 'Hidden · ' : ''}
+                {r.text}
+              </span>
             </label>
           </div>
         ))}

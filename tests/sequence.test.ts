@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { editRange } from '../src/video/edits'
 import { blank, item, nano, docSchema } from '../src/suite/model'
 import { caption, sourceTime, tween } from '../src/video/timeline'
 import { transcript, cutTranscript, programCut, nest, nests, arrangeNest } from '../src/video/sequence'
@@ -153,4 +154,53 @@ test('multilevel nests copy independently, preserve source links and refuse lock
   assert.equal(nests(arrangeNest(copy, inner.id, 'Unnest', 0)).length, 3)
   copy.lanes[3].locked = true
   assert.throws(() => arrangeNest(copy, root.id, 'Move', 3), /Unlock/)
+})
+
+test('sub-frame camera end stays exact and repeated sequences gain independent identities', () => {
+  const { d, a, b } = scene()
+  b.duration = 3.024
+  const camera = programCut(
+    d,
+    [
+      { id: a.id, at: 0 },
+      { id: b.id, at: 2 },
+    ],
+    3.024,
+  )
+  assert.ok(Math.abs(camera.shots[1].duration - 1.024) < 1e-7)
+  const first = nest(d, [a.id, b.id], 'Main')
+  const repeated = editRange(first, 0, 6, 'Repeat').doc
+  const groups = nests(repeated)
+  assert.equal(groups.length, 2)
+  assert.deepEqual(
+    groups.map((g) => g.items.length),
+    [2, 2],
+  )
+  assert.notEqual(groups[0].id, groups[1].id)
+})
+test('hidden captions are reviewable and partial cuts keep fades only at the original edges', () => {
+  const { d, line } = scene()
+  line.fadeIn = 0.4
+  line.fadeOut = 0.5
+  line.transitionIn = 'fade'
+  line.transitionOut = 'wipe'
+  const hidden = { ...caption(d, line.lane!, 'Alternative', 1, 1), hidden: true }
+  d.items.push(hidden)
+  assert.equal(
+    transcript(d).some((c) => c.clip === hidden.id),
+    false,
+  )
+  const ids = transcript(d, true)
+    .filter((c) => c.start === 1)
+    .map((c) => c.key)
+  assert.equal(ids.length, 2)
+  assert.throws(() => cutTranscript(d, [ids[0]], 'Extract'), /hidden/)
+  const parts = cutTranscript(d, ids, 'Extract').doc.items.filter((i) => i.type === 'caption')
+  assert.deepEqual(
+    parts.map((i) => [i.fadeIn, i.transitionIn, i.fadeOut, i.transitionOut]),
+    [
+      [0.4, 'fade', 0, 'none'],
+      [0, 'none', 0.5, 'wipe'],
+    ],
+  )
 })
