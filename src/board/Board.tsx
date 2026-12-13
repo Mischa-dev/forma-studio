@@ -160,7 +160,14 @@ function BoardOutput({ w, send = false }: WorkProps & { send?: boolean }) {
       if (score) validateBed(score.sound, total, frames.length)
       const ids = await storyStills(w, list, width, height, labels, lossless)
       if (score) {
-        const bed = await toShelf(await w.media.files.blob(score.src), score.src.name, 'board', w.d.bpm)
+        const bed = await toShelf(
+          await w.media.files.blob(score.src),
+          score.src.name,
+          'board',
+          w.d.bpm,
+          undefined,
+          score.src.credit,
+        )
         ids.push(bed.id)
       }
       if (w.s.dirty) await w.s.flush()

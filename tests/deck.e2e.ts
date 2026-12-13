@@ -110,7 +110,18 @@ try {
       (i) => i.type === 'audio' && i.name.includes('Take two') && i.duration > 0.5,
     ),
   )
-  await media('signal.ogg')
+  await click('Media shelf')
+  await label('Import shelf files').setInputFiles('public/art/signal.ogg')
+  await page.getByText('Add credits', { exact: true }).click()
+  await press('Edit credits')
+  await label('Creator or credit line').fill('Studio test')
+  await label('License or permission').fill('Fixture')
+  await press('Save credits')
+  await page.getByText('Credits saved.').waitFor()
+  await press('Use in Boards')
+  await dialog.waitFor({ state: 'detached' })
+  await click('Play & trim')
+  await dialog.waitFor()
   await fill('In', '1')
   await fill('Out', '7')
   await press('Use as soundtrack')
@@ -165,6 +176,7 @@ try {
   assert.equal(video.items.filter((i) => i.type === 'image').length, 3)
   assert.equal(video.items.filter((i) => i.type === 'audio').length, 1)
   const audio = video.items.find((i) => i.type === 'audio')!
+  assert.equal(video.sources.find((x) => x.id === audio.source)?.credit?.creator, 'Studio test')
   assert.equal(audio.offset, 1)
   assert.equal(audio.duration, 6)
   assert.equal(audio.audioOut, 0.4)

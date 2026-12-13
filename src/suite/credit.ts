@@ -23,6 +23,12 @@ const link = line(480).refine((s) => {
     return false
   }
 })
+// Commons may include a language or referral suffix in a license deed.
+// Keep the official public path only, independently from the source page.
+export function commonsLicense(value: string) {
+  const root = value.split(/[?#]/, 1)[0].replace(/^http:/, 'https:')
+  return /^https:\/\/creativecommons\.org\//.test(root) && link.safeParse(root).success ? root : undefined
+}
 export const creditSchema = z
   .object({
     title: line(256),

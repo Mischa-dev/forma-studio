@@ -21,6 +21,10 @@ await runHosted(
     await click(a, 'This device')
     await importFile(a, 'photo.png')
     assert.equal((await account(a)).items.length, 0)
+    await click(a, 'Save to account')
+    await text(a, 'Saved privately to your account.').waitFor()
+    assert.equal((await account(a)).items[0].credit, undefined)
+    await click(a, 'This device')
     await a.getByText('Add credits', { exact: true }).click()
     await click(a, 'Edit credits')
     await label(a, 'Creator or credit line').fill('Original by Iris')
@@ -73,6 +77,20 @@ await runHosted(
     assert.equal((await send(a, { action: 'move', id, folder, peer: null })).status(), 409)
     assert.equal((await send(b, { action: 'remove', id })).status(), 403)
     assert.equal((await account(b)).items[0].pinned, 0)
+    assert.deepEqual((await account(b)).items[0].credit, credit)
+    assert.equal(
+      (
+        await send(a, {
+          action: 'add',
+          app: 'photo',
+          name: 'Same',
+          id,
+          folder: 0,
+          credit: { ...credit, license: 'New' },
+        })
+      ).status(),
+      409,
+    )
     assert.deepEqual((await account(b)).items[0].credit, credit)
     assert.equal(
       (

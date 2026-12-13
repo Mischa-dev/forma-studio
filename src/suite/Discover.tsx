@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchSound, getSounds, onlineEnabled, searchOnline, type Sound } from '../soundSources'
 import { download } from './media'
-import { attachCredit } from './credit'
+import { attachCredit, commonsLicense } from './credit'
 import { Help } from './widgets'
 import { errorText } from './model'
 
@@ -36,10 +36,10 @@ export function commonsAsset(p: WikiPage): Asset | undefined {
   const meta = file.extmetadata,
     license = meta?.LicenseShortName?.value || ''
   const credit = plain(meta?.Artist?.value || '')
-  const link = meta?.LicenseUrl?.value || ''
+  const link = commonsLicense(meta?.LicenseUrl?.value || '')
   if (
     !/^(Public domain|CC0|CC0 1.0)$/i.test(license) &&
-    !(credit && /^CC BY(-SA)? [1-4]\.0$/.test(license) && /^https?:\/\/creativecommons.org\//.test(link))
+    !(credit && /^CC BY(-SA)? [1-4]\.0$/.test(license) && link)
   )
     return
   return {
@@ -198,7 +198,7 @@ export function Discover({
             creator: entry.credit,
             license: entry.license,
             source: entry.source,
-            ...(entry.licenseUrl ? { licenseUrl: entry.licenseUrl.replace(/^http:/, 'https:') } : {}),
+            ...(entry.licenseUrl ? { licenseUrl: entry.licenseUrl } : {}),
             ...(!local ? { changes: 'Imported provider preview; document any later edits.' } : {}),
           }),
         ])

@@ -69,8 +69,32 @@ export function shelfAction(db: DB, dir: string, user: string, args: Record<stri
         const added = db
           .prepare('INSERT OR IGNORE INTO shelf(id,owner,name,app,folder,created,bpm) VALUES(?,?,?,?,?,?,?)')
           .run(id, user, name, app, folder, Date.now(), rate)
-        if (added.changes && parsed.data)
-          db.prepare('INSERT INTO shelf_terms VALUES(?,?)').run(id, JSON.stringify(parsed.data))
+        if (parsed.data) {
+          const doc = JSON.stringify(parsed.data)
+          const existing = db
+            .prepare(
+              'SELECT s.folder, t.doc FROM shelf s LEFT JOIN shelf_terms t ON t.item=s.id WHERE s.id=? AND s.owner=?',
+            )
+            .get(id, user)
+          // Repeat uploads can backfill an uncredited private copy. Never
+          // publish into a folder or silently overwrite separately edited terms.
+          if (
+            !existing ||
+            (!added.changes &&
+              existing.doc !== doc &&
+              (existing.folder !== 0 || folder !== 0 || existing.doc !== null))
+          ) {
+            db.exec('ROLLBACK')
+            return reply(
+              {
+                error:
+                  'Account copy has different terms or is in a folder. Review credits on the account shelf before changing them.',
+              },
+              409,
+            )
+          }
+          if (existing.doc === null) db.prepare('INSERT INTO shelf_terms VALUES(?,?)').run(id, doc)
+        }
         db.exec('COMMIT')
       } catch (e) {
         db.exec('ROLLBACK')

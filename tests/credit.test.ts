@@ -1,4 +1,12 @@
 import { test } from 'node:test'
+import { commonsLicense } from '../src/suite/credit'
+test('Commons preserves a public deed URL, never query strings or fragments', () => {
+  assert.equal(
+    commonsLicense('http://creativecommons.org/licenses/by/4.0/?language=en#deed'),
+    'https://creativecommons.org/licenses/by/4.0/',
+  )
+  assert.equal(commonsLicense('https://example.org/licenses/by/4.0/'), undefined)
+})
 import assert from 'node:assert/strict'
 import { strFromU8, unzipSync } from 'fflate'
 import { readFile } from 'node:fs/promises'
