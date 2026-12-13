@@ -443,7 +443,14 @@ export function DrumGrid({ s, clip, toolbar }: Props) {
               <div className="pr-pad-row" key={row} data-active={!!mode && row === activeRow}>
                 <button
                   className="pr-pad-voice"
-                  title={'Play ' + drums[row] + ' · ' + keyHint}
+                  title={
+                    'Play ' +
+                    drums[row] +
+                    ' · ' +
+                    (track.pads?.find((p) => p.id === String(row))?.sample?.name ?? 'Synth') +
+                    ' · ' +
+                    keyHint
+                  }
                   onClick={() => {
                     setRow(row)
                     audition(row)

@@ -47,7 +47,7 @@ Start with an arrangement
 Open the project menu next to Forma, then New project. Under Start with,
 choose Candy Circuit for hyperpop or Front Porch for acoustic. STUDIO.md
 has a walkthrough. Examples contains both songs as editable .forma files
-and WAVs. Press B to browse 2,727 sounds or open Assistant to try an edit.
+and WAVs. Seven Rooms compares the seven Fluid drum kits. Press B to browse 2,828 sounds or open Assistant to try an edit.
 
 Try a duet
 ----------
@@ -219,7 +219,7 @@ const assistant = text('ASSISTANT.md')
     '["--prefix", "/absolute/path/to/forma", "run", "--silent", "mcp"]',
     '["/absolute/path/to/Forma Studio/mcp.mjs"]',
   )
-for (const song of ['Candy-Circuit', 'Front-Porch']) {
+for (const song of ['Candy-Circuit', 'Front-Porch', 'Seven-Rooms']) {
   for (const ext of ['wav', 'forma']) {
     const name = song + '.' + ext
     const path = join(root, name)

@@ -1,6 +1,6 @@
 import { points } from './automation'
 import { chordName, songChords, chordEnd } from './chords'
-import { useRef, useEffect, useMemo, type PointerEvent } from 'react'
+import { lazy, Suspense, useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
 import {
   Piano,
   LayoutGrid,
@@ -271,8 +271,14 @@ export function TrackSwitches({ s, t }: { t: Track } & S) {
     </div>
   )
 }
+const QuickStrip = lazy(() => import('./FxRack').then((m) => ({ default: m.QuickStrip })))
 export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
   const Icon = instrumentIcon(t)
+  const [inspecting, inspect] = useState(false)
+  function focus() {
+    if (t.id !== s.track.id) s.choose(t, t.clips[0])
+    else s.targetMix('')
+  }
   return (
     <div
       className="track-head"
@@ -287,7 +293,25 @@ export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
       }}
     >
       <div className="track-no">{String(i + 1).padStart(2, '0')}</div>
-      <Icon className="track-icon" size={20} />
+      <button
+        className="track-icon strip-source"
+        aria-label={'Open instrument for ' + t.name}
+        title={t.kitName || 'Open instrument or audio settings'}
+        onClick={() => {
+          focus()
+          s.openPanel(
+            t.instrument === 'drums'
+              ? 'Pads'
+              : t.instrument === 'audio'
+                ? 'Audio'
+                : t.sampler
+                  ? 'Sampler'
+                  : 'Instrument',
+          )
+        }}
+      >
+        <Icon size={19} />
+      </button>
       <div className="track-content">
         <div className="track-name">
           <strong
@@ -298,6 +322,24 @@ export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
           >
             {t.name}
           </strong>
+          <button
+            className="strip-trigger"
+            data-used={!!t.fx?.length}
+            title="Audio FX · Channel strip"
+            aria-label={'Audio FX for ' + t.name}
+            aria-expanded={inspecting}
+            onClick={() => {
+              focus()
+              inspect(!inspecting)
+            }}
+          >
+            FX{t.fx?.length ? ' ' + t.fx.length : ''}
+          </button>
+          {inspecting && s.track.id === t.id && (
+            <Suspense fallback={null}>
+              <QuickStrip s={s} close={() => inspect(false)} />
+            </Suspense>
+          )}
           <Menu label={t.name + ' options'} button={<Ellipsis size={16} />}>
             <button
               onClick={() => {

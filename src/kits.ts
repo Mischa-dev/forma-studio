@@ -7,8 +7,19 @@ import { blank, makeTrack } from './music'
 import { sourceMap } from './tempoEdits'
 import type { Entry } from './browse'
 
+import {
+  bundledKit,
+  bundledSource,
+  isBundledHit,
+  categories,
+  mappedKit,
+  drumPrograms,
+  matchesPad,
+} from './percussion'
+export { categories }
 export const presets = [
   'Synth kit',
+  ...drumPrograms,
   'Studio 808',
   'House Core',
   'Fugue State',
@@ -23,33 +34,11 @@ export const presets = [
 export const primary = [49, 51, 53, 56, 41, 43, 45, 48, 37, 39, 40, 44, 36, 38, 42, 46]
 export const secondary = kit.filter((n) => !primary.includes(n))
 
-export const categories: Record<number, string> = {
-  36: 'Kick',
-  37: 'Percussion',
-  38: 'Snare',
-  39: 'Clap',
-  40: 'Snare',
-  41: 'Tom',
-  42: 'Hi-hat',
-  43: 'Tom',
-  44: 'Hi-hat',
-  45: 'Tom',
-  46: 'Hi-hat',
-  47: 'Tom',
-  48: 'Tom',
-  49: 'Cymbal',
-  50: 'Tom',
-  51: 'Cymbal',
-  52: 'Cymbal',
-  53: 'Cymbal',
-  55: 'Cymbal',
-  56: 'Percussion',
-  57: 'Cymbal',
-  59: 'Cymbal',
-}
 export function soundList(bank: Sound[], name: string) {
+  const standard = mappedKit(name)
+  if (drumPrograms.includes(name)) return standard
   const used = new Set<string>()
-  return [...primary]
+  const choices = [...primary]
     .sort((a, b) => kit.indexOf(a) - kit.indexOf(b))
     .flatMap((row, i) => {
       let from = name,
@@ -75,31 +64,16 @@ export function soundList(bank: Sound[], name: string) {
         (q) => q.pack === from && q.kind === 'sample' && q.category === category && !used.has(q.id),
       )
       if (!options.length) return []
-      const rx =
-        row === 46
-          ? /open/i
-          : row === 42
-            ? /closed/i
-            : row === 44
-              ? /pedal|tight|closed/i
-              : row === 49
-                ? /crash/i
-                : row === 51
-                  ? /ride/i
-                  : row === 37
-                    ? /rim|stick/i
-                    : row === 56
-                      ? /cow|bell/i
-                      : null
-      const sorted =
-        category === 'Hi-hat' && row !== 46 ? options.filter((s) => !/open/i.test(s.name)) : options
-      if (!sorted.length) return []
-      const sample = (rx && sorted.find((s) => rx.test(s.name))) || sorted[(i * 7 + row) % sorted.length]
+      const creative = ['Found objects', 'Neon glitch', 'World Percussion'].includes(name)
+      const sample =
+        options.find((q) => matchesPad(row, q.name)) ??
+        (creative && categories[row] !== 'Hi-hat' ? options[0] : undefined)
+      if (!sample) return []
       used.add(sample.id)
       return [{ row, sample }]
     })
+  return standard.map((hit) => choices.find((x) => x.row === hit.row) ?? hit)
 }
-
 export function padSource(c: Clip, bpm: number): SampleSource {
   if (!c.audio) throw Error('Choose an audio file or sample.')
   const length = sourceMap(c, bpm).seconds(c.duration)
@@ -114,6 +88,7 @@ export function padSource(c: Clip, bpm: number): SampleSource {
   }
 }
 export async function padSample(source: Sound | File) {
+  if ('url' in source && isBundledHit(source.url)) return bundledSource(source)
   const file = 'url' in source ? await fetchSound(source) : source
   if (file.size > 12 * 1024 * 1024) throw Error('Choose a one-shot up to 12 MB.')
   const data = padSource(await importAudio(file, source.name, 120, 0), 120)
@@ -132,6 +107,7 @@ export async function droppedSample(entry: Entry) {
 export async function buildKit(name: string) {
   if (!presets.some((v) => name === v)) throw Error('Choose a kit.')
   if (name === 'Synth kit') return { pads: undefined, kitName: undefined }
+  if (drumPrograms.includes(name)) return bundledKit(name)
   const list = soundList(await getSounds(), name)
   const pads: DrumPad[] = []
   // Keep offline decoders bounded on small devices.

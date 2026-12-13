@@ -1,3 +1,4 @@
+import { isBundledHit } from './percussion'
 import { orbitSchema } from './orbit/schema'
 import { kit } from './rhythm'
 import { fxSchema } from './fxSchema'
@@ -25,6 +26,7 @@ function uniqueIds(items: { id: string }[]) {
 // Audio in shared projects must be embedded or a bundled loop. Opening a
 // project or joining a room never fetches a URL chosen by a collaborator.
 function audioSource(value: string) {
+  if (isBundledHit(value)) return true
   if (/^\/loops\/[\w-]{1,128}\.wav$/i.test(value)) return true
   const header = /^data:audio\/[a-z0-9.+-]{1,64};base64,/i.exec(value)
   if (!header) return false

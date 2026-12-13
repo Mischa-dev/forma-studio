@@ -118,3 +118,66 @@ test('Playhead and selected items stay visible on dense timelines, explicit page
   )
   assert.ok(!JSON.stringify(pages).includes('Private'))
 })
+
+test('Catalog and insert tools preserve unrelated settings and master order', async () => {
+  const { searchLibrary, fxTypes } = await import('../src/sdk')
+  assert.equal(searchLibrary('effect').total, fxTypes.length)
+  assert.equal(searchLibrary('instrument').total, 128)
+  assert.equal(searchLibrary('kit').total, 7)
+  const p = createMusic(),
+    sel = { trackId: p.tracks[0].id }
+  const result = execute(
+    {
+      actions: [
+        { library: 'instrument', soundId: '25' },
+        { track: 0, effect: 'diode' },
+        { track: 0, effect: 'rotary' },
+        { track: 0, slot: 2, to: 1, wet: 0.4 },
+        { track: 0, slot: 2, bypass: true },
+      ],
+    },
+    p,
+    sel,
+    0,
+    'test',
+  ).project!
+  assert.equal(result.tracks[0].program, 25)
+  assert.equal(result.fx![0].type, 'rotary')
+  assert.equal(result.fx![0].mix, 0.4)
+  assert.equal(result.fx![1].bypass, true)
+  assert.throws(() =>
+    execute({ actions: [{ track: 0, slot: 1, params: { fake: 1 } }] }, result, sel, 0, 'test'),
+  )
+  assert.equal(
+    execute({ actions: [{ track: 0, slot: 1, remove: true }] }, result, sel, 0, 'test').project!.fx![0].id,
+    result.fx![1].id,
+  )
+  assert.equal(result.fx!.length, 2)
+})
+
+test('Bundled kits play from fixed asset references and survive a project roundtrip', async () => {
+  const { searchLibrary, validateProject } = await import('../src/sdk')
+  const { writeProject, readProject } = await import('../src/media')
+  const song = createMusic()
+  const id = searchLibrary('sample', 'Fluid Standard open').items[0].id
+  const p = execute(
+    {
+      actions: [
+        { instrument: 'drums', notes: [[46, 0, 1]] },
+        { kit: 'Fluid Power' },
+        { pad: 46, sampleId: id },
+      ],
+    },
+    song,
+    { trackId: song.tracks[0].id },
+    0,
+    'SDK',
+  ).project!
+  const portable = await writeProject(p).text()
+  assert.ok(portable.length < 32000)
+  const track = readProject(portable).tracks.at(-1)!
+  assert.equal(track.pads?.length, 22)
+  assert.equal(track.pads!.find((x) => x.id === '46')!.sample!.audio, '/sounds/' + id + '.mp3')
+  p.tracks.at(-1)!.pads![0].sample!.audio = '/sounds/unknown.mp3'
+  assert.throws(() => validateProject(p))
+})

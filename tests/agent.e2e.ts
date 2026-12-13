@@ -49,12 +49,18 @@ try {
         assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
           'studio_draft',
           'studio_inspect',
+          'studio_library',
           'studio_offer',
+          'studio_reference',
           'studio_render',
         ])
         const info = await call('inspect', { guide: true })
         await assert.rejects(connectStudio(url, code))
         assert.ok(info.guide)
+        if (kind === 'photo') {
+          const schema = await call('reference', { operation: 'add' })
+          assert.ok(JSON.stringify(schema).includes('contours'))
+        }
         if (kind === 'video') {
           const page = await call('inspect', { page: { firstItem: 2 } })
           assert.equal(page.outline.items[0].number, 2)
@@ -66,7 +72,24 @@ try {
                 { instrument: 'piano', name: 'Test agent', notes: [[65, 0, 1, 0.8]] },
                 { editNotes: [{ number: 1, pitch: 68 }] },
               ]
-            : [{ op: 'add', type: kind === 'board' ? 'note' : 'text', props: { text: 'Agent note' } }]
+            : [
+                {
+                  op: 'add',
+                  type: 'path',
+                  props: {
+                    closed: true,
+                    w: 200,
+                    h: 200,
+                    path: [
+                      { x: 0, y: 200 },
+                      { x: 100, y: 0 },
+                      { x: 200, y: 200 },
+                    ],
+                  },
+                },
+                { op: 'repeat', copies: 2, rotate: 30, dx: 50, fade: 0.7, delay: 0 },
+                { op: 'add', type: kind === 'board' ? 'note' : 'text', props: { text: 'Agent note' } },
+              ]
         let draft = await call('draft', { revision: info.revision, actions })
         if (kind === 'studio') {
           assert.equal(draft.outline.notes[0][0], 68)
@@ -95,6 +118,28 @@ try {
           const paged = await call('inspect', { state: 'draft', page: { firstNote: 2, firstClip: 3 } })
           assert.equal(paged.outline.notes[0][0], 72)
           assert.equal(paged.outline.selectedClip, 3)
+          const hits = await call('library', { kind: 'sample', query: 'Fluid Standard open' })
+          assert.match(hits.items[0].name, /Open hi-hat/i)
+          draft = await call('draft', {
+            state: 'draft',
+            revision: draft.revision,
+            actions: [
+              { instrument: 'drums', notes: [[46, 0, 1]] },
+              { kit: 'Fluid Room' },
+              { pad: 46, sampleId: hits.items[0].id },
+              { pad: 46, settings: { tune: 3, pan: 0.25 } },
+              { chain: 'hyperpop', track: 0 },
+              { effect: 'diode' },
+              { effect: 'rotary' },
+              { slot: 2, to: 1, wet: 0.3 },
+              { slot: 2, bypass: true },
+            ],
+          })
+          assert.equal(draft.outline.pads.find((x: any) => x[0] === 46)[1], hits.items[0].name)
+          assert.equal(draft.outline.pads.find((x: any) => x[0] === 46)[3].tune, 3)
+          assert.ok(draft.outline.masterInserts.length > 1)
+          assert.equal(draft.outline.inserts[0].mix, 0.3)
+          assert.equal(draft.outline.inserts[1].bypass, true)
         }
         const { parts } = await call('render', { state: 'draft', at: 0 })
         if (kind !== 'studio') assert.ok(parts.find((i: any) => i.type === 'image').data.startsWith('/9j'))

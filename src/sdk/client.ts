@@ -7,7 +7,12 @@ type State = 'original' | 'draft'
 export type Outline =
   ReturnType<typeof import('../cloud').summary> | import('../suite/assist/protocol').VisualContext
 type Snapshot = { outline: Outline; revision: string }
-type Response = Snapshot & { media?: Attachment[]; steps?: string[]; offered?: boolean }
+type Response = Snapshot & {
+  library?: ReturnType<typeof import('./library').searchLibrary>
+  media?: Attachment[]
+  steps?: string[]
+  offered?: boolean
+}
 
 export async function connectStudio(origin: string, code: string) {
   const url = new URL('/api/agent', origin)
@@ -49,6 +54,8 @@ export async function connectStudio(origin: string, code: string) {
     return receive(() => socket.send(data))
   }
   return {
+    library: async (kind: import('./library').Kind, query = '', offset = 0) =>
+      (await call({ op: 'library', kind, query, offset })).library!,
     inspect: (state: State = 'original', page?: OutlinePage) => call({ op: 'inspect', state, page }),
     render: (state: State = 'original', at?: number) => call({ op: 'render', state, at }),
     draft: (revision: string, actions: ScoreAction[] | Operation[], state: State = 'original') =>

@@ -198,7 +198,94 @@ export function Share({ w }: WorkProps) {
     </>
   )
 }
+import { copyable, layerPlan } from './layerTransfer'
+import { snapshot } from '../sdk/capture'
+function Comparison({ w, doc }: { w: WorkProps['w']; doc: Doc }) {
+  const [pictures, set] = useState<string[]>([])
+  const [error, warn] = useState('')
+  const d = w.d
+  const [at, seek] = useState(() => w.tools?.time?.() ?? 0)
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(async () => {
+      try {
+        const images = []
+        for (const source of [d, doc]) {
+          if (!active) return
+          images.push((await snapshot(w, source, at)).toDataURL('image/jpeg', 0.86))
+        }
+        if (active) {
+          set(images)
+          warn('')
+        }
+      } catch (e) {
+        if (active) warn(errorText(e))
+      }
+    }, 150)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [d, doc, at, w])
+  return (
+    <>
+      {error ? (
+        <Help>{error}</Help>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {pictures.map((src, i) => (
+            <div key={i}>
+              <img
+                src={src}
+                style={{ width: '100%', height: 112, objectFit: 'contain', background: '#141418' }}
+                alt={i ? 'Saved preview' : 'Current preview'}
+              />
+              {i ? 'Saved' : 'Current'}
+            </div>
+          ))}
+        </div>
+      )}
+      {doc.kind === 'video' && (
+        <input
+          aria-label="Compare at time"
+          type="range"
+          min={0}
+          max={Math.max(0, ...doc.items.map((i) => i.start + i.duration - 1 / doc.fps))}
+          step={1 / doc.fps}
+          value={at}
+          onChange={(e) => seek(+e.target.value)}
+        />
+      )}
+    </>
+  )
+}
 export function Versions({ w }: WorkProps) {
+  const [compare, setComparison] = useState<{ doc: Doc; title: string }>()
+  const [choice, chooseItem] = useState('')
+  const available = compare ? copyable(compare.doc, w.d.kind) : []
+  function recover() {
+    const source = compare?.doc,
+      i = available.find((i) => i.id === choice)
+    if (!i || !source) return
+    try {
+      const plan = layerPlan(w.d, source, [i.id], {
+        mode: 'Original size',
+        position: { x: i.x, y: i.y },
+        at: i.start,
+        seconds: i.duration,
+        group: false,
+        markers: false,
+        masters: true,
+      })
+      w.s.edit(plan.doc, 'Recover ' + i.name)
+      w.s.select(plan.items.map((x) => x.id))
+      w.close()
+      w.tools?.locate?.({ time: plan.at, point: plan.destination })
+      w.s.tell('Recovered a copy · Undo to remove')
+    } catch (e) {
+      warn(errorText(e))
+    }
+  }
   const { s } = w
   const [list, rows] = useState<Version[]>([]),
     [err, warn] = useState(''),
@@ -271,6 +358,49 @@ export function Versions({ w }: WorkProps) {
         </button>
       </form>
       {err && <p role="alert">{err}</p>}
+      {compare && (
+        <>
+          <strong>
+            {compare.title} · {compare.doc.items.length} items
+          </strong>
+          <Comparison key={compare.title} w={w} doc={compare.doc} />
+          <select
+            aria-label="Recover item"
+            style={{ maxWidth: '100%' }}
+            value={choice}
+            onChange={(e) => chooseItem(e.target.value)}
+          >
+            <option value="">Choose a layer, clip or card…</option>
+            {available.map((i, n) => (
+              <option key={i.id} value={i.id}>
+                {n + 1} · {i.name}
+              </option>
+            ))}
+          </select>
+          <div className="s-strip">
+            <button className="s-action" disabled={!choice || pending} onClick={recover}>
+              Recover as copy
+            </button>
+            <button
+              className="s-chip"
+              disabled={pending}
+              onClick={async () => {
+                busy(true)
+                try {
+                  download(await archive(compare.doc, s.files), safeFilename(compare.title) + '.forma.zip')
+                } catch (e) {
+                  warn(errorText(e))
+                } finally {
+                  busy(false)
+                }
+              }}
+            >
+              Download version
+            </button>
+          </div>
+          <Help>Recovery adds an editable copy to the current project. Collaborators see the new item.</Help>
+        </>
+      )}
       {list.map((v) => (
         <div className="s-version" key={v.checkpointId ?? v.seq}>
           <History size={17} />
@@ -280,6 +410,27 @@ export function Versions({ w }: WorkProps) {
               {v.author} · {new Date(v.created).toLocaleString()}
             </small>
           </span>
+          <button
+            className="s-chip"
+            disabled={pending}
+            onClick={async () => {
+              busy(true)
+              warn('')
+              choose(undefined)
+              try {
+                const doc = await readVersion(s.id, v)
+                if (!doc) throw Error('Version unavailable.')
+                chooseItem('')
+                setComparison({ doc, title: v.title })
+              } catch (e) {
+                warn(errorText(e))
+              } finally {
+                busy(false)
+              }
+            }}
+          >
+            Compare
+          </button>
           <button disabled={pending} className="s-chip" onClick={() => (pick === v ? restore(v) : choose(v))}>
             {pick === v ? 'Confirm restore' : 'Restore'}
           </button>

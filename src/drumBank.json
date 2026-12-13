@@ -1,0 +1,772 @@
+{
+  "Fluid Standard": {
+    "36": [
+      "r3-3d9ce4a662c5c76c",
+      "Kick"
+    ],
+    "37": [
+      "r3-2d788171d63795d0",
+      "Side stick"
+    ],
+    "38": [
+      "r3-fa54d9d52fd26e39",
+      "Snare"
+    ],
+    "39": [
+      "r3-7f325c9df1402009",
+      "Clap"
+    ],
+    "40": [
+      "r3-9116d5730cdff064",
+      "Electric snare"
+    ],
+    "41": [
+      "r3-57fe05bbffdddbda",
+      "Low floor tom"
+    ],
+    "42": [
+      "r3-cf54c54d05c5a67e",
+      "Closed hi-hat"
+    ],
+    "43": [
+      "r3-a298e7ac7f6a6096",
+      "High floor tom"
+    ],
+    "44": [
+      "r3-3ad60a1e1ed96320",
+      "Pedal hi-hat"
+    ],
+    "45": [
+      "r3-efe0c5037eceaf32",
+      "Low tom"
+    ],
+    "46": [
+      "r3-40b5c0423da10237",
+      "Open hi-hat"
+    ],
+    "47": [
+      "r3-4a82875e37456d1d",
+      "Low-mid tom"
+    ],
+    "48": [
+      "r3-b3265fb6e3326ce5",
+      "Hi-mid tom"
+    ],
+    "49": [
+      "r3-095bb9693c77c65a",
+      "Crash"
+    ],
+    "50": [
+      "r3-f1bfb856a32729e8",
+      "High tom"
+    ],
+    "51": [
+      "r3-920aaf2ced25bef3",
+      "Ride"
+    ],
+    "52": [
+      "r3-30f76df89393c2c4",
+      "China"
+    ],
+    "53": [
+      "r3-336d6d7392dfbc98",
+      "Ride bell"
+    ],
+    "54": [
+      "r3-8a3be04f2976aa75",
+      "Tambourine"
+    ],
+    "55": [
+      "r3-2a6c6b637a7242fb",
+      "Splash"
+    ],
+    "56": [
+      "r3-6731329f5beb3ca9",
+      "Cowbell"
+    ],
+    "57": [
+      "r3-b562e365681a7170",
+      "Crash 2"
+    ],
+    "58": [
+      "r3-65bf9a2a7aafd337",
+      "Vibraslap"
+    ],
+    "59": [
+      "r3-a5de61795821d991",
+      "Ride 2"
+    ],
+    "60": [
+      "r3-2ed75af1bd9de8a4",
+      "High bongo"
+    ],
+    "61": [
+      "r3-efd39162153ce4b3",
+      "Low bongo"
+    ],
+    "62": [
+      "r3-bfd37f322902c2c6",
+      "Muted high conga"
+    ],
+    "63": [
+      "r3-ecee501d530341e9",
+      "Open high conga"
+    ],
+    "64": [
+      "r3-ef7356113b81c02a",
+      "Low conga"
+    ],
+    "65": [
+      "r3-a8e1885d2383b4f8",
+      "High timbale"
+    ],
+    "66": [
+      "r3-72c2dce9ad756da9",
+      "Low timbale"
+    ],
+    "67": [
+      "r3-5fb3c261db73e62a",
+      "High agogo"
+    ],
+    "68": [
+      "r3-175255abac6d9fa4",
+      "Low agogo"
+    ],
+    "69": [
+      "r3-3f86e8237e3f1e42",
+      "Cabasa"
+    ],
+    "70": [
+      "r3-bc8f7596bc0a729a",
+      "Maracas"
+    ],
+    "71": [
+      "r3-cf45d6a2ea1360f7",
+      "Short whistle"
+    ],
+    "72": [
+      "r3-1ee847ad6d647c11",
+      "Long whistle"
+    ],
+    "73": [
+      "r3-36ae0821c5310e47",
+      "Short guiro"
+    ],
+    "74": [
+      "r3-5b81a9f3688143a1",
+      "Long guiro"
+    ],
+    "75": [
+      "r3-3c7cac525b224adf",
+      "Claves"
+    ],
+    "76": [
+      "r3-ebff0536e1077efa",
+      "High woodblock"
+    ],
+    "77": [
+      "r3-4a86a71dc83140f6",
+      "Low woodblock"
+    ],
+    "78": [
+      "r3-6023fc4c7088dfeb",
+      "Mute cuica"
+    ],
+    "79": [
+      "r3-996d7928fe59165a",
+      "Open cuica"
+    ],
+    "80": [
+      "r3-e9d6faca52336c03",
+      "Mute triangle"
+    ],
+    "81": [
+      "r3-35d4940185588ffa",
+      "Open triangle"
+    ]
+  },
+  "Fluid Room": {
+    "36": [
+      "r3-3d81c2b5ce484878",
+      "Kick"
+    ],
+    "37": [
+      "r3-2d788171d63795d0",
+      "Side stick"
+    ],
+    "38": [
+      "r3-fa54d9d52fd26e39",
+      "Snare"
+    ],
+    "39": [
+      "r3-7f325c9df1402009",
+      "Clap"
+    ],
+    "40": [
+      "r3-9116d5730cdff064",
+      "Electric snare"
+    ],
+    "41": [
+      "r3-57fe05bbffdddbda",
+      "Low floor tom"
+    ],
+    "42": [
+      "r3-cf54c54d05c5a67e",
+      "Closed hi-hat"
+    ],
+    "43": [
+      "r3-a298e7ac7f6a6096",
+      "High floor tom"
+    ],
+    "44": [
+      "r3-3ad60a1e1ed96320",
+      "Pedal hi-hat"
+    ],
+    "45": [
+      "r3-efe0c5037eceaf32",
+      "Low tom"
+    ],
+    "46": [
+      "r3-40b5c0423da10237",
+      "Open hi-hat"
+    ],
+    "47": [
+      "r3-4a82875e37456d1d",
+      "Low-mid tom"
+    ],
+    "48": [
+      "r3-b3265fb6e3326ce5",
+      "Hi-mid tom"
+    ],
+    "49": [
+      "r3-53c927c5399f6004",
+      "Crash"
+    ],
+    "50": [
+      "r3-f1bfb856a32729e8",
+      "High tom"
+    ],
+    "51": [
+      "r3-ee0ca5e43231fb98",
+      "Ride"
+    ],
+    "52": [
+      "r3-c5e57a54bfcf76c7",
+      "China"
+    ],
+    "53": [
+      "r3-87aba3903a9e5f65",
+      "Ride bell"
+    ],
+    "54": [
+      "r3-8a3be04f2976aa75",
+      "Tambourine"
+    ],
+    "55": [
+      "r3-09a3081f66925bd7",
+      "Splash"
+    ],
+    "56": [
+      "r3-6731329f5beb3ca9",
+      "Cowbell"
+    ],
+    "57": [
+      "r3-d2b576df2c1cf51d",
+      "Crash 2"
+    ],
+    "58": [
+      "r3-65bf9a2a7aafd337",
+      "Vibraslap"
+    ],
+    "59": [
+      "r3-7da5a45ab8a8d5bf",
+      "Ride 2"
+    ]
+  },
+  "Fluid Power": {
+    "36": [
+      "r3-8025db40acb256be",
+      "Kick"
+    ],
+    "37": [
+      "r3-2d788171d63795d0",
+      "Side stick"
+    ],
+    "38": [
+      "r3-2e0b7012efee2d68",
+      "Snare"
+    ],
+    "39": [
+      "r3-7f325c9df1402009",
+      "Clap"
+    ],
+    "40": [
+      "r3-92f015b63c1c8599",
+      "Electric snare"
+    ],
+    "41": [
+      "r3-5961b2e4c04cfc1a",
+      "Low floor tom"
+    ],
+    "42": [
+      "r3-941b2e8ab4dcafbb",
+      "Closed hi-hat"
+    ],
+    "43": [
+      "r3-3c2885b98cc74e3f",
+      "High floor tom"
+    ],
+    "44": [
+      "r3-e75e76adcc70c162",
+      "Pedal hi-hat"
+    ],
+    "45": [
+      "r3-18f6d78ed389e57d",
+      "Low tom"
+    ],
+    "46": [
+      "r3-3d2601982adf07d6",
+      "Open hi-hat"
+    ],
+    "47": [
+      "r3-61f5b34deb32c7cd",
+      "Low-mid tom"
+    ],
+    "48": [
+      "r3-2a4358ac79d22b4f",
+      "Hi-mid tom"
+    ],
+    "49": [
+      "r3-53c927c5399f6004",
+      "Crash"
+    ],
+    "50": [
+      "r3-a07e43e3fafe662d",
+      "High tom"
+    ],
+    "51": [
+      "r3-ee0ca5e43231fb98",
+      "Ride"
+    ],
+    "52": [
+      "r3-c5e57a54bfcf76c7",
+      "China"
+    ],
+    "53": [
+      "r3-87aba3903a9e5f65",
+      "Ride bell"
+    ],
+    "54": [
+      "r3-8a3be04f2976aa75",
+      "Tambourine"
+    ],
+    "55": [
+      "r3-09a3081f66925bd7",
+      "Splash"
+    ],
+    "56": [
+      "r3-6731329f5beb3ca9",
+      "Cowbell"
+    ],
+    "57": [
+      "r3-d2b576df2c1cf51d",
+      "Crash 2"
+    ],
+    "58": [
+      "r3-65bf9a2a7aafd337",
+      "Vibraslap"
+    ],
+    "59": [
+      "r3-7da5a45ab8a8d5bf",
+      "Ride 2"
+    ]
+  },
+  "Fluid Electronic": {
+    "36": [
+      "r3-1894fa0151d7f76d",
+      "Kick"
+    ],
+    "37": [
+      "r3-2d788171d63795d0",
+      "Side stick"
+    ],
+    "38": [
+      "r3-ac606e78d1c3347b",
+      "Snare"
+    ],
+    "39": [
+      "r3-7f325c9df1402009",
+      "Clap"
+    ],
+    "40": [
+      "r3-7ed7d9fe92233cfe",
+      "Electric snare"
+    ],
+    "41": [
+      "r3-bc43ccd3f10d19a6",
+      "Low floor tom"
+    ],
+    "42": [
+      "r3-941b2e8ab4dcafbb",
+      "Closed hi-hat"
+    ],
+    "43": [
+      "r3-7fb219c1aa55d3da",
+      "High floor tom"
+    ],
+    "44": [
+      "r3-e75e76adcc70c162",
+      "Pedal hi-hat"
+    ],
+    "45": [
+      "r3-332955085daa48e2",
+      "Low tom"
+    ],
+    "46": [
+      "r3-3d2601982adf07d6",
+      "Open hi-hat"
+    ],
+    "47": [
+      "r3-4d958fecd8589457",
+      "Low-mid tom"
+    ],
+    "48": [
+      "r3-18949e1203d0dd99",
+      "Hi-mid tom"
+    ],
+    "49": [
+      "r3-53c927c5399f6004",
+      "Crash"
+    ],
+    "50": [
+      "r3-eca88db404a2a5c4",
+      "High tom"
+    ],
+    "51": [
+      "r3-ee0ca5e43231fb98",
+      "Ride"
+    ],
+    "52": [
+      "r3-c5e57a54bfcf76c7",
+      "China"
+    ],
+    "53": [
+      "r3-87aba3903a9e5f65",
+      "Ride bell"
+    ],
+    "54": [
+      "r3-8a3be04f2976aa75",
+      "Tambourine"
+    ],
+    "55": [
+      "r3-09a3081f66925bd7",
+      "Splash"
+    ],
+    "56": [
+      "r3-6731329f5beb3ca9",
+      "Cowbell"
+    ],
+    "57": [
+      "r3-d2b576df2c1cf51d",
+      "Crash 2"
+    ],
+    "58": [
+      "r3-65bf9a2a7aafd337",
+      "Vibraslap"
+    ],
+    "59": [
+      "r3-7da5a45ab8a8d5bf",
+      "Ride 2"
+    ]
+  },
+  "Fluid TR-808": {
+    "36": [
+      "r3-bc5767d30c222721",
+      "Kick"
+    ],
+    "37": [
+      "r3-927116e50e2abdbf",
+      "Side stick"
+    ],
+    "38": [
+      "r3-12265aae1101f95c",
+      "Snare"
+    ],
+    "39": [
+      "r3-58709c571fc2ae4f",
+      "Clap"
+    ],
+    "40": [
+      "r3-f3331f0a08393cb6",
+      "Electric snare"
+    ],
+    "41": [
+      "r3-29b6ad5bfe840520",
+      "Low floor tom"
+    ],
+    "42": [
+      "r3-05d1312aad87c3d9",
+      "Closed hi-hat"
+    ],
+    "43": [
+      "r3-2b2c3830ceb1f2e9",
+      "High floor tom"
+    ],
+    "44": [
+      "r3-ab93c30e7a94b151",
+      "Pedal hi-hat"
+    ],
+    "45": [
+      "r3-38853a3fb4b968b1",
+      "Low tom"
+    ],
+    "46": [
+      "r3-4bae1271a39b8773",
+      "Open hi-hat"
+    ],
+    "47": [
+      "r3-d139ce71feeddb19",
+      "Low-mid tom"
+    ],
+    "48": [
+      "r3-f41aff94a67b5d2f",
+      "Hi-mid tom"
+    ],
+    "49": [
+      "r3-94d769c8279f718f",
+      "Crash"
+    ],
+    "50": [
+      "r3-adb18003b527dc26",
+      "High tom"
+    ],
+    "51": [
+      "r3-b3af53e52a61c5ff",
+      "Ride"
+    ],
+    "52": [
+      "r3-592afaf6e5221f2a",
+      "China"
+    ],
+    "53": [
+      "r3-87aba3903a9e5f65",
+      "Ride bell"
+    ],
+    "54": [
+      "r3-8a3be04f2976aa75",
+      "Tambourine"
+    ],
+    "55": [
+      "r3-09a3081f66925bd7",
+      "Splash"
+    ],
+    "56": [
+      "r3-b7e9b38b43f75e00",
+      "Cowbell"
+    ],
+    "57": [
+      "r3-8170f16387157bb5",
+      "Crash 2"
+    ],
+    "59": [
+      "r3-d46fc9d46e200357",
+      "Ride 2"
+    ]
+  },
+  "Fluid Jazz": {
+    "36": [
+      "r3-898bde137d2bcdb2",
+      "Kick"
+    ],
+    "37": [
+      "r3-2d788171d63795d0",
+      "Side stick"
+    ],
+    "38": [
+      "r3-9c81312c51af68b7",
+      "Snare"
+    ],
+    "39": [
+      "r3-7f325c9df1402009",
+      "Clap"
+    ],
+    "40": [
+      "r3-b65e143238e01d91",
+      "Electric snare"
+    ],
+    "41": [
+      "r3-57fe05bbffdddbda",
+      "Low floor tom"
+    ],
+    "42": [
+      "r3-941b2e8ab4dcafbb",
+      "Closed hi-hat"
+    ],
+    "43": [
+      "r3-a298e7ac7f6a6096",
+      "High floor tom"
+    ],
+    "44": [
+      "r3-e75e76adcc70c162",
+      "Pedal hi-hat"
+    ],
+    "45": [
+      "r3-efe0c5037eceaf32",
+      "Low tom"
+    ],
+    "46": [
+      "r3-3d2601982adf07d6",
+      "Open hi-hat"
+    ],
+    "47": [
+      "r3-4a82875e37456d1d",
+      "Low-mid tom"
+    ],
+    "48": [
+      "r3-b3265fb6e3326ce5",
+      "Hi-mid tom"
+    ],
+    "49": [
+      "r3-53c927c5399f6004",
+      "Crash"
+    ],
+    "50": [
+      "r3-f1bfb856a32729e8",
+      "High tom"
+    ],
+    "51": [
+      "r3-ee0ca5e43231fb98",
+      "Ride"
+    ],
+    "52": [
+      "r3-c5e57a54bfcf76c7",
+      "China"
+    ],
+    "53": [
+      "r3-87aba3903a9e5f65",
+      "Ride bell"
+    ],
+    "54": [
+      "r3-8a3be04f2976aa75",
+      "Tambourine"
+    ],
+    "55": [
+      "r3-09a3081f66925bd7",
+      "Splash"
+    ],
+    "56": [
+      "r3-6731329f5beb3ca9",
+      "Cowbell"
+    ],
+    "57": [
+      "r3-d2b576df2c1cf51d",
+      "Crash 2"
+    ],
+    "58": [
+      "r3-65bf9a2a7aafd337",
+      "Vibraslap"
+    ],
+    "59": [
+      "r3-7da5a45ab8a8d5bf",
+      "Ride 2"
+    ]
+  },
+  "Fluid Brush": {
+    "36": [
+      "r3-898bde137d2bcdb2",
+      "Kick"
+    ],
+    "37": [
+      "r3-2d788171d63795d0",
+      "Side stick"
+    ],
+    "38": [
+      "r3-db722628f74b4931",
+      "Snare"
+    ],
+    "39": [
+      "r3-22e705edc9465076",
+      "Clap"
+    ],
+    "40": [
+      "r3-11b5e4f2da2deac2",
+      "Electric snare"
+    ],
+    "41": [
+      "r3-57fe05bbffdddbda",
+      "Low floor tom"
+    ],
+    "42": [
+      "r3-cf54c54d05c5a67e",
+      "Closed hi-hat"
+    ],
+    "43": [
+      "r3-a298e7ac7f6a6096",
+      "High floor tom"
+    ],
+    "44": [
+      "r3-3ad60a1e1ed96320",
+      "Pedal hi-hat"
+    ],
+    "45": [
+      "r3-efe0c5037eceaf32",
+      "Low tom"
+    ],
+    "46": [
+      "r3-40b5c0423da10237",
+      "Open hi-hat"
+    ],
+    "47": [
+      "r3-4a82875e37456d1d",
+      "Low-mid tom"
+    ],
+    "48": [
+      "r3-b3265fb6e3326ce5",
+      "Hi-mid tom"
+    ],
+    "49": [
+      "r3-53c927c5399f6004",
+      "Crash"
+    ],
+    "50": [
+      "r3-f1bfb856a32729e8",
+      "High tom"
+    ],
+    "51": [
+      "r3-ee0ca5e43231fb98",
+      "Ride"
+    ],
+    "52": [
+      "r3-c5e57a54bfcf76c7",
+      "China"
+    ],
+    "53": [
+      "r3-87aba3903a9e5f65",
+      "Ride bell"
+    ],
+    "54": [
+      "r3-8a3be04f2976aa75",
+      "Tambourine"
+    ],
+    "55": [
+      "r3-09a3081f66925bd7",
+      "Splash"
+    ],
+    "56": [
+      "r3-6731329f5beb3ca9",
+      "Cowbell"
+    ],
+    "57": [
+      "r3-d2b576df2c1cf51d",
+      "Crash 2"
+    ],
+    "58": [
+      "r3-65bf9a2a7aafd337",
+      "Vibraslap"
+    ],
+    "59": [
+      "r3-7da5a45ab8a8d5bf",
+      "Ride 2"
+    ]
+  }
+}

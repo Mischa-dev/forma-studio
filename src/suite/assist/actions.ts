@@ -25,6 +25,7 @@ import {
   replaceItems,
   sized,
   copyItems,
+  repeatItems,
 } from '../geometry'
 import { type Target, type Operation, type Props, type Plan, visualPlan } from './protocol'
 import { looks } from '../grade'
@@ -51,6 +52,7 @@ const videoOps = new Set(['ease', 'split', 'trim', 'speed', 'marker', 'sequence'
 const titles: Record<Add['type'], string> = {
   text: 'Title',
   shape: 'Shape',
+  path: 'Vector',
   note: 'Note',
   tasks: 'Checklist',
   frame: 'Shot',
@@ -83,6 +85,12 @@ export function newItem(d: Doc, op: Add, at: number, offset: number) {
       color: '#faf8f1',
       align: 'center',
     })
+  if (type === 'path') {
+    if (!p.contours?.length && (!p.path || p.path.length < 2))
+      throw Error('Supply at least two points or a cubic contour.')
+    const closed = p.contours?.some((c) => c.closed) ?? !!p.closed
+    Object.assign(layer, { closed, fill: closed, outline: closed ? 0 : 4 })
+  }
   if (type === 'shape') Object.assign(layer, { w: w * 0.34, h: h * 0.34, color: '#a392ff', shape: 'box' })
   if (type === 'adjust') Object.assign(layer, { w, h })
   if (type === 'motion') {
@@ -546,6 +554,13 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
           },
           'Arrange in ' + cols + ' columns',
         )
+        break
+      }
+      case 'repeat': {
+        const copies = repeatItems(d, rows, a)
+        d = { ...d, items: [...d.items, ...copies] }
+        select(copies)
+        steps.push('Repeat ' + label + ' × ' + a.copies)
         break
       }
       case 'duplicate': {

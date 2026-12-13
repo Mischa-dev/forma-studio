@@ -60,3 +60,11 @@ New projects are private by default. A shared folder grants editing access to ev
 Hosted visual documents support 12 MiB of project data, separate from attached media. Individual uploads can be up to 2 GiB. A portable archive supports up to 512 MiB of source media. Available memory, storage quotas, decoder support and image dimensions also limit practical working sizes. For large projects, keep original media and make server backups. Use the desktop layout for dense timelines, precise masks and large renders.
 
 Automatic captions use optional Whisper weights. Choose a download only if you want it. The browser can fetch weights from Hugging Face or use verified files mirrored on the studio server. Inference runs in the browser. It can be slow on lower-powered devices, and singing or overlapping voices may need manual correction.
+
+## Sharing assets and recovering a revision
+
+From **Media shelf → Discover**, preview a sound or search Wikimedia Commons. Check the destination before adding a file. On a hosted studio, choose the private shelf or an existing folder before opening Discover. A shared folder makes added assets visible to its members. The local shelf stays on that device. Save credits for downloaded material.
+
+In Photo, Video or Boards, select an object and open **Transform → Step and repeat**. Set spacing in pixels. Leave Columns at zero to keep moving in a line. For Video, Delay is in seconds. Try a 0.1 second delay and 75% opacity for an echo on a title. Each copy remains editable. Undo removes the batch.
+
+Choose **Version history → Compare** to preview a saved revision beside the current composition. Select one item and **Recover as copy** to bring it into the current project. The copy is an ordinary edit and appears for collaborators. In Music, use **Project versions → Recover part** to copy a track or region instead.

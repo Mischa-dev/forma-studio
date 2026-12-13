@@ -28,7 +28,7 @@ def bind(name, result, *args):
     return f
 
 
-def synth(source):
+def synth(source, bank_number=0):
     settings = bind('new_fluid_settings', P)()
     for option in (b'synth.chorus.active', b'synth.reverb.active', b'synth.lock-memory'):
         bind('fluid_settings_setint', I, P, S, I)(settings, option, 0)
@@ -47,7 +47,7 @@ def synth(source):
         ptr = out.ctypes.data
         stop(engine, 0)
         write(engine, 256, ptr, 0, 2, ptr, 1, 2)
-        assert select(engine, 0, bank, 0, program) == 0
+        assert select(engine, 0, bank, bank_number, program) == 0
         on(engine, 0, key, velocity)
         write(engine, frames, ptr, 0, 2, ptr, 1, 2)
         return out[:frames]

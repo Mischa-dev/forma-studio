@@ -1,3 +1,4 @@
+import { bundledKit } from './percussion'
 import { loops, loopTrack } from './packs'
 import { makeFx, makeFxPreset } from './fx'
 import { blank, makeTrack } from './music'
@@ -48,6 +49,23 @@ export function startSong(pack: string, name = ''): Project {
       clips.push({ ...trimmed, start })
     })
     const result: Track = { ...track, name: title, volume, pan, clips, program }
+    if (result.instrument === 'drums')
+      Object.assign(
+        result,
+        bundledKit(
+          acoustic
+            ? 'Fluid Brush'
+            : guitar
+              ? 'Fluid Power'
+              : pop
+                ? 'Fluid TR-808'
+                : loFi
+                  ? 'Fluid Jazz'
+                  : calm
+                    ? 'Fluid Room'
+                    : 'Fluid Standard',
+        ),
+      )
     if (program !== undefined)
       Object.assign(result, {
         sustain: 1,

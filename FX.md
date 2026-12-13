@@ -1,6 +1,8 @@
 # Forma effects
 
-Select a track and open **Effects**. Start playback and try **Hyperpop lead** on a synth, **Vocal polish** on a mic take or **Acoustic room** on a guitar. Start with your speakers or headphones turned down. Some effects increase level considerably.
+Click **FX** beside a track name on the left. The channel strip has transport, mute, solo and level controls. Search by name, family or description. Choose a device to append it, or press **Replace** to swap just the selected slot. Choose **Chains** from the family menu to append a preset while keeping earlier inserts. Toggle its power button to bypass it. Use **Save A**, tweak the knobs, then **Swap A/B** to compare the two settings until you close the strip. Choose **Rack** for spectrum, automation and chain presets. The 58 devices run in the browser. Desktop AU and VST plug-ins require a native host.
+
+For the full rack, select a track and open **Effects**. Start playback and try **Hyperpop lead** on a synth, **Vocal polish** on a mic take or **Acoustic room** on a guitar. Start with your speakers or headphones turned down. Some effects increase level considerably.
 
 ## Building a chain
 
@@ -26,12 +28,12 @@ The X and Y menus can target any two different knobs in the chain, even on separ
 
 | Group | Devices | Where to start |
 | --- | --- | --- |
-| Tone | Parametric EQ, Dual filter, Tilt EQ, Exciter, Bass enhancer, Notch | Try Notch to remove a narrow ring or Tilt EQ to balance a whole recording. |
-| Dynamics | Compressor, Limiter, Noise gate, De-esser, Parallel crush, Transient shaper | Try Parallel crush for drum density or a de-esser for bright consonants. |
-| Drive | Overdrive, Octave fuzz, Bitcrusher, Wavefolder, Tape | Bitcrusher reduces amplitude precision. Wavefolder bends peaks into new harmonics. |
-| Motion | Stereo chorus, Flanger, Phaser, Tremolo, Vibrato, Auto pan, Stereo width | Chorus adds detuned voices. Stereo width adjusts mid and side balance with optional right-channel delay. |
-| Space | Tempo delay, Ping pong, Slapback, Hall reverb, Plate reverb, Reverse reverb, Shimmer | Hall uses a diffuse feedback network. Plate has a quicker onset. Shimmer sends an octave-up signal through a hall. |
-| Creative | Ring mod, Pitch shifter, Resonator, Telephone, Robot, Wobble, Beat repeat | Blend a pitched harmony, excite a tuned delay, or synchronize a filter sweep to the beat. |
+| Tone | Parametric EQ, Dual filter, Tilt EQ, Exciter, Bass enhancer, Notch, Rumble filter, Air shelf, Loudness contour | Try Notch to remove a narrow ring or Tilt EQ to balance a whole recording. |
+| Dynamics | Compressor, Limiter, Noise gate, De-esser, Parallel crush, Transient shaper, Beat pump | Try Parallel crush for drum density or a de-esser for bright consonants. |
+| Drive | Overdrive, Octave fuzz, Bitcrusher, Wavefolder, Tape, Hard clip, Diode drive, Valve preamp, Full rectifier, Sine warp, Crossover grit, Mid boost pedal, Open back amp | Bitcrusher reduces amplitude precision. Wavefolder bends peaks into new harmonics. |
+| Motion | Stereo chorus, Flanger, Phaser, Tremolo, Vibrato, Auto pan, Stereo width, Envelope wah, Rotary horn, Square chop | Chorus adds detuned voices. Stereo width adjusts mid and side balance with optional right-channel delay. |
+| Space | Tempo delay, Ping pong, Slapback, Hall reverb, Plate reverb, Reverse reverb, Shimmer, Ducking echo, Stereo taps, Micro double | Hall uses a diffuse feedback network. Plate has a quicker onset. Shimmer sends an octave-up signal through a hall. |
+| Creative | Ring mod, Pitch shifter, Resonator, Telephone, Robot, Wobble, Beat repeat, Vowel resonator, Pocket radio | Blend a pitched harmony, excite a tuned delay, or synchronize a filter sweep to the beat. |
 
 ## Routing and export
 

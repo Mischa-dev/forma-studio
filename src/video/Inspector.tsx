@@ -750,7 +750,7 @@ export default function Details({ desk }: DeskProps) {
                       <Sound desk={desk} i={i} />
                     ) : (
                       <>
-                        <Transform {...item} doc={d} video />
+                        <Transform {...item} doc={d} align={desk.w} video />
                         <Group title="Compositing">
                           <Compositing {...item} />
                         </Group>

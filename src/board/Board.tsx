@@ -1173,7 +1173,7 @@ export default function Board({ w }: WorkProps) {
                           </div>
                         </Group>
                         <ShotLog {...values} />
-                        <Transform {...values} doc={d} />
+                        <Transform {...values} doc={d} align={w} />
                       </>
                     )}
                   </>
@@ -1295,7 +1295,7 @@ export default function Board({ w }: WorkProps) {
                   ) : (
                     <>
                       {(i.type === 'shape' || i.type === 'path') && <ShapeTools {...values} />}
-                      <Transform {...values} doc={d} initial={i.type === 'image'} />
+                      <Transform {...values} doc={d} align={w} initial={i.type === 'image'} />
                       <Appearance {...values} initial={false} />
                       {i.type === 'image' && <Grading w={w} {...values} />}
                     </>

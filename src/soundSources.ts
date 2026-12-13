@@ -1,3 +1,4 @@
+import { percussion } from './percussion'
 export interface Sound {
   id: string
   name: string
@@ -18,10 +19,18 @@ interface Page {
   more: boolean
 }
 
+let bundled: Promise<Sound[]> | undefined
 export async function getSounds(): Promise<Sound[]> {
+  bundled ??= loadSounds().catch((err) => {
+    bundled = undefined
+    throw err
+  })
+  return [...(await bundled)]
+}
+async function loadSounds(): Promise<Sound[]> {
   const res = await fetch('/sounds/catalog.json')
   if (!res.ok) throw new Error('Could not open the bundled sounds.')
-  return res.json()
+  return [...(await res.json()), ...percussion]
 }
 
 export async function onlineEnabled(): Promise<boolean> {

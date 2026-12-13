@@ -103,19 +103,22 @@ export default function Assistant({ s }: S) {
     setBusy(true)
     listen('')
     try {
-      const { execute } = await import('./cloud')
+      const { perform, suggestions } = await import('./sdk/perform')
       const media = [await excerpt(draft.project, draft.at)]
       if (s.current.current !== draft.original) return
       const plan = await request('compose', {
         model,
         media,
-        song: summary(draft.project, draft.selection, draft.at),
+        song: {
+          ...summary(draft.project, draft.selection, draft.at),
+          library: await suggestions(draft.intent),
+        },
         prompt: (
           'Listen to this already edited draft. Suggest only further refinements, or return empty actions if satisfied. Original request: ' +
           draft.intent
         ).slice(0, 2000),
       })
-      const r = execute(plan, draft.project, draft.selection, draft.at, model)
+      const r = await perform(plan, draft.project, draft.selection, draft.at, model)
       propose({
         ...draft,
         project: r.project ?? draft.project,
@@ -267,20 +270,20 @@ export default function Assistant({ s }: S) {
       const beat = s.beat()
       const result = await (async () => {
         if (!model) return ask(prompt, s.project, selection, beat)
-        const { execute } = await import('./cloud')
+        const { perform, suggestions } = await import('./sdk/perform')
         const media = choice.audio ? [await excerpt(s.project, beat)] : undefined
         if (s.current.current !== s.project) throw Error('Song changed. Try again.')
         const plan = await request('compose', {
           model,
           prompt,
           media,
-          song: summary(s.project, selection, beat),
+          song: { ...summary(s.project, selection, beat), library: await suggestions(prompt) },
           history: entries
             .filter((e) => e.source === model)
             .slice(-4)
             .map((e) => [e.prompt, e.answer.slice(0, 600)]),
         })
-        const reply = execute(plan, s.project, selection, beat, model)
+        const reply = await perform(plan, s.project, selection, beat, model)
         if (media) reply.message = 'Sent · ' + media[0].label + ' — ' + reply.message
         return reply
       })()
@@ -525,8 +528,8 @@ export default function Assistant({ s }: S) {
           outline={(v, page, at) => summary(v.project, v.selection, at ?? v.beat, page)}
           render={async (v, _, at) => [await excerpt(v.project, at ?? v.beat)]}
           draft={async (v, actions) => {
-            const { execute } = await import('./cloud')
-            const result = execute({ actions, answer: '' }, v.project, v.selection, v.beat, 'Agent')
+            const { perform } = await import('./sdk/perform')
+            const result = await perform({ actions, answer: '' }, v.project, v.selection, v.beat, 'Agent')
             return { ...v, project: result.project ?? v.project, selection: result.selection ?? v.selection }
           }}
           offer={(v, answer) => propose({ original: s.project, ...v, at: v.beat, answer })}

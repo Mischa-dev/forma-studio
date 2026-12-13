@@ -121,6 +121,14 @@ export function Pair<T>(props: Recipe<T>) {
         if (!props.current()) throw Error('Project changed. Pair again.')
         let { value, revision } = state
         let media: Attachment[] | undefined
+        if (msg.op === 'library') {
+          const { searchLibrary } = await import('./library')
+          const bank = msg.kind === 'sample' ? await (await import('../soundSources')).getSounds() : undefined
+          const library = searchLibrary(msg.kind, msg.query, msg.offset, bank)
+          if (!props.current() || ref.current !== ws) throw Error('Project changed. Pair again.')
+          ws.send(JSON.stringify({ library, revision }))
+          return
+        }
         if (msg.op === 'render') {
           if (!choice.audio && !choice.image) throw Error('Media was not authorized.')
           if (msg.at !== undefined && (!Number.isFinite(msg.at) || msg.at < 0 || msg.at > 86400))

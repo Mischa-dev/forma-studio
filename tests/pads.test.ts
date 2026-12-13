@@ -67,7 +67,16 @@ test('each built-in sample kit uses available licensed content with distinct hat
   const bank = JSON.parse(readFileSync('public/sounds/catalog.json', 'utf8'))
   for (const name of presets.slice(1)) {
     const list = soundList(bank, name)
-    assert.ok(list.length >= 5, name)
+    assert.equal(list.length, 22, name)
+    const hats = [42, 44, 46].map((n) => list.find((x) => x.row === n)!.sample)
+    assert.equal(new Set(hats.map((x) => x.id)).size, 3, name)
+    assert.match(hats[1].name, /pedal/i)
+    assert.match(hats[2].name, /open/i)
+    if (name.startsWith('Fluid ')) {
+      for (const hit of list) assert.equal(hit.sample.license, 'MIT')
+      assert.match(list.find((x) => x.row === 53)!.sample.name, /Ride bell/)
+      assert.match(list.find((x) => x.row === 43)!.sample.name, /High floor tom/)
+    }
     for (const { row, sample } of list) {
       assert.ok(sample.credit && sample.license && existsSync('public' + sample.url), sample.name)
       if (row === 42) assert.ok(!/open/i.test(sample.name), name)

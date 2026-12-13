@@ -19,11 +19,11 @@ import { useButtonPanel } from './suite/useButtonPanel'
 export type S = { s: Studio }
 export const instruments: Record<Instrument, [string, LucideIcon, string]> = {
   lead: ['Synth Lead', KeyboardMusic, 'Bright, wide electronic melodies'],
-  piano: ['Electric Piano', Piano, 'Warm keys and chord progressions'],
-  drums: ['Drum Kit', Drum, 'Kick, snare, hats and percussion'],
+  piano: ['Electric Piano', Piano, 'FluidR3 · sampled electric keys'],
+  drums: ['Drum Kit', Drum, 'Fluid Standard · 22 sampled pads'],
   bass: ['Sub Bass', Waves, 'Deep bass lines and 808s'],
   pad: ['Atmospheric Pad', Layers, 'Slow, layered synth textures'],
-  guitar: ['Acoustic Guitar', Guitar, 'Plucked strings and fingerpicking'],
+  guitar: ['Acoustic Guitar', Guitar, 'FluidR3 · steel strings'],
   pluck: ['Pluck', AudioLines, 'Short, percussive synth tones'],
   audio: ['Audio', Mic, 'Record a mic or import audio'],
 }

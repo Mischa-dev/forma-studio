@@ -33,8 +33,8 @@ import {
   Plus,
   Minus,
 } from 'lucide-react'
-import { type Doc, type Grade, type Item, clamp, fonts, blends } from './model'
-import { sized, sharedBox, withFrameContents, transformSet, replaceItems } from './geometry'
+import { type Doc, type Grade, type Item, docSchema, clamp, fonts, blends } from './model'
+import { repeatItems, sized, sharedBox, withFrameContents, transformSet, replaceItems } from './geometry'
 import { LookActions, Balance, LUTControls } from './ColorTools'
 import { looks } from './grade'
 import { type WorkProps } from './workbench'
@@ -42,6 +42,81 @@ import { Color, IconButton, Group, Help, Num, Reset, Select, Slider, trackPointe
 
 export type Update = (patch: Partial<Item>, label?: string, key?: string) => void
 export type InspectorProps = { i: Item; set: Update }
+function Pattern({ w }: { w: WorkProps['w'] }) {
+  const video = w.d.kind === 'video',
+    board = w.d.kind === 'board'
+  const [copies, count] = useState(board ? 5 : 3),
+    [dx, x] = useState(video ? 0 : board ? 300 : 42),
+    [dy, y] = useState(board ? 240 : 0)
+  const [columns, cols] = useState(board ? 3 : 0),
+    [rotate, angle] = useState(0),
+    [scale, size] = useState(100),
+    [fade, opacity] = useState(100)
+  const [delay, offset] = useState<number>()
+  const sequential = w.movable.length
+    ? Math.max(...w.movable.map((i) => i.start + i.duration)) - Math.min(...w.movable.map((i) => i.start))
+    : 0
+  function apply() {
+    try {
+      const items = repeatItems(w.d, w.movable, {
+        copies,
+        dx,
+        dy,
+        columns,
+        rotate,
+        scale: scale / 100,
+        fade: fade / 100,
+        delay,
+      })
+      if (!docSchema.safeParse({ ...w.d, items: [...w.d.items, ...items] }).success)
+        throw Error('Choose a smaller spacing or fewer copies.')
+      w.add(items, 'Step and repeat')
+    } catch (e) {
+      w.s.tell((e as Error).message)
+    }
+  }
+  return (
+    <Group title="Step and repeat" initial={false}>
+      <div className="s-grid2">
+        <Num compact label="Copies" value={copies} set={(v) => count(Math.round(v))} min={1} max={32} />
+        <Num compact label="Columns" value={columns} set={(v) => cols(Math.round(v))} min={0} max={33} />
+        <Num compact label="Step X" unit="px" value={dx} set={x} />
+        <Num compact label="Step Y" unit="px" value={dy} set={y} />
+        <Num compact label="Rotate by" unit="°" value={rotate} set={angle} min={-360} max={360} />
+        <Num compact label="Scale by" unit="%" value={scale} set={size} min={10} max={300} />
+        <Num
+          compact
+          label="Retain opacity"
+          caption="Opacity"
+          unit="%"
+          value={fade}
+          set={opacity}
+          min={0}
+          max={100}
+        />
+        {video && (
+          <Num
+            compact
+            label="Delay"
+            unit="s"
+            value={delay ?? sequential}
+            step={1 / w.d.fps}
+            min={0}
+            max={86400}
+            set={offset}
+          />
+        )}
+      </div>
+      <Help>
+        Set columns to 0 for a straight line. Each step builds on the previous one.
+        {video ? ' Shorten delay to overlap clips.' : ''}
+      </Help>
+      <button className="s-action" disabled={!w.enabled} onClick={apply}>
+        Create {copies * w.movable.length} copies
+      </button>
+    </Group>
+  )
+}
 export function Arrange({ w }: { w: WorkProps['w'] }) {
   const tools = [
     ['left', 'Align left', AlignStartVertical],
@@ -55,18 +130,21 @@ export function Arrange({ w }: { w: WorkProps['w'] }) {
   ] as const
   const n = w.movable.length
   return (
-    <div className="s-strip distribute">
-      {tools.map(([how, name, Icon]) => (
-        <IconButton
-          key={how}
-          label={name}
-          icon={Icon}
-          disabled={!n || (how.includes('space') && n < 3)}
-          run={() => w.align(how)}
-          size={14}
-        />
-      ))}
-    </div>
+    <>
+      <div className="s-strip distribute">
+        {tools.map(([how, name, Icon]) => (
+          <IconButton
+            key={how}
+            label={name}
+            icon={Icon}
+            disabled={!n || (how.includes('space') && n < 3)}
+            run={() => w.align(how)}
+            size={14}
+          />
+        ))}
+      </div>
+      <Pattern w={w} />
+    </>
   )
 }
 export function Transform({

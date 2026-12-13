@@ -143,6 +143,106 @@ export const fxCatalog = {
     length: ms('Length', 8, 180, 55),
     sustain: db('Body', 0, -12, 8),
   }),
+  clipper: unit('Hard clip', 'Drive', 'Square off peaks with a sharp clipping knee.', 0.52, {
+    drive,
+    tone,
+    level: db('Output', -6, -30, 6),
+  }),
+  diode: unit('Diode drive', 'Drive', 'Asymmetric silicon clipping with even harmonics.', 0.52, {
+    drive,
+    tone,
+    level: db('Output', -6, -30, 6),
+  }),
+  valve: unit('Valve preamp', 'Drive', 'Low-gain asymmetric soft saturation.', 0.52, {
+    drive,
+    tone,
+    level: db('Output', -6, -30, 6),
+  }),
+  rectify: unit('Full rectifier', 'Drive', 'Double the fundamental with full-wave rectification.', 0.52, {
+    drive,
+    tone,
+    level: db('Output', -6, -30, 6),
+  }),
+  sineDrive: unit('Sine warp', 'Drive', 'Wrap peaks into a hollow digital snarl.', 0.52, {
+    drive,
+    tone,
+    level: db('Output', -6, -30, 6),
+  }),
+  crossover: unit(
+    'Crossover grit',
+    'Drive',
+    'Carve a dead zone around zero for broken-speaker breakup.',
+    0.52,
+    { drive, tone, level: db('Output', -6, -30, 6) },
+  ),
+  scream: unit('Mid boost pedal', 'Drive', 'Tighten lows and focus lead lines before clipping.', 0.52, {
+    drive,
+    tone,
+    level: db('Output', -6, -30, 6),
+  }),
+  cabinet: unit('Open back amp', 'Drive', 'Push a resonant speaker with gentle cone breakup.', 0.52, {
+    drive,
+    tone,
+    level: db('Output', -6, -30, 6),
+  }),
+  autoWah: unit('Envelope wah', 'Motion', 'Sweep a resonant band with the attack of each note.', 0.67, {
+    freq: hz('Base', 90, 2000, 330),
+    depth,
+    resonance,
+  }),
+  rotary: unit('Rotary horn', 'Motion', 'Orbit a moving horn above a fixed bass rotor.', 0.73, {
+    rate: hz('Speed', 0.3, 9, 4.7),
+    depth,
+    freq: hz('Crossover', 250, 2200, 770),
+  }),
+  chopper: unit('Square chop', 'Motion', 'Slice sustained notes into pulses without changing pitch.', 0.8, {
+    rate: hz('Rate', 0.25, 30, 6),
+    depth,
+  }),
+  formant: unit(
+    'Vowel resonator',
+    'Creative',
+    'Shift two vocal resonances together for talking keys.',
+    0.61,
+    { freq: hz('Mouth', 180, 950, 580), second: hz('Throat', 900, 3500, 1550), q },
+  ),
+  pump: unit('Beat pump', 'Dynamics', 'Dip and recover on each synced division.', 1, {
+    division: divisions,
+    depth,
+  }),
+  duckEcho: unit('Ducking echo', 'Space', 'Pull echoes down under the dry performance.', 0.37, {
+    division: divisions,
+    depth,
+    feedback,
+    tone,
+  }),
+  multiTap: unit('Stereo taps', 'Space', 'Fan out three syncopated taps across the stereo field.', 0.34, {
+    division: divisions,
+    depth,
+    tone,
+  }),
+  double: unit('Micro double', 'Space', 'Separate a short copy from the center with a moving delay.', 0.45, {
+    time: ms('Delay', 9, 52, 21),
+    rate,
+    depth,
+  }),
+  lofiBox: unit('Pocket radio', 'Creative', 'Compress a narrow mid band into a small speaker.', 0.84, {
+    freq: hz('Center', 350, 4000, 1350),
+    q,
+    drive,
+  }),
+  subCut: unit('Rumble filter', 'Tone', 'Two high-pass stages remove deep rumble at 24 dB per octave.', 1, {
+    freq: hz('Cutoff', 20, 450, 72),
+  }),
+  airBand: unit('Air shelf', 'Tone', 'Lift high detail above a selectable corner.', 1, {
+    freq: hz('Air', 3500, 16000, 8100),
+    gain: db('Lift', 5, -12, 15),
+  }),
+  contour: unit('Loudness contour', 'Tone', 'Shape bass and treble independently around the mids.', 1, {
+    low: db('Body', 3),
+    high: db('Brilliance', 3),
+    level,
+  }),
   overdrive: unit('Overdrive', 'Drive', 'Add rounded tube-like compression and warmth.', 0.65, {
     drive,
     tone,
@@ -432,6 +532,10 @@ export function fxTail(fx: Fx[] = [], bpm = 120) {
   for (const { type, bypass, mix, params: p } of fx) {
     if (bypass || !mix) continue
     switch (type) {
+      case 'multiTap':
+        tail += (3 * beatLengths[p.division] * 60) / bpm
+        break
+      case 'duckEcho':
       case 'delay':
       case 'pingpong': {
         const repeats = p.feedback ? Math.max(1, Math.ceil(Math.log(0.002) / Math.log(p.feedback / 100))) : 1
@@ -449,6 +553,8 @@ export function fxTail(fx: Fx[] = [], bpm = 120) {
       case 'slapback':
         tail += (p.time + p.offset) / 1000
         break
+      case 'double':
+      case 'rotary':
       case 'pitch':
       case 'chorus':
       case 'flanger':

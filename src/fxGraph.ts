@@ -418,6 +418,173 @@ function graph(
         effect = src.connect(vca)
         break
       }
+      case 'clipper':
+      case 'diode':
+      case 'valve':
+      case 'rectify':
+      case 'sineDrive':
+      case 'crossover':
+      case 'scream':
+      case 'cabinet': {
+        const curves: Record<string, (x: number) => number> = {
+          clipper: (x) => Math.max(-0.55, Math.min(0.55, x)),
+          diode: (x) => (x < 0 ? 0.35 * Math.tanh(4 * x) : 0.72 * Math.tanh(2 * x)),
+          valve: (x) => Math.tanh(x * 1.3 + 0.24) - Math.tanh(0.24),
+          rectify: (x) => Math.abs(x) * 1.22,
+          sineDrive: (x) => Math.sin(x * 5.4) * 0.55,
+          crossover: (x) => Math.sign(x) * Math.max(0, Math.abs(x) - 0.09),
+          scream: (x) => 0.47 * Math.tanh(x * 5),
+          cabinet: (x) => 0.72 * Math.atan(2 * x),
+        }
+        let input: AudioNode = src.connect(
+          filter('highpass', type === 'scream' ? 470 : type === 'cabinet' ? 92 : 28),
+        )
+        if (type === 'scream') input = input.connect(filter('peaking', 960, 0.84, 8))
+        let output: AudioNode = input
+          .connect(drive())
+          .connect(shape(curves[type], true))
+          .connect(filter('highpass', 26))
+        if (type === 'cabinet')
+          output = output.connect(filter('peaking', 135, 2, 5)).connect(filter('lowpass', 3700, 1))
+        effect = output.connect(tone()).connect(outputLevel())
+        break
+      }
+      case 'autoWah': {
+        const f = filter(
+          'bandpass',
+          () => p.freq,
+          () => Math.pow(10, p.resonance / 20),
+        )
+        envelope(src, 18)
+          .connect(amp(() => depth() * 9000))
+          .connect(f.detune)
+        effect = src.connect(f).connect(amp(1.7))
+        break
+      }
+      case 'rotary': {
+        const bus = amp(),
+          rotor = own(ctx.createStereoPanner()),
+          wobble = delay(0.006, 0.03),
+          lfo = osc(rate)
+        lfo.connect(amp(depth)).connect(rotor.pan)
+        lfo.connect(amp(() => depth() * 0.0012)).connect(wobble.delayTime)
+        src.connect(filter('lowpass', () => p.freq)).connect(bus)
+        src
+          .connect(filter('highpass', () => p.freq))
+          .connect(wobble)
+          .connect(rotor)
+          .connect(bus)
+        effect = bus
+        break
+      }
+      case 'chopper': {
+        const gate = amp(() => 1 - 0.5 * depth())
+        osc(rate, 'square')
+          .connect(filter('lowpass', 200))
+          .connect(amp(() => depth() * 0.5))
+          .connect(gate.gain)
+        effect = src.connect(gate)
+        break
+      }
+      case 'formant': {
+        const bus = amp(1.18)
+        src
+          .connect(
+            filter(
+              'bandpass',
+              () => p.freq,
+              () => p.q,
+            ),
+          )
+          .connect(bus)
+        src
+          .connect(
+            filter(
+              'bandpass',
+              () => p.second,
+              () => p.q * 1.4,
+            ),
+          )
+          .connect(amp(0.75))
+          .connect(bus)
+        effect = bus
+        break
+      }
+      case 'pump': {
+        const vca = amp()
+        rhythmic((t) => -Math.pow(1 - t, 3))
+          .connect(amp(depth))
+          .connect(vca.gain)
+        effect = src.connect(vca)
+        break
+      }
+      case 'duckEcho': {
+        const echo = makeEcho(),
+          vca = amp()
+        const bus = src.connect(echo).connect(tone())
+        bus.connect(amp(feedback)).connect(echo)
+        envelope(src, 6)
+          .connect(amp(5))
+          .connect(shape((x) => -Math.max(0, x)))
+          .connect(amp(depth))
+          .connect(vca.gain)
+        effect = bus.connect(vca)
+        break
+      }
+      case 'multiTap': {
+        const bus = amp()
+        for (const [i, pos] of [-1, 0.12, 1].entries()) {
+          const pan = own(ctx.createStereoPanner())
+          bind(pan.pan, () => pos * depth())
+          src
+            .connect(makeEcho(i + 1))
+            .connect(amp(0.7 ** (i + 1)))
+            .connect(pan)
+            .connect(bus)
+        }
+        effect = bus.connect(tone())
+        break
+      }
+      case 'double': {
+        const copy = delay(() => p.time / 1000, 0.08)
+        osc(rate)
+          .connect(amp(() => depth() * 0.003))
+          .connect(copy.delayTime)
+        effect = src.connect(copy)
+        break
+      }
+      case 'lofiBox':
+        effect = src
+          .connect(
+            filter(
+              'bandpass',
+              () => p.freq,
+              () => p.q,
+            ),
+          )
+          .connect(drive())
+          .connect(shape((x) => 0.46 * Math.tanh(x * 3), true))
+          .connect(filter('lowpass', 4200))
+        break
+      case 'subCut':
+        effect = src.connect(filter('highpass', () => p.freq)).connect(filter('highpass', () => p.freq))
+        break
+      case 'airBand':
+        effect = src.connect(
+          filter(
+            'highshelf',
+            () => p.freq,
+            0,
+            () => p.gain,
+          ),
+        )
+        break
+      case 'contour':
+        effect = src
+          .connect(filter('lowshelf', 165, 0, () => p.low))
+          .connect(filter('highshelf', 4700, 0, () => p.high))
+          .connect(outputLevel())
+        break
       case 'overdrive':
         effect = src
           .connect(filter('highpass', 65))

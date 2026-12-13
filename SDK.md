@@ -33,13 +33,15 @@ For other compatible endpoints, list the **exact displayed names** separated by 
 | --- | --- |
 | FORMA_URL | The same HTTPS origin as the browser, or http://127.0.0.1:3000 locally |
 | FORMA_PAIR | The single-use code from the editor |
-| FORMA_READ_ONLY | Optional. Set to 1 to expose only inspect and render via MCP |
+| FORMA_READ_ONLY | Optional. Set to 1 to expose read-only tools via MCP |
 
 Pairing uses /api/agent on the same server process. It ends on offer, disconnect, closing the panel or after 15 minutes. Restart the client with a fresh code for another session. Keep the code out of chat. Anyone who redeems it can read that snapshot and request repeated previews anywhere in the timeline within your chosen media permissions. The client may forward these to its own model. Check how it handles tool results. Some clients ignore image or audio blocks. The older direct room and file tools are separate and unavailable in paired mode.
 
 | Tool | Usage |
 | --- | --- |
 | studio_inspect | Start with `{"guide":true}` for selection, outline, revision and supported operations. |
+| studio_library | Search by kind and query. Returns IDs and effect parameters or MIDI pad maps. Page with offset in steps of 24. |
+| studio_reference | Omit operation for a list. Pass `score` for the music schema or a visual operation like `add` for allowed fields and values. |
 | studio_draft | Pass revision and 1–24 actions. Defaults to original. To refine, specify `"state":"draft"` with the latest draft revision. Starting from original replaces the previous proposal. |
 | studio_render | Choose original or draft. Optional at is quarter-note beats from zero for Music or seconds for Video. Returns labeled JPEG or WAV content when permitted. |
 | studio_offer | Pass the draft revision and a short answer explaining the changes. This hands control back to the editor. |
@@ -116,3 +118,21 @@ console.log(reopened.doc.items.length, reopened.files.size)
 ```
 
 For video, assign each item a lane ID from doc.lanes and a start and duration. The archive includes source media. Share it only with people who should have the original assets.
+
+## Finding assets and editing a chain
+
+With an active pairing, call `await api.library('sample', 'Fluid Standard open')` to get exact sample IDs. Other kinds are kit, instrument, preset, loop (MIDI), effect and chain. A kit result includes its pad map. Use the program ID as a string for an instrument. Pass the current revision to draft these edits on a selected drum track.
+
+```js
+const { items } = await api.library('sample', 'Fluid Standard open')
+const state = await api.inspect()
+const draft = await api.draft(state.revision, [
+  { kit: 'Fluid Room' },
+  { pad: 46, sampleId: items[0].id },
+  { effect: 'diode', wet: 0.2 },
+])
+```
+
+Inspect the draft's inserts before moving one with `{slot:2,to:1}`, bypassing it with `{slot:1,bypass:true}`, or changing parameters with `{slot:1,wet:0.3,params:{}}`. Track zero means master. Use `{chain:'hyperpop'}` to append an entire chain, or `{pad:46,settings:{tune:2,decay:0.8}}` to edit an individual drum in place. Change sounds via `{library:'instrument',soundId:'25'}` or add an editable loop with `{library:'loop',soundId:loop.id,bar:5}`. The synchronous SDK includes searchLibrary, drumPrograms, bundledKit, mappedKit, makeFx, makeFxPreset and the instrument and effect catalogs. Offline sample lookup and assignment in execute use the bundled FluidR3 map. Paired calls can resolve the rest of the host's one-shots in the browser.
+
+For visual projects, add a vector with `{op:'add',type:'path',props:{w:100,h:100,closed:true,path:[{x:0,y:100},{x:50,y:0},{x:100,y:100}]}}`. Points are relative to the layer's top-left corner. Use contours with absolute in and out handles for editable cubic curves. The same operation supports gradient fills and strokes. Use `{op:'repeat',copies:5,columns:3,dx:120,dy:120}` for a two-row grid including the original. For a video trail try `{op:'repeat',copies:4,delay:0.08,dx:14,fade:0.65}`. An omitted video delay places copies sequentially. Each new item has its own identity. Group and connector references inside a copied selection are remapped together.

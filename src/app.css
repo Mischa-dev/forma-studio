@@ -1797,3 +1797,12 @@ input[type='range']:hover::-webkit-slider-thumb {
   margin: 6px 0;
   line-height: 1.4;
 }
+
+.strip-source,.strip-trigger{background:none;display:inline-flex;align-items:center;justify-content:center;border:none;padding:0;cursor:pointer}
+.track-name strong{flex:1;min-width:0}
+.track-name .strip-trigger{flex:none;min-width:25px;height:20px;padding:0 4px;background:#101114;color:#c4c6cd;font:600 10px var(--mono);border-radius:4px;border:1px solid #ffffff18;letter-spacing:-.3px}
+.strip-source:hover{color:white}
+.track-name .strip-trigger:is(:hover,[data-used=true],[aria-expanded=true]){color:var(--color);border-color:currentColor}
+.recover-track {display:grid; gap:8px;min-width:0;overflow:auto;background:#15161a;padding:12px;border-radius:9px}
+.recover-track select{min-width:0;max-width:100%;color:inherit;background:#282a2f;padding:7px}
+.recover-track small{line-height:1.45;color:var(--muted)}

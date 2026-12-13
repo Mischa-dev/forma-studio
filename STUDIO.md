@@ -1,4 +1,4 @@
-# Making a song in Forma 2
+# Making a song in Forma
 
 **Open the project menu beside Forma → New project → Start with**. Choose a blank song or one of 37 editable arrangements. The demo is **Neon Drift**. Choose **Open demo** to get it back. Download a copy of important work before changing projects.
 
@@ -12,12 +12,18 @@ Use **Share → Start session** on your own host. Keep the link private. Each br
 
 ## Find a part
 
-The offline browser contains **2,727 sounds**. It includes 2,007 individual samples, 52 recorded loops, 444 MIDI loops, 128 sampled instruments and 96 instrument presets. The recording zones inside an instrument count as one instrument here.
+The offline browser contains **2,828 sounds**. It includes 2,108 individual samples, 52 recorded loops, 444 MIDI loops, 128 sampled instruments and 96 instrument presets. The recording zones inside an instrument count as one instrument here.
 
 - **B** opens or closes Sounds. Type a few words such as `nylon guitar`, `808 kick` or `hyperpop bass`. Click **View all** above the artwork to browse the MIDI packs. The filter button narrows results by collection, family, key or tempo within 5 BPM. Hearts save favorites on this device.
 - Click a triangle to listen. Click the title to see the source and insertion options. The **+** button adds a track at the current bar. Drag the row onto a free part of a compatible lane for precise placement. An incompatible or occupied destination gets a separate track.
 - **Sync** adapts MIDI phrases to the project key and meter. It stretches audio with known tempo and shifts pitched sounds to the project root when tagged. It cannot change individual chord tones inside recorded audio.
 - **Files** adds personal audio to this browser visit. Only inserted material travels with the project. An optional online search uses CC0 previews through the host. See [audio collections, terms and setup](SOUNDS.md), [MIDI packs](PACKS.md) and [sampled instruments](INSTRUMENTS.md).
+
+## Compare a take or a sound
+
+Use the instrument icon in the track header to open the instrument, pads, sampler or audio editor. Click **FX** to audition [insert effects](FX.md) from the same header.
+
+Save an arrangement with **Project menu → Project versions**. Later, use **Recover part**, choose a track or a single region and click **Copy as muted track**. The copy keeps its original beat. Unmute or solo to listen. Undo removes the copy. Music snapshots are local to this browser.
 
 ## Make an instrument from a clip
 

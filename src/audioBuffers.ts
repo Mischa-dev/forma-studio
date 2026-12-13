@@ -1,3 +1,4 @@
+import { isBundledHit } from './percussion'
 import { keyOf } from './repair/model'
 import { repaired } from './repair/cache'
 import type { Clip, Project } from './model'
@@ -13,7 +14,7 @@ const cache = new Map<string, Variants>()
 export type AudioPool = Map<string, Map<string, Prepared>>
 
 export function sourceBuffer(ctx: BaseAudioContext, url: string) {
-  if (!/^data:audio\//i.test(url) && !/^\/loops\/[\w-]+\.wav$/i.test(url))
+  if (!isBundledHit(url) && !/^data:audio\//i.test(url) && !/^\/loops\/[\w-]+\.wav$/i.test(url))
     throw new Error('Unsupported audio source')
   let pending = base.get(url)
   if (!pending) {

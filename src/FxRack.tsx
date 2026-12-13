@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  Play,
+  Pause,
   ArrowDown,
   ArrowUp,
   ChevronRight,
@@ -21,7 +23,7 @@ import {
   Shrink,
 } from 'lucide-react'
 import { Btn, css, type S } from './ui'
-import { drag } from './utils'
+import { drag, vol } from './utils'
 import { clamp, uid } from './model'
 import {
   fxCategories,
@@ -174,6 +176,9 @@ function sketch(type: FxType, p: Record<string, number>, x: number) {
   if (shape === 'Tone') {
     const f = 30 * 640 ** x
     const peak = (hz: number, q = 1) => Math.exp(-Math.pow(Math.log2(f / hz) * q, 2))
+    if (type === 'airBand') return 0.5 - p.gain / 44 / (1 + (p.freq / f) ** 3)
+    if (type === 'subCut') return 0.17 + 0.68 / (1 + (f / p.freq) ** 4)
+    if (type === 'contour') return 0.5 - (p.low / (1 + (f / 165) ** 3) + p.high / (1 + (4700 / f) ** 3)) / 50
     if (type === 'tilt') return 0.5 - (p.tilt / 36) * Math.tanh(Math.log(f / p.pivot))
     if (type === 'filter') return 0.8 - (0.59 * (1 / (1 + (p.low / f) ** 4))) / (1 + (f / p.high) ** 4)
     if (type === 'notch') return 0.22 + 0.7 * peak(p.freq, p.q * 0.8)
@@ -183,6 +188,9 @@ function sketch(type: FxType, p: Record<string, number>, x: number) {
   }
   if (shape === 'Drive') {
     const t = Math.sin(tau * x)
+    if (type === 'rectify') return 0.7 - 0.5 * Math.abs(t)
+    if (type === 'sineDrive') return 0.5 - 0.38 * Math.sin(5.4 * clamp(t * 10 ** (p.drive / 20), -1, 1))
+    if (type === 'clipper') return 0.5 - clamp(t * 10 ** (p.drive / 20), -0.39, 0.39)
     if (type === 'bitcrusher') {
       const k = 2 ** (p.bits - 1)
       return 0.5 - (Math.round(t * k * 0.36) / k) * 1.15
@@ -194,6 +202,7 @@ function sketch(type: FxType, p: Record<string, number>, x: number) {
   }
   if (shape === 'Dynamics') {
     const bend = clamp(1 + (p.threshold ?? -21) / 60, 0.1, 0.9)
+    if (type === 'pump') return 0.1 + 0.8 * (p.depth / 100) * (1 - ((x * 3) % 1)) ** 3
     if (type === 'gate') return x < bend ? 0.9 : 0.9 - 0.8 * x
     if (type === 'deesser')
       return 0.34 + 0.004 * p.amount * Math.exp(-Math.pow(Math.log2((30 * 640 ** x) / p.freq), 2))
@@ -483,6 +492,9 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
   const list = (master ? s.project.fx : bus ? bus.fx : s.track.fx) || []
   const fx = list.find((f) => f.id === selected) || list[0]
   const index = list.indexOf(fx)
+  useEffect(() => {
+    if (s.insertEditor.track === owner) select(s.insertEditor.id)
+  }, [s.insertEditor, owner])
   const active = fx && fxCatalog[fx.type]
   const allOff = !!fx && list.every((f) => f.bypass)
   const previous = useRef(new Set<string>())
@@ -819,5 +831,306 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
           document.body,
         )}
     </div>
+  )
+}
+
+export function QuickStrip({ s, close }: S & { close: () => void }) {
+  const t = s.track,
+    list = t.fx || []
+  const [id, select] = useState(list[0]?.id ?? '')
+  const fx = list.find((f) => f.id === id)
+  const [q, search] = useState('')
+  const [category, filter] = useState('')
+  const [swap, replace] = useState(false)
+  const [alternate, store] = useState<Fx>()
+  const panel = useRef<HTMLDialogElement>(null)
+  const results = fxTypes.filter((k) => {
+    const d = fxCatalog[k]
+    return (
+      (!category || category === d.category) &&
+      q
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .every((w) =>
+          [d.name, d.category, d.description, k, d.category === 'Drive' ? 'distortion saturation' : '']
+            .join(' ')
+            .toLowerCase()
+            .includes(w),
+        )
+    )
+  })
+  useEffect(() => {
+    const el = panel.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  function change(fn: (items: Fx[]) => Fx[], group?: string) {
+    const live = s.current.current.tracks.find((x) => x.id === t.id)
+    if (live) s.modTrack(live, { fx: fn(live.fx || []) }, group)
+  }
+  const chains =
+    category === 'Chains'
+      ? fxPresets.filter((p) =>
+          [p.name, p.description, p.id].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
+        )
+      : []
+  function appendChain(p: (typeof fxPresets)[number]) {
+    if (p.chain.length + list.length > 16) return
+    const units = makeFxPreset(p.id)
+    change((items) => [...items, ...units])
+    search('')
+    filter('')
+    select(units[0].id)
+    replace(false)
+  }
+  function add(type: FxType) {
+    const next = makeFx(type)
+    search('')
+    if (swap && fx) change((a) => a.map((x) => (x.id === id ? next : x)))
+    else if (list.length < 16) change((a) => [...a, next])
+    else return
+    replace(false)
+    select(next.id)
+  }
+  function move(index: number, by: number) {
+    change((items) => {
+      const a = [...items]
+      const [src] = a.splice(index, 1)
+      a.splice(index + by, 0, src)
+      return a
+    })
+  }
+  function go(p: 'EQ' | 'Effects' | 'Mixer' | 'Pads' | 'Instrument' | 'Audio' | 'Sampler') {
+    if (fx) s.focusInsert({ track: t.id, id })
+    close()
+    s.openPanel(p)
+  }
+  return createPortal(
+    <dialog
+      className="channel-inspector"
+      aria-label={'Channel strip for ' + t.name}
+      ref={panel}
+      onCancel={close}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (e.target === panel.current) close()
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          close()
+        }
+      }}
+    >
+      <div className="ci-main" style={css({ '--ci': t.color })}>
+        <header>
+          <i />
+          <strong title={t.name}>{t.name}</strong>
+          <span className="grow" />
+          <Btn label="Close channel strip" icon={X} onClick={close} />
+        </header>
+        <div className="ci-links">
+          <button
+            onClick={() =>
+              go(
+                t.instrument === 'drums'
+                  ? 'Pads'
+                  : t.instrument === 'audio'
+                    ? 'Audio'
+                    : t.sampler
+                      ? 'Sampler'
+                      : 'Instrument',
+              )
+            }
+          >
+            {t.kitName || t.sampler?.name || (t.instrument === 'audio' ? 'Audio' : 'Instrument')}
+          </button>
+          <button onClick={() => go('EQ')}>EQ</button>
+          <button onClick={() => go('Mixer')}>Mixer</button>
+          <button onClick={() => go('Effects')}>Rack</button>
+        </div>
+        <div className="ci-mix">
+          <Btn
+            label={s.playing ? 'Pause mix' : 'Play mix'}
+            icon={s.playing ? Pause : Play}
+            onClick={s.togglePlay}
+            active={s.playing}
+          />
+          <Btn label="Mute channel" active={t.mute} onClick={() => s.modTrack(t, { mute: !t.mute })}>
+            M
+          </Btn>
+          <Btn label="Solo channel" active={t.solo} onClick={() => s.modTrack(t, { solo: !t.solo })}>
+            S
+          </Btn>
+          <input
+            type="range"
+            aria-label="Channel level"
+            min={0}
+            max={1}
+            step={0.01}
+            value={t.volume}
+            style={css({ '--value': t.volume * 100 + '%' })}
+            onChange={(e) => s.modTrack(t, { volume: +e.target.value }, t.id + 'volume')}
+            onDoubleClick={() => s.modTrack(t, { volume: 0.76 })}
+          />
+          <output>{vol(t.volume)}</output>
+        </div>
+        <section className="ci-stack">
+          <div className="ci-chain">
+            {list.map((unit, i) => (
+              <div
+                key={unit.id}
+                className="ci-slot"
+                style={css({ '--fx': color(unit.type) })}
+                data-current={id === unit.id}
+                data-off={unit.bypass}
+              >
+                <Btn
+                  icon={Power}
+                  size={14}
+                  label={'Bypass slot ' + (i + 1)}
+                  active={!unit.bypass}
+                  onClick={() =>
+                    change((a) => a.map((x) => (x.id === unit.id ? { ...x, bypass: !x.bypass } : x)))
+                  }
+                />
+                <button
+                  onClick={() => {
+                    select(unit.id)
+                    replace(false)
+                  }}
+                >
+                  {i + 1}. {fxCatalog[unit.type].name}
+                </button>
+                <Btn
+                  icon={ArrowUp}
+                  size={14}
+                  disabled={!i}
+                  label={'Move up slot ' + (i + 1)}
+                  onClick={() => move(i, -1)}
+                />
+                <Btn
+                  icon={ArrowDown}
+                  size={14}
+                  disabled={i === list.length - 1}
+                  label={'Move down slot ' + (i + 1)}
+                  onClick={() => move(i, 1)}
+                />
+                <Btn
+                  icon={Trash2}
+                  size={14}
+                  label={'Remove slot ' + (i + 1)}
+                  onClick={() => {
+                    change((a) => a.filter((x) => x.id !== unit.id))
+                    replace(false)
+                  }}
+                />
+              </div>
+            ))}
+            <button
+              className="ci-add"
+              disabled={list.length >= 16}
+              onClick={() => {
+                replace(false)
+                select('')
+                panel.current?.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+              }}
+            >
+              ＋ Audio FX · {list.length}/16
+            </button>
+          </div>
+          {fx && (
+            <div className="ci-plugin" style={css({ '--fx': color(fx.type) })}>
+              <header>
+                {fxCatalog[fx.type].name}
+                <div className="grow" />
+                <button
+                  title="Store the current settings, then switch back and forth"
+                  onClick={() => {
+                    if (alternate?.id === id)
+                      change((a) => a.map((x) => (x.id === id ? { ...alternate, bypass: x.bypass } : x)))
+                    store(fx)
+                  }}
+                >
+                  {alternate?.id === id ? 'Swap A/B' : 'Save A'}
+                </button>
+                <button
+                  aria-pressed={swap}
+                  onClick={() => {
+                    replace(!swap)
+                    if (category === 'Chains') filter('')
+                  }}
+                >
+                  Replace
+                </button>
+              </header>
+              <p>{fxCatalog[fx.type].description}</p>
+              <div className="fx-knobs">
+                {controls(fx).map((c) => (
+                  <Knob key={c.id} c={c} edit={(fn, n, g) => change((a) => fn(a, n), g)} />
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+        <div className="ci-query">
+          <input
+            autoFocus
+            type="search"
+            placeholder={swap && fx ? 'Choose replacement…' : 'Search plug-ins…'}
+            aria-label="Search plug-ins"
+            value={q}
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && chains.length) appendChain(chains[0])
+              else if (e.key === 'Enter' && results.length) add(results[0])
+            }}
+          />
+          <select
+            value={category}
+            aria-label="Plug-in family"
+            onChange={(e) => {
+              filter(e.target.value)
+              if (e.target.value === 'Chains') replace(false)
+            }}
+          >
+            <option value="">All families</option>
+            <option value="Chains">Chains</option>
+            {fxCategories.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </div>
+        {swap && fx && <p>Replacing {fxCatalog[fx.type].name} in place</p>}
+        <section className="ci-list" key={category + q}>
+          {results.map((k) => (
+            <button
+              key={k}
+              title={fxCatalog[k].description}
+              disabled={list.length >= 16 && !(swap && fx)}
+              style={css({ '--fx': color(k) })}
+              onClick={() => add(k)}
+            >
+              <i />
+              {fxCatalog[k].name}
+            </button>
+          ))}
+          {chains.map((p) => (
+            <button
+              key={p.id}
+              title={p.description}
+              disabled={p.chain.length + list.length > 16}
+              onClick={() => appendChain(p)}
+            >
+              + {p.name} · {p.chain.length}
+            </button>
+          ))}
+          {!results.length && !chains.length && <p>No matches in this family.</p>}
+        </section>
+      </div>
+    </dialog>,
+    document.body,
   )
 }

@@ -8,7 +8,7 @@ Open **Sounds** and press the play button beside a result to listen. Drag the na
 
 ## What works offline
 
-The audio catalog in `public/sounds` contains **2,059 files** across 23 packs and 19 categories. It includes 2,007 one-shots and 52 audio loops. All are served from the studio host. Browsing and previewing the bundled library work without internet access or an account. The separate instrument bank is covered in [INSTRUMENTS.md](INSTRUMENTS.md).
+The CC0 catalog in `public/sounds` contains **2,059 files** across 23 packs and 19 categories. It includes 2,007 one-shots and 52 audio loops. All are served from the studio host. Browsing and previewing the bundled library work without internet access or an account. The separate instrument bank is covered in [INSTRUMENTS.md](INSTRUMENTS.md).
 
 | Collection | Sounds | Try |
 | --- | ---: | --- |
@@ -22,6 +22,12 @@ The audio catalog in `public/sounds` contains **2,059 files** across 23 packs an
 The source collections dedicate these recordings under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/), which allows copying, modifying and redistributing them, including in commercial music. Rights in trademarks, likenesses and other third-party material may still apply. Other studio libraries and files you import have their own terms.
 
 In the packaged studio, read `Licenses/sounds/CREDITS.txt` and `Licenses/sounds/CC0-1.0.txt`. In a source build these are in `public/sounds`. The studio also serves [sample credits](/sounds/CREDITS.txt) and the [CC0 text](/sounds/CC0-1.0.txt). The source and contributor for each file are in `sounds/catalog.json` alongside the audio. Forma uses compressed MP3 and Ogg Vorbis copies, with some gain adjustments and short fades. Treat notes and tempos as musical starting points. The Source link can help you locate the full recording.
+
+## More sources
+
+The 101 [FluidR3 drum samples](INSTRUMENTS.md) carry the MIT license. Find them with a search like `Fluid Standard open`. Keep the accompanying instrument license with redistributed samples.
+
+The **Media shelf → Discover** browser is available across the suite. Audition sounds, search by pack and add files to your device or the selected account folder. **Commons** uses an external Wikimedia search only when you submit it. It imports an image preview, generally up to 1280 pixels wide. **Source** opens the original. Save the credit file, check the source terms and include any required attribution and change notices with your work. CC BY-SA adaptations may require the same license. Freesound appears when configured below.
 
 ## Optional Freesound search
 

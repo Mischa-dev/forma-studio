@@ -1,3 +1,6 @@
+import { bundledKit, bundledSource, percussion, categories } from './percussion'
+import { kit } from './rhythm'
+import { patchPad } from './drumVoice'
 import { scorePlan } from './sdk/score'
 import { chordName } from './chords'
 import { meter, timing } from './conductor'
@@ -5,8 +8,8 @@ import type { Project, Selection, Track, Instrument } from './model'
 import { uid } from './model'
 import { makeTrack } from './music'
 import { validateProject } from './validate'
-import { fxCatalog, makeFx, type FxType } from './fx'
-import { localCommand, type AssistantReply } from './assistant'
+import { fxCatalog, makeFxPreset, makeFx, type FxType } from './fx'
+import { loadSound, localCommand, type AssistantReply } from './assistant'
 
 export function summary(
   p: Project,
@@ -31,6 +34,24 @@ export function summary(
     chords: p.chords?.slice(0, 64).map((c) => [c.beat, c.duration, chordName(c, p.key)]),
     markers: p.markers?.slice(0, 48).map((m) => [m.beat, m.name]),
     beat,
+    masterInserts: p.fx,
+    pads: track.pads?.map((pad) => [
+      Number(pad.id),
+      pad.sample?.name,
+      pad.choke,
+      {
+        level: pad.level,
+        tune: pad.tune,
+        pan: pad.pan,
+        decay: pad.decay,
+        from: pad.from,
+        to: pad.to,
+        reverse: pad.reverse,
+        mute: pad.mute,
+        solo: pad.solo,
+      },
+    ]),
+    inserts: track.fx,
     selectedTrack: p.tracks.indexOf(track) + 1,
     clip: c?.name,
     selectedClip: c ? track.clips.indexOf(c) + 1 : undefined,
@@ -48,6 +69,7 @@ export function summary(
       name: t.name.slice(0, 50),
       instrument: t.instrument,
       program: t.program,
+      kit: t.kitName,
       volume: t.volume,
       pan: t.pan,
       fx: t.fx?.map((x) => x.type),
@@ -82,6 +104,71 @@ export function execute(
     }
     const t = a.track === undefined ? p.tracks.find((t) => t.id === s.trackId) : p.tracks[a.track - 1]
     let patch: Partial<Track> = {}
+    if (a.chain) {
+      const target = a.track === 0 ? p : t
+      if (!target) return fail()
+      const fx = [...(target.fx || []), ...makeFxPreset(a.chain)]
+      p = a.track === 0 ? { ...p, fx } : { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, fx } : x)) }
+      continue
+    }
+    if (a.settings) {
+      if (!t || t.instrument !== 'drums' || t.sampler || !kit.includes(a.pad)) return fail()
+      p = { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, ...patchPad(t, a.pad, a.settings) } : x)) }
+      continue
+    }
+    if (a.kit || a.sampleId) {
+      if (!t || t.instrument !== 'drums' || t.sampler) return fail()
+      if (a.kit) patch = a.kit === 'Synth kit' ? { kitName: undefined, pads: undefined } : bundledKit(a.kit)
+      else {
+        const sound = percussion.find((x) => x.id === a.sampleId)
+        if (!sound || !kit.includes(a.pad)) return fail()
+        patch = patchPad(t, a.pad, {
+          sample: bundledSource(sound),
+          from: 0,
+          to: 1,
+          mute: false,
+          reverse: false,
+          ...(categories[a.pad] === 'Hi-hat' ? { choke: 1 } : {}),
+        })
+      }
+      p = { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, ...patch, program: undefined } : x)) }
+      continue
+    }
+    if (a.library) {
+      if (!t) return fail()
+      const r = loadSound(
+        p,
+        t.id === s.trackId ? s : { trackId: t.id },
+        a.bar ? meter(p).start(a.bar - 1) : beat,
+        a.library,
+        a.soundId,
+      )
+      if (!r.project) return fail()
+      p = r.project
+      s = r.selection || s
+      continue
+    }
+    if (a.slot) {
+      const target = a.track === 0 ? p : t
+      const fx = target?.fx?.slice()
+      const prev = fx?.[a.slot - 1]
+      if (
+        !fx ||
+        !prev ||
+        a.to > fx.length ||
+        Object.keys(a.params || {}).some((k) => !Object.hasOwn(prev.params, k))
+      )
+        return fail()
+      fx.splice(a.slot - 1, 1)
+      if (!a.remove)
+        fx.splice((a.to ?? a.slot) - 1, 0, {
+          ...makeFx(prev.type, { ...prev.params, ...a.params }, a.wet ?? prev.mix),
+          id: prev.id,
+          bypass: a.bypass ?? prev.bypass,
+        })
+      p = a.track === 0 ? { ...p, fx } : { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, fx } : x)) }
+      continue
+    }
     if (a.select || a.editNotes || a.repeat || a.replaceNotes) {
       const clip = a.clip ? t?.clips[a.clip - 1] : t?.clips.find((c) => c.id === s.clipId)
       if (!t || (!clip && (!a.select || a.clip))) return fail()
@@ -140,6 +227,11 @@ export function execute(
           return fail()
         const track = a.addClip ? t : makeTrack(a.instrument as Instrument, p.tracks.length)
         if (!track || track.instrument === 'audio') return fail()
+        if (!a.addClip && a.program === undefined) {
+          if (a.instrument === 'drums') Object.assign(track, bundledKit())
+          if (a.instrument === 'piano') track.program = 0
+          if (a.instrument === 'guitar') track.program = 25
+        }
         if (a.program !== undefined) track.program = a.program
         const grid = meter(p),
           first = (a.bar ?? 1) - 1
@@ -161,6 +253,8 @@ export function execute(
         continue
       }
     } else if (a.effect && Object.hasOwn(fxCatalog, a.effect)) {
+      if (Object.keys(a.params || {}).some((k) => !Object.hasOwn(fxCatalog[a.effect as FxType].params, k)))
+        return fail()
       const fx = makeFx(a.effect as FxType, a.params || {}, a.wet)
       if (a.track === 0) {
         p = { ...p, fx: [...(p.fx || []), fx] }

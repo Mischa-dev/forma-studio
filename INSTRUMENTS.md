@@ -19,6 +19,12 @@ The 42 MiB local bank contains 2,002 sampled notes in 128 MP3 files. The grand p
 
 These are compact renders of the FluidR3 GM soundfont. They do not include every articulation or velocity switch in the original soundfont. The player uses the nearest available samples and transposes between recorded pitches. Program numbers in project files use the MIDI range 0–127. Devices displaying 1–128 label the same sounds one number higher.
 
+## Drum kits
+
+**Add track → Drum Kit** opens Fluid Standard. Open Pads to try Fluid Room, Power, Electronic, TR-808, Jazz or Brush, or select the synthesized kit. Each sampled kit maps 22 MIDI pitches to named sounds. Closed, pedal and open hats use MIDI 42, 44 and 46 in one choke group. A closing hit cuts the previous open hat short. Compare ride on 51 and ride bell on 53.
+
+The kits share 101 distinct MP3 files, including additional percussion available as one-shots. They are renders of bank 128 in FluidR3 at a single velocity. Several kits share articulations. These are sample-based instruments with velocity control, without multiple microphone positions or round-robin takes. Built-in pads store stable local paths, so a shared session transfers the settings and relies on the host's bundled sounds. Personal samples still travel with the song.
+
 ## Credits and redistribution
 
 Fluid (R3) SoundFont is copyright 2000–2002, 2008 Frank Wen and copyright 2008 Toby Smithe, distributed under the MIT license. The original author describes custom recordings, contributions and edited public-domain samples in the upstream README. Forma renders bank 0 with FluidSynth, normalizes the isolated notes, adds sustain loops and compresses them with FFmpeg. No runtime synthesizer download or third-party sample service is needed.
@@ -36,6 +42,8 @@ curl -fLO https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundf
 echo "9965fbcc6acee17d6f72b685d28c7f968ec64eba14645445b476d5c6cc2eee4c  fluid-soundfont-gm_3.1-6_all.deb" | sha256sum -c -
 dpkg-deb --extract fluid-soundfont-gm_3.1-6_all.deb /tmp/forma-gm
 python3 scripts/render-instruments.py /tmp/forma-gm/usr/share/sounds/sf2/FluidR3_GM.sf2
+python3 scripts/render-drums.py /tmp/forma-gm/usr/share/sounds/sf2/FluidR3_GM.sf2
+node scripts/kit-tour.mjs
 ```
 
 Run `npm test` for the normal test suite. To exercise all 128 programs in a real browser, set `CHROMIUM_PATH` to the installed Chromium binary and run the following command.

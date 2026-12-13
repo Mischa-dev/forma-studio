@@ -23,7 +23,7 @@ Try the playable synth on the homepage, then choose **Music**. In hosted mode, s
 
 [Studio guide](STUDIO.md) covers the new sound browser, song templates, sampler, live grid, markers, recording and mixing. Open **New project → Start with** and try **Candy Circuit** for hyperpop or **Front Porch** for acoustic music.
 
-The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, [444 original MIDI loops and 96 presets](PACKS.md), and [128 sampled instruments](INSTRUMENTS.md). Online search is optional. The other editors have dedicated guides for [Pitch](TUNING.md), [Flex](FLEX.md), [Takes](TAKES.md), [MIDI FX](MIDI-TOOLS.md), [Effects](FX.md) and [mastering](MASTERING.md).
+The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, 101 MIT-licensed FluidR3 percussion sounds, [444 original MIDI loops and 96 presets](PACKS.md), and [128 sampled instruments](INSTRUMENTS.md). Online search is optional. The other editors have dedicated guides for [Pitch](TUNING.md), [Flex](FLEX.md), [Takes](TAKES.md), [MIDI FX](MIDI-TOOLS.md), [Effects](FX.md) and [mastering](MASTERING.md).
 
 ## A first duet
 

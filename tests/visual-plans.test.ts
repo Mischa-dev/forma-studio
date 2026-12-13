@@ -138,3 +138,34 @@ test('Collaboration merges object attributes, strokes, insertions and removal wi
   const undo = mergeDoc(base, base, remote)
   assert.equal(undo, remote)
 })
+
+test('Step and repeat preserves editable copies and transforms video keyframes', () => {
+  const video = blank('video')
+  const layer = item('text', 'Echo', {
+    lane: video.lanes[0].id,
+    x: 100,
+    y: 200,
+    opacity: 0.8,
+    keys: [{ id: 'key1', at: 0, ease: 'linear', values: { x: 50, opacity: 0.4, rotation: 4 } }],
+  })
+  const d = { ...video, items: [layer] }
+  const result = run(
+    d,
+    [{ op: 'repeat', copies: 2, dx: 40, scale: 0.8, rotate: 8, fade: 0.5, delay: 0.25 }],
+    [layer.id],
+  )
+  const last = result.doc.items[2]
+  assert.equal(last.x, 180)
+  assert.equal(last.start, 0.5)
+  assert.equal(last.keys![0].values.x, 130)
+  assert.equal(last.keys![0].values.rotation, 20)
+  assert.equal(last.keys![0].values.opacity, 0.1)
+  assert.equal(layer.keys![0].values.opacity, 0.4)
+  assert.equal(new Set(result.doc.items.map((x) => x.id)).size, 3)
+  const board = mood()
+  const ids = [board.items[2].id]
+  const command = localPlan(board, ids, 0, 'Repeat this 5 times in 3 columns')
+  const grid = planChanges(board, ids, 0, command)
+  assert.equal(grid.doc.items.at(-1)!.y, board.items[2].y + 300)
+  assert.equal(grid.selection.length, 5)
+})

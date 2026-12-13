@@ -214,6 +214,43 @@ export function copyItems(items: Item[], dx = 24, dy = 24): Item[] {
     to: i.to && (ids.get(i.to) || i.to),
   }))
 }
+export type RepeatOptions = {
+  copies: number
+  dx?: number
+  dy?: number
+  rotate?: number
+  scale?: number
+  fade?: number
+  delay?: number
+  columns?: number
+}
+export function repeatItems(d: Doc, rows: Item[], o: RepeatOptions) {
+  if (!rows.length || rows.length * o.copies > 300 || rows.length * o.copies + d.items.length > 3000)
+    throw Error('Repeat up to 300 items at once, within the project limit.')
+  const video = d.kind === 'video'
+  const delay = video
+    ? (o.delay ?? Math.max(...rows.map((i) => i.start + i.duration)) - Math.min(...rows.map((i) => i.start)))
+    : 0
+  return Array.from({ length: o.copies }, (_, n) => {
+    const k = n + 1
+    const x = o.columns ? k % o.columns : k
+    const y = o.columns ? Math.floor(k / o.columns) : k
+    const angle = k * (o.rotate ?? 0),
+      scale = (o.scale ?? 1) ** k,
+      opacity = (o.fade ?? 1) ** k
+    const adjust = (v: Partial<Item>) => ({
+      ...(v.scale === undefined ? {} : { scale: clamp(v.scale * scale, 0.001, 100) }),
+      ...(v.rotation === undefined ? {} : { rotation: clamp(v.rotation + angle, -36000, 36000) }),
+      ...(v.opacity === undefined ? {} : { opacity: v.opacity * opacity }),
+    })
+    return copyItems(rows, x * (o.dx ?? (video ? 0 : 48)), y * (o.dy ?? 0)).map((i) => ({
+      ...i,
+      ...adjust(i),
+      start: i.start + k * delay,
+      keys: i.keys?.map((key) => ({ ...key, values: { ...key.values, ...adjust(key.values) } })),
+    }))
+  }).flat()
+}
 export function alignItems(items: Item[], how: string, reference?: Box) {
   const b = reference || enclose(items.map(bounds))
   if (how === 'spaceX' || how === 'spaceY') {

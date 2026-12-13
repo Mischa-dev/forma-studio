@@ -1,3 +1,4 @@
+import { bundledKit } from './percussion'
 import { forceModel, normalize, splitCommands } from './assistantSyntax'
 import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
 import { harmonyCommand } from './harmony'
@@ -1049,6 +1050,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     const key = toKey ? keyOf(toKey[1], keyOf(p.key).minor).name : p.key
     const tracks = parts.map((voice, i) => {
       const track = makeTrack(voice, p.tracks.length + i)
+      if (voice === 'drums') Object.assign(track, bundledKit())
       if (specific && sample && !arrangement) {
         track.program = sample.program
         track.name = sample.name

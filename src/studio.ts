@@ -1,3 +1,4 @@
+import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
 import {
@@ -621,9 +622,16 @@ export function useStudio() {
     }
     show('orbit')
   }
+  const [insertEditor, focusInsert] = useState({ track: '', id: '' })
   function addTrack(i: Instrument, pattern = false) {
     const p = current.current,
       t = makeTrack(i, p.tracks.length)
+    if (i === 'guitar') t.program = 25
+    if (i === 'piano') {
+      t.program = 4
+      t.name = 'Electric Piano'
+    }
+    if (i === 'drums') Object.assign(t, bundledKit())
     if (pattern && i !== 'audio') t.clips = [makePattern(t, p, meter(p).floor(clock.value), 4)]
     if (!patch({ tracks: [...p.tracks, t] })) return
     choose(t, t.clips[0])
@@ -1870,6 +1878,8 @@ export function useStudio() {
     mixTarget,
     targetMix,
     mixBus,
+    insertEditor,
+    focusInsert,
     masterTarget,
     channelKey,
     channelName,

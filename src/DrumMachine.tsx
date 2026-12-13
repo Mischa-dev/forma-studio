@@ -183,6 +183,7 @@ function Fader({
   )
 }
 
+import { matchesPad } from './percussion'
 export default function DrumMachine({ s }: S) {
   const { track: t } = s
   const [row, setRow] = useState(36)
@@ -268,7 +269,7 @@ export default function DrumMachine({ s }: S) {
     e.dataTransfer.dropEffect = 'copy'
     highlight(target)
   }
-  const pool = bank.filter((s) => s.category === categories[row])
+  const pool = bank.filter((s) => s.category === categories[row] && matchesPad(row, s.name))
   function cycle(direction: number) {
     if (!pool.length) return
     const index = pool.findIndex((s) => s.name === pad.sample?.name)
@@ -415,7 +416,11 @@ export default function DrumMachine({ s }: S) {
               >
                 <span>
                   <i />
-                  {drums[n]}
+                  {voice.sample &&
+                  (!matchesPad(n, voice.sample.name) ||
+                    ['Found objects', 'Neon glitch', 'World Percussion'].includes(name))
+                    ? voice.sample.name.split(' · ').at(-1)
+                    : drums[n]}
                   {voice.solo && <b>S</b>}
                   {voice.mute && <b>M</b>}
                 </span>

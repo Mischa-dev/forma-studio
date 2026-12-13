@@ -109,6 +109,24 @@ function one(d: Doc, ids: string[], at: number, input: string): Operation[] {
   const start = when ? seconds(when[1]) : at
   const color = shade(q)
   if (/\b(undo|redo|publish|share|download|export|save)\b/.test(q) && !quoted) return []
+  const repeat = q.match(/\b(?:repeat|duplicate)(?: this| it| selected)?\s+(\d+)\s*(?:times|copies|x)?\b/)
+  if (repeat) {
+    const columns = Number(q.match(/(\d+) columns?/)?.[1]) || undefined
+    const delay = q.match(/(\d+(?:\.\d+)?)\s*(?:s|seconds?)\b/)
+    const spacing = q.match(/(-?\d+)\s*px\b/)
+    const step = spacing ? +spacing[1] : d.kind === 'board' ? 300 : d.kind === 'video' ? 0 : 50
+    return [
+      {
+        op: 'repeat',
+        target,
+        copies: +repeat[1],
+        columns,
+        dx: q.includes('down') ? 0 : step,
+        dy: columns || q.includes('down') ? step : 0,
+        delay: delay ? +delay[1] : undefined,
+      },
+    ]
+  }
   if (d.kind === 'video' && /\b(?:easing|curve)\b/.test(q)) {
     const style = presets.findLast((p) => q.includes(p.toLowerCase()))
     const channel = q.includes('opacity')

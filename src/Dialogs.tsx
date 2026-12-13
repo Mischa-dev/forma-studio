@@ -226,6 +226,43 @@ function Share({ s }: S) {
   )
 }
 function Versions({ s }: S) {
+  const [comparison, compare] = useState<{ title: string; song: import('./model').Project }>()
+  const [part, pickPart] = useState(0)
+  const [clip, pickClip] = useState(-1)
+  const old = comparison?.song.tracks[part]
+  async function recover() {
+    if (!old || !comparison) return
+    setSaving(true)
+    try {
+      const { copyTracks, baseCopy, regionRef } = await import('./trackTransfer')
+      const { validateProject } = await import('./validate')
+      const { song, tracks } = copyTracks(comparison.song, s.current.current, {
+        ...baseCopy,
+        scope: clip >= 0 ? 'Regions' : old.clips.length ? 'Tracks' : 'Instruments',
+        ids: [old.id],
+        regions: clip >= 0 ? [regionRef(old, old.clips[clip])] : [],
+        at: clip >= 0 ? old.clips[clip].start : 0,
+      })
+      const recovered = {
+        ...tracks[0],
+        mute: true,
+        solo: false,
+        name: ('Recovered · ' + old.name).slice(0, 80),
+      }
+      const next = { ...song, tracks: song.tracks.map((t) => (t === tracks[0] ? recovered : t)) }
+      validateProject(next, s.room ? undefined : Infinity)
+      if (s.edit(next)) {
+        s.choose(recovered, recovered.clips[0])
+        s.scrollTrack(recovered.id)
+        s.show('')
+        s.tell('Added as a muted track · Unmute to compare')
+      }
+    } catch (e) {
+      s.tell((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
   const [versions, update] = useState<Snapshot[]>([])
   const [remove, setRemove] = useState('')
   const [title, setTitle] = useState('')
@@ -271,6 +308,42 @@ function Versions({ s }: S) {
           Save version
         </button>
       </div>
+      {comparison && old && (
+        <div className="recover-track">
+          <strong>
+            {comparison.title} · {comparison.song.bpm} BPM · {comparison.song.key}
+          </strong>
+          <select
+            aria-label="Version track"
+            value={part}
+            onChange={(e) => {
+              pickPart(+e.target.value)
+              pickClip(-1)
+            }}
+          >
+            {comparison.song.tracks.map((t, i) => (
+              <option value={i} key={t.id}>
+                {i + 1} · {t.name}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Version region" value={clip} onChange={(e) => pickClip(+e.target.value)}>
+            <option value={-1}>Entire track · {old.clips.length} regions</option>
+            {old.clips.map((c, i) => (
+              <option key={c.id} value={i}>
+                {c.name} · beat {c.start + 1}
+              </option>
+            ))}
+          </select>
+          <small>
+            {old.kitName || old.instrument} · {old.fx?.length || 0} inserts · Added to this project at its
+            original beat. Other tracks stay intact.
+          </small>
+          <button type="button" className="primary" disabled={saving || s.recording} onClick={recover}>
+            Copy as muted track
+          </button>
+        </div>
+      )}
       {versions.length === 0 ? (
         <div className="hint">No saved versions on this device yet.</div>
       ) : (
@@ -291,6 +364,26 @@ function Versions({ s }: S) {
                 <small>
                   {new Date(row.saved).toLocaleString()} · {row.tracks} tracks
                 </small>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true)
+                  try {
+                    const song = await restoreVersion(row.id)
+                    if (!song) return error()
+                    pickPart(0)
+                    pickClip(-1)
+                    compare({ title: row.title, song })
+                  } catch {
+                    error()
+                  } finally {
+                    setSaving(false)
+                  }
+                }}
+              >
+                Recover part
               </button>
               {remove === row.id ? (
                 <button type="button" onClick={() => deleteVersion(row.id).then(refresh).catch(error)}>

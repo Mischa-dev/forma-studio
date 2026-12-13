@@ -38,6 +38,7 @@ import {
 } from './accountShelf'
 import './workspace.css'
 import './shelf.css'
+import { Discover } from './Discover'
 
 function Sample({ entry }: { entry: Entry }) {
   const [url, set] = useState('')
@@ -76,6 +77,7 @@ const accepts = (app: Workspace, type: string) =>
   app === 'board' ||
   (app === 'studio' ? type === 'audio' || type === 'video' : type === 'image')
 export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
+  const [explore, discover] = useState(false)
   const signed = !!(home.hosted && home.user)
   const [account, scope] = useState(signed && folder !== undefined)
   const [list, items] = useState<Entry[]>([]),
@@ -248,11 +250,24 @@ export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
         } else id = (await toShelf(f.slice(0, f.size, mime), f.name, source)).id
       }
       change(account, id, selected?.id || -1)
+      discover(false)
     })
   }
   const destinations = (['studio', 'photo', 'video', 'board'] as const).filter(
     (k) => k !== app && accepts(k, type),
   )
+  if (explore)
+    return (
+      <>
+        {err && <p role="alert">{err}</p>}
+        <Discover
+          save={imported}
+          busy={busy}
+          back={() => discover(false)}
+          destination={account ? selected?.title || 'private shelf' : 'this device'}
+        />
+      </>
+    )
   const options = folders.map((f) => (
     <option key={f.id} value={f.id}>
       {f.title}
@@ -317,6 +332,9 @@ export function Shelf({ app, bring, beforeSwitch, close, folder }: Props) {
           value={query}
           onChange={(e) => search(e.target.value)}
         />
+        <button className="s-chip" disabled={busy} onClick={() => discover(true)}>
+          Discover
+        </button>
         <label className="s-chip">
           <Plus size={14} />
           Import
