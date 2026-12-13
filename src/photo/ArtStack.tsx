@@ -14,6 +14,7 @@ export default function ArtStack({
   patch: (x: Partial<Artboard>) => void
 }) {
   const [id, choose] = useState('')
+  const [revision, resetOffsets] = useState(0)
   const list = slotList(doc, row),
     layerByID = new Map(doc.items.map((i) => [i.id, i]))
   const index = list.findIndex((x) => x.id === id)
@@ -43,6 +44,7 @@ export default function ArtStack({
           className="s-secondary"
           disabled={!selected.length}
           onClick={() => {
+            resetOffsets((r) => r + 1)
             update(selected.map(({ id }) => ({ id })))
             choose('')
           }}
@@ -97,7 +99,7 @@ export default function ArtStack({
                       Offset {field === 'dx' ? 'X' : 'Y'}
                       <input
                         type="number"
-                        key={active.id}
+                        key={active.id + ':' + revision}
                         defaultValue={active[field] ?? 0}
                         onChange={(e) =>
                           update(list.map((x) => (x === active ? { ...x, [field]: +e.target.value } : x)))
