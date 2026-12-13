@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
-import { ArrowLeft, ArrowRight, AudioLines, LoaderCircle, Film, Plus, Flag } from 'lucide-react'
+import { ArrowLeft, ArrowRight, AudioLines, LoaderCircle, Activity, Film, Plus, Flag } from 'lucide-react'
 import type { Desk } from './Desk'
 import { type Source, timecode, errorText, round } from '../suite/model'
 import { getPeaks } from '../suite/media'
-import { IconButton, Tabs, Num, Select, Modal, Help, cx } from '../suite/widgets'
+import { IconButton, Tabs, Num, Slider, Select, Modal, Help, cx } from '../suite/widgets'
 import {
   type Montage,
   type BeatMode,
@@ -15,6 +15,7 @@ import {
   limit,
 } from './beats'
 import { audioInRange, mix } from './mix'
+import { planPulse, withPulse } from './pulse'
 import { usePlayer } from './Player'
 
 const rates = [0.25, 0.5, 1, 2, 4, 8, 16]
@@ -31,10 +32,15 @@ export function BeatPanel({ desk }: { desk: Desk }) {
   const selected = ids.map((k) => assets.find((s) => s.id === k)).filter((s): s is Source => !!s)
   const length = to - from
   const [bpm, tempo] = useState(d.bpm),
-    [phase, offset] = useState(0),
+    [gridOffset, alignGrid] = useState(0),
+    [hitOffset, shiftHits] = useState(0),
     [every, beats] = useState(4)
   const [mode, choose] = useState<BeatMode>('Tempo')
-  const [result, set] = useState<'Montage' | 'Markers only'>(assets.length ? 'Montage' : 'Markers only')
+  const [result, set] = useState<'Montage' | 'Markers only' | 'Pulse clip'>(
+    assets.length ? 'Montage' : 'Markers only',
+  )
+  const [amount, zoom] = useState(8)
+  const [release, decay] = useState(180)
   const [marker, mark] = useState(false),
     [motion, move] = useState(true)
   const [fit, fill] = useState<Montage['fit']>('cover'),
@@ -47,13 +53,21 @@ export function BeatPanel({ desk }: { desk: Desk }) {
   const available = music.length > 0 && length <= 180
   const score = analysis?.start === from && analysis?.seconds === length ? analysis : undefined
   const close = () => desk.set({ sheet: undefined })
-  const times = cutsFor(d, { from, to, bpm, phase, mode, every, hits: score?.hits })
+  // Accents are already absolute hit times. Only the synthesized tempo
+  // grid needs to be shifted by the measured phase of the recording.
+  const phase = mode === 'Accents' ? hitOffset : gridOffset
+  const rhythm = { from, to, bpm, phase, mode, every, hits: score?.hits }
+  const pulse = result === 'Pulse clip'
+  const plan = pulse ? planPulse(d, w.selected, rhythm, amount, release) : undefined
+  const preview = typeof plan === 'object' ? plan : undefined
+  const times = pulse ? [] : cutsFor(d, rhythm)
   const shots = Math.max(0, times.length - 1)
-  const enabled =
-    shots > 0 &&
-    shots <= limit &&
-    (mode !== 'Accents' || score?.hits.length) &&
-    (result === 'Markers only' || selected.length > 0)
+  const enabled = pulse
+    ? !!preview
+    : shots > 0 &&
+      shots <= limit &&
+      (mode !== 'Accents' || score?.hits.length) &&
+      (result === 'Markers only' || selected.length > 0)
   const quality = score?.bpm
     ? String(score.bpm) + ' BPM · ' + Math.round(score.confidence * 100) + '% match'
     : 'No clear pulse'
@@ -68,7 +82,8 @@ export function BeatPanel({ desk }: { desk: Desk }) {
       const hits = info.hits.map((t) => t * length)
       const next = info.bpm || bpm
       if (info.bpm) tempo(next)
-      offset(phaseOf(hits, next))
+      alignGrid(phaseOf(hits, next))
+      shiftHits(0)
       measured({
         ...info,
         hits: hits.map((t) => t + from),
@@ -91,6 +106,16 @@ export function BeatPanel({ desk }: { desk: Desk }) {
   )
   function place() {
     try {
+      if (pulse) {
+        if (!preview || w.d !== d || w.selected.length !== 1 || w.selected[0] !== preview.clip)
+          throw Error('The selection changed. Check the clip and try again.')
+        const doc = withPulse(d, preview)
+        desk.s.edit(doc, 'Pulse clip')
+        if (w.d !== doc) throw Error('The project is unavailable. Check the connection and try again.')
+        close()
+        p.seek(preview.hits[0])
+        return
+      }
       const next = assemble(d, times, bpm, {
         motion,
         style,
@@ -141,7 +166,12 @@ export function BeatPanel({ desk }: { desk: Desk }) {
         )}
       </div>
       <div className="ve-audio">
-        <svg viewBox="0 0 600 72" preserveAspectRatio="none" role="img" aria-label="Planned cut points">
+        <svg
+          viewBox="0 0 600 72"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={pulse ? 'Proposed scale pulses' : 'Planned cut points'}
+        >
           {score && (
             <path
               d={score.peaks
@@ -158,6 +188,26 @@ export function BeatPanel({ desk }: { desk: Desk }) {
               fill="none"
               stroke="#5eafa3"
               strokeWidth="1.2"
+            />
+          )}
+          {preview && (
+            <polyline
+              points={
+                '0,67 ' +
+                preview.points
+                  .map(
+                    (pt) =>
+                      ((preview.clip.start + pt.at - from) * 600) / length +
+                      ',' +
+                      (pt.high ? 67 - amount * 3 : 67),
+                  )
+                  .join(' ') +
+                ' 600,67'
+              }
+              fill="none"
+              stroke="#b7a4ff"
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
             />
           )}
           {times.slice(0, -1).map((t, j) => (
@@ -182,8 +232,14 @@ export function BeatPanel({ desk }: { desk: Desk }) {
         <footer>
           <span>{timecode(from, d.fps)}</span>
           <b>
-            {shots > limit ? 'More than ' + limit : shots} {shots === 1 ? 'shot' : 'shots'} ·{' '}
-            {round(length, 2)} s
+            {pulse ? (
+              (preview?.hits.length ?? 0) + (preview?.hits.length === 1 ? ' pulse' : ' pulses')
+            ) : (
+              <>
+                {shots > limit ? 'More than ' + limit : shots} {shots === 1 ? 'shot' : 'shots'} ·{' '}
+                {round(length, 2)} s
+              </>
+            )}
           </b>
           <span>{timecode(to, d.fps)}</span>
         </footer>
@@ -208,7 +264,7 @@ export function BeatPanel({ desk }: { desk: Desk }) {
           <div className="ve-tempo">
             <Num label="Tempo" min={20} max={400} step={0.1} unit="bpm" value={bpm} set={tempo} />
             <Select
-              label={mode === 'Tempo' ? 'Cut every' : 'At least'}
+              label={mode === 'Tempo' ? (pulse ? 'Pulse every' : 'Cut every') : 'At least'}
               values={rates.map(String)}
               value={String(every)}
               format={(v) => v + (v === '1' ? ' beat' : ' beats')}
@@ -220,19 +276,42 @@ export function BeatPanel({ desk }: { desk: Desk }) {
               min={-4000}
               max={4000}
               unit="ms"
-              set={(n) => offset(n / 1000)}
+              set={(n) => (mode === 'Accents' ? shiftHits : alignGrid)(n / 1000)}
             />
           </div>
           {mode === 'Accents' && (
-            <Help>
-              Detect beats to pick the strongest attacks first. Set the minimum space between cuts above.
-            </Help>
+            <Help>Detect beats to pick the strongest attacks first. Set the minimum spacing above.</Help>
           )}
         </>
       ) : (
-        <Help>Cut at each existing marker. Add one during playback with M.</Help>
+        <Help>{pulse ? 'Pulse' : 'Cut'} at each existing marker. Add one during playback with M.</Help>
       )}
-      <Tabs value={result} set={set} options={['Montage', 'Markers only']} label="Result" />
+      <Tabs value={result} set={set} options={['Montage', 'Markers only', 'Pulse clip']} label="Result" />
+      {pulse && (
+        <>
+          <div className="s-grid2">
+            <Slider label="Zoom" min={1} max={20} reset={8} set={zoom} value={amount} unit="%" />
+            <Slider
+              label="Release"
+              min={50}
+              max={600}
+              step={10}
+              reset={180}
+              set={decay}
+              value={release}
+              unit="ms"
+            />
+          </div>
+          {preview ? (
+            <Help>
+              <b>{preview.clip.name}</b> · Add editable Scale keys. Each zoom settles before the next hit.
+              Cuts, tempo and sound stay unchanged.
+            </Help>
+          ) : (
+            <Help>{typeof plan === 'string' ? plan : ''}</Help>
+          )}
+        </>
+      )}
       {result === 'Montage' && (
         <>
           {assets.length ? (
@@ -309,7 +388,11 @@ export function BeatPanel({ desk }: { desk: Desk }) {
       )}
       {warning && <p role="alert">{warning}</p>}
       <button className="s-action" onClick={place} disabled={!enabled || busy}>
-        {result === 'Montage' ? (
+        {pulse ? (
+          <>
+            <Activity size={15} /> Add pulses
+          </>
+        ) : result === 'Montage' ? (
           <>
             <Film size={15} /> Create montage
           </>

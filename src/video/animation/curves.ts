@@ -129,6 +129,10 @@ export function atValue(i: Item, ch: Channel, at: number) {
     r = line[j + 1]
   if (!l) return r?.values[ch] ?? i[ch]
   if (!r) return l.values[ch]!
+  // The panel can reuse a key within one 1e-7 s tick of the exact frame.
+  // In/Out exports also round the sequence start separately. Allow both
+  // ticks at a Hold transition, but never skip the left key itself.
+  if (r.at - at < 2e-7 && at - l.at > 2e-7 && curveOf(l, ch).mode === 'hold') return r.values[ch]!
   return value(ch, l, r, (at - l.at) / (r.at - l.at))
 }
 export function speed(i: Item, ch: Channel, at: number) {
