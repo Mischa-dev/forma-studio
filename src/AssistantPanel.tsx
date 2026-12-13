@@ -106,10 +106,13 @@ export default function Assistant({ s }: S) {
       setBusy(false)
     }
   }
-  // Playback, the visible sharing label, and the transmitted excerpt must
-  // use the very same scope, including after a draft revision or A/B swap.
+  // Paired offers keep the agent's playhead. Local A/B always compares
+  // full mixes. Sharing is a separate, explicitly labelled preview.
+  const comparisonAt = draft?.intent
+    ? reviewScope(draft.project, draft.selection, draft.at).at
+    : (draft?.at ?? 0)
   const targetAudio =
-    draft && (!draft.reviewTrack || draft.project.tracks.some((t) => t.id === draft.reviewTrack))
+    draft?.intent && (!draft.reviewTrack || draft.project.tracks.some((t) => t.id === draft.reviewTrack))
       ? reviewScope(draft.project, draft.selection, draft.at, draft.reviewTrack, draft.reviewAt)
       : undefined
   async function review() {
@@ -556,27 +559,15 @@ export default function Assistant({ s }: S) {
           ) : (
             <>
               <div>
-                <button
-                  disabled={busy || !targetAudio}
-                  onClick={() => targetAudio && audition(draft.original, targetAudio.at, draft.reviewTrack)}
-                >
+                <button disabled={busy} onClick={() => audition(draft.original, comparisonAt)}>
                   Hear original
                 </button>
-                <button
-                  disabled={busy || !targetAudio}
-                  onClick={() => targetAudio && audition(draft.project, targetAudio.at, draft.reviewTrack)}
-                >
+                <button disabled={busy} onClick={() => audition(draft.project, comparisonAt)}>
                   Hear draft
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() =>
-                    audition(
-                      draft.project,
-                      reviewScope(draft.project, draft.selection, draft.at).at,
-                      draft.selection.trackId,
-                    )
-                  }
+                  onClick={() => audition(draft.project, comparisonAt, draft.selection.trackId)}
                 >
                   Solo draft track
                 </button>
@@ -591,6 +582,12 @@ export default function Assistant({ s }: S) {
                   <small>
                     {targetAudio ? targetAudio.label + ' · up to 8 seconds' : 'Isolated track unavailable'}
                   </small>
+                  <button
+                    disabled={busy || !targetAudio}
+                    onClick={() => targetAudio && audition(draft.project, targetAudio.at, draft.reviewTrack)}
+                  >
+                    Preview shared excerpt
+                  </button>
                   <button disabled={busy || !targetAudio || budget.exhausted} onClick={review}>
                     {draft.reviewTrack
                       ? 'Send isolated draft track for review · 1 request'
