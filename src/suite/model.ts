@@ -58,7 +58,18 @@ export const motions = [
   'timecode',
   'countdown',
 ] as const
-export const transitions = ['none', 'fade', 'wipe', 'slide', 'rise', 'zoom', 'iris', 'blur'] as const
+export const transitions = [
+  'none',
+  'fade',
+  'wipe',
+  'slide',
+  'rise',
+  'zoom',
+  'iris',
+  'blur',
+  'blinds',
+  'doors',
+] as const
 export const builtins = {
   afterglow: '/art/afterglow.png',
   signal: '/art/signal.ogg',
@@ -507,6 +518,8 @@ export const itemSchema = z.object({
   muted: z.boolean().optional(),
   fadeIn: seconds.optional(),
   fadeOut: seconds.optional(),
+  flow: z.boolean().optional(),
+  titleReveal: z.enum(['Letters', 'Words']).optional(),
   transitionIn: z.enum(transitions).optional(),
   transitionOut: z.enum(transitions).optional(),
   audioIn: seconds.optional(),

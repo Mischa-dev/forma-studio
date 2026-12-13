@@ -1,3 +1,4 @@
+import { flowFrames } from './flowSource'
 import { inputFile, videoFile } from './source'
 import {
   Input,
@@ -74,7 +75,9 @@ class Frames {
       for (let k = index; k < to; k++) yield Math.max(first, origin + sourceTime(i, time(k)) + 0.000001)
     }
     const sink = new CanvasSink(track, { poolSize: 3, alpha: true })
-    const iterator = sink.canvasesAtTimestamps(stamps())
+    const iterator = i.flow
+      ? flowFrames(sink, stamps(), origin + i.offset + i.duration * i.speed)
+      : sink.canvasesAtTimestamps(stamps())
     this.readers.set(i.id, iterator)
     return iterator
   }
@@ -118,6 +121,7 @@ async function nativeStills(r: Resources, d: Doc, t: number, opened: HTMLVideoEl
     if (i.type !== 'video') continue
     const src = d.sources.find((s) => s.id === i.source)
     if (!src) throw Error('Missing video source.')
+    if (i.flow) throw Error('Optical flow needs WebCodecs. Use HTTPS or localhost in a compatible browser.')
     const el = openVideo(await r.files.url(src))
     opened.push(el)
     if (el.readyState < 2) await when(el, 'loadeddata')

@@ -76,6 +76,14 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
           }}
         />
       </div>
+      {i.type === 'text' && (
+        <Select
+          label="Title reveal"
+          values={['None', 'Letters', 'Words'] as const}
+          value={i.titleReveal || 'None'}
+          set={(value) => desk.prop({ titleReveal: value === 'None' ? undefined : value }, 'Title reveal')}
+        />
+      )}
       {show && source && (
         <>
           <Num
@@ -97,6 +105,22 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
             value={i.speed}
             set={(v) => desk.s.patch(i.id, changeSpeed(i, v), 'Speed', i.id + 'speed')}
           />
+          {i.type === 'video' && (
+            <>
+              <button
+                className="s-chip"
+                aria-pressed={!!i.flow}
+                onClick={() => desk.prop({ flow: !i.flow }, 'Optical flow')}
+                disabled={!i.flow && (source.width || 0) * (source.height || 0) > 2500000}
+              >
+                Optical flow
+              </button>
+              <Help>
+                Interpolate frame and movie exports for slow motion. The live monitor uses original frames.
+                Max 2.5 MP per source frame. Check fast edges for distortion.
+              </Help>
+            </>
+          )}
         </>
       )}
     </Group>
