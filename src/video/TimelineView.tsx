@@ -428,7 +428,7 @@ function Clip({
         top: 'calc(' + (level * 100) / levels + '% + 2px)',
         height: 'calc(' + 100 / levels + '% - 4px)',
       }}
-      title={i.name + ' · ' + timecode(i.duration, d.fps)}
+      title={[...(i.sequence || []).map((n) => n.name), i.name, timecode(i.duration, d.fps)].join(' · ')}
       onPointerDown={(e) => down(e, 'body')}
       onClick={(e) => {
         if (e.detail === 0) desk.select(i)
@@ -465,7 +465,10 @@ function Clip({
       <span className="vt-clip-label">
         <Icon size={11} />
         {i.muted && <VolumeX size={10} />}
-        <span>{i.name}</span>
+        <span>
+          {i.sequence?.length ? '↳ ' + i.sequence[0].name + ' / ' : ''}
+          {i.name}
+        </span>
         {i.speed !== 1 && <small>{round(i.speed, 2)}×</small>}
       </span>
       {!!(i.fadeIn || i.audioIn) && (

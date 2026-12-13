@@ -46,7 +46,19 @@ export type State = {
   beat: boolean
   tool: 'select' | 'razor' | 'slip' | 'roll'
   sheet?:
-    'curves' | 'proxies' | 'repair' | 'captions' | 'range' | 'freeze' | 'beat' | 'mixer' | 'masks' | 'keyer'
+    | 'Transcript cut'
+    | 'Multicam'
+    | 'Nested sequences'
+    | 'curves'
+    | 'proxies'
+    | 'repair'
+    | 'captions'
+    | 'range'
+    | 'freeze'
+    | 'beat'
+    | 'mixer'
+    | 'masks'
+    | 'keyer'
   scale: number
   source: string
   follow: boolean

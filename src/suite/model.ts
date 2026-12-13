@@ -404,6 +404,12 @@ export const itemSchema = z.object({
   lettering: z
     .object({ offset: unit, rise: num(-32768, 32768), reverse: z.boolean(), fit: z.boolean() })
     .optional(),
+  sequence: z
+    .array(z.object({ id, name: z.string().trim().min(1).max(80) }))
+    .min(1)
+    .max(8)
+    .refine((x) => new Set(x.map((n) => n.id)).size === x.length)
+    .optional(),
   lyrics: lyricSchema.optional(),
   repair: repairs.optional(),
   id,

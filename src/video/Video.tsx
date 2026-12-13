@@ -49,6 +49,7 @@ import VideoOutput from './VideoOutput'
 import { SlidersHorizontal, ScanLine, MonitorPlay } from 'lucide-react'
 import './video.css'
 
+const SequencePanel = lazy(() => import('./SequencePanel'))
 const MotionGraph = lazy(() => import('./animation/Editor'))
 const ProxyPanel = lazy(() => import('./ProxyPanel'))
 const VideoRepair = lazy(() => import('../repair/Bridge').then((m) => ({ default: m.VideoRepair })))
@@ -540,6 +541,13 @@ export default function Video({ w }: WorkProps) {
       {state.sheet === 'captions' && (
         <Suspense fallback={null}>
           <CaptionsPanel desk={desk} />
+        </Suspense>
+      )}
+      {(state.sheet === 'Transcript cut' ||
+        state.sheet === 'Multicam' ||
+        state.sheet === 'Nested sequences') && (
+        <Suspense fallback={null}>
+          <SequencePanel key={state.sheet} desk={desk} mode={state.sheet} />
         </Suspense>
       )}
       {state.sheet === 'range' && <RangePanel desk={desk} />}

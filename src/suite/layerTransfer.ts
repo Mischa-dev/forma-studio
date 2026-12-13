@@ -114,6 +114,7 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
       locked: false,
       group: together || (i.group ? groups.get(i.group) : undefined),
       groupName: together ? source.name : i.groupName,
+      sequence: undefined,
       develop:
         i.develop && masters ? { ...i.develop, negative: mapping.get(i.develop.negative)! } : undefined,
       source: i.source ? mapping.get(i.source) : undefined,
