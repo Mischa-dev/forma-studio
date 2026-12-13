@@ -1,5 +1,6 @@
 import { timing } from './conductor'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { midiMarkers } from './videoCues'
 import {
   HardDrive,
   Film,
@@ -381,12 +382,39 @@ function Send({ s, close }: S & Done) {
   const score = mode === 'Score',
     fixed = range === 'Loop' && !score
   const span = fixed ? timing(p).span(p.loopStart, p.loopEnd) : undefined
+  const [source, setSource] = useState('')
+  const [pitch, setPitch] = useState('')
+  const tracks = useMemo(
+    () =>
+      p.tracks.flatMap((t, i) =>
+        t.clips.some((c) => !c.audio && c.notes.length)
+          ? [{ id: t.id, name: i + 1 + ' · ' + (t.name.trim() || 'Untitled') }]
+          : [],
+      ),
+    [p.tracks],
+  )
+  const guide = useMemo(
+    () => (source ? midiMarkers(p, source, pitch, fixed) : undefined),
+    [p, source, pitch, fixed],
+  )
+  const missing = source && !tracks.some((t) => t.id === source)
+  const missingPitch = pitch && !guide?.options.some((o) => o.id === pitch)
+  const issue = !source
+    ? ''
+    : missing
+      ? 'That MIDI track is no longer available. Choose another source.'
+      : !guide?.count
+        ? 'No active note starts here. Change the range, note or track.'
+        : !guide.cues
+          ? 'Video holds up to 2,000 markers. Choose a shorter loop or a single note.'
+          : ''
   async function bounce(send: boolean) {
     if (busy) return
     working(true)
     warn('')
     try {
       if (s.recording) throw Error('Finish recording before sending a mix.')
+      if (send && issue) throw Error(issue)
       if (send) s.allowNavigation()
       s.stop()
       const project = fixed ? loopProject(p) : p
@@ -412,11 +440,13 @@ function Send({ s, close }: S & Done) {
         : mode === 'Cover' || (mode === 'Visualizer' && art)
           ? [image, audio.id]
           : [audio.id]
-      const cues = project.markers?.map((m) => ({
-        color: m.color,
-        name: m.name,
-        at: timing(project).seconds(m.beat),
-      }))
+      const cues =
+        guide?.cues ??
+        project.markers?.map((m) => ({
+          color: m.color,
+          name: m.name,
+          at: timing(project).seconds(m.beat),
+        }))
       await sendTo('video', {
         name: p.name,
         design,
@@ -489,9 +519,46 @@ function Send({ s, close }: S & Done) {
             : 'Start with the song and cue markers on a clean timeline.'}
         </Help>
       )}
+      {(!!tracks.length || !!source) && (
+        <>
+          <Select
+            label="Video markers"
+            value={source}
+            values={['', ...tracks.map((t) => t.id), ...(missing ? [source] : [])]}
+            format={(v) =>
+              v ? (tracks.find((t) => t.id === v)?.name ?? 'Unavailable track') : 'Project markers'
+            }
+            set={(v) => {
+              setSource(v)
+              setPitch('')
+            }}
+          />
+          {guide && !missing && (guide.options.length > 1 || !!pitch) && (
+            <Select
+              label={guide.kit ? 'Drum pad' : 'MIDI note'}
+              value={pitch}
+              values={['', ...guide.options.map((o) => o.id), ...(missingPitch ? [pitch] : [])]}
+              format={(v) =>
+                v ? (guide.options.find((o) => o.id === v)?.name ?? 'Unavailable') : 'All starts'
+              }
+              set={setPitch}
+            />
+          )}
+          {issue ? (
+            <p role="alert">{issue}</p>
+          ) : guide ? (
+            <div role="status">
+              <Help>
+                {guide.count} MIDI {guide.count === 1 ? 'marker replaces' : 'markers replace'} project markers
+                in this video only. Track mute and solo don't change the timing.
+              </Help>
+            </div>
+          ) : null}
+        </>
+      )}
       <button
         className="s-action"
-        disabled={busy || (mode === 'Cover' && !image) || (score && !picture)}
+        disabled={busy || !!issue || (mode === 'Cover' && !image) || (score && !picture)}
         onClick={() => bounce(true)}
       >
         {busy ? (

@@ -13,6 +13,10 @@ Start in a recent desktop Chrome or Edge browser. Choose a workspace tile to exp
 
 ## Make the cover and video together
 
+In Music, choose **Send to workspace → Video markers**. Pick a MIDI track and, for a mixed kit, a pad such as Kick. Chords give one marker per start. A muted track can act as a timing guide; muted regions and silent pads are skipped. Choose Loop for just that section. The new markers replace project markers in the video, not the original song.
+
+For a pulsing sticker, add it to the media shelf in Photo, then choose **Cover** in Music’s send dialog. Select the artwork in Video and choose **Cut to beat → Pulse clip → Markers**. Pulse clip needs room between hits and supports up to 360 pulses in one pass. With the Visualizer design, choose a title instead: the cover already has animated scale.
+
 Open **Release kit** from home or find it in Music with the command menu. Use the current mix or bring a song, artwork, title and artist name. Preview a layout and choose a style. Set the cover size and movie aspect ratio. Review the destination and choose **Create 3 projects** to generate an editable cover, visualizer and release plan. You can also select just the projects you need.
 
 - In **Photo**, unlock a layer in Layers. Double-click text to edit it, or place a new image. Use **Shift + D** for Develop, compare the original against your grade and add local brush or gradient masks. Keep the original and export a 16-bit PNG from Develop if you need the extra precision. The main compositing canvas works at display precision.
