@@ -1,3 +1,4 @@
+import { offlineHome, hostedOnline } from './offline'
 import Library from './StudioLibrary'
 import { home, request } from './home'
 import { Landing } from './Landing'
@@ -25,7 +26,9 @@ const Visual = lazy(async () => {
 })
 const root = createRoot(document.getElementById('root')!)
 request('home')
+  .catch(offlineHome)
   .then((value) => {
+    if(value.hosted)hostedOnline()
     Object.assign(home, value)
     if (home.user && new URLSearchParams(location.search).has('fromHome')) {
       let fragment = ''

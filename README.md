@@ -19,6 +19,8 @@ Playback, editing and export run on each person's device. The host stores shared
 
 **Using the download?** Unzip it and open START-HERE.txt. Only the host computer needs [Node.js 24](https://nodejs.org/en/download). Run the launcher or type `node studio.mjs` in the extracted folder, then open [Forma in Chrome or Edge](http://localhost:3000).
 
+**No connection?** On a local build, use **On this device → Offline studio** to download the four editors and built-in library. [How offline use works](OFFLINE.md) explains installation, updates and which features still need a server.
+
 ## Start here
 
 Try the playable synth on the homepage, then choose **Music**. In hosted mode, sign in or create an account with your private studio code. Choose an accent color on the homepage or in the project menu. The choice stays on this browser.

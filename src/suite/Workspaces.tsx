@@ -16,6 +16,7 @@ import {
 import { type Workspace, names, accents, kinds, projectURL } from './model'
 import { type LocalEntry, localDelete, localList, localPreview, deviceURL } from './storage'
 import { home } from '../home'
+import OfflineInstall from '../OfflineInstall'
 import { useButtonPanel } from './useButtonPanel'
 import './workspaces.css'
 
@@ -270,6 +271,7 @@ export function LocalProjects() {
           </span>
         )}
       </div>
+      <OfflineInstall/>
       {schedule && (
         <Suspense fallback={null}>
           <Agenda index={list} close={() => openPlan(false)} />
