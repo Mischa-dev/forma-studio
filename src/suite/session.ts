@@ -300,12 +300,15 @@ export class Session {
         if (result.doc) this.rebase(result.doc, result.revision)
         throw changed()
       }
-      // If a local edit arrived during the request, it remains newer.
-      const applied = this.doc === expected ? next : mergeDoc(expected, this.doc, next)
-      this.edit(applied, label)
+      // The modal stays locked. If an earlier async command still finished
+      // while waiting, keep that newer draft intact, including rows absent
+      // from the checkpoint. Its normal save supersedes this restore.
+      const superseded = this.doc !== expected
+      if (!superseded) this.edit(next, label)
       this.saved = next
       this.set({ revision: result.revision, status: this.dirty ? 'Saving…' : 'Saved', error: '' })
       this.channel?.postMessage('saved')
+      if (superseded) throw changed()
     }
     this.running = operation()
       .catch((e) => {

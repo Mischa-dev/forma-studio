@@ -82,6 +82,11 @@ test(
       const whole = await excerpt(project, 4)
       const middle = await excerpt(project, 10)
       const empty = await excerpt(project, 24)
+      // Full slow region would require over 64 million mono samples.
+      project.tempos = [{ beat: 12, bpm: 60 }]
+      t.clips[0].duration = 4500
+      const bounded = await excerpt(project, 10)
+      if (!bounded.data.length) throw Error('Expected a bounded warped preview')
       return [
         [whole.data, 3.04, 3.28],
         [middle.data, 0.04, 0.28],

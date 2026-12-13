@@ -270,6 +270,7 @@ export function Versions({ w }: WorkProps) {
   const stale = compare && w.d !== compare.baseline
   async function merge(title: string) {
     if (!compare || !selected) return
+    s.setBusy('Restoring selection…')
     busy(true)
     warn('')
     try {
@@ -287,6 +288,7 @@ export function Versions({ w }: WorkProps) {
     } catch (e) {
       warn(errorText(e))
     } finally {
+      s.setBusy('')
       busy(false)
     }
   }
@@ -336,6 +338,7 @@ export function Versions({ w }: WorkProps) {
     void load()
   }, [])
   async function restore(v: Version) {
+    s.setBusy('Restoring version…')
     choose(undefined)
     busy(true)
     warn('')
@@ -355,6 +358,7 @@ export function Versions({ w }: WorkProps) {
     } catch (e) {
       warn(errorText(e))
     } finally {
+      s.setBusy('')
       busy(false)
     }
   }

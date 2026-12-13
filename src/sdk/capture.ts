@@ -28,17 +28,19 @@ async function sound(blob: Blob, label: string): Promise<Attachment> {
 }
 
 export async function excerpt(song: Project, beat: number, trackId?: string) {
-  const { engine } = await import('../audio')
+  const { engine, auditionClip } = await import('../audio')
   const { timing } = await import('../conductor')
   const map = timing(song)
   const end = Math.min(32768, map.advance(beat, 8))
   if (end <= beat) throw Error('Move the playhead earlier.')
-  // Keep the original clip boundaries, envelopes, warp and tempo map.
-  // Slicing first would restart an existing fade and discard its gain.
+  // Limit warped audio preparation to the audition interval. Preserve
+  // absolute time and the original envelope for mid-fade comparisons.
   const tracks = song.tracks.map((t) => ({
     ...t,
     ...(trackId ? { mute: t.id !== trackId, solo: t.id === trackId } : {}),
-    clips: t.clips.filter((c) => c.start < end && c.start + c.duration > beat),
+    clips: t.clips
+      .filter((c) => c.start < end && c.start + c.duration > beat)
+      .map((c) => auditionClip(c, beat, end, song.bpm)),
   }))
   const wav = await engine.render(
     { ...song, tracks },

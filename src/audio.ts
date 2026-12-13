@@ -1,3 +1,4 @@
+import { sliceClip } from './utils'
 import { gridLane, switchBeat } from './scenes'
 import { timing, meter, transportBeat } from './conductor'
 import type { MasterOptions } from './mastering'
@@ -56,6 +57,17 @@ export function renderGeometry(project: Project, options?: RenderOptions) {
 
 const epsilon = 1e-6
 
+// Only decode/warp the selected region, while retaining the original fade
+// envelope. The metadata is ephemeral and cannot enter a saved project.
+const previewSource = new WeakMap<Clip, Clip>()
+export function auditionClip(c: Clip, from: number, to: number, bpm: number) {
+  if (!c.audio || (c.start >= from && c.start + c.duration <= to)) return c
+  const start = Math.max(c.start, from)
+  const piece = sliceClip(c, start - c.start, Math.min(c.start + c.duration, to) - start, bpm)
+  previewSource.set(piece, c)
+  return piece
+}
+
 function sample(
   out: GainNode,
   clip: Clip,
@@ -74,17 +86,20 @@ function sample(
   src.buffer = buffer
   src.playbackRate.value = rate
   const map = timing(project),
-    end = clip.start + clip.duration,
-    full = map.span(clip.start, end)
+    original = previewSource.get(clip) ?? clip,
+    end = original.start + original.duration,
+    full = map.span(original.start, end)
   let offset = data.region ? 0 : (clip.offset || 0) * stretch
-  if (clip.reverse && !data.region) offset = Math.max(0, buffer.duration - offset - full * rate)
+  if (clip.reverse && !data.region)
+    offset = Math.max(0, buffer.duration - offset - map.span(clip.start, clip.start + clip.duration) * rate)
   offset += elapsed * rate
   duration = Math.min(duration, (buffer.duration - offset) / rate)
   if (duration <= 0) return
   src.connect(amp).connect(out)
   const gain = (clip.gain ?? 1) * 0.8
-  const fadeIn = Math.max(0.001, map.span(clip.start, clip.start + (clip.fadeIn || 0)))
-  const fadeOut = Math.max(0.004, map.span(end - (clip.fadeOut || 0), end))
+  elapsed += map.span(original.start, clip.start)
+  const fadeIn = Math.max(0.001, map.span(original.start, original.start + (original.fadeIn || 0)))
+  const fadeOut = Math.max(0.004, map.span(end - (original.fadeOut || 0), end))
   const levelAt = (t: number) => gain * clamp(Math.min(t / fadeIn, (full - t) / fadeOut), 0, 1)
   const knots = [
     0.001,

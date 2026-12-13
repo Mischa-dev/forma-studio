@@ -198,6 +198,8 @@ try {
   await click(other,'Confirm restore')
   await Promise.race([held.promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('No restore request')),5000))])
   try {
+    await other.keyboard.press('Escape')
+    assert.ok(await other.getByRole('dialog').isVisible())
     await click(owner,'Hide Rule')
     await saved(owner)
   } finally {release.resolve()}
