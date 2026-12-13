@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { Presence } from './Presence'
-import { home } from '../home'
+import { home, localKey } from '../home'
+import { readPrefs } from '../keymap'
 import { mergeDoc } from './merge'
 import { type Doc, type Item, type Kind, nano, projectURL, errorText } from './model'
-import { Files, AccessLost, load, save } from './storage'
+import { Files, AccessLost, load, save, automaticVersion } from './storage'
 
 export type Edit = Doc | ((d: Doc) => Doc)
 type History = { doc: Doc; label: string }
@@ -29,6 +30,7 @@ export class Session {
   private modified = 0
   private saved: Doc
   private timer = 0
+  private checkpointTimer = 0
   private toast = 0
   private running?: Promise<void>
   private closed = false
@@ -272,6 +274,54 @@ export class Session {
     await this.running
     if (this.dirty) await this.flush()
   }
+  // Restore against the exact version the user saw. Unlike ordinary editing,
+  // a conflicting restore must never rebase and retry the older values.
+  async restore(expected: Doc, next: Doc, label: string) {
+    if (next.kind !== this.kind) throw Error('Choose a version for this editor.')
+    await this.flush()
+    const changed = () => Error('The project changed. Compare the latest edits before restoring.')
+    if (
+      this.closed ||
+      this.lost ||
+      this.doc !== expected ||
+      this.dirty ||
+      this.pull ||
+      this.running ||
+      this.pendingEdit
+    )
+      throw changed()
+    const revision = this.revision
+    const operation = async () => {
+      // All sources already belong to this saved project. A restore never
+      // uploads unrelated bytes or requires an intermediate project edit.
+      const result = await save(this.id, revision, next, this.folder, this.files.imports(next.sources))
+      if (this.closed || this.lost) throw Error('Project unavailable.')
+      if (result.conflict) {
+        if (result.doc) this.rebase(result.doc, result.revision)
+        throw changed()
+      }
+      // The modal stays locked. If an earlier async command still finished
+      // while waiting, keep that newer draft intact, including rows absent
+      // from the checkpoint. Its normal save supersedes this restore.
+      const superseded = this.doc !== expected
+      if (!superseded) this.edit(next, label)
+      this.saved = next
+      this.set({ revision: result.revision, status: this.dirty ? 'Saving…' : 'Saved', error: '' })
+      this.channel?.postMessage('saved')
+      if (superseded) throw changed()
+    }
+    this.running = operation()
+      .catch((e) => {
+        if (e instanceof AccessLost) this.fail(e)
+        throw e
+      })
+      .finally(() => {
+        this.running = undefined
+        this.drain()
+        if (!this.closed && this.dirty) this.schedule()
+      })
+    await this.running
+  }
   async leave(url: string) {
     if (this.lost || this.closed) return
     try {
@@ -315,7 +365,27 @@ export class Session {
       this.channel = new BroadcastChannel('forma-updates-' + this.id)
       this.channel.onmessage = this.requestPull
     }
-    if (!home.hosted) return
+    if (!home.hosted) {
+      let started = Date.now(),
+        checkpointed = 0
+      // An automatic version is optional. Its failure (for example quota)
+      // must never abort a local autosave or replace a named checkpoint.
+      this.checkpointTimer = window.setInterval(() => {
+        if (this.closed || this.dirty || this.running || checkpointed === this.revision) return
+        const interval = readPrefs('forma:preferences:v1:' + localKey()).checkpoint * 60000
+        const now = Date.now()
+        if (started > now || !interval) started = now
+        if (!interval || now - started < interval) return
+        started = now
+        const revision = this.revision
+        void automaticVersion(this.id, revision, interval)
+          .then((saved) => {
+            if (saved) checkpointed = revision
+          })
+          .catch(() => this.tell('Automatic checkpoint failed. Check browser storage.'))
+      }, 60000)
+      return
+    }
     const connect = () => {
       if (this.closed) return
       const socket = new WebSocket(
@@ -350,6 +420,7 @@ export class Session {
   }
   dispose() {
     this.closed = true
+    clearInterval(this.checkpointTimer)
     clearTimeout(this.timer)
     clearTimeout(this.toast)
     clearTimeout(this.restart)

@@ -5,7 +5,14 @@ import { docSchema, validID, nano, type Doc, type Source, type Workspace, builti
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
 
 export type Saved = { revision: number; doc: Doc; id: string; updated: number }
-export type Version = { title: string; author: string; created: number; seq: number; checkpointId?: string }
+export type Version = {
+  title: string
+  author: string
+  created: number
+  seq: number
+  checkpointId?: string
+  automatic?: number
+}
 export type ShelfItem = {
   credit?: Credit
   id: string
@@ -196,6 +203,7 @@ export async function localDelete(expected: LocalEntry) {
           return done('changed')
         tx.objectStore('files').delete(IDBKeyRange.bound(id + ':', id + ':\uffff'))
         for (const key of ['docs', 'versions', 'index']) tx.objectStore(key).delete(id)
+        tx.objectStore('versions').delete(autoKey(id))
         done('deleted')
       }
     },
@@ -335,6 +343,45 @@ export async function save(
 }
 type LocalVersion = Version & { doc: Doc }
 
+// Keep autos in a separate key: an older tab pruning its 20 named rows
+// cannot rotate an automatic checkpoint into or out of named history.
+const autoKey = (id: string) => id + ':automatic'
+export async function automaticVersion(id: string, revision: number, interval: number) {
+  if (home.hosted || !revision || interval <= 0) return
+  return useDB<boolean>(['docs', 'index', 'versions'], true, (tx, done) => {
+    const index = tx.objectStore('index')
+    const history = tx.objectStore('versions')
+    const entry = index.get(id)
+    const current = tx.objectStore('docs').get(id)
+    const request = history.get(autoKey(id))
+    request.onsuccess = () => {
+      const saved = current.result as Saved | undefined
+      if (!entry.result || !saved || saved.revision !== revision) return done(false)
+      const previous = (request.result ?? []) as LocalVersion[]
+      const latest = previous[0]
+      const created = Date.now()
+      if (
+        latest &&
+        (latest.automatic === revision || (created >= latest.created && created - latest.created < interval))
+      )
+        return done(latest.automatic === revision)
+      const row: LocalVersion = {
+        title: 'Automatic · ' + saved.doc.name,
+        seq: Math.max(created, (latest?.seq ?? 0) + 1),
+        checkpointId: nano(),
+        author: 'Local',
+        created,
+        doc: saved.doc,
+        automatic: revision,
+      }
+      history.put([row, ...previous.slice(0, 4)], autoKey(id))
+      // History is part of the deletion confirmation, not the media revision.
+      index.put({ ...entry.result, stamp: nano() }, id)
+      done(true)
+    }
+  })
+}
+
 async function localVersions(id: string, title?: string) {
   // Serialize concurrent snapshots. Browsing history only needs the versions
   // store, but may have to give legacy checkpoints stable identities.
@@ -382,11 +429,15 @@ async function localVersions(id: string, title?: string) {
 export async function versions(id: string, title?: string): Promise<Version[]> {
   if (home.hosted) return api({ action: title ? 'snapshot' : 'versions', id, title })
   const list = await localVersions(id, title)
-  return list.map(({ doc, ...v }) => v)
+  const auto = await read<LocalVersion[]>('versions', autoKey(id))
+  return [...list, ...(auto ?? [])].sort((a, b) => b.created - a.created).map(({ doc, ...v }) => v)
 }
-export async function readVersion(id: string, { seq, checkpointId }: Version): Promise<Doc | undefined> {
+export async function readVersion(
+  id: string,
+  { seq, checkpointId, automatic }: Version,
+): Promise<Doc | undefined> {
   if (home.hosted) return api({ id, seq, action: 'readVersion' })
-  const history = await read<LocalVersion[]>('versions', id)
+  const history = await read<LocalVersion[]>('versions', automatic ? autoKey(id) : id)
   if (!checkpointId) return
   return history?.find((v) => v.checkpointId === checkpointId)?.doc
 }

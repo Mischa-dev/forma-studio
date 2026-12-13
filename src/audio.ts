@@ -1,11 +1,12 @@
+import { sliceClip } from './utils'
 import { gridLane, switchBeat } from './scenes'
-import { timing, meter, transportBeat } from './conductor'
+import { timing, meter, transportBeat, type TimeBase } from './conductor'
 import type { MasterOptions } from './mastering'
 import { clamp, type Clip, type Project, type Track } from './model'
 import { loadInstruments } from './instruments'
 import { loadSamplers } from './samplerVoice'
 import { fxTail } from './fx'
-import { loadClips, lookup, type AudioPool } from './audioBuffers'
+import { loadClips, lookup, previewSource, type AudioPool } from './audioBuffers'
 import { prepareOrbit, orbitOutput } from './orbit/output'
 import { prepareSidechain } from './sidechain'
 import { Mixer } from './mixer'
@@ -17,12 +18,22 @@ export type RenderOptions = MasterOptions & {
   capture?: import('./stemPlan').Stem
   signal?: AbortSignal
   preFader?: boolean
+  /** Preview an absolute interval as if starting playback at this beat. */
+  audition?: { from: number; to: number }
 }
 export function renderGeometry(project: Project, options?: RenderOptions) {
   const ids = options?.capture && new Set(options.capture.members)
   const tracks = ids ? project.tracks.filter((t) => ids.has(t.id)) : project.tracks
   const rate = options?.rate || 44100
   const end = Math.max(0, ...tracks.flatMap((track) => track.clips.map((c) => c.start + c.duration)))
+  if (options?.audition) {
+    const { from, to } = options.audition
+    const seconds = timing(project).span(from, to)
+    if (!Number.isFinite(seconds) || from < 0 || to > 32768 || seconds <= 0 || seconds > 8.001)
+      throw Error('Choose a preview of up to eight seconds.')
+    // Empty spans are valid comparisons against the other mix.
+    return { length: Math.ceil(seconds * rate), end: to, rate }
+  }
   if (!end) throw new Error('Add a clip before exporting the mix.')
   const tail =
     fxTail(project.fx, project.bpm) +
@@ -46,6 +57,23 @@ export function renderGeometry(project: Project, options?: RenderOptions) {
 
 const epsilon = 1e-6
 
+// Warp only the selected region while retaining the original fade envelope.
+export function auditionClip(c: Clip, from: number, to: number, project: TimeBase) {
+  if (!c.audio) return c
+  const start = Math.max(c.start, from)
+  // Match ordinary playback before slicing. An untagged sound in a steady
+  // passage runs at native speed. A performance spanning tempo changes uses
+  // the base tempo, even when just the selected passage sounds steady.
+  const nativeBpm =
+    !c.sourceBpm && !c.sourceTempos?.length
+      ? timing(project).steady(c.start, c.start + c.duration)
+      : undefined
+  const source = nativeBpm ? { ...c, sourceBpm: nativeBpm } : c
+  const piece = sliceClip(source, start - c.start, Math.min(c.start + c.duration, to) - start, project.bpm)
+  previewSource.set(piece, c)
+  return piece
+}
+
 function sample(
   out: GainNode,
   clip: Clip,
@@ -64,17 +92,20 @@ function sample(
   src.buffer = buffer
   src.playbackRate.value = rate
   const map = timing(project),
-    end = clip.start + clip.duration,
-    full = map.span(clip.start, end)
+    original = previewSource.get(clip) ?? clip,
+    end = original.start + original.duration,
+    full = map.span(original.start, end)
   let offset = data.region ? 0 : (clip.offset || 0) * stretch
-  if (clip.reverse && !data.region) offset = Math.max(0, buffer.duration - offset - full * rate)
+  if (clip.reverse && !data.region)
+    offset = Math.max(0, buffer.duration - offset - map.span(clip.start, clip.start + clip.duration) * rate)
   offset += elapsed * rate
   duration = Math.min(duration, (buffer.duration - offset) / rate)
   if (duration <= 0) return
   src.connect(amp).connect(out)
   const gain = (clip.gain ?? 1) * 0.8
-  const fadeIn = Math.max(0.001, map.span(clip.start, clip.start + (clip.fadeIn || 0)))
-  const fadeOut = Math.max(0.004, map.span(end - (clip.fadeOut || 0), end))
+  elapsed += map.span(original.start, clip.start)
+  const fadeIn = Math.max(0.001, map.span(original.start, original.start + (original.fadeIn || 0)))
+  const fadeOut = Math.max(0.004, map.span(end - (original.fadeOut || 0), end))
   const levelAt = (t: number) => gain * clamp(Math.min(t / fadeIn, (full - t) / fadeOut), 0, 1)
   const knots = [
     0.001,
@@ -495,19 +526,23 @@ export class AudioEngine {
     // Only queue a few seconds of notes at a time. Otherwise every future
     // oscillator participates in each render quantum, even on a long song.
     const map = timing(project)
-    for (const strip of mixer.channels.values()) orbitOutput(strip.sequence)?.prequeue(map)
-    const span = map.seconds(Math.min(end, options?.fixed ? project.loopEnd : end))
+    const start = options?.audition?.from ?? 0
+    const origin = map.seconds(start)
+    const limit = options?.audition?.to ?? (options?.fixed ? project.loopEnd : Infinity)
+    for (const strip of mixer.channels.values())
+      orbitOutput(strip.sequence)?.prequeue(map, start, options?.audition?.to)
+    const span = map.span(start, Math.min(end, limit))
     const step = typeof ctx.suspend === 'function' ? 3 : Math.max(span, 1)
     const chunk = (time: number) =>
       schedule(
         mixer,
         project,
         pool,
-        map.beat(time),
-        Math.min(end, map.beat(time + step)),
+        time === 0 ? start : map.beat(origin + time),
+        Math.min(end, map.beat(origin + time + step)),
         time,
         time === 0,
-        options?.fixed ? project.loopEnd : Infinity,
+        limit,
         false,
       )
     chunk(0)

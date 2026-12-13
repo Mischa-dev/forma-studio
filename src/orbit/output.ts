@@ -56,7 +56,7 @@ class PatchOutput {
   // Offline worklets can render many seconds in a single event-loop turn.
   // Construct the processor with the complete MIDI list so the audio clock
   // never passes future notes while they wait in another thread's port.
-  prequeue(map: TempoMap) {
+  prequeue(map: TempoMap, initial = 0, boundary = Infinity) {
     const rate = this.out.context.sampleRate,
       notes: Note[] = []
     for (const clip of this.t.clips) {
@@ -65,15 +65,16 @@ class PatchOutput {
         const n = processNote(this.t, raw)
         if (!n || n.velocity <= 0 || clip.gain === 0) continue
         const from = clip.start + n.start,
-          to = Math.min(clip.start + clip.duration, from + n.duration)
-        if (from >= to) continue
+          to = Math.min(clip.start + clip.duration, from + n.duration, boundary)
+        const at = Math.max(initial, from)
+        if (at >= to) continue
         notes.push({
           id: ++this.serial,
           pitch: n.pitch,
           velocity: n.velocity * (clip.gain ?? 1),
-          at: Math.round(rate * map.seconds(from)),
-          elapsed: 0,
-          gate: Math.max(1, Math.round(rate * map.span(from, to))),
+          at: Math.round(rate * map.span(initial, at)),
+          elapsed: Math.round(rate * map.span(from, at)),
+          gate: Math.max(1, Math.round(rate * map.span(at, to))),
         })
       }
     }

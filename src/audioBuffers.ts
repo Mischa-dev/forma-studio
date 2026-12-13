@@ -63,6 +63,10 @@ function resize(channels: Float32Array[], rate: number, ratio: number, warp?: Wa
   })
 }
 
+// An audition can be a tiny slice of a long recording. Always retain its
+// source bounds in the preparation key, even in a constant tempo section.
+// This association is local to the preview object, never a project field.
+export const previewSource = new WeakMap<Clip, Clip>()
 const keys = new WeakMap<Clip, WeakMap<TempoMap, string>>()
 // Recompute once per load so an in-place transpose or edit cannot reuse a
 // stale variant. Scheduler lookups remain allocation-free within that pass.
@@ -74,7 +78,7 @@ function variantsKey(clip: Clip, project: TimeBase | number, refresh = false) {
   if (saved && !refresh) return saved
   const steady = map.steady(clip.start, clip.start + clip.duration)
   const base = clip.sourceBpm || map.base.bpm
-  const constant = steady && !clip.sourceTempos?.length
+  const constant = steady && !clip.sourceTempos?.length && !previewSource.has(clip)
   const source = { bpm: base, tempos: clip.sourceTempos }
   const key = [
     clip.pitch ?? 0,
@@ -149,7 +153,12 @@ async function mappedBuffer(
   return { buffer: copy, rate, stretch: 1, region: true }
 }
 
-export async function prepareClip(ctx: BaseAudioContext, clip: Clip, project: TimeBase | number) {
+export async function prepareClip(
+  ctx: BaseAudioContext,
+  clip: Clip,
+  project: TimeBase | number,
+  bounded = false,
+) {
   const source = await sourceBuffer(ctx, clip.audio!)
   // Work in the original performance's timeline, so edits and note overrides
   // remain aligned when a clip is split, reversed or tempo-matched.
@@ -159,7 +168,7 @@ export async function prepareClip(ctx: BaseAudioContext, clip: Clip, project: Ti
   const rate = 2 ** ((clip.pitch ?? 0) / 12)
   const map = timing(project)
   const bpm = map.steady(clip.start, clip.start + clip.duration)
-  if (!bpm || clip.sourceTempos?.length) return mappedBuffer(ctx, clip, map, buffer, rate)
+  if (bounded || !bpm || clip.sourceTempos?.length) return mappedBuffer(ctx, clip, map, buffer, rate)
   const stretch = rate * (clip.sourceBpm ? clip.sourceBpm / bpm : 1)
   if (stretch === 1 && !clip.reverse) return { buffer, rate, stretch }
   if (buffer.length * stretch * buffer.numberOfChannels > 64_000_000) {
@@ -189,7 +198,7 @@ export async function loadClips(ctx: BaseAudioContext, project: Project) {
       const versions = cache.get(url)!
       let result = versions.get(key)
       if (!result) {
-        result = prepareClip(ctx, { ...clip }, project).catch((err) => {
+        result = prepareClip(ctx, { ...clip }, project, previewSource.has(clip)).catch((err) => {
           versions.delete(key)
           throw err
         })

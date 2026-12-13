@@ -56,6 +56,83 @@ test(
     t.after(() => browser.close())
     const page = await browser.newPage()
     await page.goto(new URL('src/model.ts', server.resolvedUrls!.local[0]).href)
+    const audition = await page.evaluate(async () => {
+      const { excerpt } = await import('/src/sdk/capture.ts')
+      const { blank, makeTrack } = await import('/src/music.ts')
+      const { masterWav } = await import('/src/mastering.ts')
+      const project = blank()
+      project.masterMode = 'clean'
+      project.bpm = 120
+      const samples = new Float32Array(44100 * 8).map(
+        (_, i) => Math.sin((2 * Math.PI * 330 * i) / 44100) * 0.2,
+      )
+      const tone = new AudioBuffer({ sampleRate: 44100, length: samples.length, numberOfChannels: 1 })
+      tone.getChannelData(0).set(samples)
+      const blob = await masterWav(tone)
+      const audio = await new Promise((resolve) => {
+        const r = new FileReader()
+        r.onload = () => resolve(r.result)
+        r.readAsDataURL(blob)
+      })
+      const t = makeTrack('audio')
+      t.clips = [
+        { id: 'fade', name: 'Fade', audio, sourceBpm: 120, start: 4, duration: 16, fadeIn: 12, notes: [] },
+      ]
+      project.tracks = [t]
+      const whole = await excerpt(project, 4)
+      const middle = await excerpt(project, 10)
+      const empty = await excerpt(project, 24)
+      // Full slow region would require over 64 million mono samples.
+      project.tempos = [{ beat: 12, bpm: 60 }]
+      t.clips[0].duration = 4500
+      const bounded = await excerpt(project, 10)
+      if (!bounded.data.length) throw Error('Expected a bounded warped preview')
+      // An interval entirely inside a slow section looks steady after slicing.
+      // A preview must not stretch the full file (or reuse a full-file variant).
+      const { auditionClip } = await import('/src/audio.ts')
+      const { loadClips, lookup } = await import('/src/audioBuffers.ts')
+      const ctx = new OfflineAudioContext(2, 128, 44100)
+      project.tempos = [
+        { beat: 6, bpm: 60 },
+        { beat: 22, bpm: 120 },
+      ]
+      const slice = auditionClip(t.clips[0], 6, 14, project)
+      t.clips = [{ ...slice }, slice]
+      const pool = await loadClips(ctx, project)
+      const prepared = lookup(pool, slice, project)
+      if (
+        !prepared.region ||
+        prepared.buffer.length !== 8 * 44100 ||
+        lookup(pool, t.clips[0], project).region
+      )
+        throw Error('A short preview and a full-file stretch must stay distinct')
+      if (!(await excerpt(project, 6)).data.length) throw Error('Expected a steady slow preview')
+      const hit = { id: 'hit', name: 'Hit', audio, start: 6, duration: 8, notes: [] }
+      const native = auditionClip(hit, 8, 12, project)
+      const reversed = auditionClip({ ...hit, reverse: true }, 8, 11, project)
+      t.clips = [hit, native, reversed]
+      const sounds = await loadClips(ctx, project)
+      if (
+        native.offset !== 2 ||
+        reversed.offset !== 3 ||
+        lookup(sounds, native, project).buffer !== lookup(sounds, hit, project).buffer ||
+        lookup(sounds, reversed, project).buffer.length !== 3 * 44100 ||
+        'sourceBpm' in hit
+      )
+        throw Error('An untagged sound must keep native timing and offsets in a slower passage')
+      return [
+        [whole.data, 3.04, 3.28],
+        [middle.data, 0.04, 0.28],
+        [empty.data, 0.05, 1],
+      ].map(([data, a, b]) => {
+        const pcm = new Int16Array(Uint8Array.from(atob(data), (x) => x.charCodeAt(0)).buffer, 44)
+        const section = pcm.slice(Math.round(a * 88200), Math.round(b * 88200))
+        return Math.sqrt(section.reduce((sum, x) => sum + x * x, 0) / section.length)
+      })
+    })
+    assert.ok(audition[0] > 100)
+    assert.ok(Math.abs(audition[0] - audition[1]) < audition[0] * 0.05, 'A seek must retain the fade level')
+    assert.equal(audition[2], 0)
     const result = await page.evaluate(async () => {
       const { engine } = await import('/src/audio.ts')
       const { blank, makeTrack } = await import('/src/music.ts')

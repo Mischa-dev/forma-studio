@@ -332,7 +332,7 @@ export default function PreferencesPanel({ s }: S) {
               ['zoom', 'Timeline zoom', [1, 1.5, 2, 3, 4, 6]],
               ['octave', 'Typing octave', [1, 2, 3, 4, 5, 6]],
               ['velocity', 'Typing velocity', [0.35, 0.5, 0.65, 0.82, 1]],
-              ['checkpoint', 'Local music checkpoints', [0, 5, 10, 15, 30, 60]],
+              ['checkpoint', 'Local project checkpoints', [0, 5, 10, 15, 30, 60]],
             ] as const
           ).map(([k, label, values]) => (
             <label key={k}>
@@ -362,7 +362,8 @@ export default function PreferencesPanel({ s }: S) {
           ))}
           <div className="pref-note">
             Changes take effect now and on your next visit. Keep the five most recent automatic checkpoints
-            per local song. Named versions stay separate. Live rooms use their own save system.
+            per local song, photo, video or board. Named versions stay separate. Hosted projects use their own
+            save system.
           </div>
           <button
             type="button"

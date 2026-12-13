@@ -1,3 +1,5 @@
+import { describeHistory, trackChoices } from './historyMerge'
+import type { Project } from './model'
 import PreferencesPanel, { ToolChooser } from './Preferences'
 import PrintStems from './StemOptions'
 import { Access, Destination } from './Access'
@@ -5,7 +7,7 @@ import { ProjectNotes } from './StudioLibrary'
 import { House } from './House'
 import { home } from './home'
 import { startSong, starters } from './templates'
-import { useState, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { useState, useMemo, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import {
   AudioLines,
   Orbit,
@@ -227,10 +229,58 @@ function Share({ s }: S) {
   )
 }
 function Versions({ s }: S) {
-  const [comparison, compare] = useState<{ title: string; song: import('./model').Project }>()
+  const [comparison, compare] = useState<{ title: string; song: Project; baseline: Project; beat: number }>()
   const [part, pickPart] = useState(0)
   const [clip, pickClip] = useState(-1)
   const old = comparison?.song.tracks[part]
+  const [preview, listen] = useState<{ label: string; url: string }>()
+  const changes = useMemo(
+    () => comparison && describeHistory(s.project.tracks, comparison.song.tracks),
+    [s.project, comparison],
+  )
+  const choices = old ? trackChoices(s.project, old) : []
+  const stale = comparison && s.project !== comparison.baseline
+  async function hear(saved: boolean) {
+    if (!comparison || saving || s.recording || s.current.current !== comparison.baseline) return
+    if (s.playing) s.stop(false, false)
+    setSaving(true)
+    listen(undefined)
+    try {
+      const { excerpt } = await import('./sdk/capture')
+      const source = saved ? comparison.song : comparison.baseline
+      const wav = await excerpt(source, comparison.beat)
+      if (s.current.current === comparison.baseline)
+        listen({
+          label: (saved ? 'Saved' : 'Current') + ' · ' + wav.label,
+          url: 'data:audio/wav;base64,' + wav.data,
+        })
+    } catch (e) {
+      s.tell((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function merge(title: string) {
+    if (!comparison || !old || saving || s.recording) return
+    setSaving(true)
+    try {
+      const { validateProject } = await import('./validate')
+      const current = s.current.current
+      if (current !== comparison.baseline) throw Error('The song changed. Choose Recover part again.')
+      const option = trackChoices(current, old).find((x) => x.title === title)
+      if (!option) throw Error('Use a matching track or copy as a muted track.')
+      const next = { ...current, tracks: current.tracks.map((x) => (x.id === old.id ? option.revised : x)) }
+      validateProject(next, s.room ? undefined : Infinity)
+      if (s.edit(next)) {
+        s.show('')
+        s.tell('Restored ' + title + ' only · Undo to return')
+      }
+    } catch (e) {
+      s.tell((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
   async function recover() {
     if (!old || !comparison) return
     setSaving(true)
@@ -314,6 +364,27 @@ function Versions({ s }: S) {
           <strong>
             {comparison.title} · {comparison.song.bpm} BPM · {comparison.song.key}
           </strong>
+          <small>Tracks since this version: {changes}</small>
+          {stale ? (
+            <small>Song changed. Choose Recover part again to compare the latest mix.</small>
+          ) : (
+            <>
+              <div className="hbox">
+                <button type="button" disabled={saving || s.recording} onClick={() => void hear(false)}>
+                  Hear current mix
+                </button>
+                <button type="button" disabled={saving || s.recording} onClick={() => void hear(true)}>
+                  Hear saved mix
+                </button>
+              </div>
+              {preview && (
+                <>
+                  <small>{preview.label}</small>
+                  <audio controls autoPlay style={{ width: '100%', maxWidth: '100%' }} src={preview.url} />
+                </>
+              )}
+            </>
+          )}
           <select
             aria-label="Version track"
             value={part}
@@ -340,6 +411,19 @@ function Versions({ s }: S) {
             {old.kitName || old.instrument} · {old.fx?.length || 0} inserts · Added to this project at its
             original beat. Other tracks stay intact.
           </small>
+          {!stale &&
+            choices.map((option) => (
+              <div key={option.title}>
+                <button
+                  type="button"
+                  disabled={saving || s.recording}
+                  onClick={() => void merge(option.title)}
+                >
+                  Restore {option.title} only
+                </button>
+                <small> {option.detail}</small>
+              </div>
+            ))}
           <button type="button" className="primary" disabled={saving || s.recording} onClick={recover}>
             Copy as muted track
           </button>
@@ -376,7 +460,8 @@ function Versions({ s }: S) {
                     if (!song) return error()
                     pickPart(0)
                     pickClip(-1)
-                    compare({ title: row.title, song })
+                    listen(undefined)
+                    compare({ title: row.title, song, baseline: s.current.current, beat: s.beat() })
                   } catch {
                     error()
                   } finally {

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { describeHistory, layerChoices } from '../historyMerge'
+import { useEffect, useMemo, useState } from 'react'
 import { Copy, Download, History, Plus } from 'lucide-react'
 import { type Doc, type Kind, blank, errorText, projectURL, nano, docSchema } from './model'
 import { type WorkProps } from './workbench'
@@ -260,9 +261,37 @@ function Comparison({ w, doc }: { w: WorkProps['w']; doc: Doc }) {
   )
 }
 export function Versions({ w }: WorkProps) {
-  const [compare, setComparison] = useState<{ doc: Doc; title: string }>()
+  const [compare, setComparison] = useState<{ doc: Doc; title: string; baseline: Doc }>()
   const [choice, chooseItem] = useState('')
   const available = compare ? copyable(compare.doc, w.d.kind) : []
+  const selected = available.find((i) => i.id === choice)
+  const changes = useMemo(() => compare && describeHistory(w.d.items, compare.doc.items), [compare, w.d])
+  const choices = selected ? layerChoices(w.d, selected) : []
+  const stale = compare && w.d !== compare.baseline
+  async function merge(title: string) {
+    if (!compare || !selected) return
+    s.setBusy('Restoring selection…')
+    busy(true)
+    warn('')
+    try {
+      if (w.s.doc !== compare.baseline) throw Error('Project changed. Compare again.')
+      const option = layerChoices(w.s.doc, selected).find((x) => x.title === title)
+      if (!option) throw Error('No matching editable item. Recover a copy instead.')
+      await w.s.restore(
+        compare.baseline,
+        { ...w.s.doc, items: w.s.doc.items.map((x) => (x.id === selected.id ? option.revised : x)) },
+        'Recover ' + title,
+      )
+      w.s.select(selected.id)
+      w.close()
+      w.s.tell('Restored ' + title + ' only · Undo to return')
+    } catch (e) {
+      warn(errorText(e))
+    } finally {
+      s.setBusy('')
+      busy(false)
+    }
+  }
   function recover() {
     const source = compare?.doc,
       i = available.find((i) => i.id === choice)
@@ -290,7 +319,7 @@ export function Versions({ w }: WorkProps) {
   const [list, rows] = useState<Version[]>([]),
     [err, warn] = useState(''),
     [ready, done] = useState(false),
-    [pick, choose] = useState<Version>()
+    [pick, choose] = useState<{ row: Version; baseline: Doc }>()
   const [pending, busy] = useState(false)
   async function load(title?: string) {
     busy(true)
@@ -309,6 +338,8 @@ export function Versions({ w }: WorkProps) {
     void load()
   }, [])
   async function restore(v: Version) {
+    s.setBusy('Restoring version…')
+    choose(undefined)
     busy(true)
     warn('')
     try {
@@ -319,13 +350,15 @@ export function Versions({ w }: WorkProps) {
         warn('This version is no longer available. Check the updated list and choose another.')
         return
       }
-      s.edit(doc, 'Restore ' + v.title)
+      if (!pick || pick.row !== v) return
+      await s.restore(pick.baseline, doc, 'Restore ' + v.title)
       s.select([])
       w.close()
       s.tell('Restored “' + v.title + '” · Undo to return')
     } catch (e) {
       warn(errorText(e))
     } finally {
+      s.setBusy('')
       busy(false)
     }
   }
@@ -333,7 +366,8 @@ export function Versions({ w }: WorkProps) {
     <>
       <Help>
         Keep up to 20 named checkpoints of your edits. Restoring one changes this project for everyone with
-        access. You can undo the restore.
+        access. You can undo the restore.{' '}
+        {!home.hosted && 'Local projects also keep up to five automatic versions, separate from named saves.'}
       </Help>
       <form
         className="s-strip"
@@ -363,6 +397,7 @@ export function Versions({ w }: WorkProps) {
           <strong>
             {compare.title} · {compare.doc.items.length} items
           </strong>
+          <Help>Items since this version: {changes}</Help>
           <Comparison key={compare.title} w={w} doc={compare.doc} />
           <select
             aria-label="Recover item"
@@ -398,6 +433,27 @@ export function Versions({ w }: WorkProps) {
               Download version
             </button>
           </div>
+          {selected && stale && (
+            <Help>Project changed. Choose Compare again to review the latest edits.</Help>
+          )}
+          {selected && !stale && choices.length > 0 && (
+            <>
+              <Help>Restore one property on the matching item. Everything else stays current.</Help>
+              {choices.map((choice) => (
+                <div className="s-strip" key={choice.title}>
+                  <button
+                    type="button"
+                    className="s-chip"
+                    disabled={pending}
+                    onClick={() => void merge(choice.title)}
+                  >
+                    Restore {choice.title} only
+                  </button>
+                  <small style={{ overflowWrap: 'anywhere' }}>{choice.detail}</small>
+                </div>
+              ))}
+            </>
+          )}
           <Help>Recovery adds an editable copy to the current project. Collaborators see the new item.</Help>
         </>
       )}
@@ -421,7 +477,7 @@ export function Versions({ w }: WorkProps) {
                 const doc = await readVersion(s.id, v)
                 if (!doc) throw Error('Version unavailable.')
                 chooseItem('')
-                setComparison({ doc, title: v.title })
+                setComparison({ doc, title: v.title, baseline: s.doc })
               } catch (e) {
                 warn(errorText(e))
               } finally {
@@ -431,8 +487,12 @@ export function Versions({ w }: WorkProps) {
           >
             Compare
           </button>
-          <button disabled={pending} className="s-chip" onClick={() => (pick === v ? restore(v) : choose(v))}>
-            {pick === v ? 'Confirm restore' : 'Restore'}
+          <button
+            disabled={pending}
+            className="s-chip"
+            onClick={() => (pick?.row === v ? restore(v) : choose({ row: v, baseline: s.doc }))}
+          >
+            {pick?.row === v ? 'Confirm restore' : 'Restore'}
           </button>
         </div>
       ))}
