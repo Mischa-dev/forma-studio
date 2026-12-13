@@ -1,3 +1,4 @@
+import { DockEdge } from '../suite/Dock'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   Spline,
@@ -683,6 +684,7 @@ export default function Details({ desk }: DeskProps) {
   }, [tab, i?.id])
   return (
     <div className="s-inspector vi">
+      <DockEdge />
       <div className="s-section-tabs">
         <Tabs
           options={['Clip', 'Color', 'Motion', 'Sound', 'Seq']}

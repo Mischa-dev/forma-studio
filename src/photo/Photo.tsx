@@ -1,3 +1,4 @@
+import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useReducer } from 'react'
 import { useVector } from '../vector/Edit'
 import { isVector, fitCurves } from '../vector/shapes'
@@ -951,6 +952,7 @@ export default function Photo({ w }: WorkProps) {
         </div>
         {open && <button className="s-dismiss" aria-label="Close inspector" onClick={() => panel(false)} />}
         <div className="s-inspector">
+          <DockEdge />
           <div className="s-section-tabs">
             <Tabs value={tab} options={['Properties', 'Adjust']} set={chooseTab} />
             <IconButton

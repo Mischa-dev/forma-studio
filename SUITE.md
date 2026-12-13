@@ -2,6 +2,12 @@
 
 Start in a recent desktop Chrome or Edge browser. Choose a workspace tile to explore a project or use its **+** for a blank one. The Forma logo returns home. The menu next to it switches tools. Press **Ctrl + K** (Cmd + K on Mac) and type part of a command if you lose track of a panel.
 
+## Arrange the workspace
+
+In Photo, Video or Boards, choose **File → Panel layout**. Move the inspector to either side, change its width or follow the Studio home accent. Drag the inner edge, double-click it to fit, or focus it with Tab. Left and right arrows move it by 8 pixels (40 with Shift). Home and End select the smallest and largest widths. Enter or right-click opens the same settings. For a shortcut, type **Dock inspector left** or **Reset panel layout** in the command palette.
+
+The layout belongs to this editor, browser and account, never to the project. A phone or narrow tablet uses a drawer without replacing your desktop settings. Music keeps its own dock below the arrangement.
+
 ## Start with a song
 
 1. In **Music**, try the Neon Drift arrangement or choose **New project** and start with Candy Circuit or Front Porch. Press Space to listen and B to browse instruments, samples and patterns. [The music guide](STUDIO.md) covers the first session.
