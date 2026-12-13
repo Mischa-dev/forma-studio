@@ -70,6 +70,14 @@ try {
     await edge.click({ button: 'right' })
     assert.ok(await p.getByLabel('Follow the Studio home accent').isChecked())
     await closed()
+    // A single click when the viewport clips the preferred width must not
+    // replace the stored size. A phone drawer must not offer a dead slider.
+    await p.setViewportSize({ width: 900, height: 800 })
+    await p.waitForFunction(
+      (limit) => Number(document.querySelector('.dock-edge')?.getAttribute('aria-valuenow')) < limit,
+      start + 88,
+    )
+    await edge.click()
     for (const [w, h] of [
       [375, 740],
       [768, 1024],
@@ -82,9 +90,15 @@ try {
       assert.ok(r.x >= 0 && r.x + r.width <= w + 1)
       await btn(kind === 'video' ? 'Dismiss drawer' : 'Close inspector').click({ position: { x: 3, y: 42 } })
       await panel.waitFor({ state: 'hidden' })
+      await btn('File menu').click()
+      await btn('Panel layout').click()
+      await p.getByText('Switch to a wider window', { exact: false }).waitFor()
+      assert.equal(await p.locator('.dock-settings input[type=range]').count(), 0)
+      await closed()
     }
     await p.setViewportSize(desktop)
     await edge.waitFor()
+    await p.locator('.dock-edge[aria-valuenow="' + (start + 88) + '"]').waitFor()
     await side(true)
     assert.equal(await width(), start + 88)
     await command('Dock inspector right')

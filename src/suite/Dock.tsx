@@ -75,23 +75,42 @@ export function useDock(kind: Kind, open: () => void) {
     },
     { name: 'Reset panel layout', icon: RotateCcw, run: reset },
   ]
-  return { layout, width, min, max, fit, change, reset, commit, open, commands }
+  const compact = viewport <= 860
+  return {
+    layout,
+    width,
+    min,
+    max,
+    fit,
+    change,
+    reset,
+    commit,
+    open,
+    compact,
+    commands: compact ? commands.filter((c) => c.name === 'Use Studio accent') : commands,
+  }
 }
 export const DockContext = createContext<ReturnType<typeof useDock> | null>(null)
 
 export function DockEdge() {
   const dock = useContext(DockContext)
-  const pointer = useRef<{ id: number; x: number; width: number } | undefined>(undefined)
+  const pointer = useRef<{ id: number; x: number; width: number; moved: boolean } | undefined>(undefined)
   if (!dock) return null
   const direction = dock.layout.left ? 1 : -1
   const resize = (x: number) => {
     const start = pointer.current
-    if (start) dock.change({ width: dock.fit(start.width + direction * (x - start.x)) }, true)
+    if (!start) return
+    const width = dock.fit(start.width + direction * (x - start.x))
+    // A focus click must preserve auto-fit and any unclamped desktop preference.
+    if (!start.moved && (Math.abs(x - start.x) < 2 || width === start.width)) return
+    start.moved = true
+    dock.change({ width }, true)
   }
   function finish(id: number) {
     if (pointer.current?.id === id) {
+      const { moved } = pointer.current
       pointer.current = undefined
-      dock!.commit()
+      if (moved) dock!.commit()
     }
   }
   return (
@@ -111,7 +130,7 @@ export function DockEdge() {
         e.preventDefault()
         e.currentTarget.focus({ preventScroll: true })
         e.currentTarget.setPointerCapture(e.pointerId)
-        pointer.current = { id: e.pointerId, x: e.clientX, width: dock.width }
+        pointer.current = { id: e.pointerId, x: e.clientX, width: dock.width, moved: false }
       }}
       onPointerMove={(e) => {
         if (e.pointerId === pointer.current?.id) resize(e.clientX)
@@ -150,32 +169,36 @@ export function DockSettings({ dock }: { dock: ReturnType<typeof useDock> }) {
         Remembered for this editor on this device. A narrow screen uses a drawer without changing the desktop
         layout.
       </p>
-      <div role="group" aria-label="Inspector side">
-        <button
-          className="s-chip"
-          aria-pressed={dock.layout.left}
-          onClick={() => dock.change({ left: true })}
-        >
-          <PanelLeft size={16} /> Left
-        </button>
-        <button
-          className="s-chip"
-          aria-pressed={!dock.layout.left}
-          onClick={() => dock.change({ left: false })}
-        >
-          <PanelRight size={16} /> Right
-        </button>
-      </div>
-      <label>
-        Inspector width · {dock.width} px
-        <input
-          type="range"
-          min={dock.min}
-          max={dock.max}
-          value={dock.width}
-          onChange={(e) => dock.change({ width: Number(e.target.value) })}
-        />
-      </label>
+      {!dock.compact && (
+        <>
+          <div role="group" aria-label="Inspector side">
+            <button
+              className="s-chip"
+              aria-pressed={dock.layout.left}
+              onClick={() => dock.change({ left: true })}
+            >
+              <PanelLeft size={16} /> Left
+            </button>
+            <button
+              className="s-chip"
+              aria-pressed={!dock.layout.left}
+              onClick={() => dock.change({ left: false })}
+            >
+              <PanelRight size={16} /> Right
+            </button>
+          </div>
+          <label>
+            Inspector width · {dock.width} px
+            <input
+              type="range"
+              min={dock.min}
+              max={dock.max}
+              value={dock.width}
+              onChange={(e) => dock.change({ width: Number(e.target.value) })}
+            />
+          </label>
+        </>
+      )}
       <label>
         <input
           type="checkbox"
@@ -184,13 +207,19 @@ export function DockSettings({ dock }: { dock: ReturnType<typeof useDock> }) {
         />{' '}
         Follow the Studio home accent
       </label>
-      <p>
-        Drag the inner edge or focus it and use the arrow keys. Hold Shift for larger steps. Double-click the
-        edge to fit.
-      </p>
-      <button type="button" className="s-secondary" onClick={dock.reset}>
-        Reset panel layout
-      </button>
+      {dock.compact ? (
+        <p>Switch to a wider window to move or resize the desktop inspector.</p>
+      ) : (
+        <>
+          <p>
+            Drag the inner edge or focus it and use the arrow keys. Hold Shift for larger steps. Double-click
+            the edge to fit.
+          </p>
+          <button type="button" className="s-secondary" onClick={dock.reset}>
+            Reset panel layout
+          </button>
+        </>
+      )}
     </div>
   )
 }
