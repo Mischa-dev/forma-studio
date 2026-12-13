@@ -275,6 +275,7 @@ try {
   await selectFolder(owner)
   await click(owner, 'Folder access')
   await click(owner, 'Share with south')
+  await click(owner,'Confirm folder access')
   await waitText(owner, 'Shared with south')
   await click(owner, 'Close')
   await click(owner, 'New Video project')

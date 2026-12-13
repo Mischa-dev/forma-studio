@@ -45,7 +45,11 @@ await runHosted(
     await click(b, 'Close')
     const folder = (await change({ action: 'create', text: 'Collab' })).folders[0].id
     await change({ action: 'move', folder, id })
-    await change({ action: 'shareFolder', folder, text: 'bob' })
+    const { version } = await change({ action: 'reviewFolder', folder, text: 'bob' })
+    await change({ action: 'shareFolder', folder, text: 'bob', version })
+    // A destination that looked private when selected is now shared. Never
+    // move someone else's draft into that folder without a fresh choice.
+    assert.equal((await post(a, 'library', { action: 'move', folder, id: privateId, peer: null })).status(), 409)
     const known = await schedule(b)
     assert.equal(known.length, 1)
     assert.equal(known[0].name, ours)

@@ -76,6 +76,8 @@ Automatic captions use optional Whisper weights. Choose a download only if you w
 
 ## Sharing assets and recovering a revision
 
+On a hosted Studio, open a folder and choose **Folder access → Share with** to review the recipient, projects and shelf files. Nothing is shared until you choose **Confirm folder access**. New additions will also be shared. If someone reorganizes the folder while you review it, open a fresh preview. **Stop sharing** ends inherited access immediately. It does not revoke separate direct shares, downloads or independent copies. An editor's own contributions return to their library.
+
 From **Media shelf → Discover**, preview a sound or search Wikimedia Commons. Check the destination before adding a file. On a hosted studio, choose the private shelf or an existing folder before opening Discover. A shared folder makes added assets visible to its members. The local shelf stays on that device. Save credits for downloaded material.
 
 In Photo, Video or Boards, select an object and open **Transform → Step and repeat**. Set spacing in pixels. Leave Columns at zero to keep moving in a line. For Video, Delay is in seconds. Try a 0.1 second delay and 75% opacity for an echo on a title. Each copy remains editable. Undo removes the batch.

@@ -13,7 +13,20 @@ export type FolderInfo = {
 type Item = { id: string; owner: string | null; guest: string | null; folder: number }
 type Listing = { members: string[]; folders: FolderInfo[]; songs: Item[] }
 export const partner = (f?: FolderInfo) => (f?.owner === home.user ? f.guest : f?.owner)
-export function Access({ song, folder, changed }: { song?: string; folder?: number; changed?: () => void }) {
+type Review = {
+  member: string
+  title: string
+  version: string
+  folder: number
+  projects: { name: string; kind: string; direct: boolean }[]
+  files: string[]
+}
+type AccessProps = { song?: string; folder?: number; changed?: () => void }
+export function Access(props: AccessProps) {
+  return <AccessPanel key={props.song ?? props.folder} {...props} />
+}
+function AccessPanel({ song, folder, changed }: AccessProps) {
+  const [review, preview] = useState<Review>()
   const [data, set] = useState<Listing>()
   const [error, warn] = useState(''),
     [busy, lock] = useState(false)
@@ -58,17 +71,87 @@ export function Access({ song, folder, changed }: { song?: string; folder?: numb
   const via = partner(parent)
   const mine = item.owner === home.user
   const shared = !mine || item.guest || via
-  async function grant(text: string) {
+  async function grant(text: string, version?: string) {
+    if (busy) return
     lock(true)
     warn('')
     try {
-      set(await request('library', { action: song ? 'shareSong' : 'shareFolder', id: song, folder, text }))
+      if (folder && text && !version) {
+        const next: Review = await request('library', { action: 'reviewFolder', folder, text })
+        if (!next.version || next.member !== text || next.folder !== folder)
+          throw Error('Update the Studio server before sharing this folder.')
+        preview(next)
+        return
+      }
+      set(
+        await request('library', {
+          action: song ? 'shareSong' : 'shareFolder',
+          id: song,
+          folder,
+          text,
+          version,
+        }),
+      )
+      preview(undefined)
       changed?.()
     } catch (e) {
+      preview(undefined)
+      if (folder) {
+        try {
+          set(await request('library'))
+        } catch {}
+      }
       warn((e as Error).message)
     } finally {
       lock(false)
     }
+  }
+  if (review && mine && folder && review.folder === folder) {
+    return (
+      <section className="access-settings" aria-label="Review folder sharing">
+        <strong>
+          Share “{review.title}” with {review.member}?
+        </strong>
+        <p>
+          {review.member} can edit these projects, read their notes, use the media and add files. Future
+          additions are shared too. Copies and downloads can remain after you stop sharing.
+        </p>
+        <div className="access-contents" tabIndex={0} role="region" aria-label="Included projects and files">
+          <b>
+            {review.projects.length} {review.projects.length === 1 ? 'project' : 'projects'} ·{' '}
+            {review.files.length} {review.files.length === 1 ? 'shelf file' : 'shelf files'}
+          </b>
+          <ul>
+            {review.projects.map((p, i) => (
+              <li key={'p' + i}>
+                {p.name} · {p.kind === 'studio' ? 'Music' : p.kind}
+                {p.direct ? ' · Also shared directly' : ''}
+              </li>
+            ))}
+            {review.files.map((name, i) => (
+              <li key={'f' + i}>{name} · Media</li>
+            ))}
+          </ul>
+        </div>
+        <button
+          type="button"
+          autoFocus
+          disabled={busy}
+          className="secondary"
+          onClick={() => preview(undefined)}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          className="primary"
+          onClick={() => grant(review.member, review.version)}
+        >
+          Confirm folder access
+        </button>
+      </section>
+    )
   }
   return (
     <div className="access-settings">

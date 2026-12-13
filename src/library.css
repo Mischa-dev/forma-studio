@@ -414,6 +414,15 @@
   min-height: 37px;
   padding: 8px 10px;
 }
+.access-contents {
+  max-height: min(26vh, 220px);
+  overflow: auto;
+  line-height: 1.55;
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+}
+.access-contents ul { margin: 5px 0 0; padding-left: 20px; }
 .access-settings p:empty {
   display: none;
 }

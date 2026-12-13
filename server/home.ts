@@ -1,4 +1,5 @@
 import { reviewTables, review } from './review'
+import { folderReview } from './folderReview'
 import { covers, coverTable, cloneCover } from './covers'
 import { shelfTables, shelfAction, shelfListing } from './shelf'
 import { visualTables, documents, media, isVisual, copyVisual } from './visual'
@@ -277,7 +278,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     if (path.startsWith('/api/files/')) return await media(db, dir!, req, res, user, canOpen, path)
     if (path === '/api/library') {
       if (req.method === 'POST') {
-        const { action, id, folder, text } = await body(req)
+        const { action, id, folder, text, version, peer } = await body(req)
         const title = typeof text === 'string' ? text.trim() : ''
         const invalid = () => reply({ error: 'Check the folder or project and try again.' }, 400)
         const denied = () =>
@@ -303,17 +304,30 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
               .run(folder, folder, folder).changes
           )
             return reply({ error: 'Move projects and shelf media out before removing this folder.' }, 409)
-        } else if (action === 'shareFolder' || action === 'shareSong') {
+        } else if (action === 'shareFolder' || action === 'reviewFolder' || action === 'shareSong') {
           if (
             typeof text !== 'string' ||
             (title && (title === user || !db.prepare('SELECT 1 FROM users WHERE name=?').get(title)))
           )
             return invalid()
-          if (action === 'shareFolder') {
+          if (action === 'shareFolder' || action === 'reviewFolder') {
             if (target?.owner !== user) return denied()
+            const changed = () => reply({ error: 'Folder contents or access changed. Review the folder again before sharing.' }, 409)
+            if (action === 'reviewFolder') {
+              if (!title) return invalid()
+              const result = folderReview(db, folder, user, title)
+              return result ? reply(result) : changed()
+            }
             // On revocation, return contributions to the departing creator.
             db.exec('BEGIN IMMEDIATE')
             try {
+              if (title) {
+                const reviewed = folderReview(db, folder, user, title)
+                if (!reviewed || reviewed.version !== version) {
+                  db.exec('ROLLBACK')
+                  return changed()
+                }
+              }
               db.prepare('UPDATE details SET folder=0 WHERE folder=? AND owner<>? AND owner<>?').run(
                 folder,
                 user,
@@ -353,6 +367,9 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
             return reply({ id: copy })
           } else if (action === 'move') {
             if (folder !== 0 && target?.owner !== user && target?.guest !== user) return denied()
+            const partner = target?.owner === user ? target.guest : target?.owner
+            if ((partner ?? null) !== (peer ?? null))
+              return reply({ error: 'Folder access changed. Refresh and confirm the destination before moving this project.' }, 409)
             if (
               !db.prepare('UPDATE details SET folder=? WHERE song=? AND owner=?').run(folder, id, user)
                 .changes

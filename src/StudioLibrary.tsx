@@ -192,7 +192,9 @@ export default function Library() {
     warn('')
     lock(true)
     try {
-      await refresh({ action, id, folder, text })
+      const peer =
+        action === 'move' ? (partner(data.folders.find((f) => f.id === folder)) ?? null) : undefined
+      await refresh({ action, id, folder, text, peer })
       if (['create', 'rename', 'remove'].includes(action)) show('')
       return true
     } catch (e) {
