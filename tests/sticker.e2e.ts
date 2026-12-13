@@ -27,14 +27,16 @@ async function customize() {
   await click('Sticker PNG')
   await preview.waitFor()
   for (const [name, v] of [
-    ['Border width', '8'],
-    ['Clear margin', '4'],
+    ['Border width', '8.2'],
+    ['Clear margin', '3.5'],
     ['Border color hex', '#00ffaa'],
   ]) {
     const field = page.getByLabel(name, { exact: true })
     await field.fill(v)
     await field.press('Enter')
   }
+  assert.equal(await page.getByLabel('Clear margin', { exact: true }).inputValue(), '4')
+  assert.equal(await page.getByLabel('Border width', { exact: true }).inputValue(), '8')
   await page.getByText('224 × 144 px', { exact: true }).waitFor()
 }
 try {

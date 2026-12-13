@@ -129,13 +129,21 @@ export function StickerOutput({ w, back }: { w: Workbench; back: () => void }) {
           <Slider
             label="Border width"
             value={border}
-            set={stroke}
+            set={(n) => stroke(Math.round(n))}
             min={1}
             max={maxBorder}
             reset={12}
             unit="px"
           />
-          <Slider label="Clear margin" value={padding} set={pad} min={0} max={64} reset={8} unit="px" />
+          <Slider
+            label="Clear margin"
+            value={padding}
+            set={(n) => pad(Math.round(n))}
+            min={0}
+            max={64}
+            reset={8}
+            unit="px"
+          />
           <Help>
             Uses visible layers without the canvas color.{' '}
             {art.scaled && 'Artwork fits within ' + stickerSize + ' px. '}For a shaped edge, cut out the
