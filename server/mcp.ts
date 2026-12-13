@@ -1,3 +1,4 @@
+import {liveTools} from './liveMcp'
 import { visualTools } from './visualMcp'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
@@ -386,5 +387,12 @@ if (!readOnly) {
   )
 }
 
-visualTools(server)
-await server.connect(new StdioServerTransport())
+// Pairing only exposes draft tools, even if legacy room options are also configured.
+if (process.env.FORMA_PAIR) {
+  const paired = new McpServer({ name: 'forma-studio', version: '4.0.0' })
+  liveTools(paired, url, process.env.FORMA_PAIR)
+  await paired.connect(new StdioServerTransport())
+} else {
+  visualTools(server)
+  await server.connect(new StdioServerTransport())
+}

@@ -70,7 +70,7 @@ Ask the assistant
 
 Select a clip and try "Transpose this up 3 semitones onto a new track".
 The built-in assistant runs locally without an API key. ASSISTANT.md has
-more examples and explains optional models and the included mcp.mjs.
+more examples and explains optional models. See SDK.md for sdk.mjs and mcp.mjs.
 Try Ctrl+J in Photo, Video or Boards to preview a change.
 Only enable Ollama on a trusted network.
 
@@ -177,6 +177,7 @@ process.chdir(import.meta.dirname);`
 add('forma-host.sh', text('scripts/forma-host.sh'), 0o100755)
 await bundle('server/index.ts', 'studio.mjs', true)
 await bundle('server/mcp.ts', 'mcp.mjs')
+await bundle('src/sdk/index.ts','sdk.mjs')
 await bundle('scripts/speech-cache.ts', 'speech-cache.mjs')
 add('Start Forma.command', mac, 0o100755)
 add('Start Forma.cmd', windows)

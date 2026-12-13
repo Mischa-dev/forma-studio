@@ -1,3 +1,4 @@
+import { scorePlan } from './sdk/score'
 import { chordName } from './chords'
 import { meter, timing } from './conductor'
 import type { Project, Selection, Track, Instrument } from './model'
@@ -26,6 +27,8 @@ export function summary(p: Project, s: Selection, beat: number) {
     beat,
     selectedTrack: p.tracks.indexOf(track) + 1,
     clip: c?.name,
+    selectedClip: c ? track.clips.indexOf(c) + 1 : undefined,
+    noteCount: c?.notes.length,
     duration: c?.duration,
     notes: c?.notes
       .slice(0, 180)
@@ -54,7 +57,9 @@ export function execute(
   const fail = () => {
     throw Error('One edit was invalid. Nothing applied. Try a shorter request.')
   }
-  for (const a of plan.actions) {
+  const checked = scorePlan.safeParse(plan)
+  if (!checked.success) return fail()
+  for (const a of checked.data.actions as any[]) {
     if (a.command) {
       const r = localCommand(a.command, p, s, beat)
       if (!r?.project) return fail()
@@ -64,6 +69,42 @@ export function execute(
     }
     const t = a.track === undefined ? p.tracks.find((t) => t.id === s.trackId) : p.tracks[a.track - 1]
     let patch: Partial<Track> = {}
+    if (a.select || a.editNotes || a.repeat || a.replaceNotes) {
+      const clip = a.clip ? t?.clips[a.clip - 1] : t?.clips.find((c) => c.id === s.clipId)
+      if (!t || (!clip && (!a.select || a.clip))) return fail()
+      s = { trackId: t.id, clipId: clip?.id }
+      if (a.select) continue
+      if (!clip || clip.audio) return fail()
+      if (a.editNotes) {
+        const changes = new Map<number, Partial<import('./model').Note> & { remove?: boolean }>()
+        for (const { number, ...fields } of a.editNotes) {
+          if (!clip.notes[number - 1] || changes.has(number)) return fail()
+          changes.set(number, fields)
+        }
+        const notes = clip.notes.flatMap((n, k) => {
+          const edit = changes.get(k + 1)
+          if (!edit) return [n]
+          const { remove, ...props } = edit
+          return remove ? [] : [{ ...n, ...props }]
+        })
+        if (notes.some((n) => n.start >= clip.duration)) return fail()
+        patch.clips = t.clips.map((c) => (c === clip ? { ...c, notes } : c))
+      } else if (a.repeat) {
+        if (clip.notes.length * a.repeat > 32768) return fail()
+        const copies = Array.from({ length: a.repeat }, (_, k) => ({
+          ...clip,
+          id: uid(),
+          start: clip.start + (k + 1) * (clip.duration + (a.gap ?? 0)),
+          notes: clip.notes.map((n) => ({ ...n, id: uid(), pitch: n.pitch + (a.transpose ?? 0) })),
+        }))
+        patch.clips = [...t.clips, ...copies]
+        s.clipId = copies.at(-1)!.id
+      }
+    }
+    if (a.editNotes || a.repeat) {
+      p = { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, ...patch } : x)) }
+      continue
+    }
     if (a.notes) {
       const notes = a.notes.map(([pitch, start, duration, velocity = 0.8]: number[]) => ({
         id: uid(),
@@ -75,12 +116,14 @@ export function execute(
       if (!notes.length) return fail()
       if (a.replaceNotes) {
         const clip = t?.clips.find((c) => c.id === s.clipId)
-        if (!clip || clip.audio) return fail()
+        if (!clip || clip.audio || notes.some((n: { start: number }) => n.start >= clip.duration))
+          return fail()
         patch.clips = t!.clips.map((c) => (c === clip ? { ...clip, notes } : c))
       } else {
         if (!['piano', 'guitar', 'drums', 'bass', 'pad', 'pluck', 'lead'].includes(a.instrument))
           return fail()
         const track = makeTrack(a.instrument as Instrument, p.tracks.length)
+        if (a.program !== undefined) track.program = a.program
         const grid = meter(p),
           first = (a.bar ?? 1) - 1
         const clip = {
@@ -116,5 +159,5 @@ export function execute(
     p = { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, ...patch } : x)) }
   }
   if (p !== project) validateProject(p, Infinity)
-  return { message: plan.answer, source, selection: s, project: p === project ? undefined : p }
+  return { message: checked.data.answer, source, selection: s, project: p === project ? undefined : p }
 }

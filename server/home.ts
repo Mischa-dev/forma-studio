@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { encodePacket, decodePacket } from '../src/syncPacket'
 import { applyDelta, type Delta } from '../src/delta'
 import type { Project } from '../src/model'
-import { models, generate } from './models'
+import { models, generate, mediaModels } from './models'
 
 const dir = process.env.FORMA_DATA
 const code = process.env.FORMA_INVITE_CODE
@@ -139,12 +139,12 @@ setInterval(() => {
   for (const [id, user] of sessions) if (user.expires < Date.now()) sessions.delete(id)
 }, 60000).unref()
 let recent: number[] = []
-async function body(req: IncomingMessage) {
+async function body(req: IncomingMessage,limit=64000) {
   let s = ''
   req.setEncoding('utf8')
   for await (const chunk of req) {
     s += chunk
-    if (s.length > 64000) throw Error()
+    if (s.length > limit) throw Error()
   }
   return JSON.parse(s)
 }
@@ -186,6 +186,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         signup: !oidcOnly && canJoin(),
         user,
         models: db && user ? models() : [],
+        ...(db && user && models().length ? {mediaModels:mediaModels()} : {}),
       })
     if (!db) return reply({}, 404)
     if (oidc && (path === '/auth/oidc/start' || path === '/auth/oidc/callback')) {
@@ -419,7 +420,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
           )
           .all({ user }),
       )
-    if (path === '/api/compose' && req.method === 'POST') return reply(await generate(user, await body(req)))
+    if (path === '/api/compose' && req.method === 'POST') return reply(await generate(user, await body(req, 4800000)))
     reply({}, 404)
   } catch {
     reply({ error: 'Request failed. Check the provider settings and try again.' }, 400)

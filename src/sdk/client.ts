@@ -1,0 +1,59 @@
+import type { Operation } from '../suite/assist/protocol'
+import type { ScoreAction } from './score'
+import type { Attachment } from './media'
+export type { Operation, ScoreAction, Attachment }
+type State = 'original' | 'draft'
+export type Outline =
+  ReturnType<typeof import('../cloud').summary> | import('../suite/assist/protocol').VisualContext
+type Snapshot = { outline: Outline; revision: string }
+type Response = Snapshot & { media?: Attachment[]; steps?: string[]; offered?: boolean }
+
+export async function connectStudio(origin: string, code: string) {
+  const url = new URL('/api/agent', origin)
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+  )
+    throw Error('Use HTTPS for remote studios.')
+  if (!/^[0-9a-f]{64}$/.test(code)) throw Error('Enter the pairing code from Forma.')
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const socket = new WebSocket(url)
+  let active: ((result: Response | { error: string }) => void) | undefined
+  function receive(send: () => void, ms = 90000) {
+    return new Promise<Response>((resolve, reject) => {
+      if (active) return reject(Error('Wait for the previous action.'))
+      if (socket.readyState > 1) return reject(Error('Connection ended. Pair again.'))
+      const timer = setTimeout(() => {
+        socket.close()
+        active?.({ error: 'Studio timed out.' })
+      }, ms)
+      active = (result) => {
+        clearTimeout(timer)
+        active = undefined
+        if ('error' in result) reject(Error(result.error))
+        else resolve(result)
+      }
+      send()
+    })
+  }
+  socket.onmessage = (e) => active?.(JSON.parse(e.data))
+  socket.onclose = () => active?.({ error: 'Connection ended. Pair again.' })
+  socket.onerror = () => socket.close()
+  await receive(() => {
+    socket.onopen = () => socket.send(code)
+  }, 15000)
+  function call(body: object) {
+    const data = JSON.stringify(body)
+    if (new TextEncoder().encode(data).length > 192000) throw Error('Use a smaller batch.')
+    return receive(() => socket.send(data))
+  }
+  return {
+    inspect: (state: State = 'original') => call({ op: 'inspect', state }),
+    render: (state: State = 'original', at?: number) => call({ op: 'render', state, at }),
+    draft: (revision: string, actions: ScoreAction[] | Operation[], state: State = 'original') =>
+      call({ op: 'draft', revision, state, actions }),
+    offer: (revision: string, answer: string): Promise<{ revision: string; offered?: boolean }> =>
+      call({ op: 'offer', revision, answer }),
+    close: () => socket.close(),
+  }
+}

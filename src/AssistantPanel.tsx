@@ -1,3 +1,8 @@
+import { Pair, Inputs } from './sdk/Controls'
+import { excerpt } from './sdk/capture'
+import type { Channels } from './sdk/media'
+import type { Selection } from './model'
+import { summary } from './cloud'
 import { forceModel } from './assistantSyntax'
 import { octaveRequest, selectNotes } from './phraseRequest'
 import { home, request } from './home'
@@ -67,7 +72,75 @@ interface Entry {
   source?: string
   target: string
 }
+function planLabel(p: Project, sel: Selection) {
+  const t = p.tracks.find((t) => t.id === sel.trackId)
+  return 'Draft · ' + (t?.name || p.name) + ' · ' + p.tracks.length + ' tracks'
+}
 export default function Assistant({ s }: S) {
+  const [choice, attach] = useState<Channels>({})
+  const [draft, propose] = useState<{
+    original: Project
+    project: Project
+    selection: Selection
+    at: number
+    answer: string
+    intent?: string
+  }>()
+  const [preview, listen] = useState('')
+  async function audition(song: Project, at: number) {
+    setBusy(true)
+    listen('')
+    try {
+      listen('data:audio/wav;base64,' + (await excerpt(song, at)).data)
+    } catch {
+      listen('error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function review() {
+    if (!draft?.intent || busy || s.current.current !== draft.original) return
+    setBusy(true)
+    listen('')
+    try {
+      const { execute } = await import('./cloud')
+      const media = [await excerpt(draft.project, draft.at)]
+      if (s.current.current !== draft.original) return
+      const plan = await request('compose', {
+        model,
+        media,
+        song: summary(draft.project, draft.selection, draft.at),
+        prompt: (
+          'Listen to this already edited draft. Suggest only further refinements, or return empty actions if satisfied. Original request: ' +
+          draft.intent
+        ).slice(0, 2000),
+      })
+      const r = execute(plan, draft.project, draft.selection, draft.at, model)
+      propose({
+        ...draft,
+        project: r.project ?? draft.project,
+        selection: r.selection ?? draft.selection,
+        answer: 'Sent draft · ' + media[0].label + ' — ' + (r.message || 'Review the draft.'),
+      })
+    } catch {
+      propose({ ...draft, answer: 'Review unavailable. Your previous draft is intact.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  function commit() {
+    if (!draft || s.current.current !== draft.original || !s.edit(draft.project)) return
+    const track = draft.project.tracks.find((t) => t.id === draft.selection.trackId)
+    if (track) {
+      s.choose(
+        track,
+        track.clips.find((c) => c.id === draft.selection.clipId),
+      )
+      s.scrollTrack(track.id)
+    }
+    propose(undefined)
+    listen('')
+  }
   const [model, selectModel] = useState('')
   const [prompt, type] = useState('')
   const [entries, set] = useState<Entry[]>([])
@@ -82,7 +155,8 @@ export default function Assistant({ s }: S) {
   }, [entries, busy])
   async function submit(text: string) {
     const prompt = text.trim()
-    if (!prompt || busy) return
+    if (!prompt || busy || draft) return
+    attach({})
     type('')
     setBusy(true)
     const entry = { prompt, answer: '', target }
@@ -193,17 +267,22 @@ export default function Assistant({ s }: S) {
       const beat = s.beat()
       const result = await (async () => {
         if (!model) return ask(prompt, s.project, selection, beat)
-        const { execute, summary } = await import('./cloud')
+        const { execute } = await import('./cloud')
+        const media = choice.audio ? [await excerpt(s.project, beat)] : undefined
+        if (s.current.current !== s.project) throw Error('Song changed. Try again.')
         const plan = await request('compose', {
           model,
           prompt,
+          media,
           song: summary(s.project, selection, beat),
           history: entries
             .filter((e) => e.source === model)
             .slice(-4)
             .map((e) => [e.prompt, e.answer.slice(0, 600)]),
         })
-        return execute(plan, s.project, selection, beat, model)
+        const reply = execute(plan, s.project, selection, beat, model)
+        if (media) reply.message = 'Sent · ' + media[0].label + ' — ' + reply.message
+        return reply
       })()
       if (s.current.current !== s.project && result.project) {
         set([
@@ -213,6 +292,24 @@ export default function Assistant({ s }: S) {
             answer: 'The song changed while I was working. Send that again to use the latest version.',
           },
         ])
+        return
+      }
+      if (model && result.project) {
+        const next = result.selection || selection
+        const at =
+          result.project.tracks.find((t) => t.id === next.trackId)?.clips.find((c) => c.id === next.clipId)
+            ?.start ?? beat
+        propose({
+          original: s.project,
+          project: result.project,
+          selection: next,
+          at,
+          intent: prompt,
+          answer: planLabel(result.project, next),
+        })
+        set(
+          [...entries, { ...entry, answer: result.message || 'Review the draft.', source: model }].slice(-24),
+        )
         return
       }
       if (result.project) {
@@ -375,67 +472,134 @@ export default function Assistant({ s }: S) {
           ))}
         </div>
       )}
-      {!!home.models.length && (
+      {draft && (
+        <div className="agent-review">
+          <strong>{draft.answer}</strong>
+          {draft.original !== s.project ? (
+            <p>Song changed. Discard and request a fresh draft.</p>
+          ) : (
+            <>
+              <div>
+                <button disabled={busy} onClick={() => audition(draft.original, draft.at)}>
+                  Hear original
+                </button>
+                <button disabled={busy} onClick={() => audition(draft.project, draft.at)}>
+                  Hear draft
+                </button>
+              </div>
+              {preview === 'error' ? (
+                <p>Preview unavailable</p>
+              ) : (
+                preview && <audio controls autoPlay src={preview} />
+              )}
+              {draft.intent && home.mediaModels[model]?.audio && (
+                <button disabled={busy} onClick={review}>
+                  Send draft mix for review · 1 request
+                </button>
+              )}
+              <button disabled={busy || s.recording} onClick={commit}>
+                Apply changes
+              </button>
+            </>
+          )}
+          <button
+            disabled={busy}
+            onClick={() => {
+              propose(undefined)
+              listen('')
+            }}
+          >
+            Discard
+          </button>
+        </div>
+      )}
+      {s.ai && !busy && !draft && (
+        <Pair
+          kind="music"
+          base={{
+            project: s.project,
+            selection: { trackId: t.id, clipId: c?.id } as Selection,
+            beat: s.beat(),
+          }}
+          current={() => s.project === s.current.current}
+          outline={(v) => summary(v.project, v.selection, v.beat)}
+          render={async (v, _, at) => [await excerpt(v.project, at ?? v.beat)]}
+          draft={async (v, actions) => {
+            const { execute } = await import('./cloud')
+            const result = execute({ actions, answer: '' }, v.project, v.selection, v.beat, 'Agent')
+            return { ...v, project: result.project ?? v.project, selection: result.selection ?? v.selection }
+          }}
+          offer={(v, answer) => propose({ original: s.project, ...v, at: v.beat, answer })}
+        />
+      )}
+      {!draft && !!home.models.length && (
         <div className="model-choice">
           <select
             aria-label="Assistant model"
             disabled={busy}
             value={model}
-            onChange={(e) => selectModel(e.target.value)}
+            onChange={(e) => {
+              selectModel(e.target.value)
+              attach({})
+            }}
           >
             <option value="">Studio assistant · Built in</option>
             {home.models.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
-          {model && (
-            <p>
-              Uses API credit. Sends prompt, recent model chat, song details and selected MIDI. Audio stays
-              here.
-            </p>
-          )}
+          {model && <p>Uses API credit. Shares prompt, recent chat, song details and selected MIDI.</p>}
+          <Inputs
+            kind="music"
+            choice={choice}
+            caps={home.mediaModels[model] || {}}
+            disabled={busy}
+            set={attach}
+          />
         </div>
       )}
-      <div className="compose">
-        <div className="target">
-          <b style={{ background: t.color }} />
-          {target}
-          {c && (
-            <button title="Use whole track" onClick={() => s.choose(t)}>
-              <X size={12} />
+      {!draft && (
+        <div className="compose">
+          <div className="target">
+            <b style={{ background: t.color }} />
+            {target}
+            {c && (
+              <button title="Use whole track" onClick={() => s.choose(t)}>
+                <X size={12} />
+              </button>
+            )}
+          </div>
+          <textarea
+            aria-label="Ask assistant"
+            ref={input}
+            rows={2}
+            placeholder="Ask me anything…"
+            maxLength={1000}
+            value={prompt}
+            onChange={(e) => type(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                submit(prompt)
+              }
+            }}
+          />
+          <div>
+            <button className="tip" title="Show the studio guide" onClick={() => s.show('help')}>
+              <Lightbulb size={14} />
+              Tips
             </button>
-          )}
+            <button
+              className="send"
+              aria-label="Send message"
+              disabled={!prompt.trim() || busy}
+              onClick={() => submit(prompt)}
+            >
+              <ArrowUp size={17} strokeWidth={2.4} />
+            </button>
+          </div>
         </div>
-        <textarea
-          aria-label="Ask assistant"
-          ref={input}
-          rows={2}
-          placeholder="Ask me anything…"
-          maxLength={1000}
-          value={prompt}
-          onChange={(e) => type(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              submit(prompt)
-            }
-          }}
-        />
-        <div>
-          <button className="tip" title="Show the studio guide" onClick={() => s.show('help')}>
-            <Lightbulb size={14} />
-            Tips
-          </button>
-          <button
-            className="send"
-            aria-label="Send message"
-            disabled={!prompt.trim() || busy}
-            onClick={() => submit(prompt)}
-          >
-            <ArrowUp size={17} strokeWidth={2.4} />
-          </button>
-        </div>
-      </div>
+      )}
     </aside>
   )
 }

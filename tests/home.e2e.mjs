@@ -13,21 +13,29 @@ const mock = createServer(async (req, res) => {
   let body = ''
   for await (const chunk of req) body += chunk
   const data = JSON.parse(body)
+  if (data.model === 'test-gpt') {
+    const wav = Buffer.from(data.messages.at(-1).content.at(-1).input_audio.data, 'base64')
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
+    assert.ok(wav.subarray(44).some((x) => x !== 0))
+  } else assert.equal(typeof data.messages.at(-1).content, 'string')
   seen.push([req.url, data.model, body.includes('data:audio')])
   const text = JSON.stringify({
     answer: 'Made your part',
-    actions: [
-      {
-        instrument: 'piano',
-        name: data.model,
-        notes: [
-          [60, 0, 1, 0.8],
-          [67, 1, 0.75, 0.7],
-        ],
-      },
-      { mix: { pan: 0.22 } },
-      { effect: 'chorus' },
-    ],
+    actions:
+      seen.length === 2
+        ? []
+        : [
+            {
+              instrument: 'piano',
+              name: data.model,
+              notes: [
+                [60, 0, 1, 0.8],
+                [67, 1, 0.75, 0.7],
+              ],
+            },
+            { mix: { pan: 0.22 } },
+            { effect: 'chorus' },
+          ],
   })
   res.end(
     JSON.stringify(
@@ -49,6 +57,7 @@ const env = {
   FORMA_DATA: mkdtempSync(join(tmpdir(), 'forma-test-')),
   OPENAI_API_KEY: 'fake',
   OPENAI_MODELS: 'test-gpt',
+  FORMA_AUDIO_MODELS: 'OpenAI / test-gpt',
   OPENAI_BASE_URL: base,
   ANTHROPIC_API_KEY: 'fake',
   ANTHROPIC_MODELS: 'test-claude',
@@ -165,14 +174,18 @@ try {
   await click(a, 'Assistant')
   for (const label of ['OpenAI / test-gpt', 'Anthropic / test-claude']) {
     await a.getByLabel('Assistant model').selectOption(label)
+    if (label.startsWith('OpenAI')) await a.getByLabel('Send mix at playhead').check()
     await a.getByLabel('Ask assistant').fill('compose my riff')
     await a.getByLabel('Ask assistant').press('Enter')
+    if (label.startsWith('OpenAI')) await click(a, 'Send draft mix for review · 1 request')
+    await click(a, 'Apply changes')
     await b
       .locator('.track-name')
       .filter({ hasText: label.split(' / ')[1] })
       .waitFor()
   }
   assert.deepEqual(seen, [
+    ['/v1/chat/completions', 'test-gpt', false],
     ['/v1/chat/completions', 'test-gpt', false],
     ['/v1/messages', 'test-claude', false],
   ])

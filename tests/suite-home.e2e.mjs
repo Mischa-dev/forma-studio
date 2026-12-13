@@ -13,14 +13,22 @@ const mock = createServer(async (req, res) => {
   let body = ''
   for await (const data of req) body += data
   const request = JSON.parse(body)
-  const message = JSON.parse(request.messages.at(-1).content)
+  const content = request.messages.at(-1).content
+  const message = JSON.parse(content[0].text)
+  const jpeg = req.url.endsWith('/messages')
+    ? content.at(-1).source.data
+    : content.at(-1).image_url.url.split(',')[1]
+  assert.equal(Buffer.from(jpeg, 'base64').readUInt16BE(), 0xffd8)
   requests.push({ message, url: req.url })
   const text = JSON.stringify({
     answer: 'Try a stronger contrast on the adjustment.',
-    actions: [
-      { op: 'look', target: 2, values: { contrast: 38 } },
-      { op: 'set', target: 3, props: { color: '#f3aaa1' } },
-    ],
+    actions:
+      requests.length === 3
+        ? []
+        : [
+            { op: 'look', target: 2, values: { contrast: 38 } },
+            { op: 'set', target: 3, props: { color: '#f3aaa1' } },
+          ],
   })
   res.end(
     JSON.stringify(
@@ -35,6 +43,7 @@ await once(mock, 'listening')
 const base = 'http://127.0.0.1:' + mock.address().port + '/v1'
 const env = {
   ...process.env,
+  FORMA_IMAGE_MODELS: 'OpenAI / image-test,Anthropic / visual-test',
   OPENAI_MODELS: 'image-test',
   ANTHROPIC_MODELS: 'visual-test',
   OPENAI_BASE_URL: base,
@@ -172,6 +181,7 @@ try {
   const command = other.locator('textarea[aria-label="Ask Forma"]')
   await label(other, 'Assistant model').selectOption({ label: 'OpenAI / image-test' })
   await command.fill('Make it bolder')
+  await other.getByLabel('Send visible canvas').check()
   await command.press('Enter')
   await btn(other, 'Apply changes').waitFor()
   // A collaborator's intervening edit invalidates this preview.
@@ -179,7 +189,9 @@ try {
   await btn(other, 'Refresh preview').waitFor()
   await click(other, 'Edit request')
   await label(other, 'Assistant model').selectOption({ label: 'Anthropic / visual-test' })
+  await other.getByLabel('Send visible canvas').check()
   await click(other, 'Preview')
+  await click(other, 'Send draft image for review · 1 request')
   await click(other, 'Apply changes')
   await saved(other)
   const modelDoc = (await doc(owner, photo)).doc
@@ -188,7 +200,7 @@ try {
   assert.ok(modelDoc.items.find((x) => x.name === 'Catalog').hidden)
   assert.deepEqual(
     requests.map((r) => r.url),
-    ['/v1/chat/completions', '/v1/messages'],
+    ['/v1/chat/completions', '/v1/messages', '/v1/messages'],
   )
   for (const request of requests) {
     const metadata = request.message.workspace

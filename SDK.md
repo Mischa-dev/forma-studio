@@ -1,0 +1,92 @@
+# Working with an agent in Forma
+
+## Try it in the editor
+
+Open **Assistant** in Music or **Ask Forma** in Photo, Video or Boards. Select something first. Choose a configured hosted model and check what to share for this request. Leave the boxes empty for an outline alone. With no server keys, you can use local commands or connect an external client.
+
+| Editor | Optional input | A useful first request |
+| --- | --- | --- |
+| Music | Up to eight seconds of the mix from the playhead | “Keep my bass line. Repeat it once and change the last two notes of the copy to answer the vocal.” |
+| Photo | JPEG of the visible composition | “Place a small editable title in the negative space. Preserve the subject and the crop.” |
+| Video | Up to three frames from the playhead, two seconds apart, and optionally eight seconds of the mix | “Check whether the title covers the face during this shot. Move it and ease it in.” |
+| Boards | Overview of the board and optionally the first selected visible audio card under 32 MB, from its trim point | “Group the references into a three-column storyboard. Add a note about the transition.” |
+
+Compare the proposal with your original. For audio-capable Music models, or after sharing visual workspace media, the **Send draft** button requests one more pass on the rendered proposal. This uses another API request and can change the draft. Apply when ready or discard. A collaborator changing the source project invalidates a pending proposal. Applying a batch makes one undo step.
+
+The outline includes names, settings and selection details. Music includes up to 180 selected notes and four recent exchanges with the chosen provider model. Visual outlines prioritize selected items within 48 entries. Text excerpts are optional. Visible words in images and voices in mixes travel with those previews. Audio can include other tracks. Excerpts are snapshots. There is no continuous screen, microphone or playback feed.
+
+## Configure hosted models
+
+Follow [RED-HAT.md](RED-HAT.md) for local accounts, provider keys, API base addresses and request limits. Put keys in the server environment. Keep secrets out of the repository, prompts and browser. Check provider terms, age requirements, data handling and spending limits.
+
+Forma recognizes common OpenAI vision models, Claude vision families and OpenAI gpt-audio and GPT-4o audio variants by name. This is a hint rather than a live capability probe. Use a model supporting text output through Chat Completions or Anthropic Messages. Anthropic receives JPEG blocks only. Ollama's existing local integration uses text.
+
+For other compatible endpoints, list the **exact displayed names** separated by commas in FORMA_IMAGE_MODELS or FORMA_AUDIO_MODELS. For example, if the endpoint documents both formats for the configured model, set both variables to `Compatible / your-model-id`. The endpoint must support image_url data URLs or input_audio WAV respectively. A provider may reject a format or return an invalid plan. Choose another model or uncheck media to retry. The application does not silently resubmit. Each input supports at most four attachments within a 4.8 MB request including base64 and JSON.
+
+## Pair one editor with an external agent
+
+1. Open the assistant, choose **Connect an agent**, select any media permissions and create a pairing code. The outline is always shared. Only share the code with a client you trust.
+2. Configure that client's local stdio MCP server to run Node 24 with the absolute path to the included `mcp.mjs` as its argument. In a source checkout use `npm run --silent mcp` after installing dependencies. Supply the server environment below using your client's private settings.
+3. Keep the editor open. Ask the agent to inspect, draft, review and offer. Apply or discard inside Forma.
+
+| Variable | Value |
+| --- | --- |
+| FORMA_URL | The same HTTPS origin as the browser, or http://127.0.0.1:3000 locally |
+| FORMA_PAIR | The single-use code from the editor |
+| FORMA_READ_ONLY | Optional. Set to 1 to expose only inspect and render via MCP |
+
+Pairing uses /api/agent on the same server process. It ends on offer, disconnect, closing the panel or after 15 minutes. Restart the client with a fresh code for another session. Keep the code out of chat. Anyone who redeems it can read that snapshot and request repeated previews anywhere in the timeline within your chosen media permissions. The client may forward these to its own model. Check how it handles tool results. Some clients ignore image or audio blocks. The older direct room and file tools are separate and unavailable in paired mode.
+
+| Tool | Usage |
+| --- | --- |
+| studio_inspect | Start with `{"guide":true}` for selection, outline, revision and supported operations. |
+| studio_draft | Pass revision and 1–24 actions. Defaults to original. To refine, specify `"state":"draft"` with the latest draft revision. Starting from original replaces the previous proposal. |
+| studio_render | Choose original or draft. Optional at is quarter-note beats from zero for Music or seconds for Video. Returns labeled JPEG or WAV content when permitted. |
+| studio_offer | Pass the draft revision and a short answer explaining the changes. This hands control back to the editor. |
+
+## Node SDK
+
+Use the included sdk.mjs or import src/sdk/index.ts from TypeScript. This example expects a selected MIDI clip and permission to hear the mix. The server URL and private code come from the environment.
+
+```js
+import { connectStudio } from './sdk.mjs'
+
+const editor = await connectStudio(process.env.FORMA_URL, process.env.FORMA_PAIR)
+try {
+  const original = await editor.inspect()
+  const copy = await editor.draft(original.revision, [{ repeat: 1 }])
+  const answer = await editor.draft(copy.revision, [
+    { editNotes: [{ number: 1, velocity: 0.62 }] }
+  ], 'draft')
+  const preview = await editor.render('draft')
+  // Forward each approved preview.media item to your model before deciding to offer.
+  console.log(preview.media.map(item => item.label))
+  await editor.offer(answer.revision, 'Repeated the phrase with a softer first note.')
+} finally {
+  editor.close()
+}
+```
+
+Calls are sequential. Track, clip and note numbers start at one. Notes use MIDI pitch, relative start, duration in quarter notes and optional velocity in 0–1. Repeating selects the last copy. Use the original revision to try another idea without accumulating changes. Move the playhead or pass a start beat to render if the new part starts later.
+
+Offline creation needs no model, server or pairing. Use the same validators and editing functions on in-memory documents.
+
+```js
+import { createMusic, execute, createVisual, planChanges } from './sdk.mjs'
+const song = createMusic()
+const riff = execute({answer: 'Pickup', actions: [
+  {instrument: 'bass', notes: [[40, 0.75, 0.25], [47, 1, 0.5, 0.7]]}
+]}, song, {trackId: song.tracks[0].id}, 0, 'SDK')
+const title = planChanges(createVisual('photo'), [], 0, {
+  answer: 'Title', actions: [{op: 'add', type: 'text', props: {text: 'Pickup'}}]
+})
+console.log(riff.project.tracks.at(-1).clips[0].notes, title.doc.items[0].text)
+```
+
+Use createVisual with photo, video or board. The SDK also exports scorePlan, visualPlan, docSchema, validateProject, contextFor and summary. Offline calls return data. Rendering the project and offering edits require a paired browser. A pair controls one editor snapshot. No arbitrary script execution or automatic cross-project writes.
+
+## Why these tools
+
+- [Magenta Studio](https://magenta.tensorflow.org/studio) and [Music Transformer](https://magenta.tensorflow.org/music-transformer) illustrate how continuation and recurring motifs can build on an existing phrase. [Live's clip API](https://docs.cycling74.com/apiref/lom/clip/) demonstrates fine note edits. Forma preserves untouched notes and lets the model shape the copy independently.
+- [Photoshop document scripting](https://developer.adobe.com/photoshop/uxp/2022/ps_reference/classes/document/), [OpenTimelineIO](https://opentimelineio.readthedocs.io/en/latest/tutorials/otio-timeline-structure.html) and [Remotion still rendering](https://www.remotion.dev/docs/renderer/render-still) informed the separation between editable objects and rendered evidence. A layer list can give exact coordinates. A frame shows whether the title covers a face.
+- [MCP tool results](https://modelcontextprotocol.io/specification/2025-11-25/server/tools), [OpenAI vision](https://platform.openai.com/docs/guides/images-vision), [GPT Audio](https://developers.openai.com/api/docs/models/gpt-audio), [Claude vision](https://docs.anthropic.com/en/docs/build-with-claude/vision) and [Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai) describe the media formats. A model that only received metadata should avoid claims about how something sounds or looks.

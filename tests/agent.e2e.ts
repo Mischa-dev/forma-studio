@@ -1,0 +1,95 @@
+import { chromium } from 'playwright-core'
+import { strict as assert } from 'node:assert'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { connectStudio } from '../src/sdk/client'
+const url = process.env.STUDIO_URL || 'http://127.0.0.1:34678'
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
+const page = await browser.newPage({ viewport: { width: 1420, height: 880 } })
+const errors: string[] = []
+page.on('pageerror', (e) => errors.push(e.message))
+const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
+async function pair() {
+  await click('Create pairing code')
+  return page.getByLabel('Private pairing code').inputValue()
+}
+try {
+  for (const kind of ['photo', 'studio', 'video', 'board']) {
+    await page.goto(url + '/?' + kind)
+    await click(kind === 'studio' ? 'Assistant' : 'Ask Forma')
+    await click('Connect an agent')
+    if (kind === 'photo') {
+      const api = await connectStudio(url, await pair())
+      const v = await api.inspect()
+      await assert.rejects(api.render(), /authorized/)
+      await assert.rejects(api.draft('bad', [{ op: 'background', color: '#ffffff' }]))
+      const draft = await api.draft(v.revision, [{ op: 'add', type: 'text', props: { text: 'SDK test' } }])
+      assert.notEqual(draft.revision, v.revision)
+      assert.equal((await api.inspect()).revision, v.revision)
+      await api.offer(draft.revision, 'Added a title')
+    } else {
+      await page.locator('.agent-pair input[type=checkbox]').first().check()
+      if (kind === 'video') await page.locator('.agent-pair input[type=checkbox]').last().check()
+      const client = new Client({ name: 'forma-test', version: '1' })
+      try {
+        const code = await pair()
+        await client.connect(
+          new StdioClientTransport({
+            command: process.execPath,
+            args: process.env.MCP_BUNDLE ? [process.env.MCP_BUNDLE] : ['--import', 'tsx', 'server/mcp.ts'],
+            env: { FORMA_PAIR: code, FORMA_URL: url },
+          }),
+        )
+        const call = async (name: string, args: Record<string, unknown> = {}) => {
+          const reply = await client.callTool({ name: 'studio_' + name, arguments: args })
+          const parts = reply.content as { type: string; text: string; data: string }[]
+          assert.ok(!reply.isError, parts[0].text)
+          return { parts, ...JSON.parse(parts[0].text) }
+        }
+        assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
+          'studio_draft',
+          'studio_inspect',
+          'studio_offer',
+          'studio_render',
+        ])
+        const info = await call('inspect', { guide: true })
+        await assert.rejects(connectStudio(url, code))
+        assert.ok(info.guide)
+        const actions =
+          kind === 'studio'
+            ? [
+                { instrument: 'piano', name: 'Test agent', notes: [[65, 0, 1, 0.8]] },
+                { editNotes: [{ number: 1, pitch: 68 }] },
+              ]
+            : [{ op: 'add', type: kind === 'board' ? 'note' : 'text', props: { text: 'Agent note' } }]
+        let draft = await call('draft', { revision: info.revision, actions })
+        if (kind === 'studio') {
+          assert.equal(draft.outline.notes[0][0], 68)
+          draft = await call('draft', {
+            state: 'draft',
+            revision: draft.revision,
+            actions: [{ repeat: 1, transpose: -2 }],
+          })
+          assert.equal(draft.outline.notes[0][0], 66)
+        }
+        const { parts } = await call('render', { state: 'draft', at: 0 })
+        if (kind !== 'studio') assert.ok(parts.find((i: any) => i.type === 'image').data.startsWith('/9j'))
+        if (kind !== 'board') {
+          const wav = Buffer.from(parts.find((i: any) => i.type === 'audio').data, 'base64')
+          assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
+          assert.ok(wav.subarray(128).some((n) => n > 30 && n < 200))
+        }
+        assert.ok((await call('offer', { revision: draft.revision, answer: 'Review this draft' })).offered)
+      } finally {
+        await client.close()
+      }
+    }
+    await click('Apply changes')
+    if (kind === 'studio') await page.locator('.track-name').filter({ hasText: 'Test agent' }).waitFor()
+    else await page.locator('dialog[open]').waitFor({ state: 'detached' })
+    console.log('PASS', kind)
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

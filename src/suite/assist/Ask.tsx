@@ -1,3 +1,6 @@
+import { Pair, Inputs } from '../../sdk/Controls'
+import { snapshot, capture } from '../../sdk/capture'
+import type { Channels, Attachment } from '../../sdk/media'
 import { useState, useRef, useEffect } from 'react'
 import {
   ArrowUp,
@@ -21,22 +24,7 @@ import { prompts, localPlan } from './local'
 import { type Change, planChanges } from './actions'
 import './ask.css'
 
-type Proposal = { change: Change; answer: string; input: string; original: Doc }
-async function snapshot(w: Workbench, d: Doc, t: number) {
-  if (d.kind === 'board') {
-    const { boardBounds, boardImage } = await import('../../board/operations')
-    const box = boardBounds(d)
-    return boardImage(w, d, box, Math.min(1, 850 / box.w, 470 / box.h))
-  }
-  const scale = Math.min(1, 850 / d.width, 470 / d.height)
-  if (d.kind === 'video') {
-    const { still } = await import('../../video/encode')
-    return still(w.media, d, t, scale)
-  }
-  await w.media.ready(d)
-  return w.paint.render(d, { width: Math.max(1, d.width * scale), height: Math.max(1, d.height * scale) })
-}
-
+type Proposal = { change: Change; answer: string; input: string; original: Doc; channels?: Channels }
 function Preview({ w, result }: { w: Workbench; result: Proposal }) {
   const { change, original } = result
   const [side, show] = useState('Proposed')
@@ -122,13 +110,14 @@ async function ask(
   prompt: string,
   sendText: boolean,
   signal: AbortSignal,
+  media?: Attachment[],
 ): Promise<Plan> {
   if (!model) return localPlan(doc, ids, t, prompt)
   const workspace = contextFor(doc, ids, t, sendText)
   const res = await fetch(model === 'ollama' ? '/api/assistant' : '/api/compose', {
     method: 'POST',
     headers: { 'X-Forma': 'studio', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, workspace, prompt }),
+    body: JSON.stringify({ model, workspace, prompt, media }),
     signal,
   })
   const reply = await res.json().catch(() => null)
@@ -154,6 +143,8 @@ export default function Ask({ w }: WorkProps) {
     [answer, reply] = useState('')
   const [proposal, draft] = useState<Proposal>()
   const [pending, wait] = useState(false)
+  const [choice, attach] = useState<Channels>({})
+  const [receipt, sent] = useState('')
   const [include, optIn] = useState(false)
   const ctrl = useRef<AbortController>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -179,24 +170,62 @@ export default function Ask({ w }: WorkProps) {
     const abort = (ctrl.current = new AbortController())
     const timeout = window.setTimeout(() => abort.abort(), 100000)
     const ids = [...s.ids]
+    sent('')
+    attach({})
     warn('')
     reply('')
     wait(true)
     draft(undefined)
     type(text)
     try {
-      const plan = await ask(model, w, d, ids, time, text, include, abort.signal)
+      const media =
+        model && model !== 'ollama' && (choice.image || choice.audio)
+          ? await capture(w, d, ids, time, choice)
+          : undefined
+      if (s.doc !== d || abort.signal.aborted) throw Error('The project changed. Try again.')
+      const plan = await ask(model, w, d, ids, time, text, include, abort.signal, media)
+      if (media) sent(media.map((m) => m.label).join(' · '))
       if (abort.signal.aborted) return
       if (!plan.actions.length) {
         reply(plan.answer || 'Choose an item and describe one change.')
         return
       }
       const change = planChanges(d, ids, time, plan)
-      draft({ change, answer: plan.answer, original: d, input: text })
+      draft({ change, answer: plan.answer, original: d, input: text, channels: media ? choice : undefined })
     } catch (e) {
       warn(abort.signal.aborted ? 'Request cancelled.' : errorText(e))
     } finally {
       clearTimeout(timeout)
+      wait(false)
+    }
+  }
+  async function review() {
+    if (!proposal?.channels || pending || stale) return
+    const abort = (ctrl.current = new AbortController())
+    const timer = setTimeout(() => abort.abort(), 100000)
+    wait(true)
+    warn('')
+    try {
+      const { doc, selection, time, steps } = proposal.change
+      const media = await capture(w, doc, selection, time, proposal.channels)
+      if (s.doc !== d || abort.signal.aborted) return
+      const prompt = (
+        'Review the attached draft. The original request has already been attempted. Return only additional refinements, or empty actions if satisfied. Request: ' +
+        proposal.input
+      ).slice(0, 2000)
+      const plan = await ask(model, w, doc, selection, time, prompt, include, abort.signal, media)
+      if (abort.signal.aborted || s.doc !== d) return
+      const change = plan.actions.length ? planChanges(doc, selection, time, plan) : proposal.change
+      draft({
+        ...proposal,
+        answer: plan.answer,
+        change: plan.actions.length ? { ...change, steps: [...steps, ...change.steps] } : change,
+      })
+      sent('Draft · ' + media.map((m) => m.label).join(' · '))
+    } catch (e) {
+      warn(errorText(e))
+    } finally {
+      clearTimeout(timer)
       wait(false)
     }
   }
@@ -233,6 +262,7 @@ export default function Ask({ w }: WorkProps) {
           <b>{proposal.input}</b>
         </div>
         <Preview w={w} result={proposal} />
+        {receipt && <Help>Sent · {receipt}</Help>}
         {proposal.answer && <p>{proposal.answer}</p>}
         <ol className="ask-plan">
           {proposal.change.steps.map((step, k) => (
@@ -250,7 +280,7 @@ export default function Ask({ w }: WorkProps) {
         )}
         {warning && <p role="alert">{warning}</p>}
         <div className="s-strip">
-          <button className="s-secondary" onClick={edit}>
+          <button disabled={pending} className="s-secondary" onClick={edit}>
             <RotateCcw size={15} />
             Edit request
           </button>
@@ -259,12 +289,23 @@ export default function Ask({ w }: WorkProps) {
               Refresh preview
             </button>
           ) : (
-            <button className="s-action grow" onClick={apply}>
+            <button disabled={pending} className="s-action grow" onClick={apply}>
               <Check size={15} />
               Apply changes
             </button>
           )}
         </div>
+        {proposal.channels && !stale && (
+          <button className="s-secondary" disabled={pending} onClick={review}>
+            {pending
+              ? 'Reviewing…'
+              : 'Send draft ' +
+                [proposal.channels.image ? 'image' : '', proposal.channels.audio ? 'audio' : '']
+                  .filter(Boolean)
+                  .join(' + ') +
+                ' for review · 1 request'}
+          </button>
+        )}
         <Help>Changes stay editable. One undo reverses the whole plan.</Help>
       </div>
     )
@@ -288,6 +329,8 @@ export default function Ask({ w }: WorkProps) {
           onChange={(e) => {
             pick((w.assistantModel = e.target.value))
             optIn(false)
+            attach({})
+            sent('')
             warn('')
             reply('')
           }}
@@ -299,6 +342,16 @@ export default function Ask({ w }: WorkProps) {
           ))}
         </select>
       </div>
+      {online && (
+        <Inputs
+          kind={d.kind}
+          caps={home.mediaModels[model] || {}}
+          choice={choice}
+          set={attach}
+          disabled={pending}
+        />
+      )}
+      {receipt && <Help>Sent · {receipt}</Help>}
       <div className="ask-field">
         <textarea
           aria-label="Ask Forma"
@@ -373,7 +426,7 @@ export default function Ask({ w }: WorkProps) {
           <div>
             <Help>
               {online ? 'Your provider' : 'Ollama'} receives your request, layer names, selection and layout
-              settings. Media and project notes stay out of the request.
+              settings. Only checked media goes with this request. Project notes stay private.
             </Help>
             <label>
               <input
@@ -393,6 +446,24 @@ export default function Ask({ w }: WorkProps) {
             ? 'Choose a model for open-ended questions.'
             : 'Connect a model on your server for open-ended questions.'}
         </Help>
+      )}
+      {!pending && (
+        <Pair
+          kind={d.kind}
+          base={{ doc: d, selection: [...s.ids], time, steps: [] as string[] }}
+          current={() => s.doc === d}
+          outline={(v) => contextFor(v.doc, v.selection, v.time, false)}
+          render={(v, channels, at) => capture(w, v.doc, v.selection, at ?? v.time, channels)}
+          draft={async (v, actions) => {
+            const change = planChanges(v.doc, v.selection, v.time, visualPlan.parse({ answer: '', actions }))
+            return { ...change, steps: [...v.steps, ...change.steps] }
+          }}
+          offer={(change, answer) => {
+            sent('')
+            type('')
+            draft({ change, answer, original: d, input: 'Agent proposal' })
+          }}
+        />
       )}
     </form>
   )

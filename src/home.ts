@@ -6,6 +6,7 @@ export const home = {
   gated: false,
   signup: false,
   user: '',
+  mediaModels: {} as Record<string,import('./sdk/media').Channels>,
   models: [] as string[],
 }
 export const localKey = () => (home.hosted ? 'local-' + home.user : 'local')

@@ -1,3 +1,4 @@
+import { bridge, attachBridge } from './bridge'
 import { watch, reviewWatchers } from './visual'
 import { identity, restore, save, canOpen, exists, visualID, onAccessChange } from './home'
 import type { Server } from 'node:http'
@@ -75,6 +76,24 @@ export function attachRooms(server: Server) {
   heartbeat.unref()
 
   server.on('upgrade', (req, socket, head) => {
+    if (req.url === '/api/agent') {
+      const origin = req.headers.origin
+      if (
+        bridge.clients.size >= 64 ||
+        (origin &&
+          (!identity(req) ||
+            ![
+              process.env.PUBLIC_ORIGIN,
+              'https://' + req.headers.host,
+              'http://' + req.headers.host,
+            ].includes(origin)))
+      )
+        return socket.destroy()
+      return bridge.handleUpgrade(req, socket, head, (ws) => {
+        ws.on('error', () => ws.terminate())
+        attachBridge(ws, req)
+      })
+    }
     if (req.url !== '/api/session' && req.url !== '/api/updates') {
       if (req.headers['sec-websocket-protocol'] !== 'vite-hmr') socket.destroy()
       return
