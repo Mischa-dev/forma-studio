@@ -94,6 +94,9 @@ export class Session {
     const id = this.ids.at(-1)
     return this.doc.items.find((x) => x.id === id)
   }
+  get editable() {
+    return !this.lost && !this.closed
+  }
   get dirty() {
     return this.doc !== this.saved
   }

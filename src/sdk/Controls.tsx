@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { SavedPair } from './SavedPair'
 import { Plug, AudioLines, Image } from 'lucide-react'
 import type { Channels, Attachment } from './media'
 import { pageSchema, type OutlinePage } from './pages'
@@ -51,6 +52,7 @@ export function Inputs({
 }
 
 type Recipe<T> = {
+  project?: string
   kind: string
   base: T
   catalog: (v: T) => import('../model').Project | import('../suite/model').Doc
@@ -81,11 +83,16 @@ export function Pair<T>(props: Recipe<T>) {
     toggle(false)
     set({})
   }
-  function start() {
+  function start(grant?: string) {
     ref.current?.close()
     const ws = new WebSocket(
       (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/api/agent',
+      grant ? ['forma-saved-v1'] : [],
     )
+    if (grant) {
+      set({})
+      ws.onopen = () => ws.send(JSON.stringify({ id: grant, project: props.project }))
+    }
     ref.current = ws
     say('Connecting…')
     let busy = false
@@ -108,6 +115,10 @@ export function Pair<T>(props: Recipe<T>) {
       busy = true
       try {
         const msg = JSON.parse(e.data)
+        if (grant && msg.listening) {
+          say('Waiting for saved client')
+          return
+        }
         if (msg.code) {
           show(msg.code)
           say('Waiting for agent')
@@ -141,7 +152,7 @@ export function Pair<T>(props: Recipe<T>) {
           return
         }
         if (msg.op === 'render') {
-          if (!choice.audio && !choice.image) throw Error('Media was not authorized.')
+          if (grant || (!choice.audio && !choice.image)) throw Error('Media was not authorized.')
           if (msg.at !== undefined && (!Number.isFinite(msg.at) || msg.at < 0 || msg.at > 86400))
             throw Error('Invalid position.')
           if (msg.isolate !== undefined && (!Number.isSafeInteger(msg.isolate) || msg.isolate < 1))
@@ -257,11 +268,12 @@ export function Pair<T>(props: Recipe<T>) {
                 access.
               </p>
               <Inputs kind={props.kind} caps={{ audio: true, image: true }} choice={choice} set={set} />
-              <button type="button" onClick={start}>
+              <button type="button" onClick={() => start()}>
                 Create pairing code
               </button>
             </>
           )}
+          {props.project && <SavedPair project={props.project} listen={start} active={!!ref.current} />}
           {code && (
             <>
               <p>Keep this code private. Paste it into the client settings.</p>
