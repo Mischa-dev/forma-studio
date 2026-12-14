@@ -49,6 +49,8 @@ export function connect(
   let inFlight: Change | undefined
   let queued: Delta | undefined
   let waiting: Waiter[] = []
+  let liveNotes = false
+  const sentNotes = new Map<string, [string, number]>()
   const activeNotes = new Map<string, [string, number]>()
 
   function write(data: object) {
@@ -83,6 +85,7 @@ export function connect(
   function releaseNotes() {
     for (const [trackId, pitch] of activeNotes.values()) callbacks.onNote(trackId, pitch, 0)
     activeNotes.clear()
+    sentNotes.clear()
   }
   function close(reason = 'Disconnected') {
     if (stopped) return
@@ -136,6 +139,7 @@ export function connect(
           }
           break
         case 'note': {
+          if (!liveNotes) break
           const { trackId, pitch, velocity } = packet
           const key = trackId + ':' + pitch
           if (velocity > 0) activeNotes.set(key, [trackId, pitch])
@@ -188,7 +192,18 @@ export function connect(
       return done
     },
     note(trackId: string, pitch: number, velocity: number) {
-      if (live) write({ type: 'note', trackId, pitch, velocity })
+      if (!live || !liveNotes) return
+      const key = trackId + ':' + pitch
+      if (velocity) sentNotes.set(key, [trackId, pitch])
+      else if (!sentNotes.delete(key)) return
+      write({ type: 'note', trackId, pitch, velocity })
+    },
+    setLiveNotes(enabled: boolean) {
+      liveNotes = enabled
+      if (enabled) return
+      for (const [trackId, pitch] of sentNotes.values())
+        write({ type: 'note', trackId, pitch, velocity: 0 })
+      releaseNotes()
     },
     transport(playing: boolean, beat: number, loop: boolean) {
       if (live) write({ type: 'transport', playing, beat, loop })
