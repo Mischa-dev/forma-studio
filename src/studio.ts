@@ -421,7 +421,7 @@ export function useStudio() {
   const active = useRef(new Map<number, Track>())
   const [recording, setRecording] = useState(false)
   const [midiPreview, setMidiPreview] = useState<{
-    track: Track
+    laneId: string
     from: number
     notes: Note[]
   } | null>(null)
@@ -445,6 +445,7 @@ export function useStudio() {
   const [arm, setArm] = useState('')
   const recordingRef = useRef<null | {
     track: Track
+    laneId: string
     from: number
     to?: number
     preRoll: number
@@ -920,8 +921,8 @@ export function useStudio() {
             take.mic?.start()
             take.started = true
             if (!take.mic) {
-              setMidiPreview({ track: take.track, from: take.from, notes: [] })
-              scrollTrack(take.track.id)
+              setMidiPreview({ laneId: take.laneId, from: take.from, notes: [] })
+              scrollTrack(take.laneId)
             }
           } catch (error) {
             ref.current.stop()
@@ -1032,7 +1033,8 @@ export function useStudio() {
     show('')
     if (running.current) stop()
     const p = current.current
-    let t = p.tracks.find((t) => t.id === arm) || track
+    const source = p.tracks.find((t) => t.id === arm) || track
+    let t = source
     if (mic ? t.instrument !== 'audio' : t.instrument === 'audio')
       t = makeTrack(mic ? 'audio' : 'piano', p.tracks.length)
     try {
@@ -1047,6 +1049,8 @@ export function useStudio() {
       const preRoll = bars * meter(p).at(from).beats
       recordingRef.current = {
         track: t,
+        // A new piano track for MIDI on audio only exists in the project after Stop.
+        laneId: source.id,
         from,
         to: punch ? p.loopEnd : undefined,
         preRoll,

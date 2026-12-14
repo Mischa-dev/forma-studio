@@ -577,8 +577,6 @@ export default function Arrangement({ s }: S) {
   const extent = useRecordingExtent(!!preview, grid.start(songBars))
   const bars = extent ? Math.ceil(grid.barsAt(extent)) : songBars
   const total = grid.start(bars)
-  // MIDI input on an audio track creates a new instrument only at Stop.
-  const previewLane = preview && (p.tracks.find((t) => t.id === preview.track.id) || s.track)
   const stride = Math.ceil(bars / 2048)
   const solo = p.tracks.some((t) => t.solo)
   const levels = useMemo(() => p.tracks.map((t) => placements(t.clips)), [p.tracks])
@@ -722,7 +720,7 @@ export default function Arrangement({ s }: S) {
                       s.addClip(t, beatAt(e, e.currentTarget, total, s.snap))
                   }}
                 >
-                  {preview && t === previewLane && total > preview.from && (
+                  {preview?.laneId === t.id && total > preview.from && (
                     <div
                       className="midi-take"
                       role="img"
@@ -733,7 +731,7 @@ export default function Arrangement({ s }: S) {
                       <Pattern notes={preview.notes} duration={total - preview.from} />
                     </div>
                   )}
-                  {t !== previewLane && !t.clips.length && s.tool === 'Select' && (
+                  {preview?.laneId !== t.id && !t.clips.length && s.tool === 'Select' && (
                     <span className="empty-lane">
                       {t.instrument === 'audio'
                         ? 'Double-click to import audio'

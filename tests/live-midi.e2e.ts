@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { readProject } from '../src/media'
+import { blank, makeTrack } from '../src/music'
 const env = process.env
 const browser = await chromium.launch({ executablePath: env.CHROMIUM_PATH || '/usr/bin/chromium' })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -121,6 +122,23 @@ try {
   assert.ok((await notes.first().boundingBox())!.x < box.x + box.width)
   await click('Stop recording')
   await page.locator('.region.chosen').waitFor()
+  // When recording from audio the new piano lane is created only on Stop.
+  const source = blank()
+  source.tracks.push(makeTrack('audio', 1))
+  await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
+    name: 'Source.forma',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(source)),
+  })
+  const tracks = page.locator('.arrangement .track')
+  await tracks.nth(1).locator('.arm').click()
+  await record('0')
+  await tracks.nth(1).locator('.midi-take').waitFor()
+  await tracks.first().locator('.track-no').click()
+  await emit([0x90, 60, 90], [0x80, 60, 0])
+  await tracks.nth(1).locator('.midi-take .pattern b').waitFor()
+  await click('Stop recording')
+  await tracks.nth(2).locator('.region.chosen').waitFor()
   assert.deepEqual(errors, [])
   console.log(
     'Live MIDI growth, releases, retrigger, held Stop, save, playback, cancellation and Undo passed',
