@@ -239,7 +239,8 @@ export function smartPasteRegions(
   // Every obstacle contributes an open interval of forbidden block starts.
   // Sorting once avoids moving rows independently or probing the grid one step at a time.
   const blocked: [number, number][] = []
-  const eligibleTail = (existing: Clip, offset: number) =>
+  const eligibleTail = (existing: Clip, incoming: Clip, offset: number) =>
+    !incoming.muted &&
     !existing.muted &&
     existing.start < requested + offset - pasteEps &&
     lastBeat(existing) > requested + offset + pasteEps
@@ -247,7 +248,7 @@ export function smartPasteRegions(
     const offset = clip.start - start
     for (const existing of track.clips) {
       const audio = !!clip.audio && !!existing.audio
-      if (audio && (mode === 'overlap' || eligibleTail(existing, offset))) continue
+      if (audio && (mode === 'overlap' || eligibleTail(existing, clip, offset))) continue
       const end = lastBeat(existing) - offset
       if (end <= requested + pasteEps) continue
       blocked.push([existing.start - offset - clip.duration, end])
@@ -265,7 +266,11 @@ export function smartPasteRegions(
       const offset = clip.start - start
       const insertion = beat + offset
       for (const existing of track.clips) {
-        if (!existing.audio || !eligibleTail(existing, offset) || lastBeat(existing) <= insertion + pasteEps)
+        if (
+          !existing.audio ||
+          !eligibleTail(existing, clip, offset) ||
+          lastBeat(existing) <= insertion + pasteEps
+        )
           continue
         const key = keyOf(track.id, existing.id)
         trim.set(key, Math.min(trim.get(key) ?? Infinity, insertion - existing.start))

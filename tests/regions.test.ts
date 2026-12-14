@@ -170,6 +170,13 @@ test('Audio paste trims only a playing tail, preserves source and future clips, 
   assert.equal(afterParked.project.tracks[2].clips.at(-1)!.start, 9)
   target.clips[0] = original
 
+  const silent = [{ track: source, clip: { ...source.clips[0], muted: true } }]
+  const afterSilent = smartPasteRegions(p, silent, target, 4.02, 0.25)
+  assert.equal(afterSilent.trimmed, 0)
+  assert.equal(afterSilent.project.tracks[2].clips[0], original)
+  assert.equal(afterSilent.project.tracks[2].clips.at(-1)!.start, 9)
+  assert.equal(afterSilent.project.tracks[2].clips.at(-1)!.muted, true)
+
   // Starting directly on an old clip, or running into one that starts
   // later, is not a trim request. Both previous audio regions survive.
   for (const [start, next] of [
