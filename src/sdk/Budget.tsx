@@ -15,6 +15,7 @@ export function useBudget(open = true) {
   const visible = useRef(open)
   useEffect(() => {
     if (open && !visible.current) {
+      mode(false)
       sent.current = 0
       count(0)
       allow(3)
@@ -23,7 +24,46 @@ export function useBudget(open = true) {
     visible.current = open
   }, [open])
   const exhausted = calls >= cap
-  async function post(input: object, signal: AbortSignal) {
+  const [tools, enable] = useState(false)
+  const [trace, record] = useState<string[]>([])
+  function mode(value: boolean) {
+    enable(value)
+    record([])
+  }
+  async function post(input: object, signal: AbortSignal, current: () => boolean = () => true) {
+    record([])
+    if (!tools) return send(input, signal)
+    if (cap - sent.current < 2)
+      throw Error('Project tools need at least two requests. Check the panel and host limits.')
+    const history: object[] = []
+    const steps: string[] = []
+    const check = () => {
+      signal.throwIfAborted()
+      if (!current()) throw Error('Project changed. Request a fresh preview.')
+    }
+    for (let i = 0; i < 3; i++) {
+      check()
+      const turnsLeft = Math.min(cap - sent.current, 3 - i)
+      const result = await send({ ...input, toolHistory: history, turnsLeft }, signal)
+      check()
+      if (result.terminal === 'studio_draft' || result.terminal === 'studio_answer') {
+        record([...steps, result.terminal === 'studio_draft' ? 'Draft proposed' : 'Answered'])
+        return result
+      }
+      const read = result.tool
+      if (!read || !['studio_inspect', 'studio_reference'].includes(read.name))
+        throw Error('This host does not support project tools.')
+      history.push(read)
+      steps.push(
+        read.name === 'studio_inspect'
+          ? 'Read project outline'
+          : 'Checked ' + read.input.operation + ' schema',
+      )
+      record([...steps])
+    }
+    throw Error('Tool limit reached. No changes applied.')
+  }
+  async function send(input: object, signal: AbortSignal) {
     signal.throwIfAborted()
     if (sent.current >= cap)
       throw Error('No requests left in this panel. Raise the request limit to continue.')
@@ -59,9 +99,41 @@ export function useBudget(open = true) {
       )
     return data
   }
-  return { calls, cap, allow, exhausted, maxTokens, output, meter, uncertain, post }
+  return { calls, cap, allow, exhausted, maxTokens, output, meter, uncertain, post, tools, mode, trace }
 }
 export type SendPlan = ReturnType<typeof useBudget>['post']
+export function ToolChoice({
+  state: s,
+  busy,
+  clearMedia,
+}: {
+  state: ReturnType<typeof useBudget>
+  busy: boolean
+  clearMedia: () => void
+}) {
+  return (
+    <div className="agent-inputs">
+      <label>
+        <input
+          type="checkbox"
+          disabled={busy}
+          checked={s.tools}
+          onChange={(e) => {
+            clearMedia()
+            s.mode(e.target.checked)
+          }}
+        />
+        Use project tools
+      </label>
+      {s.tools && (
+        <small>
+          Outline only · up to 3 provider requests per prompt, each with the selected output cap. Review
+          before applying.
+        </small>
+      )}
+    </div>
+  )
+}
 export function Budget({
   state: s,
   busy,
@@ -106,6 +178,7 @@ export function Budget({
           </select>
         </label>
       </div>
+      {!!s.trace.length && <small role="status">{s.trace.join(' → ')}</small>}
       <small aria-live="polite">
         {s.exhausted ? 'Panel limit reached. ' : ''}
         {s.uncertain ? (
