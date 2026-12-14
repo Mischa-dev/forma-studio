@@ -339,6 +339,23 @@ header {
   border-right: 1px solid var(--line);
   gap: 5px;
 }
+.display .tempo-value {
+  display: grid;
+  justify-items: center;
+  line-height: 15px;
+}
+.display .chord-status {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.display .held-chord {
+  color: var(--lime);
+  font: 600 11px/14px var(--mono);
+  white-space: nowrap;
+}
 .display button:last-child {
   border: 0;
 }

@@ -32,8 +32,9 @@ import {
 } from 'lucide-react'
 import { Btn, Menu, LogoIcon, type S } from './ui'
 import { useBeat } from './studio'
+import { liveChord } from './chords'
 import { meter, timing } from './conductor'
-function Timing({ s }: S) {
+function Timing({ s, held }: S & { held: string }) {
   const beat = useBeat(),
     p = s.project,
     sig = meter(p).at(beat)
@@ -42,9 +43,13 @@ function Timing({ s }: S) {
   return (
     <>
       <button title="Tempo" className={mapped ? 'timing-active' : ''} onClick={() => s.show('timing')}>
-        {Math.round(bpm * 10) / 10}
+        <span className="tempo-value">
+          {Math.round(bpm * 10) / 10}
+          {held && <span className="held-chord" aria-hidden="true">{held}</span>}
+        </span>
         <small>BPM</small>
       </button>
+      <span className="chord-status" role="status" aria-label="Live chord">{held}</span>
       <button title="Time signature" className="signature" onClick={() => s.show('timing')}>
         {sig.beats}/{sig.unit}
       </button>
@@ -239,7 +244,7 @@ export default function Header({ s }: S) {
         />
         <div className="display">
           <Readout s={s} />
-          <Timing s={s} />
+          <Timing s={s} held={liveChord(s.held, p.key)} />
           <button title="Song key" className="songkey" onClick={() => s.show('timing')}>
             {p.key.replace('minor', 'min').replace('major', 'maj')}
           </button>
