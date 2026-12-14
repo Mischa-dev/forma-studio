@@ -73,9 +73,13 @@ async function run(kind: 'video' | 'photo', enlarged = false) {
     item('image', 'Recipient', {
       ...common,
       lane: d.lanes[1]?.id,
+      ...(movie
+        ? { scale: 4, keys: [{ id: nano(), at: 0, ease: 'linear' as const, values: { scale: 1 } }] }
+        : {}),
       x: 240,
       grade: {
         ...key,
+        ...(movie ? { pixelate: 1 } : enlarged ? { invert: 100 } : {}),
         hues: { orange: [0, 0, 0] },
         redCurve: [
           [0, 0],
@@ -117,6 +121,14 @@ async function run(kind: 'video' | 'photo', enlarged = false) {
     inverted = [212, 155, 103, 255]
   const apply = button('Apply look to 1')
   await open()
+  const source = page.getByLabel('Copy look from')
+  if (enlarged) {
+    assert.equal(await source.inputValue(), '')
+    assert.ok(await apply.isDisabled())
+    await source.selectOption({ label: '1. Reference' })
+  } else {
+    assert.equal(await source.inputValue(), d.items[0].id)
+  }
   await page.waitForFunction(
     () => document.querySelector<HTMLButtonElement>('dialog .s-action')?.disabled === false,
   )
@@ -133,7 +145,6 @@ async function run(kind: 'video' | 'photo', enlarged = false) {
   }
   assert.deepEqual(await read('Before match'), [inverted, sample])
   assert.deepEqual(await read('After match'), [inverted, inverted])
-  const source = page.getByLabel('Copy look from')
   await source.selectOption({ index: 1 })
   assert.ok(await apply.isDisabled())
   await click('Cancel')

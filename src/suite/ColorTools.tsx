@@ -22,6 +22,7 @@ import {
   errorText,
 } from './model'
 import { snapshot } from '../sdk/capture'
+import { atValue } from '../video/animation/curves'
 import { draw, canvas, download, safeFilename } from './media'
 import {
   Group,
@@ -249,16 +250,25 @@ function transferable(g: Grade) {
   const { key, softness, tolerance, spill, ...colors } = g
   return colors
 }
-function graded(a: Item) {
+function pixelated(a: Item, amount: number, video: boolean) {
+  if (!amount) return false
+  if (!video) return amount * a.scale > 1
+  // Scale keys replace the base scale even before the first key. Never
+  // count an overridden base scale as evidence of a visible effect.
+  return (
+    amount * atValue(a, 'scale', 0) > 1 ||
+    amount * atValue(a, 'scale', a.duration / 2) > 1 ||
+    a.keys?.some((k) => k.at < a.duration && amount * (k.values.scale ?? 0) > 1)
+  )
+}
+function graded(a: Item, video: boolean) {
   const { lut, lutMix, hues, curve, redCurve, greenCurve, blueCurve, posterize, pixelate, ...rest } =
     transferable(a.grade || {})
   return (
     hasGrade(rest) ||
     !!(lut && lutMix !== 0) ||
     (posterize ?? 0) >= 2 ||
-    // Pixelate is measured in layer pixels. One still downsamples enlarged
-    // layers, including those enlarged by an animation key.
-    (pixelate ?? 0) * Math.max(1, a.scale, ...(a.keys || []).map((k) => k.values.scale || 1)) > 1 ||
+    pixelated(a, pixelate ?? 0, video) ||
     Object.values(hues || {}).some((ch) => ch?.some(Boolean)) ||
     [curve, redCurve, greenCurve, blueCurve].some((c) => c?.length && curveTable(c).some((v, j) => v !== j))
   )
@@ -281,8 +291,9 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
     selected: w.movable.filter((a) => a.type !== 'audio'),
     selection: w.s.ids,
   }))
-  const [source, choose] = useState(
-    () => selected.find((a) => a.id === w.record?.id && graded(a)) || selected.find(graded) || selected[0],
+  const [candidates] = useState(() => new Set(selected.filter((a) => graded(a, original.kind === 'video'))))
+  const [source, choose] = useState<Item | undefined>(() =>
+    candidates.size === 1 ? selected.find((a) => candidates.has(a)) : undefined,
   )
   const targets = selected.filter((a) => a !== source)
   const [targetId, see] = useState('')
@@ -292,6 +303,7 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
   const before = useRef<HTMLCanvasElement>(null),
     after = useRef<HTMLCanvasElement>(null)
   const draft = useMemo(() => {
+    if (!source) return original
     const ids = new Set(selected.filter((a) => a !== source).map((a) => a.id))
     return {
       ...original,
@@ -319,25 +331,26 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
       }
       ready(draft)
     }
-    if (graded(source))
+    if (source && candidates.has(source))
       void preview().catch((e) => {
         if (!stopped) warn(errorText(e))
       })
     return () => {
       stopped = true
     }
-  }, [original, draft, w, at, source])
+  }, [original, draft, w, at, source, candidates])
   const current = () =>
     w.d === original && w.s.ids.length === selection.length && selection.every((id, j) => w.s.ids[j] === id)
-  const pick = (list: Item[], name: string, value: Item, change: (v: Item) => void) => (
+  const pick = (list: Item[], name: string, value: Item | undefined, change: (v: Item) => void) => (
     <Select
       label={name}
-      values={list.map((a) => a.id)}
-      value={value.id}
+      values={value ? list.map((a) => a.id) : ['', ...list.map((a) => a.id)]}
+      value={value?.id ?? ''}
       set={(id) => change(list.find((a) => a.id === id)!)}
       format={(id) => {
+        if (!id) return 'Choose a reference…'
         const a = list.find((q) => q.id === id)!
-        return selected.indexOf(a) + 1 + '. ' + a.name + (graded(a) ? '' : ' · no look')
+        return selected.indexOf(a) + 1 + '. ' + a.name + (candidates.has(a) ? '' : ' · no look')
       }}
     />
   )
@@ -345,15 +358,19 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
     <Modal title="Match colors" subtitle="My looks" width={620} close={close}>
       <div className="s-form">
         {pick(selected, 'Copy look from', source, choose)}
-        {original.kind === 'video' && pick(targets, 'Frame at midpoint of', target, (a) => see(a.id))}
+        {source &&
+          original.kind === 'video' &&
+          pick(targets, 'Frame at midpoint of', target, (a) => see(a.id))}
         <Help>
-          Copy the reference’s adjustments to {targets.length} other selected{' '}
-          {targets.length === 1 ? 'item' : 'items'}. This replaces their looks, not their chroma keys or
+          Copy the reference’s adjustments to {selected.length - 1} other selected{' '}
+          {selected.length === 2 ? 'item' : 'items'}. This replaces their looks, not their chroma keys or
           source media. Preview shows the whole composition, including any layers above the selection.
         </Help>
         {!current() ? (
           <p role="alert">Project or selection changed. Close and match again.</p>
-        ) : !graded(source) ? (
+        ) : !source && candidates.size > 1 ? (
+          <p role="status">Several items have looks. Choose which one to copy.</p>
+        ) : !source || !candidates.has(source) ? (
           <p role="status">Choose a reference with a look. An ungraded reference won’t clear other looks.</p>
         ) : error ? (
           <p role="alert">{error}</p>
@@ -376,14 +393,14 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
           </button>
           <button
             className="s-action grow"
-            disabled={!current() || rendered !== draft || !graded(source)}
+            disabled={!current() || rendered !== draft || !source || !candidates.has(source)}
             onClick={() => {
               if (!current()) return close()
               w.s.edit(draft, 'Match selected colors')
               close()
             }}
           >
-            Apply look to {targets.length}
+            Apply look to {selected.length - 1}
           </button>
         </div>
       </div>
