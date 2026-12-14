@@ -256,7 +256,9 @@ function graded(a: Item) {
     hasGrade(rest) ||
     !!(lut && lutMix !== 0) ||
     (posterize ?? 0) >= 2 ||
-    (pixelate ?? 0) > 1 ||
+    // Pixelate is measured in layer pixels. One still downsamples enlarged
+    // layers, including those enlarged by an animation key.
+    (pixelate ?? 0) * Math.max(1, a.scale, ...(a.keys || []).map((k) => k.values.scale || 1)) > 1 ||
     Object.values(hues || {}).some((ch) => ch?.some(Boolean)) ||
     [curve, redCurve, greenCurve, blueCurve].some((c) => c?.length && curveTable(c).some((v, j) => v !== j))
   )

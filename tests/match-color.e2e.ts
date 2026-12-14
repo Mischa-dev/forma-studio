@@ -21,21 +21,25 @@ const archive = async () => {
   const files = unzipSync(await download('Download project'))
   return { doc: JSON.parse(strFromU8(files['project.json'])) as Doc, files }
 }
-async function run(kind: 'video' | 'photo') {
+async function run(kind: 'video' | 'photo', enlarged = false) {
   const movie = kind === 'video'
   const d = blank(kind, 320, 180)
   d.name = 'Match ' + kind
   const id = nano()
   const png = Buffer.from(
-    await page.evaluate(() => {
+    await page.evaluate((stripes) => {
       const c = document.createElement('canvas')
       c.width = 160
       c.height = 180
       const g = c.getContext('2d')!
       g.fillStyle = '#2b6498'
       g.fillRect(0, 0, c.width, c.height)
+      if (stripes) {
+        g.fillStyle = '#ffffff'
+        for (let x = 0; x < c.width; x += 2) g.fillRect(x, 0, 1, c.height)
+      }
       return c.toDataURL().split(',')[1]
-    }),
+    }, enlarged),
     'base64',
   )
   d.sources = [
@@ -50,10 +54,22 @@ async function run(kind: 'video' | 'photo') {
       hasAudio: false,
     },
   ]
-  const common = { source: id, y: 90, w: 160, h: 180, duration: 2 }
+  const common = {
+    source: id,
+    y: 90,
+    w: enlarged ? 40 : 160,
+    h: enlarged ? 45 : 180,
+    scale: enlarged ? 4 : 1,
+    duration: 2,
+  }
   const key = { key: '#00ff00', tolerance: 4, softness: 1, spill: 0 }
   d.items = [
-    item('image', 'Reference', { ...common, lane: d.lanes[0]?.id, x: 80, grade: { invert: 100 } }),
+    item('image', 'Reference', {
+      ...common,
+      lane: d.lanes[0]?.id,
+      x: 80,
+      grade: enlarged ? { pixelate: 1 } : { invert: 100 },
+    }),
     item('image', 'Recipient', {
       ...common,
       lane: d.lanes[1]?.id,
@@ -104,6 +120,17 @@ async function run(kind: 'video' | 'photo') {
   await page.waitForFunction(
     () => document.querySelector<HTMLButtonElement>('dialog .s-action')?.disabled === false,
   )
+  if (enlarged) {
+    const [reference, target] = await read('Before match')
+    assert.notDeepEqual(reference, target)
+    assert.deepEqual(await read('After match'), [reference, reference])
+    await apply.click()
+    assert.deepEqual((await archive()).doc.items[1].grade, { ...key, pixelate: 1 })
+    await page.keyboard.press('Control+z')
+    assert.deepEqual((await archive()).doc.items, original.doc.items)
+    console.log('PASS · 4× Photo: Pixelate 1 applied and undone', reference, target)
+    return
+  }
   assert.deepEqual(await read('Before match'), [inverted, sample])
   assert.deepEqual(await read('After match'), [inverted, inverted])
   const source = page.getByLabel('Copy look from')
@@ -150,6 +177,7 @@ async function run(kind: 'video' | 'photo') {
 try {
   await run('video')
   await run('photo')
+  await run('photo', true)
   assert.deepEqual(errors, [])
 } catch (e) {
   console.log((await page.locator('body').innerText()).slice(-1200))
