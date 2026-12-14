@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { blank, makeTrack } from '../src/music'
 import {
   chordName,
+  liveChord,
   chordEnd,
   parseChord,
   progression,
@@ -124,4 +125,17 @@ test('arrangement edits, collaborative changes, MIDI text events and verbal inst
     editRange(whole, 'remove').chords?.reduce((s, c) => s + c.duration, 0),
     11,
   )
+})
+
+test('live chord names use exact pitch classes and the lowest sounding bass', () => {
+  const label = (...notes: number[]) => liveChord(notes, 'C major')
+  assert.equal(label(), '')
+  assert.equal(label(64, 60, 67, 72), 'C')
+  assert.equal(label(72, 64, 67), 'C/E')
+  assert.equal(label(60, 63, 67, 70), 'Cm7')
+  assert.equal(label(60, 64, 67, 71), 'Cmaj7')
+  assert.equal(label(60, 62, 63), 'C D D#')
+  assert.equal(label(60, 67), 'C G')
+  assert.equal(label(60, 61, 62, 63), '4 tones')
+  assert.equal(liveChord([58, 62, 65], 'F major'), 'Bb')
 })
