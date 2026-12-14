@@ -54,6 +54,21 @@ try {
   await button('Stop and rewind').click()
   assert.equal(await angle(), 'rotate(0deg)')
 
+  await button('Record (R)').click()
+  await page.getByLabel('Count-in').selectOption('1')
+  await page.locator('.dialog .option').filter({ hasText: 'MIDI or computer' }).click()
+  const counter = page.locator('.counter').filter({ hasText: 'IN' })
+  await counter.waitFor()
+  const countInAngle = await angle()
+  await page.waitForFunction((initial) => {
+    const swing = document.querySelector<SVGElement>('.metro-arm')?.style.transform
+    const cue = document.querySelector('.counter')?.textContent?.includes('IN')
+    return cue && Math.abs(parseFloat(swing?.slice(7) || '') - parseFloat(initial.slice(7))) > 16
+  }, countInAngle)
+  await button('Stop recording').click()
+  assert.equal(await angle(), 'rotate(0deg)')
+  assert.equal(await click.getAttribute('aria-pressed'), 'false')
+
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await button('Play (Space)').click()
   await button('Pause (Space)').waitFor()
@@ -61,7 +76,9 @@ try {
   await button('Stop and rewind').click()
   assert.equal(await click.getAttribute('aria-pressed'), 'false')
   assert.deepEqual(errors, [])
-  console.log('visual metronome swings with the click off, stops with transport and respects reduced motion')
+  console.log(
+    'visual metronome follows the song and recording count-in, independent of the click and with reduced motion',
+  )
 } finally {
   await browser.close()
 }

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
@@ -31,6 +32,7 @@ import {
 } from 'lucide-react'
 import { Btn, Menu, LogoIcon, type S } from './ui'
 import { useBeat } from './studio'
+import { engine } from './audio'
 import { liveChord } from './chords'
 import { meter, timing } from './conductor'
 function Timing({ s, held }: S & { held: string }) {
@@ -78,12 +80,31 @@ function Readout({ s }: { s: S['s'] }) {
 }
 // Only this small icon subscribes to the transport clock. The click
 // stays an independent button setting.
-function MetronomeArm({ project, playing }: Pick<S['s'], 'project' | 'playing'>) {
+function MetronomeArm({
+  project,
+  playing,
+  countIn,
+}: Pick<S['s'], 'project' | 'playing' | 'countIn'>) {
   const beat = useBeat()
   const signature = meter(project).at(beat)
-  // One traversal per beat in the current meter, just like the audible click.
-  // Transport position follows tempo changes, seeks and loops without an extra timer.
-  const pulse = (beat - signature.beat) / signature.tick
+  const counting = playing && countIn > 0
+  const [lead, setLead] = useState(0)
+  useEffect(() => {
+    if (!counting) return
+    // The song playhead waits for the count-in. Read the existing remaining
+    // cue time only during those beats; don't advance the song clock or audio.
+    let frame = 0
+    const animate = () => {
+      setLead(engine.leadTime())
+      frame = requestAnimationFrame(animate)
+    }
+    animate()
+    return () => cancelAnimationFrame(frame)
+  }, [counting])
+  // One traversal per beat in the current meter, including the cue at the
+  // start tempo before transport begins. During playback the song beat suffices.
+  const cueBeats = counting ? (lead * timing(project).tempo(beat)) / 60 : 0
+  const pulse = (beat - signature.beat - cueBeats) / signature.tick
   const tilt = playing ? -25 * Math.cos(Math.PI * pulse) : 0
   return (
     <svg
@@ -277,7 +298,7 @@ export default function Header({ s }: S) {
           </button>
         </div>
         <Btn cls="metro" label="Metronome" active={s.metro} onClick={() => s.setMetro(!s.metro)}>
-          <MetronomeArm project={p} playing={s.playing} />
+          <MetronomeArm project={p} playing={s.playing} countIn={s.countIn} />
         </Btn>
       </div>
       <div className="head-right">
