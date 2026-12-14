@@ -1291,7 +1291,8 @@ export function useStudio() {
     const enabled = !liveNotes
     socket.current?.setLiveNotes(enabled)
     setLiveNotes(enabled)
-    if (enabled) void engine.ready(current.current).catch((e) => tell(errorText(e)))
+    // A running transport already has its playback buffers, including live scenes.
+    if (enabled && !running.current) void engine.ready(current.current).catch((e) => tell(errorText(e)))
   }
   function session(id: string, initial: Project | null, folder = 0) {
     socket.current?.close()

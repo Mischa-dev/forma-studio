@@ -51,7 +51,7 @@ export function connect(
   let waiting: Waiter[] = []
   let liveNotes = false
   const sentNotes = new Map<string, [string, number]>()
-  const activeNotes = new Map<string, [string, number]>()
+  const activeNotes = new Map<string, [string, number, Set<string>]>()
 
   function write(data: object) {
     if (socket.readyState !== 1) return
@@ -140,10 +140,18 @@ export function connect(
           break
         case 'note': {
           if (!liveNotes) break
-          const { trackId, pitch, velocity } = packet
+          const { trackId, pitch, velocity, player = '' } = packet
           const key = trackId + ':' + pitch
-          if (velocity > 0) activeNotes.set(key, [trackId, pitch])
-          else activeNotes.delete(key)
+          // A unison voice lasts until its last participating peer lets go.
+          const owners = activeNotes.get(key)?.[2] ?? new Set<string>()
+          if (velocity > 0) {
+            owners.add(player)
+            if (owners.size > 1) break
+            activeNotes.set(key, [trackId, pitch, owners])
+          } else {
+            if (!owners.delete(player) || owners.size) break
+            activeNotes.delete(key)
+          }
           callbacks.onNote(trackId, pitch, velocity)
           break
         }
