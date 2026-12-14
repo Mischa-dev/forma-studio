@@ -189,7 +189,7 @@ test('Audio paste trims only a playing tail, preserves source and future clips, 
     assert.equal(held.project.tracks[2].clips[1], future)
   }
 })
-test('Regular paste protects quiet clips and authored audio fades', () => {
+test('Regular paste protects quiet clips, authored audio fades and mapped timing', () => {
   const p = song()
   const target = p.tracks[2]
   const original = target.clips[0]
@@ -214,6 +214,17 @@ test('Regular paste protects quiet clips and authored audio fades', () => {
   pastProtected({ ...original, gain: 0 }, 4)
   pastProtected({ ...original, fadeIn: 4 }, 4)
   pastProtected({ ...original, fadeOut: 4 }, 6)
+  pastProtected({ ...original, sourceTempos: [{ id: 'slow-source', beat: 2, bpm: 90 }] }, 4)
+  p.tempos = [{ id: 'slow-song', beat: 5, bpm: 90 }]
+  pastProtected(original, 4)
+  // On a steady tempo segment an untagged reversed audio source plays at
+  // native speed, not at a rate inferred from the song's original BPM.
+  p.tempos = [{ id: 'slow-song', beat: 0.5, bpm: 90 }]
+  target.clips = [{ ...original, sourceBpm: undefined }]
+  const nativeReverse = smartPasteRegions(p, [row], target, 4, 0.25)
+  assert.equal(nativeReverse.trimmed, 1)
+  assert.ok(Math.abs(nativeReverse.project.tracks[2].clips[0].offset! - 10 / 3) < 1e-7)
+  delete p.tempos
 
   const beforeFade = { ...original, fadeIn: 1, fadeOut: 3 }
   target.clips = [beforeFade]

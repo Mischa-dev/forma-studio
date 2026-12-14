@@ -1,6 +1,7 @@
 import { clamp, uid, type Project, type Track, type Clip, type Note, type Selection } from './model'
 import { sliceClip } from './utils'
 import { songLimits } from './songLimits'
+import { timing } from './conductor'
 
 /** Region ids are unique within a track. Keep the track id with every reference. */
 export type Ref = { trackId: string; clipId: string }
@@ -239,6 +240,7 @@ export function smartPasteRegions(
   // Every obstacle contributes an open interval of forbidden block starts.
   // Sorting once avoids moving rows independently or probing the grid one step at a time.
   const blocked: [number, number][] = []
+  const map = timing(p)
   const audible = (clip: Clip) => !!clip.audio && !clip.muted && clip.gain !== 0
   const eligibleTail = (existing: Clip, incoming: Clip, at: number) =>
     audible(incoming) &&
@@ -248,7 +250,11 @@ export function smartPasteRegions(
     // A shortened slice must not reshape a fade already present in the
     // retained part. Treat a cut inside an authored fade as protected.
     at >= existing.start + (existing.fadeIn || 0) - pasteEps &&
-    at <= lastBeat(existing) - (existing.fadeOut || 0) + pasteEps
+    at <= lastBeat(existing) - (existing.fadeOut || 0) + pasteEps &&
+    // The audio engine stretches a clip that crosses tempo changes as a
+    // whole. Don't implicitly reprocess the retained sound for a tail cut.
+    !existing.sourceTempos?.length &&
+    !!map.steady(existing.start, lastBeat(existing))
   for (const { track, clip } of source) {
     const offset = clip.start - start
     for (const existing of track.clips) {
@@ -283,7 +289,9 @@ export function smartPasteRegions(
   const trimmed = trim.size
     ? updateRegions(p, regions(p), (c, t) => {
         const duration = trim.get(keyOf(t.id, c.id))
-        return duration === undefined ? c : sliceClip(c, 0, duration, p.bpm)
+        return duration === undefined
+          ? c
+          : sliceClip(c, 0, duration, map.steady(c.start, lastBeat(c)) ?? p.bpm)
       })
     : p
   return {
