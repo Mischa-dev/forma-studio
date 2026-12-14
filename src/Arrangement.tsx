@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import { clamp, uid, endBeat, type Track, type Clip, type Note } from './model'
 import { type S, Btn, Menu, instrumentIcon, css, Meter } from './ui'
-import { type Tool, useBeat } from './studio'
+import { type Tool, useBeat, useRecordingExtent } from './studio'
 import { LiveGrid, SceneControls } from './LiveGrid'
 import { dropSound } from './soundDrag'
 import './scenes.css'
@@ -526,6 +526,12 @@ function Region({
   )
 }
 
+// Only the background follows the clock. Notes use a fixed beat scale.
+function TakeBackground({ from, span }: { from: number; span: number }) {
+  const beat = useBeat()
+  return <div className="take-background" style={{ width: clamp((beat - from) / span, 0, 1) * 100 + '%' }} />
+}
+
 function Playhead({ s, total }: S & { total: number }) {
   const pos = useBeat(),
     el = useRef<HTMLDivElement>(null)
@@ -560,13 +566,16 @@ export default function Arrangement({ s }: S) {
     }
     return end
   }, [s.tool, p.tracks, s.lane])
-  const bars = Math.max(
+  const songBars = Math.max(
     16,
     grid.bar(laneEnd) + 1,
     ...(p.chords || []).map((c) => Math.ceil(grid.barsAt(chordEnd(c)))),
     Math.ceil(grid.barsAt(endBeat(p)) - 1e-8),
     ...[...(p.markers || []), ...(p.tempos || []), ...(p.meters || [])].map((m) => grid.bar(m.beat) + 1),
   )
+  const preview = s.midiPreview
+  const extent = useRecordingExtent(!!preview, grid.start(songBars))
+  const bars = extent ? Math.ceil(grid.barsAt(extent)) : songBars
   const total = grid.start(bars)
   const stride = Math.ceil(bars / 2048)
   const solo = p.tracks.some((t) => t.solo)
@@ -711,7 +720,18 @@ export default function Arrangement({ s }: S) {
                       s.addClip(t, beatAt(e, e.currentTarget, total, s.snap))
                   }}
                 >
-                  {!t.clips.length && s.tool === 'Select' && (
+                  {preview?.laneId === t.id && total > preview.from && (
+                    <div
+                      className="midi-take"
+                      role="img"
+                      aria-label="Recording MIDI take"
+                      style={{ left: (preview.from / total) * 100 + '%' }}
+                    >
+                      <TakeBackground from={preview.from} span={total - preview.from} />
+                      <Pattern notes={preview.notes} duration={total - preview.from} />
+                    </div>
+                  )}
+                  {preview?.laneId !== t.id && !t.clips.length && s.tool === 'Select' && (
                     <span className="empty-lane">
                       {t.instrument === 'audio'
                         ? 'Double-click to import audio'

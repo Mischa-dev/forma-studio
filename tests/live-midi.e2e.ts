@@ -1,0 +1,150 @@
+import { chromium } from 'playwright-core'
+import { strict as assert } from 'node:assert'
+import { readFile } from 'node:fs/promises'
+import { readProject } from '../src/media'
+import { blank, makeTrack } from '../src/music'
+const env = process.env
+const browser = await chromium.launch({ executablePath: env.CHROMIUM_PATH || '/usr/bin/chromium' })
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+const errors: string[] = []
+page.on('pageerror', (e) => errors.push(e.message))
+const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
+const preview = page.getByRole('img', { name: 'Recording MIDI take' })
+const notes = preview.locator('.pattern b')
+async function record(count: string) {
+  await click('Record (R)')
+  await page.getByLabel('Count-in').selectOption(count)
+  await page.getByLabel('Record range').selectOption('0')
+  await page.locator('.dialog .option').filter({ hasText: 'MIDI or computer' }).click()
+}
+async function emit(...rows: number[][]) {
+  await page.evaluate((list) => {
+    for (const bytes of list) (window as any).playMidi(bytes)
+  }, rows)
+}
+try {
+  await page.addInitScript(() => {
+    ;(window as any).__name = (window as any).Object
+    const port = Object.assign(new EventTarget(), { id: 'device-A', name: 'Studio Keys', state: 'connected' })
+    const controls = Object.assign(new EventTarget(), { inputs: new Map([['device-A', port]]) })
+    Object.defineProperty(navigator, 'requestMIDIAccess', { value: async () => controls })
+    ;(window as any).playMidi = (bytes: number[]) =>
+      port.dispatchEvent(Object.assign(new Event('midimessage'), { data: new Uint8Array(bytes) }))
+  })
+  await page.goto((env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?studio')
+  await click('Project menu')
+  await click('New project')
+  await page.getByLabel('Name', { exact: true }).fill('Synthetic MIDI')
+  await click('Create project')
+  await page.locator('.region').first().waitFor({ state: 'detached' })
+  await click('Connect MIDI')
+  await click('Enable MIDI input')
+  await page.getByText('Studio Keys', { exact: true }).first().waitFor()
+  await click('Close')
+  await page.locator('.track-head .arm').first().click()
+  await click('Stop and rewind')
+  await record('1')
+  await page.locator('.counter').filter({ hasText: 'IN' }).waitFor()
+  await click('Stop recording')
+  assert.equal(await preview.count(), 0)
+  assert.equal(await page.locator('.region').count(), 0)
+
+  await record('0')
+  await preview.waitFor()
+  const layer = (el: Element) => Number(getComputedStyle(el).zIndex)
+  assert.ok((await preview.evaluate(layer)) < (await page.locator('.track-head').first().evaluate(layer)))
+  const width = () => preview.locator('.take-background').evaluate((el) => el.getBoundingClientRect().width)
+  const initial = await width()
+  await page.waitForTimeout(160)
+  await emit([0x90, 60, 100], [0x90, 67, 90])
+  await page.waitForTimeout(240)
+  assert.ok((await width()) > initial)
+  assert.equal(await notes.count(), 0)
+  await emit([0x80, 67, 0])
+  await notes.first().waitFor()
+  assert.equal(await notes.count(), 1)
+  await emit([0x90, 60, 80])
+  await notes.nth(1).waitFor()
+  await page.waitForTimeout(180)
+  await emit([0x90, 60, 0], [0x90, 64, 70])
+  await notes.nth(2).waitFor()
+  assert.equal(await page.locator('.region').count(), 0)
+  // The empty 4/4 arrangement spans 16 bars. Compare actual CSS timing to the saved events.
+  const seen = await notes.evaluateAll((els) =>
+    els.map((el) => {
+      const { style } = el as HTMLElement
+      return [parseFloat(style.left) * 0.64, parseFloat(style.width) * 0.64]
+    }),
+  )
+  assert.equal(seen.length, 3)
+  await page.waitForTimeout(180)
+  await click('Stop recording')
+  await page.locator('.region.chosen').waitFor()
+  await emit([0x80, 64, 0])
+  assert.equal(await preview.count(), 0)
+  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const project = readProject(await readFile(await file.path(), 'utf8'))
+  assert.equal(project.tracks[0].clips.length, 1)
+  const take = project.tracks[0].clips[0]
+  assert.equal(take.start, 0)
+  assert.deepEqual(
+    take.notes.map((n) => n.pitch),
+    [60, 67, 60, 64],
+  )
+  // The two overlapping notes were released in reverse onset order.
+  const released = [take.notes[1], take.notes[0], take.notes[2]]
+  seen.forEach(([start, duration], i) => {
+    assert.ok(Math.abs(start - released[i].start) < 0.001)
+    assert.ok(Math.abs(duration - released[i].duration) < 0.001)
+  })
+  const held = take.notes[3]
+  assert.ok(held.duration > 0.06 && Math.abs(held.start + held.duration - take.duration) < 0.251)
+  await click('Stop and rewind')
+  await click('Play (Space)')
+  await page.getByRole('button', { name: 'Pause (Space)' }).waitFor()
+  await click('Stop and rewind')
+  await page.keyboard.press('Control+z')
+  await page.locator('.region').first().waitFor({ state: 'detached' })
+  assert.equal(await preview.count(), 0)
+  // Cross the initial right edge without waiting for 16 bars of playback.
+  const ruler = page.locator('.arrangement .ruler')
+  const box = (await ruler.boundingBox())!
+  await ruler.click({ position: { x: (box.width * 63) / 64, y: 8 } })
+  await record('0')
+  await preview.waitFor()
+  await page.waitForFunction(
+    () => document.querySelectorAll('.arrangement .ruler > div').length > 16,
+    undefined,
+    { timeout: 5000 },
+  )
+  await emit([0x90, 72, 80])
+  await page.waitForTimeout(130)
+  await emit([0x80, 72, 0])
+  await notes.first().waitFor()
+  assert.ok((await notes.first().boundingBox())!.x < box.x + box.width)
+  await click('Stop recording')
+  await page.locator('.region.chosen').waitFor()
+  // When recording from audio the new piano lane is created only on Stop.
+  const source = blank()
+  source.tracks.push(makeTrack('audio', 1))
+  await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
+    name: 'Source.forma',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(source)),
+  })
+  const tracks = page.locator('.arrangement .track')
+  await tracks.nth(1).locator('.arm').click()
+  await record('0')
+  await tracks.nth(1).locator('.midi-take').waitFor()
+  await tracks.first().locator('.track-no').click()
+  await emit([0x90, 60, 90], [0x80, 60, 0])
+  await tracks.nth(1).locator('.midi-take .pattern b').waitFor()
+  await click('Stop recording')
+  await tracks.nth(2).locator('.region.chosen').waitFor()
+  assert.deepEqual(errors, [])
+  console.log(
+    'Live MIDI growth, releases, retrigger, held Stop, save, playback, cancellation and Undo passed',
+  )
+} finally {
+  await browser.close()
+}
