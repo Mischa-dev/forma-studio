@@ -244,12 +244,18 @@ export class Controller {
 }
 
 export type Performance = Map<Parameter, Point[]>
-export function capture(control: Performance, param: Parameter, beat: number, value: number) {
+export function capture(control: Performance, param: Parameter, beat: number, value: number, step = false) {
   if (beat < 0 || beat > 32768) return
   const rows = control.get(param) || []
   const point = { beat: Math.round(beat * 960) / 960, value }
-  if (rows.length && point.beat - rows.at(-1)!.beat < 0.008) rows[rows.length - 1] = point
-  else if (rows.length < 16000) rows.push(point)
+  const last = rows.at(-1)
+  if (last && point.beat - last.beat < 0.008) rows[rows.length - 1] = point
+  else if (rows.length < 16000) {
+    // Playback interpolates between samples. Hold until one tick before a
+    // forced reset, always reserving room for the reset itself.
+    if (step && last && rows.length < 15999) rows.push({ beat: point.beat - 1 / 960, value: last.value })
+    rows.push(point)
+  }
   control.set(param, rows)
 }
 export function recorded(t: Track, moves: Performance, start: number, end: number) {

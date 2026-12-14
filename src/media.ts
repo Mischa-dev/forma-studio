@@ -409,6 +409,15 @@ export async function importMidi(
 // points the recorder received even if a song would reject the automation
 // splice at the end of a long take. Do not copy existing clips or automation into the standalone file.
 export function exportMidiTake(project: Project, source: Track, clip: Clip, moves: Performance) {
+  return exportMidiParts(project, [{ source, clip, moves }])
+}
+
+export function exportMidiParts(project: Project, parts: import('./midiTake').MidiPart[]) {
+  const tracks = parts.map(({ source, clip, moves }) => recoveryTrack(source, clip, moves))
+  return exportMidi({ ...project, name: parts[0].clip.name, tracks, markers: [], chords: [] })
+}
+
+function recoveryTrack(source: Track, clip: Clip, moves: Performance) {
   const ppq = new Midi().header.ppq
   const captured = (param: 'bend' | 'volume') => {
     const points = moves
@@ -427,7 +436,7 @@ export function exportMidiTake(project: Project, source: Track, clip: Clip, move
     automation: captured('volume'),
     curves: { bend: captured('bend') },
   }
-  return exportMidi({ ...project, name: clip.name, tracks: [track], markers: [], chords: [] })
+  return track
 }
 
 export function exportMidi(project: Project): Blob {
