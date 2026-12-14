@@ -6,6 +6,10 @@ Only hosted provider models use these controls. **Panel requests** sets a limit 
 
 The receipt shows the latest reported tokens and the host’s last known daily allowance. Only a configured host can estimate standard text rates. A token estimate is not a bill. **Cancel request** drops pending edits and asks the provider connection to stop; already received content or charges cannot be recalled. There are no automatic retries. A solo excerpt stays on that track for a follow-up review. You can always discard a draft or listen locally without sending another request.
 
+**Use project tools** lets a hosted model ask for the current editor’s outline, look up an action schema, then propose an edit or answer a question. Try “Find the adjustment layer and set its contrast to 37.” The panel shows which tools ran. A draft requires an inspection first. Review it in the editor, then apply once or discard. If the project changes, request a fresh preview. Applied changes can be undone as a group.
+
+Tool mode needs a model that supports native tool calls. It sends the prompt and editor type, then structured data only if requested. It never sends rendered images or audio. Allow at least two requests; each turn counts against both limits and has its own output cap. A run stops at three requests, one inspection, one optional schema lookup, and at most one draft of up to 24 actions. Failed or canceled calls can still count. Turn off project tools for the usual single request with optional media.
+
 For OpenAI, Anthropic and compatible model setup, see [hosted models](RED-HAT.md). The default built-in mode is described below.
 
 Select a clip and open Assistant. The label above the prompt shows which clip is selected. Use the small × beside that label to work on the whole track. Ask in English, then press Enter. The assistant describes the change and offers **Undo edit**. Changes to a shared project are visible to everyone in the room.
