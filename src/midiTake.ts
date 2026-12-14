@@ -11,10 +11,11 @@ type Lane = {
   notes: Note[]
   released: Note[]
   moves: Performance
+  bent: boolean
 }
 
 export function recordingLane(track: Track, laneId = track.id): Lane {
-  return { track, laneId, notes: [], released: [], moves: new Map() }
+  return { track, laneId, notes: [], released: [], moves: new Map(), bent: false }
 }
 
 export class MidiTake {

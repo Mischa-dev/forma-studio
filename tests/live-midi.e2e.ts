@@ -135,9 +135,12 @@ try {
   const tracks = page.locator('.arrangement .track')
   const select = (index: number) => tracks.nth(index).locator('.track-no').click()
   const bars = (index: number) => tracks.nth(index).locator('.midi-take .pattern b')
-  async function savedTracks() {
+  async function savedBytes() {
     const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
-    return readProject(await readFile(await file.path(), 'utf8')).tracks
+    return readFile(await file.path())
+  }
+  async function savedTracks() {
+    return readProject((await savedBytes()).toString('utf8')).tracks
   }
   await tracks.nth(1).locator('.arm').click()
   await record('0')
@@ -221,7 +224,7 @@ try {
   const routed = await savedTracks()
   assert.equal(routed[2].curves?.bend, undefined)
   const bend = routed[0].curves!.bend!
-  const rise = bend.findIndex(point => point.value > 0.9)
+  const rise = bend.findIndex((point) => point.value > 0.9)
   assert.ok(rise >= 0 && bend[rise + 1].value === 0.5)
   assert.ok(bend[rise + 1].beat < routed[0].clips[0].start + routed[0].clips[0].notes[1].start)
   assert.deepEqual(
@@ -241,6 +244,52 @@ try {
   )
   await page.keyboard.press('Control+Shift+z')
   assert.deepEqual(await savedTracks(), routed)
+  // Undo restores the same track ID, but not the deleted channel's live bend.
+  const restored = blank()
+  restored.tracks[0].name = 'Saved wheel'
+  restored.tracks[0].curves = {
+    bend: [
+      { beat: 0, value: 0.25 },
+      { beat: 0.5, value: 0.85 },
+      { beat: 1, value: 0.35 },
+      { beat: 3, value: 0.5 },
+    ],
+  }
+  restored.tracks.push(makeTrack('piano', 1))
+  await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
+    name: 'Restored.forma',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(restored)),
+  })
+  await page.getByRole('button', { name: 'Saved wheel options' }).waitFor()
+  await click('Stop and rewind')
+  await select(0)
+  const original = await savedBytes()
+  assert.ok(original.includes(JSON.stringify(restored.tracks[0].curves.bend)))
+  await emit([0xe0, 0, 120])
+  await click('Saved wheel options')
+  await click('Delete track')
+  await tracks.nth(1).waitFor({ state: 'detached' })
+  await page.keyboard.press('Control+z')
+  await tracks.nth(1).waitFor()
+  await select(0)
+  assert.deepEqual(await savedBytes(), original)
+  await record('0')
+  await tracks.first().locator('.midi-take').waitFor()
+  await page.waitForTimeout(120)
+  await emit([0xe0, 0, 64])
+  await page.waitForTimeout(450)
+  await click('Stop recording')
+  assert.deepEqual(await savedBytes(), original, 'A stale release modified the restored track')
+  // Even on the same live channel, a bend from outside the take is monitor-only.
+  await click('Stop and rewind')
+  await emit([0xe0, 0, 120])
+  await record('0')
+  await tracks.first().locator('.midi-take').waitFor()
+  await emit([0xe0, 0, 64])
+  await page.waitForTimeout(250)
+  await click('Stop recording')
+  assert.deepEqual(await savedBytes(), original, 'A pre-take bend modified saved automation')
   assert.deepEqual(errors, [])
   console.log(
     'Live MIDI growth, releases, retrigger, held Stop, save, playback, cancellation and Undo passed',

@@ -528,6 +528,13 @@ export function useStudio() {
   const sequence = useRef(0)
   function apply(p: Project, send = true) {
     if (current.current === p) return
+    // A removed mixer channel loses its live bend. Undo may reuse its ID.
+    for (const id of bent.current) {
+      if (bendTrack(p, id)) continue
+      bent.current.delete(id)
+      const lane = recordingRef.current?.take.lanes.get(id)
+      if (lane) lane.bent = false
+    }
     current.current = p
     setProject(p)
     setSaved('Saving')
@@ -1132,15 +1139,25 @@ export function useStudio() {
       if (r.mic) setBusy('')
     }
   }
+  function bendTrack(p: Project, id: string) {
+    const lane = recordingRef.current?.take.lanes.get(id)
+    // Only a temporary piano created for an audio lane can be absent from the project.
+    const track = lane && lane.laneId !== id ? lane.track : p.tracks.find((t) => t.id === id)
+    return track?.instrument === 'audio' || track?.instrument === 'drums' ? undefined : track
+  }
   function resetWheel() {
     const r = recordingRef.current
     const beat = r?.started && !r.mic ? engine.position() : undefined
     for (const id of bent.current) {
       const lane = r?.take.lanes.get(id)
-      const t = current.current.tracks.find((q) => q.id === id) ?? lane?.track
-      if (t) engine.control(t, 'bend', 0.5)
-      // A release belongs to the instruments that actually received the bend.
-      if (beat !== undefined && lane) captureControl(lane.moves, 'bend', beat, 0.5)
+      const t = bendTrack(current.current, id)
+      if (!t) continue
+      engine.control(t, 'bend', 0.5)
+      // A live bend from before this take must never splice saved automation.
+      if (lane?.bent) {
+        if (beat !== undefined) captureControl(lane.moves, 'bend', beat, 0.5)
+        lane.bent = false
+      }
     }
     bent.current.clear()
   }
@@ -1157,11 +1174,13 @@ export function useStudio() {
     if (message.cc === pitchWheel) {
       const value = message.raw / 16384
       if (value === 0.5) return resetWheel()
-      if (t.instrument === 'audio' || t.instrument === 'drums') return
+      if (!bendTrack(p, t.id)) return
       engine.control(t, 'bend', value)
       bent.current.add(t.id)
-      if (r?.started && !r.mic && t.id === lane?.track.id)
-        captureControl(lane.moves, 'bend', engine.position(), value)
+      if (r && !r.mic && t.id === lane?.track.id) {
+        lane.bent = true // include bends played during this take's count-in
+        if (r.started) captureControl(lane.moves, 'bend', engine.position(), value)
+      }
       return
     }
     if (!mapping || busy || unplaced || !ready) return
