@@ -45,10 +45,11 @@ function Timing({ s, held }: S & { held: string }) {
       <button title="Tempo" className={mapped ? 'timing-active' : ''} onClick={() => s.show('timing')}>
         <span className="tempo-value">
           {Math.round(bpm * 10) / 10}
-          {held && <span className="held-chord" aria-label="Live chord" role="status">{held}</span>}
+          {held && <span className="held-chord" aria-hidden="true">{held}</span>}
         </span>
         <small>BPM</small>
       </button>
+      <span className="chord-status" role="status" aria-label="Live chord">{held}</span>
       <button title="Time signature" className="signature" onClick={() => s.show('timing')}>
         {sig.beats}/{sig.unit}
       </button>

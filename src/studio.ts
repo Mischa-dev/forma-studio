@@ -1629,9 +1629,6 @@ export function useStudio() {
       case 'play':
         togglePlay()
         break
-      case 'stop':
-        stop()
-        break
       case 'rewind':
         jump(0)
         break
@@ -1645,6 +1642,7 @@ export function useStudio() {
         if (recording) stop()
         else show('record')
         break
+      case 'stop':
       case 'panic':
         stop()
         silence()
