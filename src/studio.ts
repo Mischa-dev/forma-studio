@@ -478,6 +478,10 @@ export function useStudio() {
       setArm(t.id)
       if (r.started) setMidiPreview(r.take.preview())
     }
+    focusTrack(t, c)
+  }
+  // Mixer settings need a visual target without changing the recording destination.
+  function focusTrack(t: Track, c?: Clip) {
     targetMix('')
     setSel({ trackId: t.id, clipId: c?.id })
     if (c?.audio || (!c && t.instrument === 'audio'))
@@ -1129,7 +1133,7 @@ export function useStudio() {
       const t = current.current.tracks.find((q) => q.id === id) ?? lane?.track
       if (t) engine.control(t, 'bend', 0.5)
       // A release belongs to the instruments that actually received the bend.
-      if (beat !== undefined && lane?.moves.has('bend')) captureControl(lane.moves, 'bend', beat, 0.5)
+      if (beat !== undefined && lane) captureControl(lane.moves, 'bend', beat, 0.5)
     }
     bent.current.clear()
   }
@@ -2341,6 +2345,7 @@ export function useStudio() {
     lane,
     setLane,
     choose,
+    focusTrack,
     setSel,
     edit,
     patch,

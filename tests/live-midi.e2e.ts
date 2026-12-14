@@ -171,14 +171,35 @@ try {
   await select(2)
   await click('Stop recording')
   assert.equal(await preview.count(), 0)
+  // Center a wheel bent during count-in after moving to a different instrument.
+  await record('1')
+  await page.locator('.counter').filter({ hasText: 'IN' }).waitFor()
+  await emit([0xe0, 0, 120])
+  await tracks.nth(2).locator('.midi-take').waitFor()
+  await select(0)
+  await emit([0xe0, 0, 64])
+  await page.waitForTimeout(140)
+  await click('Stop recording')
+  const centered = await savedTracks()
+  assert.ok(centered[2].curves?.bend?.some((point) => point.value === 0.5))
+  assert.equal(centered[0].curves?.bend, undefined)
+  assert.ok(centered.every((track) => !track.clips.length))
+  await page.keyboard.press('Control+z')
+  await select(2)
+  await tracks.nth(2).locator('.arm[aria-pressed=false]').click()
   await select(0)
   await record('0')
   await tracks.nth(2).locator('.midi-take').waitFor()
-  // Route before the first note. An abandoned empty lane gets no clip.
+  // Opening settings must not redirect recording. A deliberate title click does.
   await click('Mixer')
-  await page.locator('.mix-strip .cs-title').first().click()
+  const firstStrip = page.locator('.mix-strip').first()
+  await firstStrip.locator('.cs-route').click()
+  await emit([0x90, 55, 90], [0x80, 55, 0])
+  await bars(2).first().waitFor()
+  assert.equal(await bars(0).count(), 0)
+  await firstStrip.locator('.cs-title').click()
   await tracks.first().locator('.midi-take').waitFor()
-  assert.equal(await preview.count(), 1)
+  assert.equal(await preview.count(), 2)
   await emit([0x90, 60, 100], [0xe0, 0, 120])
   await page.waitForTimeout(150)
   await select(2)
@@ -186,10 +207,10 @@ try {
   await page.waitForTimeout(150)
   await emit([0x80, 60, 0])
   await bars(0).first().waitFor()
-  assert.equal(await bars(2).count(), 0)
+  assert.equal(await bars(2).count(), 1)
   await select(1) // audio is not a MIDI destination
   await emit([0x80, 64, 0], [0x90, 67, 90], [0x80, 67, 0])
-  await bars(2).nth(1).waitFor()
+  await bars(2).nth(2).waitFor()
   assert.equal(await bars(1).count(), 0)
   await select(0)
   await emit([0x90, 72, 80])
@@ -205,13 +226,13 @@ try {
   assert.ok(bend[rise + 1].beat < routed[0].clips[0].start + routed[0].clips[0].notes[1].start)
   assert.deepEqual(
     routed.map((t) => t.clips.map((c) => c.notes.map((n) => n.pitch))),
-    [[[60, 72]], [], [[64, 67]]],
+    [[[60, 72]], [], [[55, 64, 67]]],
   )
   const left = routed[0].clips[0],
     right = routed[2].clips[0]
   assert.equal(left.start, right.start)
-  assert.ok(left.notes[0].start + left.notes[0].duration > right.notes[0].start)
-  assert.ok(right.notes[0].start > left.notes[0].start)
+  assert.ok(left.notes[0].start + left.notes[0].duration > right.notes[1].start)
+  assert.ok(right.notes[1].start > left.notes[0].start)
   await page.keyboard.press('Control+z')
   await page.locator('.region').first().waitFor({ state: 'detached' })
   assert.deepEqual(
