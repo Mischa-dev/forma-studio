@@ -187,6 +187,12 @@ export function Transform({
     const factor = clamp(n / base[key], min / Math.min(base.w, base.h), max / Math.max(base.w, base.h))
     return { w: clamp(base.w * factor, min, max), h: clamp(base.h * factor, min, max) }
   }
+  function setVideoSize(key: 'w' | 'h', value: number) {
+    const patch = videoResize(key, value, i)
+    // At a linked bound, both values may already match without any edit.
+    if ((patch.w ?? i.w) === i.w && (patch.h ?? i.h) === i.h) return
+    set(patch, 'Resize', 'dimensions')
+  }
   function resize(w: number, h: number) {
     const next = sized(i, w, h, ratio)
     const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY } = next
@@ -265,11 +271,7 @@ export function Transform({
           value={i.w}
           min={video ? itemDimensions.min : 1}
           max={video ? itemDimensions.max : 100000}
-          set={(w) =>
-            video
-              ? set(videoResize('w', w, i), 'Resize', 'dimensions')
-              : resize(w, ratio ? Math.max(1, (w / i.w) * i.h) : i.h)
-          }
+          set={(w) => (video ? setVideoSize('w', w) : resize(w, ratio ? Math.max(1, (w / i.w) * i.h) : i.h))}
           scrub={scrub(
             (base) => base.w,
             (w, base) => videoResize('w', w, base),
@@ -289,11 +291,7 @@ export function Transform({
           value={i.h}
           min={video ? itemDimensions.min : 1}
           max={video ? itemDimensions.max : 100000}
-          set={(h) =>
-            video
-              ? set(videoResize('h', h, i), 'Resize', 'dimensions')
-              : resize(ratio ? Math.max(1, (h / i.h) * i.w) : i.w, h)
-          }
+          set={(h) => (video ? setVideoSize('h', h) : resize(ratio ? Math.max(1, (h / i.h) * i.w) : i.w, h))}
           scrub={scrub(
             (base) => base.h,
             (h, base) => videoResize('h', h, base),

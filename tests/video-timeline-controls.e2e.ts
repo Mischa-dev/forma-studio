@@ -257,6 +257,31 @@ try {
   assert.equal(await value('Height').inputValue(), '1000000')
   await finish()
   await saved()
+  const undoBoundInput = async (clip: string, control: 'Width' | 'Height') => {
+    const field = value(control)
+    const matchesAfterUndo = pick(edges, clip)
+    const undo = page.getByRole('button', { name: /^Undo / }).first()
+    const redo = page.getByRole('button', { name: /^Redo / }).first()
+    for (const method of ['ArrowUp', 'typed'] as const) {
+      if (method === 'typed') {
+        await field.fill('124')
+        await field.press('Enter')
+      } else {
+        await field.press(method)
+      }
+      await saved()
+      await undo.click()
+      await saved()
+      assert.deepEqual(
+        pick(await file(), clip),
+        matchesAfterUndo,
+        `${control} via ${method} at the linked bound must not consume the first Undo`,
+      )
+      await redo.click()
+      await saved()
+      assert.equal(await field.inputValue(), '4')
+    }
+  }
   const thin = pick(await file(), 'Thin stripe')
   assert.deepEqual([thin.w, thin.h], [4, 1000000])
   await drag(target.x, target.y, target.x + 30, target.y)
@@ -267,6 +292,7 @@ try {
   assert.deepEqual(pick(await file(), 'Thin stripe'), pick(edges, 'Thin stripe'))
   await button('Redo Adjust transform').click()
   await saved()
+  await undoBoundInput('Thin stripe', 'Width')
   await transform('Wide stripe')
   target = await aimAt('Height')
   await drag(target.x, target.y, target.x + 24, target.y)
@@ -274,6 +300,7 @@ try {
   assert.equal(await value('Width').inputValue(), '1000000')
   await finish()
   await saved()
+  await undoBoundInput('Wide stripe', 'Height')
   const dimensional = await file()
   assert.deepEqual([pick(dimensional, 'Wide stripe').w, pick(dimensional, 'Wide stripe').h], [1000000, 4])
   await page.reload()
@@ -348,7 +375,7 @@ try {
   assert.deepEqual((await file()).items, dimensional.items)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS · timeline marquee, locked tracks, modifier/zoom/cancel, clip move, transform preview, Undo/Redo, typing, linked sizing ZIP round-trip, animated playback scrub and pointer cancel',
+    'PASS · timeline marquee, locked tracks, modifier/zoom/cancel, clip move, transform preview, Undo/Redo, typing, no-op bound inputs, linked sizing ZIP round-trip, animated playback scrub and pointer cancel',
   )
 } catch (e) {
   console.log((await page.locator('body').innerText()).slice(-1400), errors)
