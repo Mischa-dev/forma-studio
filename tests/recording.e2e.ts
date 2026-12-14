@@ -46,6 +46,8 @@ try {
   await page.getByLabel('Record range').selectOption('1')
   await option('Microphone')
   await button('Stop recording').waitFor()
+  await page.locator('.track-no').nth(1).click()
+  assert.equal(await page.locator('.midi-take').count(), 0)
   await button('Play (Space)').waitFor()
   await page.locator('.region').filter({ hasText: 'Mic take' }).first().waitFor()
   await click('Export')
