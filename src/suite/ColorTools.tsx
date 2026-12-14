@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useLayoutEffect } from 'react'
+import { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'react'
 import {
   PanelTopClose,
   PanelTopOpen,
@@ -10,8 +10,19 @@ import {
   PaintBucket,
   Info,
 } from 'lucide-react'
-import { type Grade, type Item, toneBands, hueFamilies, nano, round, gradeSchema, errorText } from './model'
-import { canvas, download, safeFilename } from './media'
+import {
+  type Doc,
+  type Grade,
+  type Item,
+  toneBands,
+  hueFamilies,
+  nano,
+  round,
+  gradeSchema,
+  errorText,
+} from './model'
+import { snapshot } from '../sdk/capture'
+import { draw, canvas, download, safeFilename } from './media'
 import {
   Group,
   IconButton,
@@ -29,7 +40,7 @@ import { type Workbench } from './workbench'
 import { type Update } from './Inspector'
 import { type SavedLook, savedLooks, changeLook } from './storage'
 import { maxCubeBytes, parseCube } from './lut'
-import { cubeText } from './grade'
+import { hasGrade, cubeText } from './grade'
 import { type Scope, scopeNames, updateScope } from './scopes'
 import './color.css'
 
@@ -234,10 +245,143 @@ export function Balance({ grade, apply }: GradeProps) {
   )
 }
 
+function transferable(g: Grade) {
+  const { key, softness, tolerance, spill, ...colors } = g
+  return colors
+}
+function withLook(g: Grade, entry: Item) {
+  return {
+    ...transferable(g),
+    key: entry.grade?.key,
+    softness: entry.grade?.softness,
+    tolerance: entry.grade?.tolerance,
+    spill: entry.grade?.spill,
+  }
+}
+
+// The inspector follows the last click. It isn't necessarily the graded
+// reference: Shift-clicking a new, ungraded clip changes the inspector.
+function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
+  const [{ original, selected, selection }] = useState(() => ({
+    original: w.d,
+    selected: w.movable.filter((a) => a.type !== 'audio'),
+    selection: w.s.ids,
+  }))
+  const graded = (a: Item) => hasGrade(transferable(a.grade || {}))
+  const [source, choose] = useState(
+    () => selected.find((a) => a.id === w.record?.id && graded(a)) || selected.find(graded) || selected[0],
+  )
+  const targets = selected.filter((a) => a !== source)
+  const [targetId, see] = useState('')
+  const target = targets.find((a) => a.id === targetId) || targets[0]
+  const [error, warn] = useState('')
+  const [rendered, ready] = useState<Doc>()
+  const before = useRef<HTMLCanvasElement>(null),
+    after = useRef<HTMLCanvasElement>(null)
+  const draft = useMemo(() => {
+    const ids = new Set(selected.filter((a) => a !== source).map((a) => a.id))
+    return {
+      ...original,
+      items: original.items.map((a) =>
+        ids.has(a.id) ? { ...a, grade: withLook(source.grade || {}, a) } : a,
+      ),
+    }
+  }, [original, selected, source])
+  const at = original.kind === 'video' ? target.start + target.duration / 2 : 0
+  useEffect(() => {
+    let stopped = false
+    warn('')
+    ready(undefined)
+    async function preview() {
+      for (const [doc, ref] of [
+        [original, before],
+        [draft, after],
+      ] as const) {
+        const frame = await snapshot(w, doc, at)
+        const c = ref.current
+        if (stopped || !c) return
+        c.width = frame.width
+        c.height = frame.height
+        draw(c).drawImage(frame, 0, 0)
+      }
+      ready(draft)
+    }
+    if (graded(source))
+      void preview().catch((e) => {
+        if (!stopped) warn(errorText(e))
+      })
+    return () => {
+      stopped = true
+    }
+  }, [original, draft, w, at, source])
+  const current = () =>
+    w.d === original && w.s.ids.length === selection.length && selection.every((id, j) => w.s.ids[j] === id)
+  const pick = (list: Item[], name: string, value: Item, change: (v: Item) => void) => (
+    <Select
+      label={name}
+      values={list.map((a) => a.id)}
+      value={value.id}
+      set={(id) => change(list.find((a) => a.id === id)!)}
+      format={(id) => {
+        const a = list.find((q) => q.id === id)!
+        return selected.indexOf(a) + 1 + '. ' + a.name + (graded(a) ? '' : ' · no look')
+      }}
+    />
+  )
+  return (
+    <Modal title="Match colors" subtitle="My looks" width={620} close={close}>
+      <div className="s-form">
+        {pick(selected, 'Copy look from', source, choose)}
+        {pick(targets, 'Preview on', target, (a) => see(a.id))}
+        <Help>
+          Copy the reference’s adjustments to {targets.length} other selected{' '}
+          {targets.length === 1 ? 'item' : 'items'}. This replaces their looks, not their chroma keys or
+          source media.
+        </Help>
+        {!current() ? (
+          <p role="alert">Project or selection changed. Close and match again.</p>
+        ) : !graded(source) ? (
+          <p role="status">Choose a reference with a look. An ungraded reference won’t clear other looks.</p>
+        ) : error ? (
+          <p role="alert">{error}</p>
+        ) : rendered !== draft ? (
+          <p role="status">Rendering preview…</p>
+        ) : null}
+        <div className="s-grid2" hidden={rendered !== draft}>
+          <div>
+            Before
+            <canvas style={{ width: '100%' }} aria-label="Before match" ref={before} />
+          </div>
+          <div>
+            After
+            <canvas style={{ width: '100%' }} aria-label="After match" ref={after} />
+          </div>
+        </div>
+        <div className="s-strip">
+          <button className="s-secondary" onClick={close}>
+            Cancel
+          </button>
+          <button
+            className="s-action grow"
+            disabled={!current() || rendered !== draft || !graded(source)}
+            onClick={() => {
+              if (!current()) return close()
+              w.s.edit(draft, 'Match selected colors')
+              close()
+            }}
+          >
+            Apply look to {targets.length}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 type LibraryProps = GradeProps & { i: Item; w: Workbench; set: Update }
 export function LookActions({ i, w, grade, set }: LibraryProps) {
   const [saved, show] = useState<SavedLook[]>([]),
-    [dialog, open] = useState<'' | 'new' | 'manage'>('')
+    [dialog, open] = useState<'' | 'new' | 'manage' | 'match'>('')
   const [name, write] = useState('')
   const load = () =>
     void savedLooks()
@@ -248,25 +392,7 @@ export function LookActions({ i, w, grade, set }: LibraryProps) {
     window.addEventListener('focus', load)
     return () => window.removeEventListener('focus', load)
   }, [])
-  const transferable = (g: Grade) => {
-    const { key, softness, tolerance, spill, ...colors } = g
-    return colors
-  }
-  const replace = (g: Grade, entry: Item = i) => ({
-    ...transferable(g),
-    key: entry.grade?.key,
-    softness: entry.grade?.softness,
-    tolerance: entry.grade?.tolerance,
-    spill: entry.grade?.spill,
-  })
   const others = w.movable.filter((a) => a.id !== i.id && a.type !== 'audio')
-  function copy() {
-    const ids = new Set(others.map((o) => o.id))
-    w.s.edit(
-      { ...w.d, items: w.d.items.map((a) => (ids.has(a.id) ? { ...a, grade: replace(grade, a) } : a)) },
-      'Match selected colors',
-    )
-  }
   async function save() {
     const title = name.trim()
     if (!title) return
@@ -294,18 +420,19 @@ export function LookActions({ i, w, grade, set }: LibraryProps) {
           },
           { name: 'Manage my looks', run: () => open('manage'), disabled: !saved.length },
           ...(others.length
-            ? [{ name: 'Match ' + others.length + ' selected', icon: PaintBucket, run: copy }]
+            ? [{ name: 'Match ' + others.length + ' selected', icon: PaintBucket, run: () => open('match') }]
             : []),
           ...saved.map((v) => ({
             name: v.name,
             id: v.id,
             group: 'Device looks',
-            run: () => set({ grade: replace(gradeSchema.parse(v.grade)) }, 'Look · ' + v.name),
+            run: () => set({ grade: withLook(gradeSchema.parse(v.grade), i) }, 'Look · ' + v.name),
           })),
         ]}
       >
         My looks <ChevronDown size={12} />
       </Popup>
+      {dialog === 'match' && <MatchLook w={w} close={() => open('')} />}
       {dialog === 'new' && (
         <Modal title="Save a look" subtitle="Photo + Video" close={() => open('')} width={370}>
           <form
@@ -343,7 +470,7 @@ export function LookActions({ i, w, grade, set }: LibraryProps) {
                 <button
                   className="s-chip grow"
                   onClick={() => {
-                    set({ grade: replace(v.grade) }, 'Look · ' + v.name)
+                    set({ grade: withLook(v.grade, i) }, 'Look · ' + v.name)
                     open('')
                   }}
                 >
