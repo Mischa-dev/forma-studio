@@ -105,6 +105,11 @@ const clock = {
   snapshot: () => clock.value,
 }
 export const useBeat = () => useSyncExternalStore(clock.listen, clock.snapshot)
+// Only expand the arrangement when a recording reaches its edge.
+export const useRecordingExtent = (active: boolean, end: number) =>
+  useSyncExternalStore(clock.listen, () =>
+    active && clock.value >= end ? end + 16 * (1 + Math.floor((clock.value - end) / 16)) : 0,
+  )
 export type Panel =
   | 'Instrument'
   | 'Piano Roll'
@@ -415,6 +420,11 @@ export function useStudio() {
   const [held, setHeld] = useState<number[]>([])
   const active = useRef(new Map<number, Track>())
   const [recording, setRecording] = useState(false)
+  const [midiPreview, setMidiPreview] = useState<{
+    track: Track
+    from: number
+    notes: Note[]
+  } | null>(null)
   const [unplaced, setUnplaced] = useState<
     ({ reason: string } & ({ audio: Blob } | { midi: () => Blob })) | null
   >(null)
@@ -909,6 +919,10 @@ export function useStudio() {
           try {
             take.mic?.start()
             take.started = true
+            if (!take.mic) {
+              setMidiPreview({ track: take.track, from: take.from, notes: [] })
+              scrollTrack(take.track.id)
+            }
           } catch (error) {
             ref.current.stop()
             tell(errorText(error))
@@ -962,6 +976,7 @@ export function useStudio() {
       tell('Audio could not start. ' + errorText(e))
       recordingRef.current?.mic?.cancel()
       recordingRef.current = null
+      setMidiPreview(null)
       setRecording(false)
     }
   }
@@ -998,8 +1013,15 @@ export function useStudio() {
         r.notes.push(n)
       } else {
         const n = r.down.get(pitch)
-        if (n) n.duration = Math.max(0.06, rel - n.start)
-        r.down.delete(pitch)
+        if (n) {
+          n.duration = Math.max(0.06, rel - n.start)
+          r.down.delete(pitch)
+          // Keep Pattern's 1000-note budget focused on the latest releases.
+          // The recorder retains the full take in onset order for Stop.
+          setMidiPreview((preview) =>
+            preview ? { ...preview, notes: [...preview.notes.slice(-999), n] } : null,
+          )
+        }
       }
     }
   }
@@ -1065,6 +1087,7 @@ export function useStudio() {
     const r = recordingRef.current
     if (!r) return
     recordingRef.current = null
+    setMidiPreview(null)
     setRecording(false)
     if (!r.started) {
       r.mic?.cancel()
@@ -2398,6 +2421,7 @@ export function useStudio() {
     toggleMidi,
     record,
     recording,
+    midiPreview,
     unplaced,
     clearTake: () => setUnplaced(null),
     countIn,
