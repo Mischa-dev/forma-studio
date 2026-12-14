@@ -105,8 +105,13 @@ try {
   const guest = await browser.newPage()
   await guest.goto(page.url())
   await page.getByText('2 connected').waitFor()
+  // Exercise actual incoming live notes even though monitoring defaults to off.
+  await page.getByLabel('Share and hear live notes').check()
   await click('Close dialog')
   await guest.locator('.region').first().waitFor()
+  await guest.getByRole('button', { name: 'Share', exact: true }).click()
+  await guest.getByLabel('Share and hear live notes').check()
+  await guest.getByRole('button', { name: 'Close dialog' }).click()
   for (const key of ['a', 'd', 'g']) await guest.keyboard.down(key)
   await guest.locator('.held-chord').waitFor()
   await page.waitForTimeout(200)
