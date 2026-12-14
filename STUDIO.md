@@ -43,8 +43,8 @@ To turn your cuts into a playable phrase, stop in an empty part of the sampler t
 
 ## Record and edit
 
-1. Click the tempo readout and tap along to set the pace. Shift-drag on the ruler for a recording range. Choose a track and click its arm switch.
-2. Press **R**. Choose a one- or two-bar count-in for a cue. **From playhead** continues until you press Space. **Punch into loop** records one pass between the loop boundaries and stops. Stop during count-in to cancel. A take that overlaps existing material gets its own track.
+1. Click the tempo readout and tap along to set the pace. Shift-drag on the ruler for a recording range. Arm the starting track, or leave all tracks unarmed to start on the selected track.
+2. Press **R**. Choose a one- or two-bar count-in for a cue. **From playhead** continues until you press Space. **Punch into loop** records one pass between the loop boundaries and stops. Stop during count-in to cancel. A take that overlaps existing material gets its own track. During MIDI recording, click an instrument track to send new notes there. Held notes finish on the track where they began. Stop commits the parts together and one Undo removes the whole pass. Selecting another track leaves a microphone take on its original input.
 3. Record one voice at a time with headphones. Choose **Pitch** for key-aware correction, hard tune, manual note targets and optional [headphone monitoring](TUNING.md). The original performance remains available.
 4. Use [Flex](FLEX.md) to detect tempo, fit an audio region to bars, align transients or normalize it. Use [Takes](TAKES.md) to assemble a performance from the best phrases of multiple recordings.
 5. For keyboard parts, try the [MIDI FX](MIDI-TOOLS.md) preview before changing the notes. The piano roll and drum sequencer provide individual note editing.

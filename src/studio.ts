@@ -7,11 +7,9 @@ import {
   Controller,
   resolveControl,
   capture as captureControl,
-  recorded,
   pitchWheel,
   automated,
   globalControl,
-  type Performance as MidiPerformance,
 } from './controller'
 import { isolate, stemChoices, type StemOptions } from './stemPlan'
 import { DeviceSong, deviceURL } from './suite/storage'
@@ -78,7 +76,8 @@ import { applyDelta, projectDelta } from './delta'
 import { checkpoint, saveVersion } from './library'
 import { makeSampler } from './samplerVoice'
 import { takeDestination } from './takePlacement'
-import { editSizeError, takeSizeError } from './songLimits'
+import { MidiTake, recordingLane, placeMidiParts, recoverable } from './midiTake'
+import { editSizeError } from './songLimits'
 import { engine } from './audio'
 import {
   connectMidi,
@@ -87,7 +86,7 @@ import {
   readProject,
   startMic,
   exportMidi,
-  exportMidiTake,
+  exportMidiParts,
   writeProject,
 } from './media'
 import { connect, validRoom, roomId } from './sync'
@@ -423,11 +422,7 @@ export function useStudio() {
   const [held, setHeld] = useState<number[]>([])
   const active = useRef(new Map<number, Track>())
   const [recording, setRecording] = useState(false)
-  const [midiPreview, setMidiPreview] = useState<{
-    laneId: string
-    from: number
-    notes: Note[]
-  } | null>(null)
+  const [midiPreview, setMidiPreview] = useState<ReturnType<MidiTake['preview']> | null>(null)
   const [unplaced, setUnplaced] = useState<
     ({ reason: string } & ({ audio: Blob } | { midi: () => Blob })) | null
   >(null)
@@ -447,16 +442,12 @@ export function useStudio() {
   const preparing = useRef(false)
   const [arm, setArm] = useState('')
   const recordingRef = useRef<null | {
-    track: Track
-    laneId: string
+    take: MidiTake
     from: number
     to?: number
     preRoll: number
     started: boolean
-    notes: Note[]
     mic?: Awaited<ReturnType<typeof startMic>>
-    down: Map<number, Note>
-    moves: MidiPerformance
   }>(null)
   const track = project.tracks.find((t) => t.id === sel.trackId) || project.tracks[0]
   const clip = track.clips.find((c) => c.id === sel.clipId)
@@ -483,6 +474,16 @@ export function useStudio() {
     timer.current = window.setTimeout(() => setToast(''), 3400)
   }
   function choose(t: Track, c?: Clip) {
+    const r = recordingRef.current
+    if (r && !r.mic && t.instrument !== 'audio' && t.id !== r.take.lane.track.id) {
+      r.take.select(t)
+      setArm(t.id)
+      if (r.started) setMidiPreview(r.take.preview())
+    }
+    focusTrack(t, c)
+  }
+  // Mixer settings need a visual target without changing the recording destination.
+  function focusTrack(t: Track, c?: Clip) {
     targetMix('')
     setSel({ trackId: t.id, clipId: c?.id })
     if (c?.audio || (!c && t.instrument === 'audio'))
@@ -529,6 +530,12 @@ export function useStudio() {
   const sequence = useRef(0)
   function apply(p: Project, send = true) {
     if (current.current === p) return
+    // Center the old strip before a change to drums can reuse it or Undo can
+    // restore its ID. A deleted lane with notes can still become a saved part.
+    for (const id of bent.current) {
+      if (bendTrack(p, id)) continue
+      centerBend(id, true)
+    }
     current.current = p
     setProject(p)
     setSaved('Saving')
@@ -924,21 +931,21 @@ export function useStudio() {
         now.current.metro,
         recordingRef.current?.preRoll,
       )
-      const take = recordingRef.current
-      if (take) {
+      const session = recordingRef.current
+      if (session) {
         const begin = () => {
-          if (recordingRef.current !== take || lastPlayback.current !== token) return
+          if (recordingRef.current !== session || lastPlayback.current !== token) return
           const lead = engine.leadTime()
-          if (take.preRoll && lead > 0.005) {
+          if (session.preRoll && lead > 0.005) {
             setTimeout(begin, Math.max(5, (lead - 0.003) * 1000))
             return
           }
           try {
-            take.mic?.start()
-            take.started = true
-            if (!take.mic) {
-              setMidiPreview({ laneId: take.laneId, from: take.from, notes: [] })
-              scrollTrack(take.laneId)
+            session.mic?.start()
+            session.started = true
+            if (!session.mic) {
+              setMidiPreview(session.take.preview())
+              scrollTrack(session.take.lane.laneId)
             }
           } catch (error) {
             ref.current.stop()
@@ -1011,7 +1018,7 @@ export function useStudio() {
     const r = recordingRef.current
     const on = velocity > 0
     if (on && active.current.has(pitch)) note(pitch, 0)
-    const t = on ? r?.track || now.current.track : active.current.get(pitch)
+    const t = on ? r?.take.lane.track || now.current.track : active.current.get(pitch)
     if (!t || t.instrument === 'audio') return
     if (on) {
       active.current.set(pitch, t)
@@ -1024,22 +1031,8 @@ export function useStudio() {
     setHeld([...active.current.keys()])
     if (r?.started && !r.mic) {
       const rel = Math.max(0, engine.position() - r.from)
-      if (on) {
-        const n = { id: uid(), pitch, velocity, start: rel, duration: 0.25 }
-        r.down.set(pitch, n)
-        r.notes.push(n)
-      } else {
-        const n = r.down.get(pitch)
-        if (n) {
-          n.duration = Math.max(0.06, rel - n.start)
-          r.down.delete(pitch)
-          // Keep Pattern's 1000-note budget focused on the latest releases.
-          // The recorder retains the full take in onset order for Stop.
-          setMidiPreview((preview) =>
-            preview ? { ...preview, notes: [...preview.notes.slice(-999), n] } : null,
-          )
-        }
-      }
+      if (on) r.take.press(pitch, velocity, rel)
+      else if (r.take.release(pitch, rel)) setMidiPreview(r.take.preview())
     }
   }
   async function record(mic: boolean, bars = 0, punch = false) {
@@ -1064,17 +1057,12 @@ export function useStudio() {
       const from = punch ? p.loopStart : clock.value
       const preRoll = bars * meter(p).at(from).beats
       recordingRef.current = {
-        track: t,
-        // A new piano track for MIDI on audio only exists in the project after Stop.
-        laneId: source.id,
+        take: new MidiTake(recordingLane(t, source.id), from, punch ? p.loopEnd : undefined),
         from,
         to: punch ? p.loopEnd : undefined,
         preRoll,
         started: false,
         mic: stream,
-        notes: [],
-        down: new Map(),
-        moves: new Map(),
       }
       setCountIn(preRoll)
       setRecording(true)
@@ -1086,17 +1074,16 @@ export function useStudio() {
       preparing.current = false
     }
   }
-  function placeTake(source: Track, c: Clip, moves?: MidiPerformance) {
+  function placeAudio(source: Track, c: Clip, mode: 'record' | 'import') {
     // Nothing may yield between choosing a lane from the current song and committing it.
     const p = current.current
-    let t = takeDestination(p, source, c, moves ? 'record' : 'import')
-    if (moves) t = recorded(t, moves, c.start, lastBeat(c))
+    const t = takeDestination(p, source, c, mode)
     const next = { ...t, clips: [...t.clips, c] }
     if (p.tracks.some((x) => x.id === t.id)) {
       if (!modTrack(t, next)) return
     } else {
       if (!patch({ tracks: [...p.tracks, next] })) return
-      if (moves) setArm(t.id)
+      if (mode === 'record') setArm(t.id)
     }
     choose(next, c)
     scrollTrack(t.id)
@@ -1110,99 +1097,99 @@ export function useStudio() {
     setMidiPreview(null)
     setRecording(false)
     if (!r.started) {
+      if (!r.mic) silence()
       r.mic?.cancel()
       tell('Count-in cancelled.')
       return
     }
-    engine.resetLive(r.track.id)
     const duration = Math.min(clock.value, r.to ?? Infinity) - r.from,
       p = current.current
-    r.down.forEach((n) => (n.duration = Math.max(0.06, duration - n.start)))
-    const t = p.tracks.find((x) => x.id === r.track.id) || r.track
+    for (const { track } of r.take.lanes.values()) engine.resetLive(track.id)
+    // Release monitored voices without capturing another note-off after Stop.
+    if (!r.mic) silence()
+    const source = r.take.lane.track
     const song = history.current
-    let captured: Blob | undefined, midiTake: Clip | undefined
+    let captured: Blob | undefined
+    const parts = r.mic ? [] : r.take.finish(p, duration)
     finishing.current = true
     if (r.mic) setBusy('Finishing microphone take…')
     try {
-      if (!r.mic && !r.notes.length) {
-        if (r.moves.size && duration > 0.001) {
-          const end = r.from + duration
-          // A wheel or expression pass is also a take. If the splice fails,
-          // keep just its captured events. Other mapped knobs have no MIDI
-          // representation in our exporter, so don't offer an empty file.
-          const recoverable = (['bend', 'volume'] as const).some((key) =>
-            r.moves.get(key)?.some(({ beat }) => beat >= r.from - 0.001 && beat < end),
-          )
-          if (recoverable)
-            midiTake = { id: uid(), name: 'Controller pass', start: r.from, duration, notes: [] }
-          if (!p.tracks.some((q) => q.id === t.id)) throw Error('The recording track is no longer available.')
-          const next = recorded(t, r.moves, r.from, end)
-          if (next === t) return tell('No controller moves inside the recording range.')
-          if (!modTrack(t, next)) throw Error('The controller pass no longer fits in this song.')
-          tell('Recorded MIDI automation on ' + t.name + '.')
-        } else tell('No notes recorded. Play your MIDI or computer keyboard during recording.')
+      if (!r.mic) {
+        if (!parts.length)
+          return tell('No notes recorded. Play your MIDI or computer keyboard during recording.')
+        const { tracks, focus } = placeMidiParts(p, parts, source.id)
+        if (!tracks.some((t, i) => t !== p.tracks[i]))
+          return tell('No controller moves inside the recording range.')
+        if (!patch({ tracks })) throw Error('The take no longer fits in this song.')
+        if (focus) {
+          setArm(focus.track.id)
+          choose(focus.track, focus.clip)
+          scrollTrack(focus.track.id)
+          openPanel('Piano Roll')
+        } else tell('Recorded MIDI automation on ' + source.name + '.')
         return
       }
-      if (r.mic) captured = await r.mic.stop()
-      let c: Clip = captured
-        ? await importAudio(captured, 'Mic take ' + (t.clips.length + 1), p, r.from)
-        : {
-            name: 'Take ' + (t.clips.length + 1),
-            id: uid(),
-            start: r.from,
-            duration: Math.ceil(Math.max(0.25, duration) * 4) / 4,
-            notes: r.notes,
-          }
+      const t = p.tracks.find((x) => x.id === source.id) || source
+      captured = await r.mic.stop()
+      let c = await importAudio(captured, 'Mic take ' + (t.clips.length + 1), p, r.from)
       if (r.to !== undefined && c.duration > r.to - r.from) c = sliceClip(c, 0, r.to - r.from, p.bpm)
-      if (!captured) midiTake = c
       if (history.current !== song) throw Error('The song changed while finishing this take.')
-      const limit = !r.mic && takeSizeError(p.tracks, c.notes.length)
-      if (limit) throw Error(limit)
-      if (!r.mic && lastBeat(c) > 32768) throw Error('This take extends past the end of the timeline.')
-      if (!placeTake(r.track, c, r.moves)) throw Error('The take no longer fits in this song.')
+      if (!placeAudio(source, c, 'record')) throw Error('The take no longer fits in this song.')
     } catch (e) {
-      // A recorded file may be perfectly usable elsewhere even when this
-      // browser cannot decode it. Keep the original bytes, not a new render.
       const reason = errorText(e)
-      const clip = midiTake
       if (captured) setUnplaced({ reason, audio: captured })
-      else if (clip)
-        setUnplaced({
-          reason,
-          midi: () => exportMidiTake(p, r.track, clip, r.moves),
-        })
+      else if (parts.some(recoverable))
+        setUnplaced({ reason, midi: () => exportMidiParts(p, parts.filter(recoverable)) })
       else tell(reason)
     } finally {
       finishing.current = false
       if (r.mic) setBusy('')
     }
   }
+  function bendTrack(p: Project, id: string) {
+    const lane = recordingRef.current?.take.lanes.get(id)
+    // Only a temporary piano created for an audio lane can be absent from the project.
+    const track = lane && lane.laneId !== id ? lane.track : p.tracks.find((t) => t.id === id)
+    return track?.instrument === 'audio' || track?.instrument === 'drums' ? undefined : track
+  }
+  function centerBend(id: string, retiring = false) {
+    bent.current.delete(id)
+    const t = bendTrack(current.current, id)
+    if (t) engine.control(t, 'bend', 0.5)
+    const r = recordingRef.current
+    const lane = r?.take.lanes.get(id)
+    if (!lane?.bent) return
+    lane.bent = false
+    // Only a physical release on a valid lane can carry a count-in gesture
+    // into the take. Retiring a strip only closes an actual recorded bend.
+    if (!r?.started || r.mic) return
+    const last = lane.moves.get('bend')?.at(-1)
+    if (retiring && (!last || last.value === 0.5)) return
+    captureControl(lane.moves, 'bend', engine.position(), 0.5, retiring)
+  }
   function resetWheel() {
-    for (const id of bent.current) {
-      const t = current.current.tracks.find((q) => q.id === id)
-      if (t) engine.control(t, 'bend', 0.5)
-    }
-    bent.current.clear()
+    for (const id of bent.current) centerBend(id)
   }
   controller.onInput = (message, mapping) => {
     const p = current.current
     const r = recordingRef.current
+    const lane = r?.take.lane
     const slot = mapping?.slot || 0
     const t =
       slot && !globalControl(mapping!.target)
         ? p.tracks[slot - 1]
-        : p.tracks.find((q) => q.id === (r?.track.id || now.current.track.id)) || r?.track || p.tracks[0]
+        : p.tracks.find((q) => q.id === (lane?.track.id || now.current.track.id)) || lane?.track || p.tracks[0]
     if (!t) return
     if (message.cc === pitchWheel) {
       const value = message.raw / 16384
-      if (value === 0.5) resetWheel()
-      if (t.instrument === 'audio' || t.instrument === 'drums') return
-      if (value !== 0.5) {
-        engine.control(t, 'bend', value)
-        bent.current.add(t.id)
+      if (value === 0.5) return resetWheel()
+      if (!bendTrack(p, t.id)) return
+      engine.control(t, 'bend', value)
+      bent.current.add(t.id)
+      if (r && !r.mic && t.id === lane?.track.id) {
+        lane.bent = true // include bends played during this take's count-in
+        if (r.started) captureControl(lane.moves, 'bend', engine.position(), value)
       }
-      if (r?.started && !r.mic && t.id === r.track.id)
-        captureControl(r.moves, 'bend', engine.position(), value)
       return
     }
     if (!mapping || busy || unplaced || !ready) return
@@ -1210,7 +1197,7 @@ export function useStudio() {
     const action = resolveControl(mapping, p, t)
     if (action.current == null) return
     const last =
-      r && t.id === r.track.id && automated(target) ? r.moves.get(target)?.at(-1)?.value : undefined
+      lane && t.id === lane.track.id && automated(target) ? lane.moves.get(target)?.at(-1)?.value : undefined
     const value = controller.motion(
       mapping,
       globalControl(target) ? 'global' : t.id,
@@ -1219,10 +1206,10 @@ export function useStudio() {
     )
     if (value === undefined) return
     const group = 'control:' + mapping.id + ':' + t.id
-    if (r && !r.mic && controller.rig.write && automated(target) && r.track.id === t.id) {
+    if (r && !r.mic && controller.rig.write && automated(target) && lane?.track.id === t.id) {
       if (r.started) {
         engine.control(t, target, value)
-        captureControl(r.moves, target, engine.position(), value)
+        captureControl(lane.moves, target, engine.position(), value)
       }
       return
     }
@@ -1514,7 +1501,7 @@ export function useStudio() {
       } else {
         const c = await importAudio(file, file.name, p, clock.value)
         if (history.current !== song) throw Error('The song changed during import. Please try again.')
-        placeTake(track, c)
+        placeAudio(track, c, 'import')
       }
     } catch (e) {
       tell(errorText(e))
@@ -2394,6 +2381,7 @@ export function useStudio() {
     lane,
     setLane,
     choose,
+    focusTrack,
     setSel,
     edit,
     patch,

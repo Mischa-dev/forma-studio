@@ -47,6 +47,16 @@ Pairing uses /api/agent on the same server process. It ends on offer, disconnect
 | studio_variants | Save, list, restore or drop up to four named drafts in this pairing. Use action, name and current draft revision. List needs only action. Restore returns a fresh revision. |
 | studio_offer | Pass the draft revision and a short answer explaining the changes. This hands control back to the editor. |
 
+## Save one client for a hosted project
+
+For a project you own, open **Connect an agent → Saved connection · this project → Create 7-day connection**. Copy the value shown once into your client's private `FORMA_PAIR` setting, using the same `FORMA_URL` and local stdio command as above. Start the client with those settings. Never paste this value into chat or a project file. Use a separate client configuration for each project.
+
+Choose **Resume saved connection** to share the current outline and selection. The client starts with `studio_inspect`, works on a private draft and can offer it for review. Saved connections always exclude rendered media, even if you checked a media box for a one-off pairing. Only you can apply. Inspect again after reconnecting: draft revisions, selections, and variants do not carry over.
+
+Each session ends when you disconnect, close the panel, receive an offer, sign out, or after 15 minutes. The saved value remains valid until its original seven-day expiry or revocation. Reopen the same project and resume to let the same client connect again, without a new code or any automatic replay of interrupted edits. **Revoke saved connection** ends a live session immediately and removes the grant. Revoke and recreate to replace a lost value. There is no unattended access. Existing one-off pairing is unchanged.
+
+The host stores a digest, project, owner, public grant ID and expiry in SQLite. It checks the signed-in owner's access while relaying requests. Keep `/api/grants` private and uncached. Route `/api/agent` to the same process with WebSocket subprotocols preserved.
+
 ## Try the four-app playground
 
 Run `node forma-playground.mjs` from the extracted release, or `node --import tsx scripts/forma-playground.mjs` in a source checkout. The optional argument is a new output directory. It writes an original four-track, eight-bar song, MIDI, layered cover, animated title and song planning board. Each project is reopened and checked. The board is a suggested expanded structure. The title is silent. The script leaves existing files alone.

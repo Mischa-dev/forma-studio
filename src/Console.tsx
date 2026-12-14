@@ -110,9 +110,10 @@ function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S & Pick<Focus, 'open
     else if (b) s.modBus(b, changes, group)
     else if (changes.volume !== undefined) s.patch({ master: changes.volume }, group)
   }
-  function select() {
+  function select(routeNotes = false) {
     if (t) {
-      if (s.track.id !== t.id) s.choose(t, t.clips[0])
+      if (routeNotes && s.recording && s.arm !== t.id) s.choose(t, t.clips[0])
+      else if (s.track.id !== t.id) s.focusTrack(t, t.clips[0])
       s.targetMix('')
     } else s.targetMix(id)
   }
@@ -129,7 +130,7 @@ function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S & Pick<Focus, 'open
         title={name}
         aria-label={'Select channel ' + name}
         aria-pressed={chosen}
-        onClick={select}
+        onClick={() => select(true)}
         onDoubleClick={() => open(b ? 'Channel' : 'Routing')}
       >
         <i />
@@ -150,7 +151,7 @@ function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S & Pick<Focus, 'open
                 active={s.arm === t.id}
                 cls="cs-arm"
                 onClick={() => {
-                  select()
+                  select(true)
                   s.setArm(s.arm === t.id ? '' : t.id)
                 }}
               >

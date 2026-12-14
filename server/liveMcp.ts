@@ -10,7 +10,16 @@ import { instructions } from './visualPrompt'
 
 export function liveTools(server: McpServer, origin: string, code: string) {
   let pending: ReturnType<typeof connectStudio> | undefined
-  const connection = () => (pending ??= connectStudio(origin, code))
+  const saved = code.startsWith('fg1_')
+  const connection = async () => {
+    // Only a new request can reconnect. Do not replay an interrupted edit.
+    const previous = pending
+    if (saved && previous && !(await previous).connected() && pending === previous) pending = undefined
+    return (pending ??= connectStudio(origin, code).catch((err) => {
+      if (saved) pending = undefined
+      throw err
+    }))
+  }
   const state = z.enum(['original', 'draft']).default('original')
   const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   const info = (result: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(result) }] })
@@ -55,33 +64,34 @@ export function liveTools(server: McpServer, origin: string, code: string) {
       })
     },
   )
-  server.registerTool(
-    'studio_render',
-    {
-      description:
-        'Return actual approved image frames or WAV from the project or draft. Optional at is quarter-note beats for Music and seconds for Video. Use isolate with one track or item number to hear or see it alone.',
-      inputSchema: {
-        state,
-        at: z.number().min(0).max(86400).optional(),
-        isolate: z.int().positive().optional(),
+  if (!saved)
+    server.registerTool(
+      'studio_render',
+      {
+        description:
+          'Return actual approved image frames or WAV from the project or draft. Optional at is quarter-note beats for Music and seconds for Video. Use isolate with one track or item number to hear or see it alone.',
+        inputSchema: {
+          state,
+          at: z.number().min(0).max(86400).optional(),
+          isolate: z.int().positive().optional(),
+        },
+        annotations: read,
       },
-      annotations: read,
-    },
-    async ({ state, at, isolate }) => {
-      const { media, ...result } = await (await connection()).render(state, at, isolate)
-      return {
-        content: [
-          ...info(result).content,
-          ...(media || []).flatMap((m) => [
-            ...info(m.label).content,
-            m.kind === 'image'
-              ? { type: 'image' as const, mimeType: 'image/jpeg', data: m.data }
-              : { type: 'audio' as const, mimeType: 'audio/wav', data: m.data },
-          ]),
-        ],
-      }
-    },
-  )
+      async ({ state, at, isolate }) => {
+        const { media, ...result } = await (await connection()).render(state, at, isolate)
+        return {
+          content: [
+            ...info(result).content,
+            ...(media || []).flatMap((m) => [
+              ...info(m.label).content,
+              m.kind === 'image'
+                ? { type: 'image' as const, mimeType: 'image/jpeg', data: m.data }
+                : { type: 'audio' as const, mimeType: 'audio/wav', data: m.data },
+            ]),
+          ],
+        }
+      },
+    )
   if (process.env.FORMA_READ_ONLY === '1') return
   server.registerTool(
     'studio_variants',
@@ -100,7 +110,7 @@ export function liveTools(server: McpServer, origin: string, code: string) {
     'studio_draft',
     {
       description:
-        'Make a private native draft. Inspect with guide first. Pass the corresponding revision. Use draft state to extend a draft. Review with studio_render.',
+        'Make a private native draft. Inspect with guide first. Pass the corresponding revision. Use draft state to extend a draft. Review in Forma.',
       inputSchema: {
         state,
         revision: z.string(),
