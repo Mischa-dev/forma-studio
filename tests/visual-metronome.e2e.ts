@@ -66,9 +66,17 @@ try {
   await button('Stop and rewind').click()
   assert.equal(await angle(), 'rotate(0deg)')
 
+  await button('Snap to grid').click()
+  await button('1/16 note').click()
   const firstBar = (await page.locator('.ruler > div').first().boundingBox())!
   // Halfway through the first 6/8 click (one eighth note is 0.5 beats).
   await page.mouse.click(firstBar.x + firstBar.width / 12, firstBar.y + firstBar.height / 2)
+  await page.waitForFunction(
+    () =>
+      Array.from(document.querySelectorAll('.counter span'))
+        .map((el) => el.textContent)
+        .join('.') === '01.01.03',
+  )
   await page.evaluate(() => ((window as Window & { visualTestCues: Cue[] }).visualTestCues.length = 0))
   await button('Record (R)').click()
   await page.getByLabel('Count-in').selectOption('1')
