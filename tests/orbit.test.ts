@@ -89,6 +89,46 @@ test('Silent attacks cannot trigger an Orbit layer or steal a voice, even at min
   }
 })
 
+test('Orbit reclaims played notes even when the next repeat is already queued', () => {
+  const patch = program({ ...track(), attack: 0.002, release: 0.01 })
+  const step = 512
+  const note = (id: number) => ({
+    id,
+    at: id * step,
+    pitch: 60 + (id % 5),
+    velocity: 0.8,
+    elapsed: 0,
+    gate: 48000,
+  })
+  const queue = [note(0), note(1)]
+  const ahead = new Synth(48000, patch, queue)
+  const direct = new Synth(48000, patch)
+  const render = (s: Synth, frame: number) => {
+    const out = [new Float32Array(step), new Float32Array(step)]
+    s.render(out, frame, params)
+    return out
+  }
+  let peak = 0
+  for (let i = 0; i < 256; i++) {
+    const frame = i * step
+    ahead.note(note(i + 2))
+    peak = Math.max(peak, queue.length)
+    direct.note(note(i))
+    // Compare both pending and already sounding releases against a queue
+    // which drains on every block.
+    for (const s of [ahead, direct]) {
+      if (i % 2 === 0) {
+        s.release(i, frame + step / 2)
+        if (i) s.release(i - 1, frame)
+      }
+    }
+    const expected = render(direct, frame)
+    assert.ok(power(expected[0]) > 0)
+    assert.deepEqual(render(ahead, frame), expected)
+  }
+  assert.ok(peak <= 64 + 2, 'retained ' + peak + ' entries for three queued notes')
+})
+
 test('all notes release, pitch bend moves the oscillator, and voice stealing is bounded', () => {
   const t = track()
   t.orbit = { ...t.orbit!, poly: 4 }
