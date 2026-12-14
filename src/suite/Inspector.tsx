@@ -33,7 +33,7 @@ import {
   Plus,
   Minus,
 } from 'lucide-react'
-import { type Doc, type Grade, type Item, docSchema, clamp, fonts, blends } from './model'
+import { type Doc, type Grade, type Item, docSchema, clamp, fonts, blends, itemDimensions } from './model'
 import { repeatItems, sized, sharedBox, withFrameContents, transformSet, replaceItems } from './geometry'
 import { LookActions, Balance, LUTControls } from './ColorTools'
 import { looks } from './grade'
@@ -160,26 +160,34 @@ export function Transform({
   align?: WorkProps['w']
   initial?: boolean
   video?: boolean
-  startScrub?: () => {
-    preview: (patch: Partial<Item>) => void
-    finish: (patch?: Partial<Item>) => void
-  }
+  startScrub?: () =>
+    | {
+        baseline: Item
+        preview: (patch: Partial<Item>) => void
+        finish: (patch?: Partial<Item>) => void
+      }
+    | undefined
 } & InspectorProps) {
   const [ratio, keep] = useState(true)
-  const scrub = (patch: (n: number) => Partial<Item>) =>
+  const scrub = (read: (base: Item) => number, patch: (n: number, base: Item) => Partial<Item>) =>
     startScrub &&
     (() => {
       const gesture = startScrub()
+      if (!gesture) return
+      const { baseline } = gesture
       return {
-        preview: (n: number) => gesture.preview(patch(n)),
-        finish: (n?: number) => gesture.finish(n === undefined ? undefined : patch(n)),
+        initial: read(baseline),
+        preview: (n: number) => gesture.preview(patch(n, baseline)),
+        finish: (n?: number) => gesture.finish(n === undefined ? undefined : patch(n, baseline)),
       }
     })
+  const videoResize = (key: 'w' | 'h', n: number, base: Item): Partial<Item> => {
+    if (!ratio) return { [key]: clamp(n, itemDimensions.min, itemDimensions.max) }
+    const { min, max } = itemDimensions
+    const factor = clamp(n / base[key], min / Math.min(base.w, base.h), max / Math.max(base.w, base.h))
+    return { w: clamp(base.w * factor, min, max), h: clamp(base.h * factor, min, max) }
+  }
   function resize(w: number, h: number) {
-    if (video) {
-      set({ w, h }, 'Resize', 'dimensions')
-      return
-    }
     const next = sized(i, w, h, ratio)
     const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY } = next
     set(
@@ -232,7 +240,10 @@ export function Transform({
           caption="X"
           value={i.x}
           set={(x) => set({ x }, 'Position', 'x')}
-          scrub={scrub((x) => ({ x }))}
+          scrub={scrub(
+            (base) => base.x,
+            (x) => ({ x }),
+          )}
         />
         <Num
           compact
@@ -240,7 +251,10 @@ export function Transform({
           caption="Y"
           value={i.y}
           set={(y) => set({ y }, 'Position', 'y')}
-          scrub={scrub((y) => ({ y }))}
+          scrub={scrub(
+            (base) => base.y,
+            (y) => ({ y }),
+          )}
         />
       </div>
       <div className="s-linked">
@@ -249,13 +263,17 @@ export function Transform({
           label="Width"
           caption="W"
           value={i.w}
-          min={1}
-          max={100000}
-          set={(w) => resize(w, ratio ? Math.max(1, (w / i.w) * i.h) : i.h)}
-          scrub={scrub((w) => ({
-            w,
-            ...(ratio ? { h: Math.max(1, (w / i.w) * i.h) } : {}),
-          }))}
+          min={video ? itemDimensions.min : 1}
+          max={video ? itemDimensions.max : 100000}
+          set={(w) =>
+            video
+              ? set(videoResize('w', w, i), 'Resize', 'dimensions')
+              : resize(w, ratio ? Math.max(1, (w / i.w) * i.h) : i.h)
+          }
+          scrub={scrub(
+            (base) => base.w,
+            (w, base) => videoResize('w', w, base),
+          )}
         />
         <IconButton
           icon={ratio ? Link : Unlink}
@@ -269,13 +287,17 @@ export function Transform({
           label="Height"
           caption="H"
           value={i.h}
-          min={1}
-          max={100000}
-          set={(h) => resize(ratio ? Math.max(1, (h / i.h) * i.w) : i.w, h)}
-          scrub={scrub((h) => ({
-            h,
-            ...(ratio ? { w: Math.max(1, (h / i.h) * i.w) } : {}),
-          }))}
+          min={video ? itemDimensions.min : 1}
+          max={video ? itemDimensions.max : 100000}
+          set={(h) =>
+            video
+              ? set(videoResize('h', h, i), 'Resize', 'dimensions')
+              : resize(ratio ? Math.max(1, (h / i.h) * i.w) : i.w, h)
+          }
+          scrub={scrub(
+            (base) => base.h,
+            (h, base) => videoResize('h', h, base),
+          )}
         />
       </div>
       <div className="s-grid2">
@@ -288,7 +310,10 @@ export function Transform({
           min={0.1}
           max={10000}
           set={(n) => set({ scale: n / 100 }, 'Scale', 'scale')}
-          scrub={scrub((n) => ({ scale: n / 100 }))}
+          scrub={scrub(
+            (base) => base.scale * 100,
+            (n) => ({ scale: n / 100 }),
+          )}
         />
         <Num
           compact
@@ -300,7 +325,10 @@ export function Transform({
           min={-36000}
           max={36000}
           set={(rotation) => set({ rotation }, 'Rotate', 'rotation')}
-          scrub={scrub((rotation) => ({ rotation }))}
+          scrub={scrub(
+            (base) => base.rotation,
+            (rotation) => ({ rotation }),
+          )}
         />
       </div>
       {doc.kind !== 'board' && (

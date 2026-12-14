@@ -4,14 +4,15 @@ import {
   type Keyframe,
   type Item,
   clamp,
+  itemDimensions,
   linearChannels,
   nano,
 } from '../../suite/model'
 export const limits: Record<Channel, [number, number]> = {
   x: [-1e6, 1e6],
   y: [-1e6, 1e6],
-  w: [0.001, 1e6],
-  h: [0.001, 1e6],
+  w: [itemDimensions.min, itemDimensions.max],
+  h: [itemDimensions.min, itemDimensions.max],
   scale: [0.001, 100],
   opacity: [0, 1],
   rotation: [-36000, 36000],

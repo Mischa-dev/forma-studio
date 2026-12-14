@@ -154,19 +154,18 @@ export class Desk {
   }
   // A scrub previews one frame locally; it never enters autosave, history or peers until release.
   scrubTransform = () => {
-    if (this.player.running || this.player.snapshot().waiting) this.player.pause()
     const initial = this.i
+    if (!initial || !unlocked(this.d, initial)) return
+    if (this.player.running || this.player.snapshot().waiting) this.player.pause()
     const {
       time,
       d: { fps },
     } = this
     const auto = this.state.auto
-    const baseline = initial && tween(initial, time)
+    const baseline = tween(initial, time)
     const next = (patch: Partial<Item>) => {
       const current = this.i
       if (
-        !initial ||
-        !baseline ||
         !current ||
         initial.id !== current.id ||
         current.start !== initial.start ||
@@ -175,17 +174,20 @@ export class Desk {
         this.time !== time ||
         !unlocked(this.d, current)
       )
-        return
+        return false
+      const fields = Object.keys(patch) as (keyof Item)[]
       if (current !== initial) {
         const live = tween(current, time)
-        if ((Object.keys(patch) as (keyof Item)[]).some((k) => baseline[k] !== live[k])) return
+        if (fields.some((k) => baseline[k] !== live[k])) return false
       }
+      if (fields.every((k) => baseline[k] === patch[k])) return
       return modify(current, patch, time, fps, auto)
     }
     return {
+      baseline,
       preview: (patch: Partial<Item>) => {
         try {
-          this.player.previewTransform(next(patch))
+          this.player.previewTransform(next(patch) || undefined)
         } catch {
           this.player.previewTransform()
         }
@@ -196,7 +198,7 @@ export class Desk {
         try {
           const item = next(patch)
           if (item) this.s.patch(item.id, item, 'Adjust transform')
-          else this.s.tell('The clip changed. Try that adjustment again.')
+          else if (item === false) this.s.tell('The clip changed. Try that adjustment again.')
         } catch (e) {
           this.s.tell((e as Error).message)
         }

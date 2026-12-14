@@ -330,6 +330,7 @@ export function dragPointer(
 }
 
 type NumericScrub = {
+  initial: number
   preview: (n: number) => void
   finish: (n?: number) => void
 }
@@ -344,7 +345,7 @@ type NumProps = {
   reset?: number
   compact?: boolean
   caption?: string
-  scrub?: () => NumericScrub
+  scrub?: () => NumericScrub | undefined
 }
 export function Num({
   label,
@@ -386,13 +387,15 @@ export function Num({
       (m, dx, dy) => {
         if (!gesture && (Math.abs(dx) < 4 || Math.abs(dx) < Math.abs(dy))) return
         gesture ??= scrub()
+        if (!gesture) return
         m.preventDefault()
-        next = valid(value + Math.round(dx * (m.shiftKey ? 0.1 : m.altKey ? 4 : 1)) * step)
+        const delta = Math.round(dx * (m.shiftKey ? 0.1 : m.altKey ? 4 : 1)) * step
+        next = delta ? valid(gesture.initial + delta) : gesture.initial
         gesture.preview(next)
       },
       (ev) => {
         cancelDrag.current = undefined
-        gesture?.finish(ev && next !== value ? next : undefined)
+        gesture?.finish(ev && next !== gesture.initial ? next : undefined)
       },
       input,
     )

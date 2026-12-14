@@ -2,7 +2,8 @@ import { chromium, type Locator } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { unzipSync, strFromU8, zipSync, strToU8 } from 'fflate'
-import { blank, item, lane, type Doc } from '../src/suite/model'
+import { blank, docSchema, item, lane, nano, type Doc } from '../src/suite/model'
+import { tween } from '../src/video/timeline'
 
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:34678'
 const browser = await chromium.launch({
@@ -15,12 +16,28 @@ page.setDefaultTimeout(12000)
 const button = (name: string) => page.getByRole('button', { name, exact: true }).first()
 const selectClip = (name: string) => page.locator('.vt-clip').filter({ hasText: name })
 const selected = () => page.locator('.vt-clip[aria-pressed=true] .vt-clip-label > span').allTextContents()
-const file = async () => {
+const download = async () => {
   await button('File menu').click()
-  const [download] = await Promise.all([page.waitForEvent('download'), button('Download project').click()])
-  return JSON.parse(strFromU8(unzipSync(await readFile(await download.path()))['project.json'])) as Doc
+  const [file] = await Promise.all([page.waitForEvent('download'), button('Download project').click()])
+  return readFile(await file.path())
 }
-const saved = () => page.locator('.s-title small').filter({ hasText: 'Saved' }).waitFor({ state: 'attached' })
+const file = async () => docSchema.parse(JSON.parse(strFromU8(unzipSync(await download())['project.json'])))
+const importProject = async (buffer: Buffer) => {
+  const before = page.url()
+  await Promise.all([
+    page.waitForURL((u) => u.href !== before && /^#video=[a-f0-9]{32}$/.test(u.hash)),
+    page.locator('.suite>input[type=file]').setInputFiles({
+      name: 'Video-controls.forma.zip',
+      mimeType: 'application/zip',
+      buffer,
+    }),
+  ])
+}
+const bundle = (project: Doc) => Buffer.from(zipSync({ 'project.json': strToU8(JSON.stringify(project)) }))
+const saved = async () => {
+  await page.locator('.s-busy').waitFor({ state: 'detached' })
+  await page.locator('.s-title small').filter({ hasText: 'Saved' }).waitFor({ state: 'attached' })
+}
 const rect = async (target: Locator) => {
   const box = await target.boundingBox()
   assert.ok(box)
@@ -95,11 +112,7 @@ doc.items = blocks
 try {
   await page.goto(url + '/?video')
   await page.locator('.vt-clip').first().waitFor()
-  await page.locator('.suite>input[type=file]').setInputFiles({
-    name: 'Video-controls.forma.zip',
-    mimeType: 'application/zip',
-    buffer: Buffer.from(zipSync({ 'project.json': strToU8(JSON.stringify(doc)) })),
-  })
+  await importProject(bundle(doc))
   await selectClip('Amber block').waitFor()
   await saved()
   const original = await file()
@@ -208,9 +221,134 @@ try {
   await xField.press('ArrowUp')
   await saved()
   assert.equal(pick(await file(), 'Amber block').x, 237)
+  const edges = blank('video', 640, 360)
+  edges.name = 'Synthetic transform limits'
+  edges.items = [
+    item('shape', 'Thin stripe', { lane: edges.lanes[0].id, start: 7, duration: 2, w: 2, h: 500000 }),
+    item('shape', 'Wide stripe', { lane: edges.lanes[0].id, start: 9, duration: 2, w: 500000, h: 2 }),
+    item('shape', 'Animated marker', {
+      lane: edges.lanes[0].id,
+      start: 0,
+      duration: 6,
+      x: 100,
+      y: 140,
+      w: 80,
+      h: 60,
+      keys: [
+        { id: nano(), at: 0, values: { x: 100 }, ease: 'linear' },
+        { id: nano(), at: 6, values: { x: 700 }, ease: 'linear' },
+      ],
+    }),
+  ]
+  const transform = async (clip: string) => {
+    await selectClip(clip).dblclick()
+    if (!(await value('Position X').isVisible())) await button('Transform').click()
+  }
+  const aimAt = async (control: string) => {
+    const { x, y, width, height } = await rect(value(control))
+    return { x: x + width / 2, y: y + height / 2 }
+  }
+
+  await importProject(bundle(edges))
+  await transform('Thin stripe')
+  let target = await aimAt('Width')
+  await drag(target.x, target.y, target.x + 24, target.y)
+  assert.equal(await value('Width').inputValue(), '4')
+  assert.equal(await value('Height').inputValue(), '1000000')
+  await finish()
+  await saved()
+  const thin = pick(await file(), 'Thin stripe')
+  assert.deepEqual([thin.w, thin.h], [4, 1000000])
+  await drag(target.x, target.y, target.x + 30, target.y)
+  await finish()
+  await button('Undo Adjust transform').click()
+  await saved()
+  // A second scrub against this existing bound must not add a redundant Undo.
+  assert.deepEqual(pick(await file(), 'Thin stripe'), pick(edges, 'Thin stripe'))
+  await button('Redo Adjust transform').click()
+  await saved()
+  await transform('Wide stripe')
+  target = await aimAt('Height')
+  await drag(target.x, target.y, target.x + 24, target.y)
+  assert.equal(await value('Height').inputValue(), '4')
+  assert.equal(await value('Width').inputValue(), '1000000')
+  await finish()
+  await saved()
+  const dimensional = await file()
+  assert.deepEqual([pick(dimensional, 'Wide stripe').w, pick(dimensional, 'Wide stripe').h], [1000000, 4])
+  await page.reload()
+  await transform('Wide stripe')
+  assert.equal(await value('Width').inputValue(), '1000000')
+  const renderedArchive = await download()
+  const originalProject = page.url()
+  await importProject(renderedArchive)
+  assert.notEqual(page.url(), originalProject)
+  await saved()
+  await transform('Thin stripe')
+  assert.equal(await value('Height').inputValue(), '1000000')
+  assert.deepEqual((await file()).items, dimensional.items)
+
+  await transform('Animated marker')
+  const reference = pick(dimensional, 'Animated marker')
+  const play = page.locator('.vm-play')
+  const paused = () => page.locator('.vm-play[aria-label^=Play]').waitFor()
+  const pausedTime = async () => {
+    const [min, sec, frames] = (await page.locator('.vm-time').innerText()).split(':').map(Number)
+    return min * 60 + sec + frames / dimensional.fps
+  }
+  // Hold still during playback before crossing the drag threshold. The numeric
+  // adjustment is relative to the frame that actually pauses, not pointer-down.
+  const startAnimatedDrag = async () => {
+    target = await aimAt('Position X')
+    await play.click()
+    await page.locator('.vm-play[aria-label^=Pause]').waitFor()
+    await page.mouse.move(target.x, target.y)
+    await page.mouse.down()
+    const atPress = await readX()
+    await page.waitForFunction(
+      (x) =>
+        Number(document.querySelector<HTMLInputElement>('input[aria-label="Position X"]')?.value) >= x + 24,
+      atPress,
+    )
+    await page.mouse.move(target.x + 20, target.y)
+    await paused()
+    const at = await pausedTime()
+    const atPause = tween(reference, at).x
+    assert.ok(atPause >= atPress + 20)
+    assert.ok(Math.abs((await readX()) - (atPause + 20)) <= 0.06)
+    return { at, atPause }
+  }
+  await xField.evaluate((input) =>
+    input.addEventListener('gotpointercapture', (e) => (input.dataset.testPointer = String(e.pointerId)), {
+      once: true,
+    }),
+  )
+  const canceled = await startAnimatedDrag()
+  // Dispatch cancellation with the mouse pointer identity observed by the editor.
+  await xField.evaluate((input) => {
+    const pointerId = Number(input.dataset.testPointer)
+    if (!input.hasPointerCapture(pointerId)) throw Error('The scrub did not capture the pointer')
+    input.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true }))
+  })
+  await finish()
+  assert.ok(Math.abs((await readX()) - canceled.atPause) <= 0.06)
+  assert.deepEqual((await file()).items, dimensional.items)
+
+  const accepted = await startAnimatedDrag()
+  await page.mouse.move(target.x + 34, target.y)
+  await finish()
+  await saved()
+  const animated = pick(await file(), 'Animated marker')
+  assert.equal(animated.keys!.length, 3)
+  const committedKey = animated.keys!.find((k) => Math.abs(k.at - accepted.at) < 0.0001)!
+  assert.ok(committedKey)
+  assert.ok(Math.abs(committedKey.values.x! - accepted.atPause - 34) < 0.0001)
+  await button('Undo Adjust transform').click()
+  await saved()
+  assert.deepEqual((await file()).items, dimensional.items)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS · timeline marquee, locked tracks, modifier/zoom/cancel, clip move, transform preview, Undo/Redo, typing, keyboard and reopen',
+    'PASS · timeline marquee, locked tracks, modifier/zoom/cancel, clip move, transform preview, Undo/Redo, typing, linked sizing ZIP round-trip, animated playback scrub and pointer cancel',
   )
 } catch (e) {
   console.log((await page.locator('body').innerText()).slice(-1400), errors)

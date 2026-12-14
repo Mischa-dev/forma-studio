@@ -80,7 +80,8 @@ const num = (a: number, b: number) => z.number().min(a).max(b)
 const seconds = num(0, 86400),
   unit = num(0, 1)
 const coordinate = num(-1000000, 1000000)
-const length = num(0.001, 1000000)
+export const itemDimensions = { min: 0.001, max: 1000000 } as const
+const length = num(itemDimensions.min, itemDimensions.max)
 const hex = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const name = z.string().max(256)
