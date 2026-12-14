@@ -328,7 +328,7 @@
 .midi-take {
   position: absolute;
   inset: 3px 0;
-  z-index: 3;
+  z-index: 2;
   pointer-events: none;
   color: white;
   overflow: hidden;

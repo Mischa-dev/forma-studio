@@ -51,6 +51,8 @@ try {
 
   await record('0')
   await preview.waitFor()
+  const layer = (el: Element) => Number(getComputedStyle(el).zIndex)
+  assert.ok((await preview.evaluate(layer)) < (await page.locator('.track-head').first().evaluate(layer)))
   const width = () => preview.locator('.take-background').evaluate((el) => el.getBoundingClientRect().width)
   const initial = await width()
   await page.waitForTimeout(160)
