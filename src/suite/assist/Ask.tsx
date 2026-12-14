@@ -19,7 +19,7 @@ import { type Workbench, type WorkProps } from '../workbench'
 import { type Doc, getTime, timecode, errorText } from '../model'
 import { Help, Tabs } from '../widgets'
 import { home } from '../../home'
-import { Budget, useBudget, type SendPlan } from '../../sdk/Budget'
+import { Budget, ToolChoice, useBudget, type SendPlan } from '../../sdk/Budget'
 import { type Plan, contextFor, visualPlan } from './protocol'
 import { prompts, localPlan } from './local'
 import { type Change, planChanges } from './actions'
@@ -124,7 +124,8 @@ async function ask(
   if (!model) return localPlan(doc, ids, t, prompt)
   const workspace = contextFor(doc, ids, t, sendText)
   if (model !== 'ollama') {
-    const reply = await post({ model, workspace, prompt, media }, signal)
+    const base = w.d
+    const reply = await post({ model, workspace, prompt, media }, signal, () => w.d === base && w.s.editable)
     const parsed = visualPlan.safeParse(reply)
     if (!parsed.success) throw Error('Unsupported response. Try a smaller edit.')
     return parsed.data
@@ -291,7 +292,7 @@ export default function Ask({ w }: WorkProps) {
     })
   }
   function apply() {
-    if (!proposal || s.doc !== proposal.original) {
+    if (!proposal || !s.editable || s.doc !== proposal.original) {
       warn('The project changed. Review a new preview before applying.')
       return
     }
@@ -384,6 +385,7 @@ export default function Ask({ w }: WorkProps) {
           value={model}
           onChange={(e) => {
             isolate(false)
+            budget.mode(false)
             pick((w.assistantModel = e.target.value))
             optIn(false)
             attach({})
@@ -401,6 +403,16 @@ export default function Ask({ w }: WorkProps) {
       </div>
       {paid && <Budget state={budget} busy={pending} />}
       {online && (
+        <ToolChoice
+          state={budget}
+          busy={pending}
+          clearMedia={() => {
+            attach({})
+            isolate(false)
+          }}
+        />
+      )}
+      {online && !budget.tools && (
         <Inputs
           kind={d.kind}
           caps={home.mediaModels[model] || {}}
@@ -460,7 +472,14 @@ export default function Ask({ w }: WorkProps) {
             </>
           )}
           {pending ? (
-            <button type="button" className="s-secondary" onClick={() => ctrl.current?.abort()}>
+            <button
+              type="button"
+              className="s-secondary"
+              onClick={(event) => {
+                event.preventDefault()
+                ctrl.current?.abort()
+              }}
+            >
               <LoaderCircle className="ask-rotate" size={14} />
               Cancel
             </button>
@@ -520,6 +539,8 @@ export default function Ask({ w }: WorkProps) {
       )}
       {!pending && (
         <Pair
+          key={s.id}
+          project={home.hosted && s.revision ? s.id : undefined}
           kind={d.kind}
           catalog={(v) => v.doc}
           base={{ doc: d, selection: [...s.ids], time, steps: [] as string[] }}

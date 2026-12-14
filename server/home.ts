@@ -1,3 +1,4 @@
+import { projectGrants } from './grants'
 import { reviewTables, review } from './review'
 import { folderReview } from './folderReview'
 import { covers, coverTable, cloneCover } from './covers'
@@ -60,6 +61,7 @@ function database(folder: string) {
 }
 const db = dir ? database(dir) : null
 if(db)usageTables(db)
+export const grants = db ? projectGrants(db) : undefined
 if (process.argv[2] === 'account') {
   const name = process.argv[3]
   if (!db || !name || !/^[a-zA-Z0-9_-]{1,32}$/.test(name))
@@ -274,6 +276,8 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
       res.end(json)
       return
     }
+    if (path === '/api/grants' && req.method === 'POST' && grants)
+      return grants.manage(user, await body(req, 1024), reply)
     if (path === '/api/docs') return await documents(db, req, res, user, canOpen)
     if (path.startsWith('/api/files/')) return await media(db, dir!, req, res, user, canOpen, path)
     if (path === '/api/library') {
