@@ -428,11 +428,15 @@ export class AudioEngine {
   private tick() {
     if (!this.timer) return
     const now = this.context!.currentTime
-    // The Web Audio clock drives all timing. Look further ahead in background
-    // tabs where browsers throttle callbacks to roughly one wake per second.
-    const until = now + (document.hidden ? 2.1 : 0.22)
-    if (this.next >= until) return
+    // Keep a second of music plus scheduling margin queued on the audio clock
+    // through UI stalls. Build the reserve over several ticks so Play and seek
+    // still only construct a short first batch of voices. Live grid launches
+    // can replace upcoming rows, so keep their short scheduling window.
     let at = Math.max(now, this.next)
+    const until = document.hidden
+      ? now + 2.1
+      : Math.min(now + (gridLane(this.project!.tracks[0]) ? 0.22 : 1.25), at + 0.22)
+    if (this.next >= until) return
     let chase = this.next === this.start || now > this.next
     while (this.switches.size) {
       const due = Math.min(...this.switches.values())
