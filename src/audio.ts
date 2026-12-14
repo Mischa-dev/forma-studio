@@ -456,19 +456,19 @@ export class AudioEngine {
     this.next = until
   }
 
-  noteOn(track: Track, pitch: number, velocity: number) {
+  noteOn(track: Track, pitch: number, velocity: number, source = 'local') {
     void this.unlock()
-    this.noteOff(track.id, pitch)
+    this.noteOff(track.id, pitch, source)
     const solo = this.project?.tracks.some((t) => t.solo) ?? false
     const strip = this.mixer!.setTrack(track, solo)
     strip.prepareLive()
     const out = strip.input
     const release = voice(out, track, pitch, velocity, this.context!.currentTime)
-    this.held.set(track.id + ':' + pitch, release)
+    this.held.set(source + ':' + track.id + ':' + pitch, release)
   }
 
-  noteOff(trackId: string, pitch: number) {
-    const key = trackId + ':' + pitch
+  noteOff(trackId: string, pitch: number, source = 'local') {
+    const key = source + ':' + trackId + ':' + pitch
     this.held.get(key)?.()
     this.held.delete(key)
   }

@@ -408,6 +408,7 @@ export function useStudio() {
   )
   const [peers, setPeers] = useState<string[]>([]),
     [status, setStatus] = useState('')
+  const [liveNotes, setLiveNotes] = useState(false)
   const following = useRef(false)
   const [follow, setFollow] = useState(false)
   const socket = useRef<ReturnType<typeof connect> | null>(null)
@@ -1286,8 +1287,16 @@ export function useStudio() {
       tell('Could not prepare audio. ' + errorText(e))
     }
   }
+  function toggleLiveNotes() {
+    const enabled = !liveNotes
+    socket.current?.setLiveNotes(enabled)
+    setLiveNotes(enabled)
+    // A running transport already has its playback buffers, including live scenes.
+    if (enabled && !running.current) void engine.ready(current.current).catch((e) => tell(errorText(e)))
+  }
   function session(id: string, initial: Project | null, folder = 0) {
     socket.current?.close()
+    setLiveNotes(false)
     setRoom(id)
     setStatus('Connecting')
     window.history.replaceState(null, '', '/?studio#room=' + id)
@@ -1336,10 +1345,10 @@ export function useStudio() {
             clock.change(beat)
           }
         },
-        onNote: (id, pitch, v) => {
+        onNote: (id, pitch, v, player) => {
           const t = current.current.tracks.find((x) => x.id === id)
-          if (!v) engine.noteOff(id, pitch)
-          else if (t) engine.noteOn(t, pitch, v)
+          if (!v) engine.noteOff(id, pitch, player)
+          else if (t) engine.noteOn(t, pitch, v, player)
         },
       },
       { folder },
@@ -2489,6 +2498,8 @@ export function useStudio() {
     guest: guest.current,
     follow,
     toggleFollow,
+    liveNotes,
+    toggleLiveNotes,
     join: (id: string) => {
       setGrid(false)
       stop(true)

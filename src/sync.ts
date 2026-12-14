@@ -12,7 +12,7 @@ interface Callbacks {
   onProject: (p: Project) => void
   onPeers: (names: string[]) => void
   onStatus: (status: string) => void
-  onNote: (trackId: string, pitch: number, velocity: number) => void
+  onNote: (trackId: string, pitch: number, velocity: number, player: string) => void
   onTransport?: (playing: boolean, beat: number, loop: boolean, elapsedSeconds: number) => void
 }
 interface Options {
@@ -49,7 +49,9 @@ export function connect(
   let inFlight: Change | undefined
   let queued: Delta | undefined
   let waiting: Waiter[] = []
-  const activeNotes = new Map<string, [string, number]>()
+  let liveNotes = false
+  const sentNotes = new Map<string, [string, number]>()
+  const activeNotes = new Map<string, [string, number, string]>()
 
   function write(data: object) {
     if (socket.readyState !== 1) return
@@ -81,8 +83,9 @@ export function connect(
     inFlight = undefined
   }
   function releaseNotes() {
-    for (const [trackId, pitch] of activeNotes.values()) callbacks.onNote(trackId, pitch, 0)
+    for (const [trackId, pitch, player] of activeNotes.values()) callbacks.onNote(trackId, pitch, 0, player)
     activeNotes.clear()
+    sentNotes.clear()
   }
   function close(reason = 'Disconnected') {
     if (stopped) return
@@ -136,11 +139,13 @@ export function connect(
           }
           break
         case 'note': {
-          const { trackId, pitch, velocity } = packet
-          const key = trackId + ':' + pitch
-          if (velocity > 0) activeNotes.set(key, [trackId, pitch])
-          else activeNotes.delete(key)
-          callbacks.onNote(trackId, pitch, velocity)
+          if (!liveNotes) break
+          const { trackId, pitch, velocity, player = '' } = packet
+          // Distinguish unisons and repeated drum hits from separate connections.
+          const key = player + ':' + trackId + ':' + pitch
+          if (velocity > 0) activeNotes.set(key, [trackId, pitch, player])
+          else if (!activeNotes.delete(key)) break
+          callbacks.onNote(trackId, pitch, velocity, player)
           break
         }
       }
@@ -188,7 +193,18 @@ export function connect(
       return done
     },
     note(trackId: string, pitch: number, velocity: number) {
-      if (live) write({ type: 'note', trackId, pitch, velocity })
+      if (!live || !liveNotes) return
+      const key = trackId + ':' + pitch
+      if (velocity) sentNotes.set(key, [trackId, pitch])
+      else if (!sentNotes.delete(key)) return
+      write({ type: 'note', trackId, pitch, velocity })
+    },
+    setLiveNotes(enabled: boolean) {
+      liveNotes = enabled
+      if (enabled) return
+      for (const [trackId, pitch] of sentNotes.values())
+        write({ type: 'note', trackId, pitch, velocity: 0 })
+      releaseNotes()
     },
     transport(playing: boolean, beat: number, loop: boolean) {
       if (live) write({ type: 'transport', playing, beat, loop })
