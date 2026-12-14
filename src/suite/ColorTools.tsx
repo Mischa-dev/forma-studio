@@ -40,7 +40,7 @@ import { type Workbench } from './workbench'
 import { type Update } from './Inspector'
 import { type SavedLook, savedLooks, changeLook } from './storage'
 import { maxCubeBytes, parseCube } from './lut'
-import { hasGrade, cubeText } from './grade'
+import { curveTable, hasGrade, cubeText } from './grade'
 import { type Scope, scopeNames, updateScope } from './scopes'
 import './color.css'
 
@@ -249,6 +249,18 @@ function transferable(g: Grade) {
   const { key, softness, tolerance, spill, ...colors } = g
   return colors
 }
+function graded(a: Item) {
+  const { lut, lutMix, hues, curve, redCurve, greenCurve, blueCurve, posterize, pixelate, ...rest } =
+    transferable(a.grade || {})
+  return (
+    hasGrade(rest) ||
+    !!(lut && lutMix !== 0) ||
+    (posterize ?? 0) >= 2 ||
+    (pixelate ?? 0) > 1 ||
+    Object.values(hues || {}).some((ch) => ch?.some(Boolean)) ||
+    [curve, redCurve, greenCurve, blueCurve].some((c) => c?.length && curveTable(c).some((v, j) => v !== j))
+  )
+}
 function withLook(g: Grade, entry: Item) {
   return {
     ...transferable(g),
@@ -267,7 +279,6 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
     selected: w.movable.filter((a) => a.type !== 'audio'),
     selection: w.s.ids,
   }))
-  const graded = (a: Item) => hasGrade(transferable(a.grade || {}))
   const [source, choose] = useState(
     () => selected.find((a) => a.id === w.record?.id && graded(a)) || selected.find(graded) || selected[0],
   )
@@ -332,11 +343,11 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
     <Modal title="Match colors" subtitle="My looks" width={620} close={close}>
       <div className="s-form">
         {pick(selected, 'Copy look from', source, choose)}
-        {pick(targets, 'Preview on', target, (a) => see(a.id))}
+        {original.kind === 'video' && pick(targets, 'Frame at midpoint of', target, (a) => see(a.id))}
         <Help>
           Copy the reference’s adjustments to {targets.length} other selected{' '}
           {targets.length === 1 ? 'item' : 'items'}. This replaces their looks, not their chroma keys or
-          source media.
+          source media. Preview shows the whole composition, including any layers above the selection.
         </Help>
         {!current() ? (
           <p role="alert">Project or selection changed. Close and match again.</p>

@@ -54,17 +54,28 @@ async function run(kind: 'video' | 'photo') {
   const key = { key: '#00ff00', tolerance: 4, softness: 1, spill: 0 }
   d.items = [
     item('image', 'Reference', { ...common, lane: d.lanes[0]?.id, x: 80, grade: { invert: 100 } }),
-    item('image', 'Recipient', { ...common, lane: d.lanes[1]?.id, x: 240, grade: key }),
+    item('image', 'Recipient', {
+      ...common,
+      lane: d.lanes[1]?.id,
+      x: 240,
+      grade: {
+        ...key,
+        hues: { orange: [0, 0, 0] },
+        redCurve: [
+          [0, 0],
+          [1, 1],
+        ],
+        lutMix: 0,
+      },
+    }),
   ]
   await page.goto(url + '/?' + kind + '&new')
   await click('Create project')
-  await page
-    .locator('.suite>input[type=file]')
-    .setInputFiles({
-      name: 'Grade.forma.zip',
-      mimeType: 'application/zip',
-      buffer: Buffer.from(zipSync({ 'project.json': strToU8(JSON.stringify(d)), ['media/' + id]: png })),
-    })
+  await page.locator('.suite>input[type=file]').setInputFiles({
+    name: 'Grade.forma.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zipSync({ 'project.json': strToU8(JSON.stringify(d)), ['media/' + id]: png })),
+  })
   await page.locator('.s-title').filter({ hasText: d.name }).waitFor({ state: 'attached' })
   const select = (name: string) =>
     page
