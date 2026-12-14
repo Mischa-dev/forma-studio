@@ -154,8 +154,27 @@ export function Transform({
   align,
   video = false,
   initial = true,
-}: { doc: Doc; align?: WorkProps['w']; initial?: boolean; video?: boolean } & InspectorProps) {
+  startScrub,
+}: {
+  doc: Doc
+  align?: WorkProps['w']
+  initial?: boolean
+  video?: boolean
+  startScrub?: () => {
+    preview: (patch: Partial<Item>) => void
+    finish: (patch?: Partial<Item>) => void
+  }
+} & InspectorProps) {
   const [ratio, keep] = useState(true)
+  const scrub = (patch: (n: number) => Partial<Item>) =>
+    startScrub &&
+    (() => {
+      const gesture = startScrub()
+      return {
+        preview: (n: number) => gesture.preview(patch(n)),
+        finish: (n?: number) => gesture.finish(n === undefined ? undefined : patch(n)),
+      }
+    })
   function resize(w: number, h: number) {
     if (video) {
       set({ w, h }, 'Resize', 'dimensions')
@@ -207,8 +226,22 @@ export function Transform({
       }
     >
       <div className="s-grid2">
-        <Num compact label="Position X" caption="X" value={i.x} set={(x) => set({ x }, 'Position', 'x')} />
-        <Num compact label="Position Y" caption="Y" value={i.y} set={(y) => set({ y }, 'Position', 'y')} />
+        <Num
+          compact
+          label="Position X"
+          caption="X"
+          value={i.x}
+          set={(x) => set({ x }, 'Position', 'x')}
+          scrub={scrub((x) => ({ x }))}
+        />
+        <Num
+          compact
+          label="Position Y"
+          caption="Y"
+          value={i.y}
+          set={(y) => set({ y }, 'Position', 'y')}
+          scrub={scrub((y) => ({ y }))}
+        />
       </div>
       <div className="s-linked">
         <Num
@@ -219,6 +252,10 @@ export function Transform({
           min={1}
           max={100000}
           set={(w) => resize(w, ratio ? Math.max(1, (w / i.w) * i.h) : i.h)}
+          scrub={scrub((w) => ({
+            w,
+            ...(ratio ? { h: Math.max(1, (w / i.w) * i.h) } : {}),
+          }))}
         />
         <IconButton
           icon={ratio ? Link : Unlink}
@@ -235,6 +272,10 @@ export function Transform({
           min={1}
           max={100000}
           set={(h) => resize(ratio ? Math.max(1, (h / i.h) * i.w) : i.w, h)}
+          scrub={scrub((h) => ({
+            h,
+            ...(ratio ? { w: Math.max(1, (h / i.h) * i.w) } : {}),
+          }))}
         />
       </div>
       <div className="s-grid2">
@@ -247,6 +288,7 @@ export function Transform({
           min={0.1}
           max={10000}
           set={(n) => set({ scale: n / 100 }, 'Scale', 'scale')}
+          scrub={scrub((n) => ({ scale: n / 100 }))}
         />
         <Num
           compact
@@ -258,6 +300,7 @@ export function Transform({
           min={-36000}
           max={36000}
           set={(rotation) => set({ rotation }, 'Rotate', 'rotation')}
+          scrub={scrub((rotation) => ({ rotation }))}
         />
       </div>
       {doc.kind !== 'board' && (

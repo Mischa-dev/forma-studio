@@ -66,7 +66,7 @@ function Monitor({ desk }: DeskProps) {
   const [full, screen] = useState(false)
   const span = p.duration
   const items = stack(d, Math.min(t, span - 0.00001)).map((i) => ({
-    ...tween(i, t),
+    ...tween(p.transformItem(i), t),
     locked: !unlocked(d, i),
   }))
   const [a, b] = p.range

@@ -23,7 +23,11 @@ type ElementEntry = {
   source?: MediaElementAudioSourceNode
   failed?: boolean
 }
-type Playing = { node: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }
+type Playing = {
+  node: AudioBufferSourceNode
+  gain: GainNode
+  pan: StereoPannerNode
+}
 type State = {
   t: number
   running: boolean
@@ -66,6 +70,14 @@ export class Player {
     this.temporaryKeys = item
     this.invalidate()
   }
+  private temporaryTransform?: Item
+  previewTransform = (item?: Item) => {
+    if (item === this.temporaryTransform) return
+    this.temporaryTransform = item
+    this.refresh()
+    this.invalidate()
+  }
+  transformItem = (item: Item) => (item.id === this.temporaryTransform?.id ? this.temporaryTransform : item)
   rack?: SoundRack
   private master?: GainNode
   private analyser?: AnalyserNode
@@ -647,9 +659,16 @@ export class Player {
       node.height = height
     }
     const preview = this.temporaryKeys
-    const scene = preview
-      ? { ...d, items: d.items.map((i) => (i.id === preview.id ? { ...i, keys: preview.keys } : i)) }
-      : d
+    const scene =
+      preview || this.temporaryTransform
+        ? {
+            ...d,
+            items: d.items.map((item) => {
+              const i = this.transformItem(item)
+              return i.id === preview?.id ? { ...i, keys: preview.keys } : i
+            }),
+          }
+        : d
     movieFrame(this.w.paint, scene, t, media, node, offline, true)
     this.drawSerial++
   }

@@ -776,7 +776,14 @@ export default function Details({ desk }: DeskProps) {
                       <Sound desk={desk} i={i} />
                     ) : (
                       <>
-                        <Transform {...item} doc={d} align={desk.w} video />
+                        <Transform
+                          key={i.id}
+                          {...item}
+                          doc={d}
+                          align={desk.w}
+                          video
+                          startScrub={desk.scrubTransform}
+                        />
                         <Group title="Compositing">
                           <Compositing {...item} />
                         </Group>
@@ -800,9 +807,11 @@ export default function Details({ desk }: DeskProps) {
                     {i.type !== 'audio' && (
                       <>
                         <Transform
+                          key={i.id}
                           {...item}
                           doc={d}
                           video
+                          startScrub={desk.scrubTransform}
                           initial={i.type === 'video' || i.type === 'image'}
                         />
                         <TransitionTools desk={desk} i={i} />
