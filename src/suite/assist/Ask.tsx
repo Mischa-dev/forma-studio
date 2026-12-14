@@ -520,6 +520,8 @@ export default function Ask({ w }: WorkProps) {
       )}
       {!pending && (
         <Pair
+          key={s.id}
+          project={home.hosted && s.revision ? s.id : undefined}
           kind={d.kind}
           catalog={(v) => v.doc}
           base={{ doc: d, selection: [...s.ids], time, steps: [] as string[] }}
