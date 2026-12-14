@@ -12,6 +12,7 @@ import {
   duplicateRegions,
   placeRegions,
   pasteRegions,
+  smartPasteRegions,
   mergeMidi,
   quantize,
   transpose,
@@ -80,7 +81,7 @@ test('A multi-region selection keeps track-local IDs, one offset, compatible lan
   assert.equal(newLane.project.tracks[1].clips.length, 2)
   assert.notEqual(newLane.selection[0].clipId, 'a')
   validateProject(newLane.project)
-  assert.deepEqual(applyDelta(p, projectDelta(p, r.project)!), r.project)
+  assert.deepEqual(applyDelta(p, projectDelta(p, r.project)!), JSON.parse(JSON.stringify(r.project)))
   const left = placeRegions(p, [all[2], all[3]], -99)
   assert.equal(left.project.tracks[1].clips[0].start, 0)
   assert.equal(left.project.tracks[0].clips.at(-1)!.start, 5)
@@ -101,6 +102,186 @@ test('Duplicate clears occupied material and paste preserves relative distances'
   assert.throws(() => pasteRegions(p, [all[0]], p.tracks[2], 8), /instrument/)
   assert.throws(() => pasteRegions(p, [all[0]], p.tracks[0], 0), /empty/)
   assert.equal(updateRegions(p, [all[1], all[3]], () => null).tracks[1].clips.length, 0)
+})
+test('Smart paste follows the grid to the next common window without reordering a copied block', () => {
+  const p = song()
+  const a = p.tracks[0],
+    b = p.tracks[1]
+  const [first, second] = regions(p)
+  const pasted = smartPasteRegions(p, [first, second], b, 1.13, 0.25)
+  assert.equal(pasted.moved, true)
+  assert.equal(pasted.trimmed, 0)
+  assert.deepEqual(
+    pasted.project.tracks[1].clips.map((c) => c.start),
+    [1, 5, 9],
+  )
+  assert.equal(pasted.project.tracks[0], a)
+  assert.throws(() => smartPasteRegions(p, [first, second], b, 32764, 0.25), /No space/)
+  assert.deepEqual(
+    p.tracks[1].clips.map((c) => c.start),
+    [1],
+  )
+  // Different source lanes stay different. Find one opening even if only
+  // the second lane collides with its original material.
+  const pastedTogether = smartPasteRegions(p, [first, { track: b, clip: b.clips[0] }], a, 0.74, 0.25)
+  assert.deepEqual(
+    pastedTogether.project.tracks.slice(0, 2).map((t) => t.clips.at(-1)!.start),
+    [8, 9],
+  )
+})
+test('Audio paste trims only a playing tail, preserves source and future clips, or mixes deliberately', () => {
+  const p = song()
+  const target = p.tracks[2]
+  const source = makeTrack('audio')
+  source.clips = [{ ...part('new-hit', 0, 2), audio: '/loops/kick.wav', notes: [] }]
+  p.tracks.push(source)
+  const original = target.clips[0]
+  const future = { ...original, id: 'future', start: 12 }
+  target.clips.push(future)
+  const rows = [{ track: source, clip: source.clips[0] }]
+  const r = smartPasteRegions(p, rows, target, 4.02, 0.25)
+  const [tail, sameFuture, inserted] = r.project.tracks[2].clips
+  assert.equal(r.trimmed, 1)
+  assert.equal(r.moved, false)
+  assert.equal(tail.audio, original.audio)
+  assert.equal(tail.duration, 3)
+  assert.equal(tail.offset, 5) // the reverse source window, not new media
+  assert.equal(tail.reverse, true)
+  assert.equal(sameFuture, future)
+  assert.equal(inserted.start, 4)
+  assert.equal(inserted.audio, source.clips[0].audio)
+  assert.equal(original.duration, 8)
+  assert.equal(r.project.tracks[3], source)
+  assert.deepEqual(applyDelta(p, projectDelta(p, r.project)!), JSON.parse(JSON.stringify(r.project)))
+
+  const mixed = smartPasteRegions(p, rows, target, 4.02, 0.25, 'overlap')
+  assert.equal(mixed.trimmed, 0)
+  assert.deepEqual(
+    mixed.project.tracks[2].clips.map((c) => c.start),
+    [1, 12, 4],
+  )
+  assert.equal(mixed.project.tracks[2].clips[0], original)
+
+  const parked = { ...original, muted: true }
+  target.clips[0] = parked
+  const afterParked = smartPasteRegions(p, rows, target, 4.02, 0.25)
+  assert.equal(afterParked.trimmed, 0)
+  assert.equal(afterParked.project.tracks[2].clips[0], parked)
+  assert.equal(afterParked.project.tracks[2].clips.at(-1)!.start, 9)
+  target.clips[0] = original
+
+  const silent = [{ track: source, clip: { ...source.clips[0], muted: true } }]
+  const afterSilent = smartPasteRegions(p, silent, target, 4.02, 0.25)
+  assert.equal(afterSilent.trimmed, 0)
+  assert.equal(afterSilent.project.tracks[2].clips[0], original)
+  assert.equal(afterSilent.project.tracks[2].clips.at(-1)!.start, 9)
+  assert.equal(afterSilent.project.tracks[2].clips.at(-1)!.muted, true)
+
+  // Starting directly on an old clip, or running into one that starts
+  // later, is not a trim request. Both previous audio regions survive.
+  for (const [start, next] of [
+    [1, 9],
+    [11, 20],
+  ]) {
+    const held = smartPasteRegions(p, rows, target, start, 0.25)
+    assert.equal(held.trimmed, 0)
+    assert.equal(held.project.tracks[2].clips.at(-1)!.start, next)
+    assert.equal(held.project.tracks[2].clips[1], future)
+  }
+})
+test('Regular paste protects quiet clips, authored audio fades and mapped timing', () => {
+  const p = song()
+  const target = p.tracks[2]
+  const original = target.clips[0]
+  const source = makeTrack('audio')
+  const hit = { ...part('other-hit', 0, 2), audio: '/loops/kick.wav', notes: [] }
+  source.clips = [hit]
+  p.tracks.push(source)
+  const row = { track: source, clip: hit }
+  const pastProtected = (clip: Clip, playbackStart: number, incoming = row) => {
+    target.clips = [clip]
+    const result = smartPasteRegions(p, [incoming], target, playbackStart, 0.25)
+    assert.equal(result.trimmed, 0)
+    assert.equal(result.project.tracks[2].clips[0], clip)
+    assert.equal(result.project.tracks[2].clips.at(-1)!.start, 9)
+    const mixed = smartPasteRegions(p, [incoming], target, playbackStart, 0.25, 'overlap')
+    assert.equal(mixed.trimmed, 0)
+    assert.equal(mixed.project.tracks[2].clips[0], clip)
+    assert.equal(mixed.project.tracks[2].clips.at(-1)!.start, playbackStart)
+  }
+
+  pastProtected(original, 4, { ...row, clip: { ...hit, gain: 0 } })
+  pastProtected({ ...original, gain: 0 }, 4)
+  pastProtected({ ...original, fadeIn: 4 }, 4)
+  pastProtected({ ...original, fadeOut: 4 }, 6)
+  pastProtected({ ...original, sourceTempos: [{ id: 'slow-source', beat: 2, bpm: 90 }] }, 4)
+  p.tempos = [{ id: 'slow-song', beat: 5, bpm: 90 }]
+  pastProtected(original, 4)
+  // On a steady tempo segment an untagged reversed audio source plays at
+  // native speed, not at a rate inferred from the song's original BPM.
+  p.tempos = [{ id: 'slow-song', beat: 0.5, bpm: 90 }]
+  target.clips = [{ ...original, sourceBpm: undefined }]
+  const nativeReverse = smartPasteRegions(p, [row], target, 4, 0.25)
+  assert.equal(nativeReverse.trimmed, 1)
+  assert.ok(Math.abs(nativeReverse.project.tracks[2].clips[0].offset! - 10 / 3) < 1e-7)
+  delete p.tempos
+
+  const beforeFade = { ...original, fadeIn: 1, fadeOut: 3 }
+  target.clips = [beforeFade]
+  const ordinary = smartPasteRegions(p, [row], target, 4, 0.25)
+  assert.equal(ordinary.trimmed, 1)
+  assert.equal(ordinary.project.tracks[2].clips[0].fadeIn, 1)
+
+  // Another hit blocks the requested start. The alternative that opens
+  // during the original fade-out is also protected.
+  const neighbor = { ...hit, id: 'neighbor', start: 4.5 }
+  target.clips = [beforeFade, neighbor]
+  const moved = smartPasteRegions(p, [row], target, 4, 0.25)
+  assert.equal(moved.trimmed, 0)
+  assert.deepEqual(moved.project.tracks[2].clips.slice(0, 2), [beforeFade, neighbor])
+  assert.equal(moved.project.tracks[2].clips.at(-1)!.start, 9)
+})
+test('An earlier legal audio cut lets the whole same-lane paste stay at the playhead', () => {
+  const p = song()
+  const target = p.tracks[2]
+  const original = { ...target.clips[0], fadeOut: 3 }
+  target.clips = [original]
+  const source = makeTrack('audio')
+  source.clips = [part('first', 0, 0.5), part('second', 2.5, 0.5)].map((c) => ({
+    ...c,
+    audio: '/loops/kick.wav',
+    notes: [],
+  }))
+  p.tracks.push(source)
+  const block = source.clips.map((clip) => ({ track: source, clip }))
+  const landed = smartPasteRegions(p, block, target, 4, 0.25)
+  assert.equal(landed.moved, false)
+  assert.equal(landed.trimmed, 1)
+  const [retained, first, second] = landed.project.tracks[2].clips
+  assert.deepEqual([retained.start, retained.duration, retained.audio], [1, 3, original.audio])
+  assert.deepEqual([first.start, second.start], [4, 6.5])
+  assert.equal(target.clips[0], original)
+  assert.equal(original.fadeOut, 3)
+
+  const overlap = smartPasteRegions(p, block, target, 4, 0.25, 'overlap')
+  assert.deepEqual(
+    overlap.project.tracks[2].clips.map((c) => c.start),
+    [1, 4, 6.5],
+  )
+  assert.equal(overlap.project.tracks[2].clips[0], original)
+
+  // If an earlier incoming clip overlaps material before the proposed
+  // cut, the later eligible hit cannot make that earlier overlap safe.
+  const authoredIn = { ...original, fadeIn: 3 }
+  target.clips = [authoredIn]
+  const protectedPrefix = smartPasteRegions(p, block, target, 2, 0.25)
+  assert.equal(protectedPrefix.moved, true)
+  assert.equal(protectedPrefix.trimmed, 0)
+  assert.equal(protectedPrefix.project.tracks[2].clips[0], authoredIn)
+  assert.deepEqual(
+    protectedPrefix.project.tracks[2].clips.slice(1).map((c) => c.start),
+    [9, 11.5],
+  )
 })
 test('Grouped MIDI edits respect kit mappings, clip boundaries and local note ids', () => {
   const p = song(),

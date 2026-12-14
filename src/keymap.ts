@@ -128,6 +128,7 @@ const groups: Record<string, Row[]> = {
     ['copy', 'Copy', 'Mod+C', 'Mod+C', 'Mod+C'],
     ['cut', 'Cut', 'Mod+X', 'Mod+X', 'Mod+X'],
     ['paste', 'Paste', 'Mod+V', 'Mod+V', 'Mod+V'],
+    ['pasteOverlap', 'Paste with audio overlap'],
     ['del', 'Delete selection', 'Delete', 'Delete', 'Delete'],
     ['delBack', 'Delete with backspace', 'Backspace', 'Backspace'],
     ['duplicate', 'Duplicate regions', 'Mod+D', 'Mod+R', 'Mod+B'],
