@@ -286,7 +286,7 @@ export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
   const Icon = instrumentIcon(t)
   const [inspecting, inspect] = useState(false)
   function focus() {
-    if (t.id !== s.track.id) s.choose(t, t.clips[0])
+    if (t.id !== s.track.id || (s.recording && t.id !== s.arm)) s.choose(t, t.clips[0])
     else s.targetMix('')
   }
   return (
@@ -294,7 +294,7 @@ export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
       className="track-head"
       id={'t-' + t.id}
       onClick={() => {
-        if (t.id !== s.track.id) s.choose(t, t.clips[0])
+        if (t.id !== s.track.id || (s.recording && t.id !== s.arm)) s.choose(t, t.clips[0])
       }}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -435,7 +435,7 @@ function Region({
       s.toggleRegion(t, c)
       return
     }
-    if (!selected || s.tool !== 'Select') s.choose(t, c)
+    if (!selected || s.tool !== 'Select' || (s.recording && t.id !== s.arm)) s.choose(t, c)
     if (s.tool === 'Split') {
       s.split(t, c, beatAt(e, parent, total, s.snap))
       return
@@ -720,7 +720,7 @@ export default function Arrangement({ s }: S) {
                       s.addClip(t, beatAt(e, e.currentTarget, total, s.snap))
                   }}
                 >
-                  {preview?.laneId === t.id && total > preview.from && (
+                  {preview?.notes.has(t.id) && total > preview.from && (
                     <div
                       className="midi-take"
                       role="img"
@@ -728,10 +728,10 @@ export default function Arrangement({ s }: S) {
                       style={{ left: (preview.from / total) * 100 + '%' }}
                     >
                       <TakeBackground from={preview.from} span={total - preview.from} />
-                      <Pattern notes={preview.notes} duration={total - preview.from} />
+                      <Pattern notes={preview.notes.get(t.id)!} duration={total - preview.from} />
                     </div>
                   )}
-                  {preview?.laneId !== t.id && !t.clips.length && s.tool === 'Select' && (
+                  {!preview?.notes.has(t.id) && !t.clips.length && s.tool === 'Select' && (
                     <span className="empty-lane">
                       {t.instrument === 'audio'
                         ? 'Double-click to import audio'

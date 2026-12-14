@@ -133,14 +133,86 @@ try {
     buffer: Buffer.from(JSON.stringify(source)),
   })
   const tracks = page.locator('.arrangement .track')
+  const select = (index: number) => tracks.nth(index).locator('.track-no').click()
+  const bars = (index: number) => tracks.nth(index).locator('.midi-take .pattern b')
+  async function savedTracks() {
+    const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+    return readProject(await readFile(await file.path(), 'utf8')).tracks
+  }
   await tracks.nth(1).locator('.arm').click()
   await record('0')
   await tracks.nth(1).locator('.midi-take').waitFor()
-  await tracks.first().locator('.track-no').click()
-  await emit([0x90, 60, 90], [0x80, 60, 0])
-  await tracks.nth(1).locator('.midi-take .pattern b').waitFor()
+  await emit([0x90, 60, 90])
+  await select(0)
+  await emit([0x80, 60, 0], [0x90, 67, 90], [0x80, 67, 0])
+  await bars(1).first().waitFor()
+  await bars(0).first().waitFor()
   await click('Stop recording')
-  await tracks.nth(2).locator('.region.chosen').waitFor()
+  await tracks.nth(2).locator('.region').waitFor()
+  assert.deepEqual(
+    (await savedTracks()).map((t) => t.clips.flatMap((c) => c.notes.map((n) => n.pitch))),
+    [[67], [], [60]],
+  )
+  await page.keyboard.press('Control+z')
+  await tracks.nth(2).waitFor({ state: 'detached' })
+
+  source.tracks.push(makeTrack('piano', 2))
+  await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
+    name: 'Routing.forma',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(source)),
+  })
+  await select(2)
+  await select(0)
+  await emit([0x90, 57, 90], [0x80, 57, 0])
+  assert.equal(await preview.count(), 0)
+  assert.equal(await page.locator('.region').count(), 0)
+  await record('1')
+  await select(2)
+  await click('Stop recording')
+  assert.equal(await preview.count(), 0)
+  await record('0')
+  await tracks.nth(2).locator('.midi-take').waitFor()
+  // Route before the first note. An abandoned empty lane gets no clip.
+  await select(0)
+  await tracks.first().locator('.midi-take').waitFor()
+  assert.equal(await preview.count(), 1)
+  await emit([0x90, 60, 100])
+  await page.waitForTimeout(150)
+  await select(2)
+  await emit([0x90, 64, 100])
+  await page.waitForTimeout(150)
+  await emit([0x80, 60, 0])
+  await bars(0).first().waitFor()
+  assert.equal(await bars(2).count(), 0)
+  await select(1) // audio is not a MIDI destination
+  await emit([0x80, 64, 0], [0x90, 67, 90], [0x80, 67, 0])
+  await bars(2).nth(1).waitFor()
+  assert.equal(await bars(1).count(), 0)
+  await select(0)
+  await emit([0x90, 72, 80])
+  await select(2)
+  await click('Stop recording')
+  await emit([0x80, 72, 0])
+  assert.equal(await preview.count(), 0)
+  const routed = await savedTracks()
+  assert.deepEqual(
+    routed.map((t) => t.clips.map((c) => c.notes.map((n) => n.pitch))),
+    [[[60, 72]], [], [[64, 67]]],
+  )
+  const left = routed[0].clips[0],
+    right = routed[2].clips[0]
+  assert.equal(left.start, right.start)
+  assert.ok(left.notes[0].start + left.notes[0].duration > right.notes[0].start)
+  assert.ok(right.notes[0].start > left.notes[0].start)
+  await page.keyboard.press('Control+z')
+  await page.locator('.region').first().waitFor({ state: 'detached' })
+  assert.deepEqual(
+    (await savedTracks()).map((t) => t.clips.length),
+    [0, 0, 0],
+  )
+  await page.keyboard.press('Control+Shift+z')
+  assert.deepEqual(await savedTracks(), routed)
   assert.deepEqual(errors, [])
   console.log(
     'Live MIDI growth, releases, retrigger, held Stop, save, playback, cancellation and Undo passed',
