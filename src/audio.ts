@@ -452,7 +452,7 @@ export class AudioEngine {
     this.next = until
   }
 
-  noteOn(track: Track, pitch: number, velocity: number, source: 'local' | 'peer' = 'local') {
+  noteOn(track: Track, pitch: number, velocity: number, source = 'local') {
     void this.unlock()
     this.noteOff(track.id, pitch, source)
     const solo = this.project?.tracks.some((t) => t.solo) ?? false
@@ -463,7 +463,7 @@ export class AudioEngine {
     this.held.set(source + ':' + track.id + ':' + pitch, release)
   }
 
-  noteOff(trackId: string, pitch: number, source: 'local' | 'peer' = 'local') {
+  noteOff(trackId: string, pitch: number, source = 'local') {
     const key = source + ':' + trackId + ':' + pitch
     this.held.get(key)?.()
     this.held.delete(key)

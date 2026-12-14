@@ -12,7 +12,7 @@ interface Callbacks {
   onProject: (p: Project) => void
   onPeers: (names: string[]) => void
   onStatus: (status: string) => void
-  onNote: (trackId: string, pitch: number, velocity: number) => void
+  onNote: (trackId: string, pitch: number, velocity: number, player: string) => void
   onTransport?: (playing: boolean, beat: number, loop: boolean, elapsedSeconds: number) => void
 }
 interface Options {
@@ -51,7 +51,7 @@ export function connect(
   let waiting: Waiter[] = []
   let liveNotes = false
   const sentNotes = new Map<string, [string, number]>()
-  const activeNotes = new Map<string, [string, number, Set<string>]>()
+  const activeNotes = new Map<string, [string, number, string]>()
 
   function write(data: object) {
     if (socket.readyState !== 1) return
@@ -83,7 +83,7 @@ export function connect(
     inFlight = undefined
   }
   function releaseNotes() {
-    for (const [trackId, pitch] of activeNotes.values()) callbacks.onNote(trackId, pitch, 0)
+    for (const [trackId, pitch, player] of activeNotes.values()) callbacks.onNote(trackId, pitch, 0, player)
     activeNotes.clear()
     sentNotes.clear()
   }
@@ -141,18 +141,11 @@ export function connect(
         case 'note': {
           if (!liveNotes) break
           const { trackId, pitch, velocity, player = '' } = packet
-          const key = trackId + ':' + pitch
-          // A unison voice lasts until its last participating peer lets go.
-          const owners = activeNotes.get(key)?.[2] ?? new Set<string>()
-          if (velocity > 0) {
-            owners.add(player)
-            if (owners.size > 1) break
-            activeNotes.set(key, [trackId, pitch, owners])
-          } else {
-            if (!owners.delete(player) || owners.size) break
-            activeNotes.delete(key)
-          }
-          callbacks.onNote(trackId, pitch, velocity)
+          // Distinguish unisons and repeated drum hits from separate connections.
+          const key = player + ':' + trackId + ':' + pitch
+          if (velocity > 0) activeNotes.set(key, [trackId, pitch, player])
+          else if (!activeNotes.delete(key)) break
+          callbacks.onNote(trackId, pitch, velocity, player)
           break
         }
       }

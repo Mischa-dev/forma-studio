@@ -88,6 +88,7 @@ async function fixture(t: TestContext) {
       peers: [] as string[],
       status: '',
       notes: [] as [string, number, number][],
+      players: [] as string[],
       transport: [] as [boolean, number, boolean, number][],
     }
     const client = connect(
@@ -102,8 +103,9 @@ async function fixture(t: TestContext) {
         onPeers(names) {
           state.peers = names
         },
-        onNote(...note) {
-          state.notes.push(note)
+        onNote(track, pitch, velocity, player) {
+          state.notes.push([track, pitch, velocity])
+          state.players.push(player)
         },
         onTransport(...cue) {
           state.transport.push(cue)
@@ -353,8 +355,13 @@ test('one peer leaving a unison does not cut the remaining player off', async (t
   await until(() => a.state.notes.length === 1)
   a.setLiveNotes(false)
   await until(() => b.state.notes.length === 2)
-  assert.deepEqual(host.state.notes, [['abc', 60, 1]])
+  await until(() => host.state.notes.length === 3)
+  assert.deepEqual(host.state.notes.map((n) => n[2]), [1, 1, 0])
+  const [first, second] = host.state.players
+  assert.notEqual(first, second)
+  assert.equal(host.state.players[2], first)
   b.close()
-  await until(() => host.state.notes.length === 2)
-  assert.deepEqual(host.state.notes[1], ['abc', 60, 0])
+  await until(() => host.state.notes.length === 4)
+  assert.deepEqual(host.state.notes[3], ['abc', 60, 0])
+  assert.equal(host.state.players[3], second)
 })

@@ -1345,10 +1345,10 @@ export function useStudio() {
             clock.change(beat)
           }
         },
-        onNote: (id, pitch, v) => {
+        onNote: (id, pitch, v, player) => {
           const t = current.current.tracks.find((x) => x.id === id)
-          if (!v) engine.noteOff(id, pitch, 'peer')
-          else if (t) engine.noteOn(t, pitch, v, 'peer')
+          if (!v) engine.noteOff(id, pitch, player)
+          else if (t) engine.noteOn(t, pitch, v, player)
         },
       },
       { folder },
