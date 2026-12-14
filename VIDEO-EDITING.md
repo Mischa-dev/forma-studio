@@ -2,6 +2,12 @@
 
 In Video, open **Timeline edits** or use the command palette. The three tools here leave native, editable clips. No remote transcription or render service is involved.
 
+## Timeline selection and transform
+
+With the Select tool, drag on empty timeline space to draw a box across clips and tracks. Hold Shift, Command or Ctrl as you start dragging to add to the current selection. Locked clips and tracks are skipped. Right away you can move the selected clips together by dragging one of them. A click on empty space still clears the selection and moves the playhead, and dragging the ruler still scrubs playback.
+
+In **Clip → Transform**, drag a number or its label to adjust position, size, scale or rotation. Hold Shift for fine adjustments or Alt/Option for larger ones. The monitor previews the change, but the project records only the final value. Press Escape while dragging to cancel, or use Undo after release. Click the number to type; the arrow keys still adjust the focused value.
+
 ## Transcript cut
 
 Start in Captions. Type, import or transcribe the interview, then check the timing against the recording. In **Transcript cut**, choose the words or phrases you want to remove. A timestamp shows its frame without clearing your choices. Search filters the list, not the selection. Use **Review selected** to see everything that will go.

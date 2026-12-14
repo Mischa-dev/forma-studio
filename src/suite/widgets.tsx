@@ -280,6 +280,60 @@ export function trackPointer(
   window.addEventListener('pointercancel', done)
   target.addEventListener('lostpointercapture', done as EventListener)
 }
+/** Track an opt-in gesture that may be canceled without committing an edit. */
+export function dragPointer(
+  e: ReactPointerEvent,
+  onMove: (ev: PointerEvent, dx: number, dy: number) => void,
+  onFinish: (ev?: PointerEvent) => void,
+  preservePress = false,
+) {
+  if (!preservePress) e.preventDefault()
+  const { pointerId, clientX, clientY, currentTarget: target } = e
+  let done = false
+  const finish = (ev?: PointerEvent) => {
+    if (done) return
+    done = true
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', lost)
+    target.removeEventListener('lostpointercapture', lost as EventListener)
+    window.removeEventListener('keydown', key, true)
+    window.removeEventListener('blur', blur)
+    if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId)
+    onFinish(ev)
+  }
+  const cancel = () => finish()
+  const move = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) onMove(ev, ev.clientX - clientX, ev.clientY - clientY)
+  }
+  const up = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) finish(ev)
+  }
+  const lost = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) cancel()
+  }
+  const key = (ev: KeyboardEvent) => {
+    if (ev.key !== 'Escape') return
+    ev.preventDefault()
+    ev.stopImmediatePropagation()
+    cancel()
+  }
+  const blur = () => cancel()
+  target.setPointerCapture(pointerId)
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', lost)
+  target.addEventListener('lostpointercapture', lost as EventListener)
+  window.addEventListener('keydown', key, true)
+  window.addEventListener('blur', blur)
+  return cancel
+}
+
+type NumericScrub = {
+  initial: number
+  preview: (n: number) => void
+  finish: (n?: number) => void
+}
 type NumProps = {
   label: string
   value: number
@@ -291,6 +345,7 @@ type NumProps = {
   reset?: number
   compact?: boolean
   caption?: string
+  scrub?: () => NumericScrub | undefined
 }
 export function Num({
   label,
@@ -303,24 +358,54 @@ export function Num({
   reset,
   compact,
   caption,
+  scrub,
 }: NumProps) {
   const [draft, write] = useState<string>()
+  const cancelDrag = useRef<() => void>(undefined)
+  useEffect(() => () => cancelDrag.current?.(), [])
   const invalid = draft !== undefined && (!draft.trim() || !Number.isFinite(+draft))
   const valid = (v: number) => clamp(round(v, 5), min, max)
   function commit() {
     if (draft !== undefined && !invalid) set(valid(+draft))
     write(undefined)
   }
+  function begin(e: ReactPointerEvent, input = false) {
+    if (e.button !== 0 || !e.isPrimary) return
+    if (!scrub) {
+      if (!input)
+        trackPointer(e, (m, dx) =>
+          set(valid(value + Math.round(dx * (m.shiftKey ? 0.1 : m.altKey ? 4 : 1)) * step)),
+        )
+      return
+    }
+    if (draft !== undefined || (input && e.pointerType === 'touch')) return
+    cancelDrag.current?.()
+    let gesture: NumericScrub | undefined
+    let next = value
+    cancelDrag.current = dragPointer(
+      e,
+      (m, dx, dy) => {
+        if (!gesture && (Math.abs(dx) < 4 || Math.abs(dx) < Math.abs(dy))) return
+        gesture ??= scrub()
+        if (!gesture) return
+        m.preventDefault()
+        const delta = Math.round(dx * (m.shiftKey ? 0.1 : m.altKey ? 4 : 1)) * step
+        next = delta ? valid(gesture.initial + delta) : gesture.initial
+        gesture.preview(next)
+      },
+      (ev) => {
+        cancelDrag.current = undefined
+        gesture?.finish(ev && next !== gesture.initial ? next : undefined)
+      },
+      input,
+    )
+  }
   return (
-    <div className={cx('s-num', compact && 'compact')}>
+    <div className={cx('s-num', compact && 'compact', scrub && 'scrubbable')}>
       <span
         title={label + ' · Drag to adjust'}
         onDoubleClick={() => reset !== undefined && set(reset)}
-        onPointerDown={(e) =>
-          trackPointer(e, (m, dx) =>
-            set(valid(value + Math.round(dx * (m.shiftKey ? 0.1 : m.altKey ? 4 : 1)) * step)),
-          )
-        }
+        onPointerDown={(e) => begin(e)}
       >
         {caption ?? label}
       </span>
@@ -328,6 +413,8 @@ export function Num({
         aria-label={label}
         type="text"
         inputMode="decimal"
+        title={scrub ? label + ' · Drag to adjust or click to type' : undefined}
+        onPointerDown={scrub ? (e) => begin(e, true) : undefined}
         aria-invalid={invalid}
         value={draft ?? String(round(value, step < 0.01 ? 4 : step < 1 ? 2 : 1))}
         onFocus={(e) => e.target.select()}

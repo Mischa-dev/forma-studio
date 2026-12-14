@@ -654,6 +654,16 @@ button.vb-recording:hover:not(:disabled) {
   touch-action: pan-x pan-y;
   overflow: hidden;
 }
+.vt-marquee {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.vi .s-num.scrubbable input:not(:focus) {
+  cursor: ew-resize;
+}
 .vt-clip {
   position: absolute;
   background: color-mix(in srgb, var(--track) 36%, #111319);

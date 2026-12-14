@@ -33,7 +33,7 @@ import {
   Plus,
   Minus,
 } from 'lucide-react'
-import { type Doc, type Grade, type Item, docSchema, clamp, fonts, blends } from './model'
+import { type Doc, type Grade, type Item, docSchema, clamp, fonts, blends, itemDimensions } from './model'
 import { repeatItems, sized, sharedBox, withFrameContents, transformSet, replaceItems } from './geometry'
 import { LookActions, Balance, LUTControls } from './ColorTools'
 import { looks } from './grade'
@@ -154,13 +154,46 @@ export function Transform({
   align,
   video = false,
   initial = true,
-}: { doc: Doc; align?: WorkProps['w']; initial?: boolean; video?: boolean } & InspectorProps) {
+  startScrub,
+}: {
+  doc: Doc
+  align?: WorkProps['w']
+  initial?: boolean
+  video?: boolean
+  startScrub?: () =>
+    | {
+        baseline: Item
+        preview: (patch: Partial<Item>) => void
+        finish: (patch?: Partial<Item>) => void
+      }
+    | undefined
+} & InspectorProps) {
   const [ratio, keep] = useState(true)
+  const scrub = (read: (base: Item) => number, patch: (n: number, base: Item) => Partial<Item>) =>
+    startScrub &&
+    (() => {
+      const gesture = startScrub()
+      if (!gesture) return
+      const { baseline } = gesture
+      return {
+        initial: read(baseline),
+        preview: (n: number) => gesture.preview(patch(n, baseline)),
+        finish: (n?: number) => gesture.finish(n === undefined ? undefined : patch(n, baseline)),
+      }
+    })
+  const videoResize = (key: 'w' | 'h', n: number, base: Item): Partial<Item> => {
+    if (!ratio) return { [key]: clamp(n, itemDimensions.min, itemDimensions.max) }
+    const { min, max } = itemDimensions
+    const factor = clamp(n / base[key], min / Math.min(base.w, base.h), max / Math.max(base.w, base.h))
+    return { w: clamp(base.w * factor, min, max), h: clamp(base.h * factor, min, max) }
+  }
+  function setVideoSize(key: 'w' | 'h', value: number) {
+    const patch = videoResize(key, value, i)
+    // At a linked bound, both values may already match without any edit.
+    if ((patch.w ?? i.w) === i.w && (patch.h ?? i.h) === i.h) return
+    set(patch, 'Resize', 'dimensions')
+  }
   function resize(w: number, h: number) {
-    if (video) {
-      set({ w, h }, 'Resize', 'dimensions')
-      return
-    }
     const next = sized(i, w, h, ratio)
     const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY } = next
     set(
@@ -207,8 +240,28 @@ export function Transform({
       }
     >
       <div className="s-grid2">
-        <Num compact label="Position X" caption="X" value={i.x} set={(x) => set({ x }, 'Position', 'x')} />
-        <Num compact label="Position Y" caption="Y" value={i.y} set={(y) => set({ y }, 'Position', 'y')} />
+        <Num
+          compact
+          label="Position X"
+          caption="X"
+          value={i.x}
+          set={(x) => set({ x }, 'Position', 'x')}
+          scrub={scrub(
+            (base) => base.x,
+            (x) => ({ x }),
+          )}
+        />
+        <Num
+          compact
+          label="Position Y"
+          caption="Y"
+          value={i.y}
+          set={(y) => set({ y }, 'Position', 'y')}
+          scrub={scrub(
+            (base) => base.y,
+            (y) => ({ y }),
+          )}
+        />
       </div>
       <div className="s-linked">
         <Num
@@ -216,9 +269,13 @@ export function Transform({
           label="Width"
           caption="W"
           value={i.w}
-          min={1}
-          max={100000}
-          set={(w) => resize(w, ratio ? Math.max(1, (w / i.w) * i.h) : i.h)}
+          min={video ? itemDimensions.min : 1}
+          max={video ? itemDimensions.max : 100000}
+          set={(w) => (video ? setVideoSize('w', w) : resize(w, ratio ? Math.max(1, (w / i.w) * i.h) : i.h))}
+          scrub={scrub(
+            (base) => base.w,
+            (w, base) => videoResize('w', w, base),
+          )}
         />
         <IconButton
           icon={ratio ? Link : Unlink}
@@ -232,9 +289,13 @@ export function Transform({
           label="Height"
           caption="H"
           value={i.h}
-          min={1}
-          max={100000}
-          set={(h) => resize(ratio ? Math.max(1, (h / i.h) * i.w) : i.w, h)}
+          min={video ? itemDimensions.min : 1}
+          max={video ? itemDimensions.max : 100000}
+          set={(h) => (video ? setVideoSize('h', h) : resize(ratio ? Math.max(1, (h / i.h) * i.w) : i.w, h))}
+          scrub={scrub(
+            (base) => base.h,
+            (h, base) => videoResize('h', h, base),
+          )}
         />
       </div>
       <div className="s-grid2">
@@ -247,6 +308,10 @@ export function Transform({
           min={0.1}
           max={10000}
           set={(n) => set({ scale: n / 100 }, 'Scale', 'scale')}
+          scrub={scrub(
+            (base) => base.scale * 100,
+            (n) => ({ scale: n / 100 }),
+          )}
         />
         <Num
           compact
@@ -258,6 +323,10 @@ export function Transform({
           min={-36000}
           max={36000}
           set={(rotation) => set({ rotation }, 'Rotate', 'rotation')}
+          scrub={scrub(
+            (base) => base.rotation,
+            (rotation) => ({ rotation }),
+          )}
         />
       </div>
       {doc.kind !== 'board' && (

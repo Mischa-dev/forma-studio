@@ -50,8 +50,8 @@ import { type Desk } from './Desk'
 import { usePlayer } from './Player'
 import { roll, rollPair } from './edits'
 import { frame, sorted, end, trim, slip, available, snapTime, unlocked } from './timeline'
-import { replaceItems, copyItems } from '../suite/geometry'
-import { type Command, InlineName, IconButton, Popup, trackPointer, cx } from '../suite/widgets'
+import { area, overlap, replaceItems, copyItems } from '../suite/geometry'
+import { type Command, InlineName, IconButton, Popup, trackPointer, dragPointer, cx } from '../suite/widgets'
 
 export type DeskProps = { desk: Desk }
 export const mimeDrag = 'application/x-forma-source'
@@ -415,6 +415,7 @@ function Clip({
       tabIndex={0}
       aria-label={'Clip ' + i.name + ' at ' + timecode(i.start, d.fps)}
       aria-pressed={selected}
+      data-clip={i.id}
       className={cx(
         'vt-clip',
         selected && 'selected',
@@ -569,7 +570,119 @@ export default function Timeline({ desk }: { desk: Desk }) {
   const grid = state.beat ? 60 / d.bpm : rulerStep(scale, d.fps)
   const { tool } = state
   const [drop, over] = useState<{ id: string; t: number }>()
+  const [marquee, drawMarquee] = useState<ReturnType<typeof area>>()
+  const cancelMarquee = useRef<() => void>(undefined)
+  useEffect(() => () => cancelMarquee.current?.(), [])
   const locks = desk.selected.length === 0
+  function background(e: ReactPointerEvent<HTMLDivElement>, laneId: string) {
+    if (e.button) return
+    const track = e.currentTarget
+    const seek = (ev: PointerEvent) => p.seek((ev.clientX - track.getBoundingClientRect().left) / scale)
+    const target = () => {
+      s.select([])
+      desk.set({ target: laneId })
+    }
+    const viewport = ref.current
+    const content = track.closest<HTMLDivElement>('.vt-rows')
+    if (!viewport || !content || tool !== 'select' || e.pointerType === 'touch') {
+      target()
+      seek(e.nativeEvent)
+      trackPointer(e, seek)
+      return
+    }
+    if (!e.isPrimary) return
+    cancelMarquee.current?.()
+    const origin = content.getBoundingClientRect()
+    const start = { x: e.clientX - origin.left, y: e.clientY - origin.top }
+    const add = e.shiftKey || e.metaKey || e.ctrlKey
+    const prior = add ? s.ids : []
+    let cursor = e.nativeEvent
+    let moved = false
+    let raf = 0
+    function box(ev: PointerEvent) {
+      const r = viewport!.getBoundingClientRect()
+      const c = content!.getBoundingClientRect()
+      return area(start, {
+        x: clamp(ev.clientX, r.left + header, r.left + viewport!.clientWidth) - c.left,
+        y: clamp(ev.clientY, r.top + 29, r.top + viewport!.clientHeight) - c.top,
+      })
+    }
+    function paint() {
+      raf = 0
+      const r = viewport!.getBoundingClientRect()
+      const x = cursor.clientX,
+        y = cursor.clientY
+      const left = r.left + header,
+        right = r.left + viewport!.clientWidth
+      const top = r.top + 29,
+        bottom = r.top + viewport!.clientHeight
+      const before = { x: viewport!.scrollLeft, y: viewport!.scrollTop }
+      if (x < left + 14) viewport!.scrollLeft -= 10
+      else if (x > right - 14) viewport!.scrollLeft += 10
+      if (y < top + 14) viewport!.scrollTop -= 8
+      else if (y > bottom - 14) viewport!.scrollTop += 8
+      drawMarquee(box(cursor))
+      if (before.x !== viewport!.scrollLeft || before.y !== viewport!.scrollTop) {
+        raf = requestAnimationFrame(paint)
+      }
+    }
+    cancelMarquee.current = dragPointer(
+      e,
+      (ev, dx, dy) => {
+        if (!moved && Math.hypot(dx, dy) < 5) return
+        moved = true
+        cursor = ev
+        if (!raf) raf = requestAnimationFrame(paint)
+      },
+      (ev) => {
+        cancelMarquee.current = undefined
+        cancelAnimationFrame(raf)
+        drawMarquee(undefined)
+        if (!ev) return
+        if (!moved) {
+          target()
+          seek(ev)
+          return
+        }
+        const rect = box(ev)
+        const c = content.getBoundingClientRect()
+        const editable = new Set(s.doc.items.filter((i) => unlocked(s.doc, i)).map((i) => i.id))
+        const hits: string[] = []
+        for (const el of content.querySelectorAll<HTMLElement>('.vt-clip[data-clip]')) {
+          const id = el.dataset.clip!
+          if (!editable.has(id)) continue
+          const r = el.getBoundingClientRect()
+          if (
+            overlap(rect, {
+              x: r.left - c.left,
+              y: r.top - c.top,
+              w: r.width,
+              h: r.height,
+            })
+          ) {
+            hits.push(id)
+          }
+        }
+        const existing = new Set(s.doc.items.map((i) => i.id))
+        const ids = [...new Set([...prior.filter((id) => existing.has(id)), ...hits])]
+        s.select(ids)
+        const last = s.selected
+        desk.set(
+          last
+            ? {
+                target: last.lane || laneId,
+                panel:
+                  last.type === 'audio'
+                    ? 'Sound'
+                    : desk.snapshot().panel === 'Sequence'
+                      ? 'Clip'
+                      : desk.snapshot().panel,
+              }
+            : { target: laneId },
+        )
+      },
+    )
+  }
   return (
     <div
       className={'vt vt-' + tool}
@@ -714,15 +827,7 @@ export default function Timeline({ desk }: { desk: Desk }) {
                 <div
                   data-track={l.id}
                   className="vt-track"
-                  onPointerDown={(e) => {
-                    if (e.button) return
-                    const r = e.currentTarget.getBoundingClientRect()
-                    const seek = (ev: PointerEvent) => p.seek((ev.clientX - r.left) / scale)
-                    s.select([])
-                    desk.set({ target: l.id })
-                    seek(e.nativeEvent)
-                    trackPointer(e, seek)
-                  }}
+                  onPointerDown={(e) => background(e, l.id)}
                   onDragOver={(e) => {
                     if (l.locked) return
                     e.preventDefault()
@@ -775,6 +880,18 @@ export default function Timeline({ desk }: { desk: Desk }) {
               </div>
             )
           })}
+          {marquee && (
+            <div
+              className="vt-marquee"
+              aria-hidden="true"
+              style={{
+                left: marquee.x,
+                top: marquee.y,
+                width: marquee.w,
+                height: marquee.h,
+              }}
+            />
+          )}
           <PeerHeads s={s} scale={scale} header={header} />
           <Head desk={desk} scale={scale} header={header} />
           {!d.items.length && (

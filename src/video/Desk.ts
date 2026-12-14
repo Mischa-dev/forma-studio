@@ -108,7 +108,7 @@ export class Desk {
     return this.d.lanes.find((a) => a.id === this.state.target)
   }
   get live() {
-    return this.i ? tween(this.i, this.time) : undefined
+    return this.i ? tween(this.player.transformItem(this.i), this.time) : undefined
   }
   get selected() {
     return this.w.movable
@@ -151,6 +151,59 @@ export class Desk {
     if (!i || !unlocked(this.d, i)) return
     const next = modify(i, patch, this.time, this.d.fps, this.state.auto)
     this.s.patch(i.id, next, label, key ? i.id + '-' + key : '')
+  }
+  // A scrub previews one frame locally; it never enters autosave, history or peers until release.
+  scrubTransform = () => {
+    const initial = this.i
+    if (!initial || !unlocked(this.d, initial)) return
+    if (this.player.running || this.player.snapshot().waiting) this.player.pause()
+    const {
+      time,
+      d: { fps },
+    } = this
+    const auto = this.state.auto
+    const baseline = tween(initial, time)
+    const next = (patch: Partial<Item>) => {
+      const current = this.i
+      if (
+        !current ||
+        initial.id !== current.id ||
+        current.start !== initial.start ||
+        current.duration !== initial.duration ||
+        this.d.fps !== fps ||
+        this.time !== time ||
+        !unlocked(this.d, current)
+      )
+        return false
+      const fields = Object.keys(patch) as (keyof Item)[]
+      if (current !== initial) {
+        const live = tween(current, time)
+        if (fields.some((k) => baseline[k] !== live[k])) return false
+      }
+      if (fields.every((k) => baseline[k] === patch[k])) return
+      return modify(current, patch, time, fps, auto)
+    }
+    return {
+      baseline,
+      preview: (patch: Partial<Item>) => {
+        try {
+          this.player.previewTransform(next(patch) || undefined)
+        } catch {
+          this.player.previewTransform()
+        }
+      },
+      finish: (patch?: Partial<Item>) => {
+        this.player.previewTransform()
+        if (!patch) return
+        try {
+          const item = next(patch)
+          if (item) this.s.patch(item.id, item, 'Adjust transform')
+          else if (item === false) this.s.tell('The clip changed. Try that adjustment again.')
+        } catch (e) {
+          this.s.tell((e as Error).message)
+        }
+      },
+    }
   }
   select = (i?: Item, add = false) => {
     if (i) {
