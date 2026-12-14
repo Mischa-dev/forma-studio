@@ -241,6 +241,48 @@ test('Regular paste protects quiet clips, authored audio fades and mapped timing
   assert.deepEqual(moved.project.tracks[2].clips.slice(0, 2), [beforeFade, neighbor])
   assert.equal(moved.project.tracks[2].clips.at(-1)!.start, 9)
 })
+test('An earlier legal audio cut lets the whole same-lane paste stay at the playhead', () => {
+  const p = song()
+  const target = p.tracks[2]
+  const original = { ...target.clips[0], fadeOut: 3 }
+  target.clips = [original]
+  const source = makeTrack('audio')
+  source.clips = [part('first', 0, 0.5), part('second', 2.5, 0.5)].map((c) => ({
+    ...c,
+    audio: '/loops/kick.wav',
+    notes: [],
+  }))
+  p.tracks.push(source)
+  const block = source.clips.map((clip) => ({ track: source, clip }))
+  const landed = smartPasteRegions(p, block, target, 4, 0.25)
+  assert.equal(landed.moved, false)
+  assert.equal(landed.trimmed, 1)
+  const [retained, first, second] = landed.project.tracks[2].clips
+  assert.deepEqual([retained.start, retained.duration, retained.audio], [1, 3, original.audio])
+  assert.deepEqual([first.start, second.start], [4, 6.5])
+  assert.equal(target.clips[0], original)
+  assert.equal(original.fadeOut, 3)
+
+  const overlap = smartPasteRegions(p, block, target, 4, 0.25, 'overlap')
+  assert.deepEqual(
+    overlap.project.tracks[2].clips.map((c) => c.start),
+    [1, 4, 6.5],
+  )
+  assert.equal(overlap.project.tracks[2].clips[0], original)
+
+  // If an earlier incoming clip overlaps material before the proposed
+  // cut, the later eligible hit cannot make that earlier overlap safe.
+  const authoredIn = { ...original, fadeIn: 3 }
+  target.clips = [authoredIn]
+  const protectedPrefix = smartPasteRegions(p, block, target, 2, 0.25)
+  assert.equal(protectedPrefix.moved, true)
+  assert.equal(protectedPrefix.trimmed, 0)
+  assert.equal(protectedPrefix.project.tracks[2].clips[0], authoredIn)
+  assert.deepEqual(
+    protectedPrefix.project.tracks[2].clips.slice(1).map((c) => c.start),
+    [9, 11.5],
+  )
+})
 test('Grouped MIDI edits respect kit mappings, clip boundaries and local note ids', () => {
   const p = song(),
     all = regions(p)

@@ -231,11 +231,14 @@ export function smartPasteRegions(
     throw Error('Choose a position on the timeline.')
   const requested = Math.max(0, Math.round(at / snap) * snap)
   let beat = requested
-  const counts = new Map<string, number>()
-  for (const { track } of source) {
-    const count = (counts.get(track.id) ?? track.clips.length) + 1
-    if (count > songLimits.clipsPerTrack) throw Error('One track would exceed the 2,048 region limit.')
-    counts.set(track.id, count)
+  type Hit = { clip: Clip; offset: number }
+  const lanes = new Map<Track, Hit[]>()
+  for (const { track, clip } of source) {
+    const hits = lanes.get(track) ?? []
+    if (track.clips.length + hits.length + 1 > songLimits.clipsPerTrack)
+      throw Error('One track would exceed the 2,048 region limit.')
+    if (!lanes.has(track)) lanes.set(track, hits)
+    hits.push({ clip, offset: clip.start - start })
   }
   // Every obstacle contributes an open interval of forbidden block starts.
   // Sorting once avoids moving rows independently or probing the grid one step at a time.
@@ -255,16 +258,29 @@ export function smartPasteRegions(
     // whole. Don't implicitly reprocess the retained sound for a tail cut.
     !existing.sourceTempos?.length &&
     !!map.steady(existing.start, lastBeat(existing))
-  for (const { track, clip } of source) {
-    const offset = clip.start - start
+  const planned: { key: string; clip: Clip; hit: Hit }[] = []
+  for (const [track, hits] of lanes) {
     for (const existing of track.clips) {
-      const end = lastBeat(existing) - offset
-      if (end <= requested + pasteEps || (clip.audio && existing.audio && mode === 'overlap')) continue
-      if (eligibleTail(existing, clip, requested + offset)) {
-        // If another obstacle shifts the paste right, the cut could move
-        // into the fade-out even when the requested cut was safe.
-        if (existing.fadeOut) blocked.push([end - existing.fadeOut, end])
-      } else blocked.push([existing.start - offset - clip.duration, end])
+      const end = lastBeat(existing)
+      let cut: Hit | undefined
+      if (mode === 'trim-tails' && existing.audio) {
+        for (const hit of hits) {
+          if ((!cut || hit.offset < cut.offset) && eligibleTail(existing, hit.clip, requested + hit.offset))
+            cut = hit
+        }
+      }
+      // A legal cut removes the old material after that hit for the whole
+      // pasted group. It cannot clear a hit that falls on the retained
+      // prefix, or clear any overlaps once the cut reaches the fade-out.
+      if (cut) planned.push({ key: keyOf(track.id, existing.id), clip: existing, hit: cut })
+      const cutUntil = cut ? end - (existing.fadeOut || 0) - cut.offset : -Infinity
+      for (const { clip, offset } of hits) {
+        const last = end - offset
+        if (last <= requested + pasteEps || (clip.audio && existing.audio && mode === 'overlap')) continue
+        let first = existing.start - offset - clip.duration
+        if (cut && offset >= cut.offset) first = Math.max(first, cutUntil)
+        if (last > first + pasteEps) blocked.push([first, last])
+      }
     }
   }
   for (const [first, last] of blocked.sort((a, b) => a[0] - b[0])) {
@@ -273,18 +289,9 @@ export function smartPasteRegions(
   }
   if (beat + span > 32768 + pasteEps) throw Error('No space for this paste. Choose an earlier position.')
   const trim = new Map<string, number>()
-  if (mode === 'trim-tails') {
-    for (const { track, clip } of source) {
-      if (!clip.audio) continue
-      const offset = clip.start - start
-      const insertion = beat + offset
-      for (const existing of track.clips) {
-        if (!eligibleTail(existing, clip, requested + offset) || !eligibleTail(existing, clip, insertion))
-          continue
-        const key = keyOf(track.id, existing.id)
-        trim.set(key, Math.min(trim.get(key) ?? Infinity, insertion - existing.start))
-      }
-    }
+  for (const { key, clip, hit } of planned) {
+    const insertion = beat + hit.offset
+    if (eligibleTail(clip, hit.clip, insertion)) trim.set(key, insertion - clip.start)
   }
   const trimmed = trim.size
     ? updateRegions(p, regions(p), (c, t) => {

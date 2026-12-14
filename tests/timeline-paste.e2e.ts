@@ -199,6 +199,48 @@ try {
   const reopened = await save()
   assert.deepEqual(reopened.tracks[0].clips, p.tracks[0].clips)
   assert.deepEqual(reopened.tracks[1].clips, p.tracks[1].clips)
+
+  const group = {
+    ...tune,
+    name: 'Group over an authored fade',
+    tracks: [
+      lane('Hits', [{ ...hit('Authored tail', 220, 1), duration: 8, fadeOut: 3 }]),
+      lane(
+        'Source',
+        [
+          { ...hit('First copied hit', 660), duration: 0.5 },
+          { ...hit('Second copied hit', 660, 2.5), duration: 0.5 },
+        ],
+        true,
+      ),
+    ],
+  }
+  await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
+    name: 'Group over an authored fade.forma',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(group)),
+  })
+  await region('Source · First copied hit').click()
+  await region('Source · Second copied hit').click({ modifiers: ['Shift'] })
+  await page.keyboard.press('Control+c')
+  await region('Hits · Authored tail').click()
+  await seek(4)
+  await page.keyboard.press('Control+v')
+  await region('Hits · Second copied hit').waitFor()
+  const grouped = await save()
+  assert.deepEqual(
+    grouped.tracks[0].clips.map((c) => [c.start, c.duration]).sort((a, b) => a[0] - b[0]),
+    [
+      [1, 3],
+      [4, 0.5],
+      [6.5, 0.5],
+    ],
+    'the first safe cut removes the later hit’s obstacle without shifting the group',
+  )
+  assert.equal(grouped.tracks[0].clips[0].audio, group.tracks[0].clips[0].audio)
+  assert.deepEqual(grouped.tracks[1].clips, group.tracks[1].clips)
+  await click('Undo (Ctrl / ⌘ Z)')
+  assert.deepEqual((await save()).tracks[0].clips, group.tracks[0].clips)
   assert.deepEqual(errors, [])
   console.log('timeline paste grid, two-tone live playback and WAV, safe trim, mix, undo and reopen passed')
 } finally {
