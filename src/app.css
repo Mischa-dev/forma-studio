@@ -323,6 +323,15 @@ header {
   color: var(--lime);
   background: #bdff6213;
 }
+.metro-arm {
+  transform-box: view-box;
+  transform-origin: 50% 75%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .metro-arm {
+    transform: none !important;
+  }
+}
 .display {
   border-radius: 7px;
   margin: 0 7px;

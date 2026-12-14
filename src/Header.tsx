@@ -23,7 +23,6 @@ import {
   Pause,
   Square,
   Repeat2,
-  Metronome,
   SlidersHorizontal,
   Keyboard,
   PenLine,
@@ -75,6 +74,34 @@ function Readout({ s }: { s: S['s'] }) {
           <span key={i}>{n}</span>
         ))}
     </button>
+  )
+}
+// Only this small icon subscribes to the transport clock. The click
+// stays an independent button setting.
+function MetronomeArm({ project, playing }: Pick<S['s'], 'project' | 'playing'>) {
+  const beat = useBeat()
+  const signature = meter(project).at(beat)
+  // One traversal per beat in the current meter, just like the audible click.
+  // Transport position follows tempo changes, seeks and loops without an extra timer.
+  const pulse = (beat - signature.beat) / signature.tick
+  const tilt = playing ? -25 * Math.cos(Math.PI * pulse) : 0
+  return (
+    <svg
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m3 21 5-17h8l5 17Z" />
+      <g className="metro-arm" style={{ transform: 'rotate(' + tilt.toFixed(2) + 'deg)' }}>
+        <path d="M12 18V7m-2 4h4" />
+      </g>
+    </svg>
   )
 }
 export default function Header({ s }: S) {
@@ -249,14 +276,9 @@ export default function Header({ s }: S) {
             {p.key.replace('minor', 'min').replace('major', 'maj')}
           </button>
         </div>
-        <Btn
-          cls="metro"
-          icon={Metronome}
-          label="Metronome"
-          size={19}
-          active={s.metro}
-          onClick={() => s.setMetro(!s.metro)}
-        />
+        <Btn cls="metro" label="Metronome" active={s.metro} onClick={() => s.setMetro(!s.metro)}>
+          <MetronomeArm project={p} playing={s.playing} />
+        </Btn>
       </div>
       <div className="head-right">
         {home.hosted && <Btn icon={Cloud} label="Server projects" onClick={() => s.show('house')} />}
