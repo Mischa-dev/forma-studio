@@ -88,6 +88,7 @@ async function fixture(t: TestContext) {
       peers: [] as string[],
       status: '',
       notes: [] as [string, number, number][],
+      players: [] as string[],
       transport: [] as [boolean, number, boolean, number][],
     }
     const client = connect(
@@ -102,8 +103,9 @@ async function fixture(t: TestContext) {
         onPeers(names) {
           state.peers = names
         },
-        onNote(...note) {
-          state.notes.push(note)
+        onNote(track, pitch, velocity, player) {
+          state.notes.push([track, pitch, velocity])
+          state.players.push(player)
         },
         onTransport(...cue) {
           state.transport.push(cue)
@@ -239,6 +241,8 @@ test('only existing rooms accept guests, and held notes stop upon disconnect', a
   assert.equal(guest.state.messages, 1)
   assert.deepEqual(host.state.peers, ['Guest'])
   assert.deepEqual(guest.state.peers, ['Host'])
+  guest.setLiveNotes(true)
+  host.setLiveNotes(true)
   guest.note('abc', 66, 0.7)
   await until(() => host.state.notes.length === 1)
   guest.close()
@@ -316,4 +320,48 @@ test('invalid changes are rejected without replacing the shared project', async 
   await until(() => next.state.status === 'Live')
   assert.deepEqual(next.state.project, initial)
   assert.equal(host.state.messages, 1)
+})
+
+test('live notes need both players to opt in and release in both directions on opt-out', async (t) => {
+  const { host, join } = await fixture(t)
+  const guest = join('Guest')
+  await until(() => guest.state.status === 'Live')
+  host.setLiveNotes(true)
+  guest.note('abc', 61, 1)
+  host.note('abc', 62, 1)
+  // A transport packet is ordered after the notes on the same connection.
+  host.transport(true, 1, false)
+  guest.transport(true, 1, false)
+  await until(() => host.state.transport.length === 1 && guest.state.transport.length === 1)
+  assert.deepEqual(host.state.notes, [])
+  assert.deepEqual(guest.state.notes, [])
+  guest.setLiveNotes(true)
+  guest.note('abc', 63, 1)
+  host.note('abc', 63, 1)
+  await until(() => host.state.notes.length === 1 && guest.state.notes.length === 1)
+  guest.setLiveNotes(false)
+  await until(() => host.state.notes.length === 2)
+  for (const player of [guest, host]) assert.deepEqual(player.state.notes, [['abc', 63, 1], ['abc', 63, 0]])
+})
+
+test('one peer leaving a unison does not cut the remaining player off', async (t) => {
+  const { host, join } = await fixture(t)
+  const a = join('A'), b = join('B')
+  await until(() => host.state.peers.length === 2)
+  for (const client of [host, a, b]) client.setLiveNotes(true)
+  a.note('abc', 60, 1)
+  await until(() => host.state.notes.length === 1)
+  b.note('abc', 60, 1)
+  await until(() => a.state.notes.length === 1)
+  a.setLiveNotes(false)
+  await until(() => b.state.notes.length === 2)
+  await until(() => host.state.notes.length === 3)
+  assert.deepEqual(host.state.notes.map((n) => n[2]), [1, 1, 0])
+  const [first, second] = host.state.players
+  assert.notEqual(first, second)
+  assert.equal(host.state.players[2], first)
+  b.close()
+  await until(() => host.state.notes.length === 4)
+  assert.deepEqual(host.state.notes[3], ['abc', 60, 0])
+  assert.equal(host.state.players[3], second)
 })

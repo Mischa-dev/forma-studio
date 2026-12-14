@@ -8,7 +8,7 @@
 
 The two listening examples in the download were exported from these templates using 16-bit WAV at 44.1 kHz, with a −14 LUFS target. A loud peak can reduce the applied gain. Use the editable .forma files or choose the template in the studio to change the mix.
 
-Use **Share → Start session** on your own host. Keep the link private. Each browser can move around the song independently. Enable **Follow playback** in Share for linked transport. The [hosting guide](HOSTING.md) covers trusted Wi-Fi and temporary HTTPS. Save the song as a .forma project before closing the host.
+Use **Share → Start session** on your own host. Keep the link private. Each browser can move around the song independently. Enable **Follow playback** in Share for linked transport. Live playing stays local by default. For a duet, each player enables **Share and hear live notes** for this session. Reloading turns it off again. The [hosting guide](HOSTING.md) covers trusted Wi-Fi and temporary HTTPS. Save the song as a .forma project before closing the host.
 
 ## Find a part
 

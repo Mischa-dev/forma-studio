@@ -305,6 +305,14 @@ export class Synth {
     if (program.b) this.b = program.b
   }
   note(n: Note) {
+    // Live loops may never drain. Reuse the queue in batches on arrival,
+    // moving at most as many future notes as we reclaim. Offline playback
+    // supplies its whole queue up front and never needs to move it.
+    if (this.cursor >= 64 && this.cursor * 2 >= this.pending.length) {
+      this.pending.copyWithin(0, this.cursor)
+      this.pending.length -= this.cursor
+      this.cursor = 0
+    }
     let at = this.pending.length
     while (at > this.cursor && this.pending[at - 1].at > n.at) at--
     this.pending.splice(at, 0, n)

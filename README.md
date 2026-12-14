@@ -35,7 +35,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, 101 MIT-license
 2. Click **Glass Hook** on the purple track and open **Assistant**. Ask the assistant to “transpose this up 3 semitones onto a new track.” Use **Hear edit** to listen and **Undo edit** to roll back.
 3. Select **+** next to Tracks. Check the four-bar pattern option and add a drum kit. Paint steps in the grid or switch to the piano roll.
 4. Plug in a controller and select **MIDI → Enable MIDI input**. Choose an instrument, click the red record button, and choose the keyboard. Press Space to finish. Use headphones if you record a microphone.
-5. Select **Share → Start session**. Invite a trusted collaborator using your own server. For microphone and MIDI access on another computer, follow the [HTTPS setup guide](HOSTING.md). Each listener can enable **Follow playback**. Use different instrument tracks to play a duet.
+5. Select **Share → Start session**. Invite a trusted collaborator using your own server. For microphone and MIDI access on another computer, follow the [HTTPS setup guide](HOSTING.md). Each listener can enable **Follow playback**. For a duet, both players turn on **Share and hear live notes** in Share.
 6. Save a version from the project menu. Choose **Export → Forma project** to keep a portable copy of the session, including your recordings. Export a stereo WAV to listen back, or choose stems to mix in another studio.
 
 ## Editing shortcuts

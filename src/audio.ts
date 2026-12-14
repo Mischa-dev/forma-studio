@@ -428,11 +428,15 @@ export class AudioEngine {
   private tick() {
     if (!this.timer) return
     const now = this.context!.currentTime
-    // The Web Audio clock drives all timing. Look further ahead in background
-    // tabs where browsers throttle callbacks to roughly one wake per second.
-    const until = now + (document.hidden ? 2.1 : 0.22)
-    if (this.next >= until) return
+    // Keep a second of music plus scheduling margin queued on the audio clock
+    // through UI stalls. Build the reserve over several ticks so Play and seek
+    // still only construct a short first batch of voices. Live grid launches
+    // can replace upcoming rows, so keep their short scheduling window.
     let at = Math.max(now, this.next)
+    const until = document.hidden
+      ? now + 2.1
+      : Math.min(now + (gridLane(this.project!.tracks[0]) ? 0.22 : 1.25), at + 0.22)
+    if (this.next >= until) return
     let chase = this.next === this.start || now > this.next
     while (this.switches.size) {
       const due = Math.min(...this.switches.values())
@@ -452,19 +456,19 @@ export class AudioEngine {
     this.next = until
   }
 
-  noteOn(track: Track, pitch: number, velocity: number) {
+  noteOn(track: Track, pitch: number, velocity: number, source = 'local') {
     void this.unlock()
-    this.noteOff(track.id, pitch)
+    this.noteOff(track.id, pitch, source)
     const solo = this.project?.tracks.some((t) => t.solo) ?? false
     const strip = this.mixer!.setTrack(track, solo)
     strip.prepareLive()
     const out = strip.input
     const release = voice(out, track, pitch, velocity, this.context!.currentTime)
-    this.held.set(track.id + ':' + pitch, release)
+    this.held.set(source + ':' + track.id + ':' + pitch, release)
   }
 
-  noteOff(trackId: string, pitch: number) {
-    const key = trackId + ':' + pitch
+  noteOff(trackId: string, pitch: number, source = 'local') {
+    const key = source + ':' + trackId + ':' + pitch
     this.held.get(key)?.()
     this.held.delete(key)
   }

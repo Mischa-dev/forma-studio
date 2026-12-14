@@ -94,8 +94,8 @@ function Share({ s }: S) {
     return (
       <>
         <p>
-          Work on the same song in real time. Everyone with access to the link can edit tracks and recordings,
-          and hear notes you play.
+          Everyone with the link can edit tracks and recordings. Live playing stays local unless you enable
+          live notes.
         </p>
         <label>
           Your nickname
@@ -181,6 +181,16 @@ function Share({ s }: S) {
                   : location.hostname.endsWith('trycloudflare.com')
                     ? 'Everyone needs access to this temporary tunnel.'
                     : 'Both people need access to the server. An account-only preview link works only for the owner.'}
+          </div>
+          <div>
+            <label className="checkbox">
+              <input type="checkbox" checked={s.liveNotes} onChange={s.toggleLiveNotes} />
+              Share and hear live notes
+            </label>
+            <p className="follow-description">
+              Each player turns this on to play together. Off by default when you join or reload.
+              Recorded tracks are always shared.
+            </p>
           </div>
           <div>
             <label className="checkbox">
