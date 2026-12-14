@@ -22,7 +22,7 @@ import {
   errorText,
 } from './model'
 import { snapshot } from '../sdk/capture'
-import { atValue } from '../video/animation/curves'
+import { atValue, curveOf, segment, track } from '../video/animation/curves'
 import { draw, canvas, download, safeFilename } from './media'
 import {
   Group,
@@ -253,13 +253,37 @@ function transferable(g: Grade) {
 function pixelated(a: Item, amount: number, video: boolean) {
   if (!amount) return false
   if (!video) return amount * a.scale > 1
-  // Scale keys replace the base scale even before the first key. Never
-  // count an overridden base scale as evidence of a visible effect.
-  return (
-    amount * atValue(a, 'scale', 0) > 1 ||
-    amount * atValue(a, 'scale', a.duration / 2) > 1 ||
-    a.keys?.some((k) => k.at < a.duration && amount * (k.values.scale ?? 0) > 1)
-  )
+  // Test the visible interval, not the inactive base or only the midpoint.
+  // Standard eases are monotonic between keys. A custom cubic can also
+  // have two interior extrema. Bound work by keys, not timeline length.
+  const end = Math.max(0, a.duration - 1e-6)
+  const visible = (t: number) => amount * atValue(a, 'scale', t) > 1
+  if (visible(0) || visible(end)) return true
+  const keys = track(a, 'scale')
+  return keys.some((left, index) => {
+    if (left.at > end) return false
+    if (amount * left.values.scale! > 1) return true
+    const right = keys[index + 1]
+    if (!right || curveOf(left, 'scale').mode !== 'bezier') return false
+    const [p, q, r, s] = segment('scale', left, right)
+    const A = -p[1] + 3 * q[1] - 3 * r[1] + s[1]
+    const B = 2 * (p[1] - 2 * q[1] + r[1])
+    const C = q[1] - p[1]
+    const disc = B * B - 4 * A * C
+    if (disc < 0) return false
+    const roots =
+      A === 0
+        ? B === 0
+          ? []
+          : [-C / B]
+        : [(-B + Math.sqrt(disc)) / (2 * A), (-B - Math.sqrt(disc)) / (2 * A)]
+    return roots.some((u) => {
+      if (!(u > 0 && u < 1)) return false
+      const v = 1 - u
+      const at = v ** 3 * p[0] + 3 * v * v * u * q[0] + 3 * v * u * u * r[0] + u ** 3 * s[0]
+      return at <= end && visible(at)
+    })
+  })
 }
 function graded(a: Item, video: boolean) {
   const { lut, lutMix, hues, curve, redCurve, greenCurve, blueCurve, posterize, pixelate, ...rest } =
@@ -292,9 +316,8 @@ function MatchLook({ w, close }: { w: Workbench; close: () => void }) {
     selection: w.s.ids,
   }))
   const [candidates] = useState(() => new Set(selected.filter((a) => graded(a, original.kind === 'video'))))
-  const [source, choose] = useState<Item | undefined>(() =>
-    candidates.size === 1 ? selected.find((a) => candidates.has(a)) : undefined,
-  )
+  // Always require direction. An eligibility check can never know intent.
+  const [source, choose] = useState<Item>()
   const targets = selected.filter((a) => a !== source)
   const [targetId, see] = useState('')
   const target = targets.find((a) => a.id === targetId) || targets[0]

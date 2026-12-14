@@ -67,19 +67,28 @@ async function run(kind: 'video' | 'photo', enlarged = false) {
     item('image', 'Reference', {
       ...common,
       lane: d.lanes[0]?.id,
+      ...(movie && enlarged
+        ? {
+            scale: 0.8,
+            keys: [
+              { id: nano(), at: 0, ease: 'linear' as const, values: { scale: 0.8 } },
+              { id: nano(), at: 2, ease: 'linear' as const, values: { scale: 1.056 } },
+            ],
+          }
+        : {}),
       x: 80,
       grade: enlarged ? { pixelate: 1 } : { invert: 100 },
     }),
     item('image', 'Recipient', {
       ...common,
       lane: d.lanes[1]?.id,
-      ...(movie
+      ...(movie && !enlarged
         ? { scale: 4, keys: [{ id: nano(), at: 0, ease: 'linear' as const, values: { scale: 1 } }] }
         : {}),
       x: 240,
       grade: {
         ...key,
-        ...(movie ? { pixelate: 1 } : enlarged ? { invert: 100 } : {}),
+        ...(enlarged ? { invert: 100 } : movie ? { pixelate: 1 } : {}),
         hues: { orange: [0, 0, 0] },
         redCurve: [
           [0, 0],
@@ -122,25 +131,30 @@ async function run(kind: 'video' | 'photo', enlarged = false) {
   const apply = button('Apply look to 1')
   await open()
   const source = page.getByLabel('Copy look from')
-  if (enlarged) {
-    assert.equal(await source.inputValue(), '')
-    assert.ok(await apply.isDisabled())
-    await source.selectOption({ label: '1. Reference' })
-  } else {
-    assert.equal(await source.inputValue(), d.items[0].id)
-  }
+  assert.equal(await source.inputValue(), '')
+  assert.ok(await apply.isDisabled())
+  await source.selectOption({ label: '1. Reference' })
   await page.waitForFunction(
     () => document.querySelector<HTMLButtonElement>('dialog .s-action')?.disabled === false,
   )
   if (enlarged) {
     const [reference, target] = await read('Before match')
     assert.notDeepEqual(reference, target)
-    assert.deepEqual(await read('After match'), [reference, reference])
+    const [unchanged, copied] = await read('After match')
+    assert.deepEqual(unchanged, reference)
+    if (!movie) assert.deepEqual(copied, reference)
+    assert.notDeepEqual(copied, target)
     await apply.click()
     assert.deepEqual((await archive()).doc.items[1].grade, { ...key, pixelate: 1 })
     await page.keyboard.press('Control+z')
     assert.deepEqual((await archive()).doc.items, original.doc.items)
-    console.log('PASS · 4× Photo: Pixelate 1 applied and undone', reference, target)
+    console.log(
+      'PASS',
+      movie ? 'late-onset Video' : '4× Photo',
+      '· explicit Pixelate 1 reference applied and undone',
+      copied,
+      target,
+    )
     return
   }
   assert.deepEqual(await read('Before match'), [inverted, sample])
@@ -150,6 +164,8 @@ async function run(kind: 'video' | 'photo', enlarged = false) {
   await click('Cancel')
   assert.deepEqual((await archive()).doc.items, original.doc.items)
   await open()
+  assert.ok(await apply.isDisabled())
+  await source.selectOption({ label: '1. Reference' })
   await apply.click()
   async function verify() {
     const { doc, files } = await archive()
@@ -189,6 +205,7 @@ try {
   await run('video')
   await run('photo')
   await run('photo', true)
+  await run('video', true)
   assert.deepEqual(errors, [])
 } catch (e) {
   console.log((await page.locator('body').innerText()).slice(-1200))
