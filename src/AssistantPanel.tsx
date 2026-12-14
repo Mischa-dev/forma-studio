@@ -7,7 +7,7 @@ import { summary } from './cloud'
 import { forceModel } from './assistantSyntax'
 import { octaveRequest, selectNotes } from './phraseRequest'
 import { home } from './home'
-import { useBudget, Budget } from './sdk/Budget'
+import { useBudget, Budget, ToolChoice } from './sdk/Budget'
 import { memo, useState, useRef, useEffect } from 'react'
 import {
   LibraryBig,
@@ -352,6 +352,7 @@ export default function Assistant({ s }: S) {
               .map((e) => [e.prompt, e.answer.slice(0, 600)]),
           },
           call!.signal,
+          () => s.current.current === s.project,
         )
         const reply = await perform(plan, s.project, selection, beat, model)
         call!.signal.throwIfAborted()
@@ -603,7 +604,7 @@ export default function Assistant({ s }: S) {
               ) : (
                 preview && <audio controls autoPlay src={preview} />
               )}
-              {draft.intent && home.mediaModels[model]?.audio && (
+              {draft.intent && !budget.tools && home.mediaModels[model]?.audio && (
                 <>
                   <small>
                     {targetAudio ? targetAudio.label + ' · up to 8 seconds' : 'Isolated track unavailable'}
@@ -671,6 +672,7 @@ export default function Assistant({ s }: S) {
             value={model}
             onChange={(e) => {
               scope('mix')
+              budget.mode(false)
               selectModel(e.target.value)
               attach({})
             }}
@@ -681,10 +683,20 @@ export default function Assistant({ s }: S) {
             ))}
           </select>
           {model && <p>Uses API credit. Shares prompt, recent chat, song details and selected MIDI.</p>}
+          {model && (
+            <ToolChoice
+              state={budget}
+              busy={busy}
+              clearMedia={() => {
+                attach({})
+                scope('mix')
+              }}
+            />
+          )}
           <Inputs
             kind="music"
             choice={choice}
-            caps={home.mediaModels[model] || {}}
+            caps={budget.tools ? {} : home.mediaModels[model] || {}}
             disabled={busy}
             set={attach}
           />
