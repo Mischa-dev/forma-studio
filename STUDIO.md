@@ -63,3 +63,12 @@ The grid rehearses locally in 64-bar cycles. It loops clips from the launch bar.
 ## Finish the song
 
 Use [Assistant](ASSISTANT.md) to try edits in plain English. For example, select a vocal and ask “Slice this into 8 pieces” or “Hard tune this to the song key”. Use **Undo edit** to reverse a change. **Export → Forma project** saves an editable copy. **Stereo WAV** renders a song with effect tails or an exact loop at 44.1 or 48 kHz. [Mastering and export](MASTERING.md) explains bit depth, loudness and peak protection. Keep a full project backup even when you export stems or MIDI.
+
+### Pasting on the Music timeline
+
+Paste snaps to the arrangement grid and keeps the timing and lanes of a
+copied block together. If a region blocks the paste, the block moves to the
+next position that fits. With audio, regular Paste can trim an earlier clip
+tail at the new hit without changing its source file. Choose **Arrange →
+Paste with audio overlap** to let both samples finish. One Undo reverses
+the whole paste, including any tail trims.

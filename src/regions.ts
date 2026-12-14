@@ -1,5 +1,6 @@
 import { clamp, uid, type Project, type Track, type Clip, type Note, type Selection } from './model'
 import { sliceClip } from './utils'
+import { songLimits } from './songLimits'
 
 /** Region ids are unique within a track. Keep the track id with every reference. */
 export type Ref = { trackId: string; clipId: string }
@@ -162,7 +163,7 @@ export function placeRegions(
     const keep = track.clips.filter((c) => !removed.has(keyOf(track.id, c.id)))
     if (keep.length === track.clips.length && !add.has(track.id)) return track
     const clips = [...keep, ...(add.get(track.id) || [])]
-    if (clips.length > 2048) throw Error('One track would exceed the 2,048 region limit.')
+    if (clips.length > songLimits.clipsPerTrack) throw Error('One track would exceed the 2,048 region limit.')
     return { ...track, clips }
   })
   return { project: { ...p, tracks }, selection }
@@ -183,20 +184,103 @@ export function duplicateRegions(p: Project, rows: Region[]) {
   if (end + delta > 32768) throw Error('No space after the selection. Choose an earlier position and paste.')
   return placeRegions(p, rows, delta, 0, true)
 }
-export function pasteRegions(p: Project, rows: Region[], focus: Track, at: number) {
+/** Resolve against current tracks without touching the clipboard snapshots. */
+function pasteSource(p: Project, rows: Region[], focus: Track): Region[] {
   if (!rows.length) throw Error('Copy a region first.')
-  const { start, span } = bounds(rows)
-  if (at + span > 32768) throw Error('Paste closer to the start of the project.')
-  const one = rows.every((x) => x.track === rows[0].track)
-  const source = one ? rows.map((x) => ({ ...x, track: focus })) : rows
-  for (const { track, clip } of source) {
-    if (!available(clip, track))
-      throw Error('Select an ' + (clip.audio ? 'audio' : 'instrument') + ' track first.')
-    const dest = p.tracks.find((t) => t.id === track.id)
+  const one = rows.every((x) => x.track.id === rows[0].track.id)
+  const byId = new Map(p.tracks.map((track) => [track.id, track]))
+  return rows.map(({ track, clip }) => {
+    const dest = byId.get(one ? focus.id : track.id)
     if (!dest) throw Error('The original track was removed. Copy again.')
+    if (!available(clip, dest))
+      throw Error('Select an ' + (clip.audio ? 'audio' : 'instrument') + ' track first.')
+    return { track: dest, clip }
+  })
+}
+const pasteEps = 1e-6
+export function pasteRegions(p: Project, rows: Region[], focus: Track, at: number) {
+  const source = pasteSource(p, rows, focus)
+  const { start, span } = bounds(source)
+  if (at + span > 32768) throw Error('Paste closer to the start of the project.')
+  for (const { track, clip } of source) {
     const a = clip.start - start + at
-    if (dest.clips.some((x) => x.start < a + clip.duration - 1e-6 && lastBeat(x) > a + 1e-6))
+    if (track.clips.some((x) => x.start < a + clip.duration - pasteEps && lastBeat(x) > a + pasteEps))
       throw Error('Choose an empty space in the timeline, then paste.')
   }
   return placeRegions(p, source, at - start, 0, true)
+}
+
+export type ClipboardPasteMode = 'trim-tails' | 'overlap'
+
+/** Paste a rigid block using the arrangement grid. Only already-playing
+ * audio tails under the requested insertion may be trimmed in ordinary
+ * paste. MIDI regions and an audio clip at/ahead of the insertion are
+ * protected; the whole block moves to a common gap when needed. */
+export function smartPasteRegions(
+  p: Project,
+  rows: Region[],
+  focus: Track,
+  at: number,
+  snap: number,
+  mode: ClipboardPasteMode = 'trim-tails',
+): Edits & { moved: boolean; trimmed: number } {
+  const source = pasteSource(p, rows, focus)
+  const { start, span } = bounds(source)
+  if (!Number.isFinite(at) || !Number.isFinite(snap) || snap <= 0)
+    throw Error('Choose a position on the timeline.')
+  const requested = Math.max(0, Math.round(at / snap) * snap)
+  let beat = requested
+  const counts = new Map<string, number>()
+  for (const { track } of source) {
+    const count = (counts.get(track.id) ?? track.clips.length) + 1
+    if (count > songLimits.clipsPerTrack) throw Error('One track would exceed the 2,048 region limit.')
+    counts.set(track.id, count)
+  }
+  // Every obstacle contributes an open interval of forbidden block starts.
+  // Sorting once avoids moving rows independently or probing the grid one step at a time.
+  const blocked: [number, number][] = []
+  const eligibleTail = (existing: Clip, offset: number) =>
+    !existing.muted &&
+    existing.start < requested + offset - pasteEps &&
+    lastBeat(existing) > requested + offset + pasteEps
+  for (const { track, clip } of source) {
+    const offset = clip.start - start
+    for (const existing of track.clips) {
+      const audio = !!clip.audio && !!existing.audio
+      if (audio && (mode === 'overlap' || eligibleTail(existing, offset))) continue
+      const end = lastBeat(existing) - offset
+      if (end <= requested + pasteEps) continue
+      blocked.push([existing.start - offset - clip.duration, end])
+    }
+  }
+  for (const [first, last] of blocked.sort((a, b) => a[0] - b[0])) {
+    if (beat <= first + pasteEps) break
+    if (beat < last - pasteEps) beat = Math.ceil((last - pasteEps) / snap) * snap
+  }
+  if (beat + span > 32768 + pasteEps) throw Error('No space for this paste. Choose an earlier position.')
+  const trim = new Map<string, number>()
+  if (mode === 'trim-tails') {
+    for (const { track, clip } of source) {
+      if (!clip.audio) continue
+      const offset = clip.start - start
+      const insertion = beat + offset
+      for (const existing of track.clips) {
+        if (!existing.audio || !eligibleTail(existing, offset) || lastBeat(existing) <= insertion + pasteEps)
+          continue
+        const key = keyOf(track.id, existing.id)
+        trim.set(key, Math.min(trim.get(key) ?? Infinity, insertion - existing.start))
+      }
+    }
+  }
+  const trimmed = trim.size
+    ? updateRegions(p, regions(p), (c, t) => {
+        const duration = trim.get(keyOf(t.id, c.id))
+        return duration === undefined ? c : sliceClip(c, 0, duration, p.bpm)
+      })
+    : p
+  return {
+    ...placeRegions(trimmed, source, beat - start, 0, true),
+    moved: beat !== requested,
+    trimmed: trim.size,
+  }
 }

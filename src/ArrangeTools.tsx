@@ -91,9 +91,10 @@ export function ArrangeMenu({ s }: S) {
       <button disabled={!s.selected.length} onClick={() => s.copySelection()}>
         Copy <kbd>⌘ C</kbd>
       </button>
-      <button onClick={s.paste}>
+      <button onClick={() => s.paste()}>
         Paste at playhead <kbd>⌘ V</kbd>
       </button>
+      <button onClick={() => s.paste('overlap')}>Paste with audio overlap</button>
       <button disabled={!s.selected.length} onClick={() => s.split()}>
         <Scissors />
         Split <kbd>⌘ B</kbd>

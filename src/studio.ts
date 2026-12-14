@@ -33,6 +33,8 @@ import {
   placeRegions,
   duplicateRegions,
   pasteRegions,
+  smartPasteRegions,
+  type ClipboardPasteMode,
   cutAt,
   updateRegions,
   mergeMidi,
@@ -772,10 +774,16 @@ export function useStudio() {
         (selected.length === 1 ? selected[0].clip.name : selected.length + ' regions'),
     )
   }
-  function paste() {
+  function paste(mode: ClipboardPasteMode = 'trim-tails') {
     if (!clipboard.current.length) return
     try {
-      applyRegions(pasteRegions(current.current, clipboard.current, track, clock.value))
+      const result = smartPasteRegions(current.current, clipboard.current, track, clock.value, snap, mode)
+      if (!edit(result.project)) return
+      setSel(selectionOf(result.selection, track.id))
+      if (result.trimmed) {
+        const count = result.trimmed === 1 ? '1 audio tail' : result.trimmed + ' audio tails'
+        tell('Trimmed ' + count + '. Undo restores the original clips.')
+      } else if (result.moved) tell('Pasted at the next available position.')
     } catch (e) {
       tell(errorText(e))
     }
@@ -2027,6 +2035,9 @@ export function useStudio() {
       case 'paste':
         paste()
         break
+      case 'pasteOverlap':
+        paste('overlap')
+        break
       case 'del':
       case 'delBack':
         remove()
@@ -2166,7 +2177,7 @@ export function useStudio() {
     const id = commandKeys.get(key)
     if (!id) return
     if ((id === 'copy' || id === 'cut') && (!selected.length || window.getSelection()?.toString())) return
-    if (id === 'paste' && !clipboard.current.length) return
+    if ((id === 'paste' || id === 'pasteOverlap') && !clipboard.current.length) return
     if (
       grid &&
       [
