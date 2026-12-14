@@ -103,8 +103,10 @@ function MetronomeArm({
   }, [counting])
   // One traversal per beat in the current meter, including the cue at the
   // start tempo before transport begins. During playback the song beat suffices.
-  const cueBeats = counting ? (lead * timing(project).tempo(beat)) / 60 : 0
-  const pulse = (beat - signature.beat - cueBeats) / signature.tick
+  // Cues are placed relative to the take start, which can be between the
+  // song's beats. Use their grid until playback actually enters the song.
+  const pulse =
+    (counting ? (-lead * timing(project).tempo(beat)) / 60 : beat - signature.beat) / signature.tick
   const tilt = playing ? -25 * Math.cos(Math.PI * pulse) : 0
   return (
     <svg

@@ -9,6 +9,18 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
   })
+  type Cue = { when: number; context: AudioContext; measured?: number }
+  await page.addInitScript(() => {
+    const cues: Cue[] = []
+    const start = OscillatorNode.prototype.start
+    Object.assign(window, { visualTestCues: cues })
+    OscillatorNode.prototype.start = function (this: OscillatorNode, when = 0) {
+      if (this.context instanceof AudioContext && [1050, 1650].includes(this.frequency.value)) {
+        cues.push({ when, context: this.context })
+      }
+      return start.call(this, when)
+    }
+  })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(8000)
@@ -54,17 +66,33 @@ try {
   await button('Stop and rewind').click()
   assert.equal(await angle(), 'rotate(0deg)')
 
+  const firstBar = (await page.locator('.ruler > div').first().boundingBox())!
+  // Halfway through the first 6/8 click (one eighth note is 0.5 beats).
+  await page.mouse.click(firstBar.x + firstBar.width / 12, firstBar.y + firstBar.height / 2)
+  await page.evaluate(() => ((window as Window & { visualTestCues: Cue[] }).visualTestCues.length = 0))
   await button('Record (R)').click()
   await page.getByLabel('Count-in').selectOption('1')
+  await page.getByLabel('Record range').selectOption('0')
   await page.locator('.dialog .option').filter({ hasText: 'MIDI or computer' }).click()
   const counter = page.locator('.counter').filter({ hasText: 'IN' })
   await counter.waitFor()
-  const countInAngle = await angle()
-  await page.waitForFunction((initial) => {
-    const swing = document.querySelector<SVGElement>('.metro-arm')?.style.transform
-    const cue = document.querySelector('.counter')?.textContent?.includes('IN')
-    return cue && Math.abs(parseFloat(swing?.slice(7) || '') - parseFloat(initial.slice(7))) > 16
-  }, countInAngle)
+  const measured = await page.waitForFunction(() => {
+    const cues = (window as Window & { visualTestCues: Cue[] }).visualTestCues
+    const onCue = document.querySelector('.counter')?.textContent?.includes('IN')
+    const angle = parseFloat(document.querySelector<SVGElement>('.metro-arm')?.style.transform.slice(7) || '')
+    if (!onCue || !Number.isFinite(angle) || cues.length !== 6) return false
+    for (const cue of cues.slice(1)) {
+      // Allow one or two browser/audio frames of latency.
+      if (cue.measured === undefined && Math.abs(cue.context.currentTime - cue.when) < 0.025)
+        cue.measured = angle
+    }
+    const sample = cues
+      .slice(1)
+      .map((cue) => cue.measured)
+      .filter((x) => x !== undefined)
+    return sample.length >= 3 && sample
+  })
+  for (const tilt of await measured.jsonValue()) assert.ok(Math.abs(tilt) > 20, 'the arm turns at the cue')
   await button('Stop recording').click()
   assert.equal(await angle(), 'rotate(0deg)')
   assert.equal(await click.getAttribute('aria-pressed'), 'false')
