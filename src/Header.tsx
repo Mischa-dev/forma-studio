@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
@@ -23,7 +24,6 @@ import {
   Pause,
   Square,
   Repeat2,
-  Metronome,
   SlidersHorizontal,
   Keyboard,
   PenLine,
@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { Btn, Menu, LogoIcon, type S } from './ui'
 import { useBeat } from './studio'
+import { engine } from './audio'
 import { liveChord } from './chords'
 import { meter, timing } from './conductor'
 function Timing({ s, held }: S & { held: string }) {
@@ -75,6 +76,55 @@ function Readout({ s }: { s: S['s'] }) {
           <span key={i}>{n}</span>
         ))}
     </button>
+  )
+}
+// Only this small icon subscribes to the transport clock. The click
+// stays an independent button setting.
+function MetronomeArm({
+  project,
+  playing,
+  countIn,
+}: Pick<S['s'], 'project' | 'playing' | 'countIn'>) {
+  const beat = useBeat()
+  const signature = meter(project).at(beat)
+  const counting = playing && countIn > 0
+  const [lead, setLead] = useState(0)
+  useEffect(() => {
+    if (!counting) return
+    // The song playhead waits for the count-in. Read the existing remaining
+    // cue time only during those beats; don't advance the song clock or audio.
+    let frame = 0
+    const animate = () => {
+      setLead(engine.leadTime())
+      frame = requestAnimationFrame(animate)
+    }
+    animate()
+    return () => cancelAnimationFrame(frame)
+  }, [counting])
+  // One traversal per beat in the current meter, including the cue at the
+  // start tempo before transport begins. During playback the song beat suffices.
+  // Cues are placed relative to the take start, which can be between the
+  // song's beats. Use their grid until playback actually enters the song.
+  const pulse =
+    (counting ? (-lead * timing(project).tempo(beat)) / 60 : beat - signature.beat) / signature.tick
+  const tilt = playing ? -25 * Math.cos(Math.PI * pulse) : 0
+  return (
+    <svg
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m3 21 5-17h8l5 17Z" />
+      <g className="metro-arm" style={{ transform: 'rotate(' + tilt.toFixed(2) + 'deg)' }}>
+        <path d="M12 18V7m-2 4h4" />
+      </g>
+    </svg>
   )
 }
 export default function Header({ s }: S) {
@@ -249,14 +299,9 @@ export default function Header({ s }: S) {
             {p.key.replace('minor', 'min').replace('major', 'maj')}
           </button>
         </div>
-        <Btn
-          cls="metro"
-          icon={Metronome}
-          label="Metronome"
-          size={19}
-          active={s.metro}
-          onClick={() => s.setMetro(!s.metro)}
-        />
+        <Btn cls="metro" label="Metronome" active={s.metro} onClick={() => s.setMetro(!s.metro)}>
+          <MetronomeArm project={p} playing={s.playing} countIn={s.countIn} />
+        </Btn>
       </div>
       <div className="head-right">
         {home.hosted && <Btn icon={Cloud} label="Server projects" onClick={() => s.show('house')} />}
