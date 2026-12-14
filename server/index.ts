@@ -125,6 +125,7 @@ server.on('request', (req, res) => {
       '/api/signup',
       '/api/logout',
       '/api/projects',
+      '/api/grants',
       '/api/compose',
     ].includes(path)
   )

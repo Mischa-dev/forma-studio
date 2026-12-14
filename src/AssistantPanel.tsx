@@ -640,6 +640,8 @@ export default function Assistant({ s }: S) {
       )}
       {s.ai && !busy && !draft && (
         <Pair
+          key={s.room || 'local'}
+          project={home.hosted && s.status === 'Live' ? s.room || undefined : undefined}
           kind="music"
           catalog={(v) => v.project}
           base={{
