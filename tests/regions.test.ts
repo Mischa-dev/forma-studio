@@ -189,6 +189,47 @@ test('Audio paste trims only a playing tail, preserves source and future clips, 
     assert.equal(held.project.tracks[2].clips[1], future)
   }
 })
+test('Regular paste protects quiet clips and authored audio fades', () => {
+  const p = song()
+  const target = p.tracks[2]
+  const original = target.clips[0]
+  const source = makeTrack('audio')
+  const hit = { ...part('other-hit', 0, 2), audio: '/loops/kick.wav', notes: [] }
+  source.clips = [hit]
+  p.tracks.push(source)
+  const row = { track: source, clip: hit }
+  const pastProtected = (clip: Clip, playbackStart: number, incoming = row) => {
+    target.clips = [clip]
+    const result = smartPasteRegions(p, [incoming], target, playbackStart, 0.25)
+    assert.equal(result.trimmed, 0)
+    assert.equal(result.project.tracks[2].clips[0], clip)
+    assert.equal(result.project.tracks[2].clips.at(-1)!.start, 9)
+    const mixed = smartPasteRegions(p, [incoming], target, playbackStart, 0.25, 'overlap')
+    assert.equal(mixed.trimmed, 0)
+    assert.equal(mixed.project.tracks[2].clips[0], clip)
+    assert.equal(mixed.project.tracks[2].clips.at(-1)!.start, playbackStart)
+  }
+
+  pastProtected(original, 4, { ...row, clip: { ...hit, gain: 0 } })
+  pastProtected({ ...original, gain: 0 }, 4)
+  pastProtected({ ...original, fadeIn: 4 }, 4)
+  pastProtected({ ...original, fadeOut: 4 }, 6)
+
+  const beforeFade = { ...original, fadeIn: 1, fadeOut: 3 }
+  target.clips = [beforeFade]
+  const ordinary = smartPasteRegions(p, [row], target, 4, 0.25)
+  assert.equal(ordinary.trimmed, 1)
+  assert.equal(ordinary.project.tracks[2].clips[0].fadeIn, 1)
+
+  // Another hit blocks the requested start. The alternative that opens
+  // during the original fade-out is also protected.
+  const neighbor = { ...hit, id: 'neighbor', start: 4.5 }
+  target.clips = [beforeFade, neighbor]
+  const moved = smartPasteRegions(p, [row], target, 4, 0.25)
+  assert.equal(moved.trimmed, 0)
+  assert.deepEqual(moved.project.tracks[2].clips.slice(0, 2), [beforeFade, neighbor])
+  assert.equal(moved.project.tracks[2].clips.at(-1)!.start, 9)
+})
 test('Grouped MIDI edits respect kit mappings, clip boundaries and local note ids', () => {
   const p = song(),
     all = regions(p)

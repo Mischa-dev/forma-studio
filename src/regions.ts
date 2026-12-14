@@ -239,19 +239,26 @@ export function smartPasteRegions(
   // Every obstacle contributes an open interval of forbidden block starts.
   // Sorting once avoids moving rows independently or probing the grid one step at a time.
   const blocked: [number, number][] = []
-  const eligibleTail = (existing: Clip, incoming: Clip, offset: number) =>
-    !incoming.muted &&
-    !existing.muted &&
-    existing.start < requested + offset - pasteEps &&
-    lastBeat(existing) > requested + offset + pasteEps
+  const audible = (clip: Clip) => !!clip.audio && !clip.muted && clip.gain !== 0
+  const eligibleTail = (existing: Clip, incoming: Clip, at: number) =>
+    audible(incoming) &&
+    audible(existing) &&
+    existing.start < at - pasteEps &&
+    lastBeat(existing) > at + pasteEps &&
+    // A shortened slice must not reshape a fade already present in the
+    // retained part. Treat a cut inside an authored fade as protected.
+    at >= existing.start + (existing.fadeIn || 0) - pasteEps &&
+    at <= lastBeat(existing) - (existing.fadeOut || 0) + pasteEps
   for (const { track, clip } of source) {
     const offset = clip.start - start
     for (const existing of track.clips) {
-      const audio = !!clip.audio && !!existing.audio
-      if (audio && (mode === 'overlap' || eligibleTail(existing, clip, offset))) continue
       const end = lastBeat(existing) - offset
-      if (end <= requested + pasteEps) continue
-      blocked.push([existing.start - offset - clip.duration, end])
+      if (end <= requested + pasteEps || (clip.audio && existing.audio && mode === 'overlap')) continue
+      if (eligibleTail(existing, clip, requested + offset)) {
+        // If another obstacle shifts the paste right, the cut could move
+        // into the fade-out even when the requested cut was safe.
+        if (existing.fadeOut) blocked.push([end - existing.fadeOut, end])
+      } else blocked.push([existing.start - offset - clip.duration, end])
     }
   }
   for (const [first, last] of blocked.sort((a, b) => a[0] - b[0])) {
@@ -266,11 +273,7 @@ export function smartPasteRegions(
       const offset = clip.start - start
       const insertion = beat + offset
       for (const existing of track.clips) {
-        if (
-          !existing.audio ||
-          !eligibleTail(existing, clip, offset) ||
-          lastBeat(existing) <= insertion + pasteEps
-        )
+        if (!eligibleTail(existing, clip, requested + offset) || !eligibleTail(existing, clip, insertion))
           continue
         const key = keyOf(track.id, existing.id)
         trim.set(key, Math.min(trim.get(key) ?? Infinity, insertion - existing.start))

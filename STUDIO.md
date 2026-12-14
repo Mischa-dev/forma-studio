@@ -69,6 +69,7 @@ Use [Assistant](ASSISTANT.md) to try edits in plain English. For example, select
 Paste snaps to the arrangement grid and keeps the timing and lanes of a
 copied block together. If a region blocks the paste, the block moves to the
 next position that fits. With audio, regular Paste can trim an earlier clip
-tail at the new hit without changing its source file. Choose **Arrange →
+tail at the new hit without changing its source file. Muted or zero-gain
+clips and cuts that would reshape an existing fade are protected. Choose **Arrange →
 Paste with audio overlap** to let both samples finish. One Undo reverses
 the whole paste, including any tail trims.
