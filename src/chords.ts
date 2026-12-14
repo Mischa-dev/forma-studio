@@ -53,6 +53,26 @@ export function chordName(chord: Symbol, key = 'C major') {
     (chord.bass != null && chord.bass !== chord.root ? '/' + names[chord.bass] : '')
   )
 }
+// A live label must explain every held pitch class. Unlike clip analysis,
+// partial matches (including two-note intervals) are deliberately left unnamed.
+export function liveChord(held: number[], key: string) {
+  const pitches = [...new Set([...held].sort((a, b) => a - b).map(pc))]
+  if (!pitches.length) return ''
+  if (pitches.length >= 3) {
+    const bass = pitches[0]
+    // Prefer a root-position reading for equivalent voicings such as C6 / Am7.
+    for (const root of pitches) {
+      for (const quality of shapes) {
+        if (qualities[quality].length !== pitches.length) continue
+        if (tones({ root, quality }).every((pitch) => pitches.includes(pitch)))
+          return chordName({ root, quality, bass }, key)
+      }
+    }
+  }
+  const names = spell(key)
+  return pitches.length > 3 ? pitches.length + ' tones' : pitches.map((n) => names[n]).join(' ')
+}
+
 export function degree(key: string, n: number, seventh = false): Symbol {
   const minor = /min|^[a-g][#b]?m$/i.test(key)
   const scale = minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]

@@ -883,7 +883,14 @@ export function useStudio() {
     engine.stop()
     setPlaying(false)
     setCountIn(0)
-    if (recordingRef.current) finishRecording()
+    const wasRecording = !!recordingRef.current
+    if (wasRecording) finishRecording()
+    // Finalize held notes before clearing the local keyboard. A partner's
+    // transport cue must not interrupt an independent local performance.
+    if (broadcast && (rewind || wasRecording)) {
+      keyNotes.current.clear()
+      silence()
+    }
     if (rewind) {
       clock.change(0)
     }
