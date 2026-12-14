@@ -1121,9 +1121,14 @@ export function useStudio() {
     }
   }
   function resetWheel() {
+    const r = recordingRef.current
+    const beat = r?.started && !r.mic ? engine.position() : undefined
     for (const id of bent.current) {
-      const t = current.current.tracks.find((q) => q.id === id)
+      const lane = r?.take.lanes.get(id)
+      const t = current.current.tracks.find((q) => q.id === id) ?? lane?.track
       if (t) engine.control(t, 'bend', 0.5)
+      // A release belongs to the instruments that actually received the bend.
+      if (beat !== undefined && lane?.moves.has('bend')) captureControl(lane.moves, 'bend', beat, 0.5)
     }
     bent.current.clear()
   }
@@ -1139,12 +1144,10 @@ export function useStudio() {
     if (!t) return
     if (message.cc === pitchWheel) {
       const value = message.raw / 16384
-      if (value === 0.5) resetWheel()
+      if (value === 0.5) return resetWheel()
       if (t.instrument === 'audio' || t.instrument === 'drums') return
-      if (value !== 0.5) {
-        engine.control(t, 'bend', value)
-        bent.current.add(t.id)
-      }
+      engine.control(t, 'bend', value)
+      bent.current.add(t.id)
       if (r?.started && !r.mic && t.id === lane?.track.id)
         captureControl(lane.moves, 'bend', engine.position(), value)
       return

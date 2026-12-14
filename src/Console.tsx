@@ -112,7 +112,7 @@ function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S & Pick<Focus, 'open
   }
   function select() {
     if (t) {
-      if (s.track.id !== t.id) s.choose(t, t.clips[0])
+      if (s.track.id !== t.id || (s.recording && s.arm !== t.id)) s.choose(t, t.clips[0])
       s.targetMix('')
     } else s.targetMix(id)
   }

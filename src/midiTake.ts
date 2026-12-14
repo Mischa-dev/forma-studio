@@ -60,7 +60,7 @@ export class MidiTake {
   finish(p: Project, duration: number) {
     for (const { note } of this.down.values()) note.duration = Math.max(0.06, duration - note.start)
     const parts: MidiPart[] = []
-    for (const { track, notes, moves } of this.lanes.values()) {
+    for (const { track, laneId, notes, moves } of this.lanes.values()) {
       if (!notes.length && (!moves.size || duration <= 0.001)) continue
       const live = p.tracks.find((t) => t.id === track.id) ?? track
       let clip: Clip = {
@@ -72,13 +72,13 @@ export class MidiTake {
       }
       if (this.to !== undefined && clip.duration > this.to - this.from)
         clip = sliceClip(clip, 0, this.to - this.from, p.bpm)
-      parts.push({ source: track, clip, moves })
+      parts.push({ source: track, clip, moves, temporary: track.id !== laneId })
     }
     return parts
   }
 }
 
-export type MidiPart = { source: Track; clip: Clip; moves: Performance }
+export type MidiPart = { source: Track; clip: Clip; moves: Performance; temporary?: boolean }
 
 export function recoverable({ clip, moves }: MidiPart) {
   return (
@@ -94,12 +94,15 @@ export function recoverable({ clip, moves }: MidiPart) {
 export function placeMidiParts(p: Project, parts: MidiPart[], selectedId: string) {
   const tracks = [...p.tracks]
   let focus: { track: Track; clip: Clip } | undefined
-  for (const { source, clip, moves } of parts) {
+  for (const { source, clip, moves, temporary } of parts) {
     const end = lastBeat(clip)
     if (!clip.notes.length) {
       const index = tracks.findIndex((t) => t.id === source.id)
-      if (index < 0) throw Error('The recording track is no longer available.')
-      tracks[index] = recorded(tracks[index], moves, clip.start, end)
+      if (index < 0 && !temporary) throw Error('The recording track is no longer available.')
+      const track = tracks[index] ?? source
+      const next = recorded(track, moves, clip.start, end)
+      if (index >= 0) tracks[index] = next
+      else if (next !== source) tracks.push(next)
       continue
     }
     const limit = takeSizeError(tracks, clip.notes.length)

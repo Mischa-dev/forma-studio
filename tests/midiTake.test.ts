@@ -62,3 +62,18 @@ test('a later overlap at the track limit rejects the whole pass and both parts r
     [[60], [64]],
   )
 })
+
+test('a wheel-only temporary piano can accompany notes on an existing instrument', () => {
+  const p = blank()
+  const audio = makeTrack('audio')
+  p.tracks.push(audio)
+  const take = new MidiTake(recordingLane(makeTrack('piano'), audio.id), 0)
+  take.lane.moves.set('bend', [{ beat: 0.3, value: 0.85 }])
+  take.select(p.tracks[0])
+  take.press(60, 1, 0.5)
+  const { tracks } = placeMidiParts(p, take.finish(p, 2), p.tracks[0].id)
+  assert.equal(tracks[0].clips[0].notes[0].pitch, 60)
+  assert.equal(tracks[1], audio)
+  assert.equal(tracks[2].clips.length, 0)
+  assert.ok(tracks[2].curves?.bend?.some(point => point.value === 0.85))
+})

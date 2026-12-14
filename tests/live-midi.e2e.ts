@@ -171,16 +171,18 @@ try {
   await select(2)
   await click('Stop recording')
   assert.equal(await preview.count(), 0)
+  await select(0)
   await record('0')
   await tracks.nth(2).locator('.midi-take').waitFor()
   // Route before the first note. An abandoned empty lane gets no clip.
-  await select(0)
+  await click('Mixer')
+  await page.locator('.mix-strip .cs-title').first().click()
   await tracks.first().locator('.midi-take').waitFor()
   assert.equal(await preview.count(), 1)
-  await emit([0x90, 60, 100])
+  await emit([0x90, 60, 100], [0xe0, 0, 120])
   await page.waitForTimeout(150)
   await select(2)
-  await emit([0x90, 64, 100])
+  await emit([0x90, 64, 100], [0xe0, 0, 64])
   await page.waitForTimeout(150)
   await emit([0x80, 60, 0])
   await bars(0).first().waitFor()
@@ -196,6 +198,11 @@ try {
   await emit([0x80, 72, 0])
   assert.equal(await preview.count(), 0)
   const routed = await savedTracks()
+  assert.equal(routed[2].curves?.bend, undefined)
+  const bend = routed[0].curves!.bend!
+  const rise = bend.findIndex(point => point.value > 0.9)
+  assert.ok(rise >= 0 && bend[rise + 1].value === 0.5)
+  assert.ok(bend[rise + 1].beat < routed[0].clips[0].start + routed[0].clips[0].notes[1].start)
   assert.deepEqual(
     routed.map((t) => t.clips.map((c) => c.notes.map((n) => n.pitch))),
     [[[60, 72]], [], [[64, 67]]],
