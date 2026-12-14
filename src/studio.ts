@@ -528,12 +528,11 @@ export function useStudio() {
   const sequence = useRef(0)
   function apply(p: Project, send = true) {
     if (current.current === p) return
-    // A removed mixer channel loses its live bend. Undo may reuse its ID.
+    // Center the old strip before a change to drums can reuse it or Undo can
+    // restore its ID. A deleted lane with notes can still become a saved part.
     for (const id of bent.current) {
       if (bendTrack(p, id)) continue
-      bent.current.delete(id)
-      const lane = recordingRef.current?.take.lanes.get(id)
-      if (lane) lane.bent = false
+      centerBend(id, true)
     }
     current.current = p
     setProject(p)
@@ -1145,21 +1144,22 @@ export function useStudio() {
     const track = lane && lane.laneId !== id ? lane.track : p.tracks.find((t) => t.id === id)
     return track?.instrument === 'audio' || track?.instrument === 'drums' ? undefined : track
   }
-  function resetWheel() {
+  function centerBend(id: string, retiring = false) {
+    bent.current.delete(id)
+    const t = bendTrack(current.current, id)
+    if (t) engine.control(t, 'bend', 0.5)
     const r = recordingRef.current
-    const beat = r?.started && !r.mic ? engine.position() : undefined
-    for (const id of bent.current) {
-      const lane = r?.take.lanes.get(id)
-      const t = bendTrack(current.current, id)
-      if (!t) continue
-      engine.control(t, 'bend', 0.5)
-      // A live bend from before this take must never splice saved automation.
-      if (lane?.bent) {
-        if (beat !== undefined) captureControl(lane.moves, 'bend', beat, 0.5)
-        lane.bent = false
-      }
-    }
-    bent.current.clear()
+    const lane = r?.take.lanes.get(id)
+    if (!lane?.bent) return
+    lane.bent = false
+    // Only a physical release on a valid lane can carry a count-in gesture
+    // into the take. Retiring a strip only closes an actual recorded bend.
+    const last = lane.moves.get('bend')?.at(-1)
+    if (r?.started && !r.mic && (!retiring || (last && last.value !== 0.5)))
+      captureControl(lane.moves, 'bend', engine.position(), 0.5)
+  }
+  function resetWheel() {
+    for (const id of bent.current) centerBend(id)
   }
   controller.onInput = (message, mapping) => {
     const p = current.current

@@ -290,6 +290,43 @@ try {
   await page.waitForTimeout(250)
   await click('Stop recording')
   assert.deepEqual(await savedBytes(), original, 'A pre-take bend modified saved automation')
+  // A real bend on a deleted part still needs a closing point in its recovered clip.
+  await click('Stop and rewind')
+  await select(0)
+  await record('0')
+  await tracks.first().locator('.midi-take').waitFor()
+  await emit([0x90, 65, 100], [0xe0, 0, 120])
+  await page.waitForTimeout(150)
+  await click('Saved wheel options')
+  await click('Delete track')
+  await tracks.nth(1).waitFor({ state: 'detached' })
+  await emit([0xe0, 0, 64])
+  await page.waitForTimeout(300)
+  await emit([0x80, 65, 0])
+  await click('Stop recording')
+  const recovered = (await savedTracks()).find((t) => t.clips[0]?.notes[0]?.pitch === 65)!
+  const curve = recovered.curves!.bend!
+  const peak = curve.findIndex((point) => point.value > 0.9)
+  assert.ok(peak >= 0 && curve[peak + 1].value === 0.5)
+  assert.ok(curve[peak + 1].beat < recovered.clips[0].notes[0].duration)
+
+  // Observe the same Web Audio parameter through a change to an unpitched kit.
+  await select(0)
+  await click('Instrument')
+  await page.evaluate(() => {
+    const target = AudioParam.prototype.setTargetAtTime
+    AudioParam.prototype.setTargetAtTime = function (value, time, constant) {
+      if (value === 175) (window as any).wheel = this
+      if (this === (window as any).wheel) (window as any).wheelTarget = value
+      return target.call(this, value, time, constant)
+    }
+  })
+  await emit([0xe0, 0, 120])
+  assert.equal(await page.evaluate(() => (window as any).wheelTarget), 175)
+  await page.locator('.osc-name button').first().click()
+  await click('Drum Kit')
+  await emit([0xe0, 0, 64])
+  assert.equal(await page.evaluate(() => (window as any).wheelTarget), 0)
   assert.deepEqual(errors, [])
   console.log(
     'Live MIDI growth, releases, retrigger, held Stop, save, playback, cancellation and Undo passed',
