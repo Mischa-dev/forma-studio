@@ -1,6 +1,7 @@
 import { bridge, attachBridge } from './bridge'
 import { watch, reviewWatchers } from './visual'
 import { identity, restore, save, canOpen, exists, visualID, onAccessChange } from './home'
+import { randomUUID } from 'node:crypto'
 import type { Server } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 import { applyDelta, projectDelta } from '../src/delta'
@@ -143,6 +144,7 @@ export function attachRooms(server: Server) {
     let room: Room | undefined
     let budget = 500
     let last = Date.now()
+    const player = randomUUID()
     const held = new Map<string, { trackId: string; pitch: number }>()
     const timeout = setTimeout(() => ws.close(4001, 'Join timed out'), 30000)
     ws.on('pong', () => {
@@ -157,7 +159,7 @@ export function attachRooms(server: Server) {
       clearTimeout(timeout)
       pingSent.delete(ws)
       if (!room || !room.peers.delete(ws)) return
-      for (const note of held.values()) publish(room, ws, { type: 'note', ...note, velocity: 0 })
+      for (const note of held.values()) publish(room, ws, { type: 'note', player, ...note, velocity: 0 })
       presence(room)
       if (!room.peers.size) {
         room.expiry = setTimeout(() => rooms.delete(id), EXPIRY)
@@ -250,7 +252,7 @@ export function attachRooms(server: Server) {
             if (held.size >= 128 || !room.project.tracks.some((track) => track.id === trackId)) return
             held.set(key, { trackId, pitch })
           }
-          publish(room, ws, { type: 'note', trackId, pitch, velocity })
+          publish(room, ws, { type: 'note', player, trackId, pitch, velocity })
         } else if (msg.type === 'edit' && validRoom(msg.id)) {
           if (!room.seen.has(msg.id)) {
             // Validate the entire merged result and only forward canonical fields.
