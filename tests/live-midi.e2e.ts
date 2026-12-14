@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
+import { valueAt } from '../src/automation'
 import { readProject } from '../src/media'
 import { blank, makeTrack } from '../src/music'
 const env = process.env
@@ -307,8 +308,12 @@ try {
   const recovered = (await savedTracks()).find((t) => t.clips[0]?.notes[0]?.pitch === 65)!
   const curve = recovered.curves!.bend!
   const peak = curve.findIndex((point) => point.value > 0.9)
-  assert.ok(peak >= 0 && curve[peak + 1].value === 0.5)
-  assert.ok(curve[peak + 1].beat < recovered.clips[0].notes[0].duration)
+  assert.ok(peak >= 0)
+  const retirement = curve.slice(peak).find((point) => point.value === 0.5)!.beat
+  assert.ok(retirement < recovered.clips[0].notes[0].duration)
+  assert.equal(valueAt(curve, (curve[peak].beat + retirement) / 2), curve[peak].value)
+  assert.equal(valueAt(curve, retirement - 0.002), curve[peak].value)
+  assert.equal(valueAt(curve, retirement), 0.5)
 
   // Observe the same Web Audio parameter through a change to an unpitched kit.
   await select(0)

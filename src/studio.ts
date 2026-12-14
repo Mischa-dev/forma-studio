@@ -1154,9 +1154,10 @@ export function useStudio() {
     lane.bent = false
     // Only a physical release on a valid lane can carry a count-in gesture
     // into the take. Retiring a strip only closes an actual recorded bend.
+    if (!r?.started || r.mic) return
     const last = lane.moves.get('bend')?.at(-1)
-    if (r?.started && !r.mic && (!retiring || (last && last.value !== 0.5)))
-      captureControl(lane.moves, 'bend', engine.position(), 0.5)
+    if (retiring && (!last || last.value === 0.5)) return
+    captureControl(lane.moves, 'bend', engine.position(), 0.5, retiring)
   }
   function resetWheel() {
     for (const id of bent.current) centerBend(id)
