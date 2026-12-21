@@ -47,6 +47,7 @@ export function summary(
     markers: p.markers?.slice(0, 48).map((m) => [m.beat, m.name]),
     beat,
     synth: track.orbit,
+    singer: track.monk,
     sample: track.sampler?.name,
     mapping: track.mapping,
     masterInserts: p.fx,

@@ -1,5 +1,6 @@
 import { isBundledHit } from './percussion'
 import { orbitSchema } from './orbit/schema'
+import { monkSchema } from './monk/schema'
 import { kit } from './rhythm'
 import { fxSchema } from './fxSchema'
 import { repairs } from './repair/model'
@@ -174,6 +175,7 @@ const bus = z.object({
 })
 const track = z.object({
   orbit: orbitSchema.optional(),
+  monk: monkSchema.optional(),
   macroX: unit.optional(),
   macroY: unit.optional(),
   eq,
