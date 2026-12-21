@@ -554,5 +554,12 @@ export default function Flex({ s }: S) {
         <button onClick={() => s.record(true)}>Record microphone</button>
       </div>
     )
+  if (c.loop)
+    return (
+      <div className="empty">
+        Flex moves the timing inside one clip. This clip is looping.
+        <button onClick={() => s.separateLoops(s.track, c)}>Turn loops into separate clips</button>
+      </div>
+    )
   return <FlexEditor key={[c.id, c.duration, c.sourceBpm, c.offset, c.reverse].join('/')} clip={c} s={s} />
 }

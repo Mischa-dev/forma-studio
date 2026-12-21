@@ -2,13 +2,13 @@ import { type Project, type Track } from '../model'
 import { meter, timing } from '../conductor'
 import { canvas, draw, encode } from '../suite/media'
 import { contactBook } from '../suite/pdf'
-import { type Quant, bars, notesFor, keySignature, gridSteps } from './events'
+import { type Quant, bars, notesFor, writtenClips, keySignature, gridSteps } from './events'
 import { type Context, type SheetClef, type Measure, systemLayout, metrics, engrave } from './engrave'
 
 export async function printScore(p: Project, t: Track, clef: SheetClef, quant: Quant, labels: boolean) {
   const grid = meter(p),
     key = keySignature(p.key)
-  const clips = t.clips.filter((c) => !c.muted && !c.audio)
+  const clips = writtenClips(t)
   const notes = notesFor(clips, gridSteps[quant], grid)
   if (!notes.length) throw Error('This track has no unmuted MIDI notes to print.')
   const count = Math.ceil(grid.barsAt(Math.max(...clips.map((c) => c.start + c.duration))) - 1e-8)

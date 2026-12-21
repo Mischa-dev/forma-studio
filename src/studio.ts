@@ -1,8 +1,11 @@
+import { separateLoops as separate } from './regionLoops'
 import { routeSelection } from './routing'
 import { readPrefs, keyIndex, chord, assigned, displayKey, noteKeys, type Preferences } from './keymap'
 import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
+import { singing, monkPatch } from './monk/schema'
+import { voices } from './monk/presets'
 import {
   Controller,
   resolveControl,
@@ -133,6 +136,7 @@ export type Dialog =
   | 'position'
   | 'rides'
   | 'orbit'
+  | 'monk'
   | 'review'
   | 'copyTracks'
   | 'repair'
@@ -318,6 +322,7 @@ export function useStudio() {
         pan: track.pan,
         clips: track.clips,
         orbit: t.orbit,
+        monk: t.monk,
         macroX: t.macroX,
         macroY: t.macroY,
         program: t.program,
@@ -612,6 +617,13 @@ export function useStudio() {
     if (!target || !target.clips.some((x) => x.id === c.id)) return false
     return modTrack(target, { clips: target.clips.map((x) => (x.id === c.id ? { ...x, ...v } : x)) }, group)
   }
+  function separateLoops(t: Track, c: Clip) {
+    const p = current.current
+    const live = p.tracks.find((x) => x.id === t.id)
+    if (!live) return false
+    const clips = live.clips.flatMap((x) => (x.id === c.id ? separate(x, p.bpm) : x))
+    return modTrack(live, { clips })
+  }
   function openRides() {
     if (recordingRef.current || preparing.current) {
       tell('Finish recording before writing automation.')
@@ -653,6 +665,34 @@ export function useStudio() {
       openPanel('Instrument')
     }
     show('orbit')
+  }
+  function monk(newTrack = false, pattern = false) {
+    const p = current.current,
+      sound = voices[0].preset
+    if (!newTrack && singing(track)) {
+      show('monk')
+      return
+    }
+    if (newTrack || track.instrument === 'audio' || track.instrument === 'drums') {
+      if (p.tracks.length >= 128) {
+        tell('A project can have up to 128 tracks.')
+        return
+      }
+      const base = makeTrack('lead', p.tracks.length)
+      const t = {
+        ...base,
+        name: 'MonkSynth',
+        ...monkPatch(base, sound),
+        reverb: 0.14,
+        delay: 0,
+      }
+      if (pattern) t.clips = [makePattern(t, p, meter(p).floor(clock.value), 4)]
+      adopt(t)
+    } else {
+      modTrack(track, monkPatch(track, sound))
+      openPanel('Instrument')
+    }
+    show('monk')
   }
   const [insertEditor, focusInsert] = useState({ track: '', id: '' })
   function addTrack(i: Instrument, pattern = false) {
@@ -1036,6 +1076,15 @@ export function useStudio() {
       else if (r.take.release(pitch, rel)) setMidiPreview(r.take.preview())
     }
   }
+  // Play a macro by hand. While a take is recording, the move is kept with its
+  // notes, exactly like a mapped MIDI knob.
+  function express(key: 'macroX' | 'macroY', value: number) {
+    const r = recordingRef.current,
+      lane = r?.take.lane
+    const t = lane?.track || now.current.track
+    engine.control(t, key, value)
+    if (r?.started && !r.mic && lane) captureControl(lane.moves, key, engine.position(), value)
+  }
   async function record(mic: boolean, bars = 0, punch = false) {
     if (inGrid.current) setGrid(false)
     if (recordingRef.current || preparing.current || finishing.current || unplaced || busy) return
@@ -1179,7 +1228,9 @@ export function useStudio() {
     const t =
       slot && !globalControl(mapping!.target)
         ? p.tracks[slot - 1]
-        : p.tracks.find((q) => q.id === (lane?.track.id || now.current.track.id)) || lane?.track || p.tracks[0]
+        : p.tracks.find((q) => q.id === (lane?.track.id || now.current.track.id)) ||
+          lane?.track ||
+          p.tracks[0]
     if (!t) return
     if (message.cc === pitchWheel) {
       const value = message.raw / 16384
@@ -2388,10 +2439,13 @@ export function useStudio() {
     patch,
     modTrack,
     modClip,
+    separateLoops,
     undo,
     history: history.current,
     addTrack,
     orbit,
+    monk,
+    express,
     openRides,
     removeTrack,
     moveTrack,

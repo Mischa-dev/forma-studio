@@ -1,6 +1,6 @@
 import { type Project, type Track, type Parameter, type AutomationPoint as Point, clamp } from '../model'
 import { type TempoMap } from '../conductor'
-import { curvePatch, valueAt, points, lanes, initial, orderedPoints, laneNames } from '../automation'
+import { curvePatch, valueAt, points, lanes, initial, orderedPoints, laneName } from '../automation'
 
 export type Range = { start: number; end: number }
 export type Target = { track: string; key: Parameter }
@@ -12,7 +12,7 @@ export const maxLanes = 16
 export const laneId = ({ track, key }: Target) => track + '/' + key
 export const channelsFor = (t: Track) =>
   lanes.filter((k) => {
-    if (k === 'macroX' || k === 'macroY') return !!t.orbit
+    if (k === 'macroX' || k === 'macroY') return !!t.orbit || !!t.monk
     if (k === 'bend') return t.instrument !== 'audio' && t.instrument !== 'drums' && !t.pads
     return true
   })
@@ -184,7 +184,7 @@ export function mergePass(base: Project, latest: Project, takes: Take[], force =
         throw Error(
           'A recorded track or control is no longer available. Discard this pass and reopen the mixer.',
         )
-      if (t !== old && overlaps(old, t, p)) conflicts.add(t.name + ' · ' + laneNames[p.key])
+      if (t !== old && overlaps(old, t, p)) conflicts.add(t.name + ' · ' + laneName(p.key, t))
       const keys = touched.get(p.track) || new Set<Parameter>()
       keys.add(p.key)
       touched.set(p.track, keys)
@@ -201,7 +201,11 @@ export function mergePass(base: Project, latest: Project, takes: Take[], force =
       const curve = curveFor(t, key, takes)
       if (curve.length > 16384)
         throw Error(
-          'The ' + laneNames[key] + ' lane on ' + t.name + ' would exceed 16,384 points. Use a shorter pass.',
+          'The ' +
+            laneName(key, t) +
+            ' lane on ' +
+            t.name +
+            ' would exceed 16,384 points. Use a shorter pass.',
         )
       result = { ...result, ...curvePatch(result, key, curve) }
       changes++

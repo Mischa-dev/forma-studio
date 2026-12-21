@@ -13,6 +13,7 @@ import './compact.css'
 import './musicBridge.css'
 const Rides = lazy(() => import('./rides/Panel'))
 const Orbit = lazy(() => import('./orbit/Editor'))
+const Monk = lazy(() => import('./monk/Editor'))
 const MusicReview = lazy(() => import('./review/Music'))
 const TrackImport = lazy(() => import('./TrackImport'))
 const MusicRepair = lazy(() => import('./repair/Bridge').then((m) => ({ default: m.MusicRepair })))
@@ -115,6 +116,8 @@ export default function Music() {
             <Rides s={s} />
           ) : s.dialog === 'orbit' ? (
             <Orbit key={s.track.id} s={s} />
+          ) : s.dialog === 'monk' ? (
+            <Monk key={s.track.id} s={s} />
           ) : s.dialog === 'review' ? (
             <MusicReview s={s} />
           ) : s.dialog === 'copyTracks' ? (
