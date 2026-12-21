@@ -61,14 +61,14 @@ const incoming = Buffer.from(
     ],
   }),
 )
-const open = async (buffer: Buffer) => {
+const open = async (buffer: Buffer, name = 'Test.psd') => {
   await page.goto(url + '/?photo&new')
   await label('Project name').fill('Test')
   await click('Create project')
   await page.locator('.s-stage').waitFor()
   await page
     .locator('.suite>input[type=file]')
-    .setInputFiles({ name: 'Test.psd', mimeType: 'image/vnd.adobe.photoshop', buffer })
+    .setInputFiles({ name, mimeType: /psd$/.test(name) ? 'image/vnd.adobe.photoshop' : '', buffer })
   await page.locator('.s-layer').nth(1).waitFor()
   await page.locator('.s-title small').filter({ hasText: 'Saved' }).waitFor()
 }
@@ -152,7 +152,8 @@ try {
   const at = (x: number) => m.data[4 * ((42 - mask.top!) * m.width + x - mask.left!)]
   assert.equal(at(30), 0)
   assert.equal(at(80), 255)
-  await open(data)
+  // Some browsers and chat apps drop the name, and the picture must still open with its layers.
+  await open(data, 'download')
   const second = await bundle()
   const after = await png()
   console.log(
