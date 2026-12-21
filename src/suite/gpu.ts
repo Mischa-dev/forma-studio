@@ -138,6 +138,16 @@ export class Card {
       gl.uniform4i(uniform('area'), area?.x || 0, area?.y || 0, area?.width || w, area?.height || h)
       if (w * h > large && gl.getError()) return false
       const ctx = c.getContext('2d')!
+      // The card can be lost between tiles. Collect them first, so a picture
+      // is never left half finished for the processor to work on again.
+      const single = w <= tile && h <= tile,
+        sheet = single ? c : document.createElement('canvas')
+      if (!single) {
+        sheet.width = w
+        sheet.height = h
+      }
+      const out = single ? ctx : sheet.getContext('2d')
+      if (!out) return false
       ctx.save()
       ctx.resetTransform()
       ctx.globalAlpha = 1
@@ -154,9 +164,13 @@ export class Card {
             gl.drawArrays(gl.TRIANGLES, 0, 3)
             // Reading a lost card gives an empty picture. Stop before copying.
             if (gl.isContextLost()) return false
-            ctx.clearRect(x, y, a, b)
-            ctx.drawImage(node, 0, 0, a, b, x, y, a, b)
+            out.clearRect(x, y, a, b)
+            out.drawImage(node, 0, 0, a, b, x, y, a, b)
           }
+        if (!single) {
+          ctx.clearRect(0, 0, w, h)
+          ctx.drawImage(sheet, 0, 0)
+        }
       } finally {
         ctx.restore()
         // Hand back the memory of an unusually large picture.
