@@ -433,7 +433,10 @@ export function Stage(o: StageProps) {
     const { x, y, zoom: z } = v.view
     ctx.save()
     ctx.scale(dpr, dpr)
-    ctx.translate(x, y)
+    // Start pictures on a whole screen pixel. Between two pixels, a photo at
+    // 100% would be blurred slightly.
+    if (o.board) ctx.translate(x, y)
+    else ctx.translate(Math.round(x * dpr) / dpr, Math.round(y * dpr) / dpr)
     ctx.scale(z, z)
     ctx.save()
     if (o.board) grid(ctx, v.view, o)
