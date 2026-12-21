@@ -32,7 +32,8 @@ import {
   ChartNoAxesCombined,
 } from 'lucide-react'
 import { type S, Btn, Menu, css, instruments } from './ui'
-import { type Panel, keyboardNotes } from './studio'
+import { type Panel, keyboardNotes, playsKit } from './studio'
+import { drumKey } from './keymap'
 import { clamp, noteName, type Track, type Instrument, type Wave } from './model'
 import { drag, vol } from './utils'
 import { Waveform } from './Arrangement'
@@ -359,7 +360,8 @@ function Oscillator({ s }: S) {
 }
 
 function Keyboard({ s }: S) {
-  const start = (s.octave + 1) * 12
+  const kit = playsKit(s.track)
+  const start = kit ? 36 : (s.octave + 1) * 12
   const first = clamp(start - 12, 0, 84)
   const white = [0, 2, 4, 5, 7, 9, 11]
   const notes = Array.from({ length: Math.min(48, 128 - first) }, (_, i) => first + i)
@@ -372,7 +374,7 @@ function Keyboard({ s }: S) {
             label="Octave down (Z)"
             icon={Minus}
             size={13}
-            disabled={s.octave <= 1}
+            disabled={kit || s.octave <= 1}
             onClick={() => s.setOct(s.octave - 1)}
           />
           {s.octave}
@@ -380,7 +382,7 @@ function Keyboard({ s }: S) {
             label="Octave up (X)"
             icon={Plus}
             size={13}
-            disabled={s.octave >= 6}
+            disabled={kit || s.octave >= 6}
             onClick={() => s.setOct(s.octave + 1)}
           />
         </div>
@@ -389,7 +391,7 @@ function Keyboard({ s }: S) {
         {notes.map((p) => {
           const sharp = !white.includes(p % 12)
           const index = notes.filter((n) => n < p && white.includes(n % 12)).length
-          const k = keyboardNotes[p - start]
+          const k = kit ? drumKey(s.prefs.drumKeys, p) : keyboardNotes[p - start]
           return (
             <button
               className={(sharp ? 'black ' : 'white ') + (s.held.includes(p) ? 'pressed' : '')}

@@ -60,7 +60,7 @@ const groups: Record<string, Row[]> = {
     ['piano', 'Piano roll', '', 'P', 'F7'],
     ['score', 'Score', '', 'N'],
     ['audio', 'Audio editor', '', 'W'],
-    ['pads', 'Drum pads', '', '', 'F6'],
+    ['pads', 'Drum pads', 'Shift+D', '', 'F6'],
     ['instrument', 'Instrument controls', '', 'Y'],
     ['effects', 'Effects rack', '', 'V', 'F8'],
     ['inspector', 'Track inspector', '', 'I'],
@@ -172,7 +172,15 @@ export const commands = Object.entries(groups).flatMap(([group, rows]) =>
   })),
 )
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+export const drumLayouts = ['right', 'left', 'logic'] as const
+export type DrumKeys = (typeof drumLayouts)[number]
+export const drumLayoutNames: Record<DrumKeys, string> = {
+  right: 'Pad grid · right hand',
+  left: 'Pad grid · left hand',
+  logic: 'Logic Musical Typing',
+}
 export type Preferences = {
+  drumKeys: DrumKeys
   layout: Layout
   custom: Partial<Record<Layout, Record<string, string>>>
   typing: boolean
@@ -186,6 +194,7 @@ export type Preferences = {
   checkpoint: number
 }
 export const defaults: Preferences = {
+  drumKeys: 'right',
   layout: 'Forma',
   custom: {},
   typing: true,
@@ -203,6 +212,7 @@ export function readPrefs(key: string): Preferences {
     const p = JSON.parse(localStorage.getItem(key) || '{}')
     if (!layouts.includes(p.layout)) return defaults
     const n = { ...defaults, layout: p.layout } as Preferences
+    n.drumKeys = drumLayouts.includes(p.drumKeys) ? p.drumKeys : p.layout === 'Logic Pro' ? 'logic' : 'right'
     for (const k of ['typing', 'cycle', 'metro'] as const) if (typeof p[k] === 'boolean') n[k] = p[k]
     for (const k of ['snap', 'count', 'velocity', 'octave', 'zoom', 'checkpoint'] as const)
       if (Number.isFinite(p[k]) && p[k] >= 0 && p[k] <= 60) n[k] = p[k]
@@ -298,6 +308,19 @@ export function bindKey(p: Preferences, id: string, key: string) {
   }
 }
 export const noteKeys = 'awsedftgyhujkolp;'
+// The two grids sit on the keyboard exactly as the pads sit on screen, top row
+// first. The right-hand grid leaves R, B, Q and the edit keys free. Logic plays
+// General MIDI upward from the kick on A, as Musical Typing does at C1.
+const padGrid = [49, 51, 53, 56, 41, 43, 45, 48, 37, 39, 40, 44, 36, 38, 42, 46]
+const drumMaps: Record<DrumKeys, Map<string, number>> = {
+  right: new Map([...'7890uiopjkl;m,./'].map((key, i) => [key, padGrid[i]])),
+  left: new Map([...'1234qwerasdfzxcv'].map((key, i) => [key, padGrid[i]])),
+  logic: new Map([...noteKeys].map((key, i) => [key, 36 + i])),
+}
+export const drumPitch = (layout: DrumKeys, key: string) => drumMaps[layout].get(key.toLowerCase())
+export function drumKey(layout: DrumKeys, pitch: number) {
+  for (const [key, p] of drumMaps[layout]) if (p === pitch) return key.toUpperCase()
+}
 export const reserved = (key: string) =>
   /^(Mod\+(?:[TLWRN]|[0-9]|Shift\+[NTRW])|Alt\+F4|F(?:1|5|11|12))$/.test(key)
 
@@ -311,7 +334,8 @@ export function profile(data: unknown): Preferences {
     !layouts.includes(p.layout) ||
     !p.custom ||
     typeof p.custom !== 'object' ||
-    ['typing', 'cycle', 'metro'].some((k) => typeof data[k as keyof typeof data] !== 'boolean')
+    ['typing', 'cycle', 'metro'].some((k) => typeof data[k as keyof typeof data] !== 'boolean') ||
+    (p.drumKeys !== undefined && !drumLayouts.includes(p.drumKeys))
   )
     return invalid()
   if (
@@ -324,6 +348,7 @@ export function profile(data: unknown): Preferences {
   )
     return invalid()
   const result: Preferences = {
+    drumKeys: p.drumKeys ?? (p.layout === 'Logic Pro' ? 'logic' : 'right'),
     layout: p.layout,
     custom: {},
     typing: p.typing,

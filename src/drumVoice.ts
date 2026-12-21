@@ -1,5 +1,6 @@
 import { type DrumPad, type Track } from './model'
 import { kitRow } from './rhythm'
+import { chooseHit } from './percussion'
 
 export function defaultPad(row: number): DrumPad {
   return {
@@ -47,6 +48,16 @@ function choke(out: AudioNode, group: number, at: number, volume: AudioParam) {
   groups.set(group, hits)
 }
 
+const turns = new WeakMap<AudioNode, Map<number, number>>()
+// Counting per output makes every bounce start from the same take.
+function nextTurn(out: AudioNode, row: number) {
+  let rows = turns.get(out)
+  if (!rows) turns.set(out, (rows = new Map()))
+  const turn = rows.get(row) ?? 0
+  rows.set(row, turn + 1)
+  return turn
+}
+
 export function silentPad(track: Track, pitch: number) {
   const row = kitRow(pitch)
   const pad = track.pads?.find((p) => p.id === String(row))
@@ -60,7 +71,7 @@ export const unplugPad = (level: AudioNode) => tails.get(level)?.disconnect()
 
 /** A single hit gets its own pan, amplitude envelope and optional choke gate.
  * It uses the same track signal path for pads, MIDI, sequenced notes and stems. */
-export function padVoice(out: AudioNode, track: Track, pitch: number, at: number) {
+export function padVoice(out: AudioNode, track: Track, pitch: number, at: number, velocity = 1) {
   const row = kitRow(pitch)
   const pad = track.pads?.find((p) => p.id === String(row))
   if (silentPad(track, pitch)) return
@@ -87,11 +98,16 @@ export function padVoice(out: AudioNode, track: Track, pitch: number, at: number
   }
   const next: Track = { ...track, detune: track.detune + pad.tune * 100 }
   if (pad.sample) {
-    next.sampler = pad.sample
+    const hit = chooseHit(pad.sample.audio, velocity, nextTurn(out, row)) ?? pad.sample
+    // Trims are fractions of the main sample. Keep the same time in a shorter or longer take.
+    const scale = pad.sample.length / hit.length
+    const from = Math.min(0.999, pad.from * scale)
+    const to = pad.to === 1 ? 1 : Math.min(1, Math.max(from + 0.001, pad.to * scale))
+    next.sampler = hit
     next.mapping = {
       mode: 'one-shot',
-      from: pad.reverse ? 1 - pad.to : pad.from,
-      to: pad.reverse ? 1 - pad.from : pad.to,
+      from: pad.reverse ? 1 - to : from,
+      to: pad.reverse ? 1 - from : to,
       reverse: pad.reverse,
       cuts: [],
       root: pitch,

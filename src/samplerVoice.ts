@@ -16,6 +16,7 @@ import {
   type Track,
 } from './model'
 import { sourceBuffer } from './audioBuffers'
+import { hitVariants } from './percussion'
 import { makeTrack } from './music'
 
 type SampleData = { buffer: AudioBuffer; reverse?: AudioBuffer }
@@ -32,6 +33,12 @@ async function prepare(ctx: BaseAudioContext, s: SampleSource) {
       .then((buffer) => {
         const offset = clamp(Math.floor(s.offset * buffer.sampleRate), 0, buffer.length - 1)
         const size = clamp(Math.round(s.length * buffer.sampleRate), 1, buffer.length - offset)
+        // Whole files, such as built-in drums, share the decoded audio.
+        if (!offset && size === buffer.length) {
+          const data = { buffer }
+          bank.set(s, data)
+          return data
+        }
         const trim = ctx.createBuffer(buffer.numberOfChannels, size, buffer.sampleRate)
         for (let ch = 0; ch < buffer.numberOfChannels; ch++)
           trim.copyToChannel(buffer.getChannelData(ch).subarray(offset, offset + size), ch)
@@ -48,7 +55,9 @@ export async function loadSamplers(ctx: BaseAudioContext, p: Project) {
   const sources = p.tracks.flatMap((t) => [
     t.sampler,
     ...(t.zones || []).map((z) => z.sample),
-    ...(t.pads || []).map((q) => q.sample),
+    ...(t.pads || []).flatMap((q) =>
+      q.sample ? [q.sample, ...(hitVariants(q.sample.audio)?.flat() || [])] : [],
+    ),
   ])
   await Promise.all(sources.map((s) => (s ? prepare(ctx, s) : null)))
 }

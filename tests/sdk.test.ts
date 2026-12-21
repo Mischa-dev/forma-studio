@@ -120,10 +120,10 @@ test('Playhead and selected items stay visible on dense timelines, explicit page
 })
 
 test('Catalog and insert tools preserve unrelated settings and master order', async () => {
-  const { searchLibrary, fxTypes } = await import('../src/sdk')
+  const { searchLibrary, fxTypes, drumPrograms } = await import('../src/sdk')
   assert.equal(searchLibrary('effect').total, fxTypes.length)
   assert.equal(searchLibrary('instrument').total, 128)
-  assert.equal(searchLibrary('kit').total, 7)
+  assert.equal(searchLibrary('kit').total, drumPrograms.length)
   const p = createMusic(),
     sel = { trackId: p.tracks[0].id }
   const result = execute(
