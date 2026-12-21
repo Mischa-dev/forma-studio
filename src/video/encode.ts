@@ -6,7 +6,6 @@ import {
   CanvasSource,
   AudioBufferSource,
   Output,
-  BufferTarget,
   Mp4OutputFormat,
   WebMOutputFormat,
   canEncodeVideo,
@@ -20,6 +19,7 @@ import { type Image, Painter } from '../suite/render'
 import { spectrumAt } from '../suite/analysis'
 import { audioInRange, mix, mixRate } from './mix'
 import { movieFrame } from './composite'
+import { openDestination, type SaveTo } from './exportFile'
 import { sourceTime, stack, active, end, monitorTime } from './timeline'
 
 export type OutputConfig = {
@@ -166,6 +166,8 @@ export async function encodeMovie(
   cfg: OutputConfig,
   signal: AbortSignal,
   progress: (value: number, message: string) => void,
+  // With a file, the movie is written there and no blob is returned.
+  save?: SaveTo,
 ) {
   const { width, height, fps, format, mbps, from, to } = cfg
   const count = Math.max(1, Math.round((to - from) * fps))
@@ -180,8 +182,6 @@ export async function encodeMovie(
     width * height > 16777216
   )
     throw Error('Use even frame dimensions up to 16 megapixels.')
-  if (estimate > 800 * 1024 ** 2)
-    throw Error('This export may exceed 800 MB. Select a shorter range or lower the bitrate.')
   const mp4 = format === 'MP4',
     bitrate = Math.round(mbps * 1e6)
   const candidates: VideoCodec[] = mp4 ? ['avc'] : ['vp9', 'vp8']
@@ -203,9 +203,12 @@ export async function encodeMovie(
   const motion = sound && d.items.some((i) => i.type === 'motion' && !i.hidden)
   const target = canvas(width, height),
     paint = new Painter(r)
+  const destination = await openDestination(estimate, save)
   const output = new Output({
-    format: mp4 ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(),
-    target: new BufferTarget(),
+    format: mp4
+      ? new Mp4OutputFormat({ fastStart: destination.disk ? false : 'in-memory' })
+      : new WebMOutputFormat(),
+    target: destination.target,
   })
   const video = new CanvasSource(target, { codec, bitrate, keyFrameInterval: 2 })
   output.addVideoTrack(video, { frameRate: fps })
@@ -247,9 +250,12 @@ export async function encodeMovie(
     audio?.close()
     progress(1, 'Finalizing ' + format + '…')
     await output.finalize()
-    const blob = new Blob([output.target.buffer!], { type: mp4 ? 'video/mp4' : 'video/webm' })
-    return { blob, thumb }
+    return {
+      blob: await destination.finish(mp4 ? 'video/mp4' : 'video/webm'),
+      thumb,
+    }
   } catch (e) {
+    await destination.discard()
     if (output.state === 'started') await output.cancel().catch(() => {})
     throw e
   } finally {

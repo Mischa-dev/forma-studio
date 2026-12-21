@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useFramePack } from '../suite/FramePack'
 import { frameScale } from '../suite/framing'
 import { monitorTime } from './timeline'
@@ -13,6 +13,7 @@ import { masterWav } from '../mastering'
 import { subtitles, formats as textFormats, mime, type TextFormat } from './timedText'
 import { mix, audioInRange } from './mix'
 import type { OutputConfig } from './encode'
+import { chooseFile, clearExports, inMemory } from './exportFile'
 
 const formats = ['MP4', 'WebM', 'WAV', 'Frame', 'SRT'] as const
 const resolutions = ['Source', '2160p', '1080p', '720p', '540p', '360p'] as const
@@ -49,6 +50,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
   const name = safeFilename(d.name)
   const at = monitorTime(desk.time, getTime(d))
   const isEmpty = getTime(d) <= 0
+  useEffect(() => void clearExports().catch(() => {}), [])
   async function process(out: 'download' | 'shelf' | 'sound' | 'photo' | 'board' | 'score') {
     const target: Workspace | undefined =
       out === 'photo' || out === 'board' ? out : out === 'score' || out === 'sound' ? 'studio' : undefined
@@ -61,11 +63,19 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
             ? 'WAV'
             : format
     warn('')
+    let chosen: FileSystemFileHandle | undefined
+    if (movie && out === 'download' && size > inMemory) {
+      try {
+        chosen = await chooseFile(name + '.' + format.toLowerCase(), format === 'MP4' ? 'video/mp4' : 'video/webm')
+      } catch {
+        return
+      }
+    }
     const ctrl = new AbortController()
     w.abort = ctrl
     const ok = await w.s.task('Preparing ' + type + '…', async () => {
       try {
-        let file: Blob, filename: string, thumb: string | undefined
+        let file: Blob | undefined, filename: string, thumb: string | undefined
         if (type === 'WAV') {
           w.s.setBusy('Mixing 48 kHz stereo…')
           const buffer = await mix(w.media, d, a, b - a, ctrl.signal)
@@ -92,14 +102,23 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
             from: a,
             to: b,
           }
+          if (out !== 'download' && ((cfg.mbps * 1e6) / 8) * (b - a) > 2 ** 31)
+            throw Error('The media shelf holds movies up to 2 GB. Export this one instead.')
           const { encodeMovie } = await import('./encode')
-          const result = await encodeMovie(w.media, d, cfg, ctrl.signal, (percent, text) =>
-            w.s.setBusy(Math.floor(percent * 100) + '%  ·  ' + text),
+          const result = await encodeMovie(
+            w.media,
+            d,
+            cfg,
+            ctrl.signal,
+            (percent, text) => w.s.setBusy(Math.floor(percent * 100) + '%  ·  ' + text),
+            out === 'download' ? chosen || 'download' : undefined,
           )
           file = result.blob
           thumb = result.thumb
           filename = name + (proxy ? ' · Reference' : '') + '.' + type.toLowerCase()
         }
+        // A movie saved straight to a chosen file is already finished.
+        if (!file) return true
         ctrl.signal.throwIfAborted()
         if (out === 'download') download(file, filename)
         else {
@@ -234,7 +253,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
               />
               <Help>
                 {format === 'MP4' ? 'H.264 · AAC' : 'VP9 or VP8 · Opus'} · {width} × {height}. Encoding runs
-                in this browser. Keep this tab open.
+                in this browser. Keep this tab open.{size > inMemory && ' Large movies are written to disk as they render.'}
               </Help>
             </>
           )}
