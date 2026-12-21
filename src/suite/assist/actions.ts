@@ -12,6 +12,8 @@ import {
   type Keyframe,
   item,
   docSchema,
+  addedFonts,
+  isBuiltinFont,
   nano,
   clamp,
   getTime,
@@ -359,6 +361,9 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
   }
   let count = 0
   for (const a of parsed.data.actions) {
+    const face = 'font' in a ? a.font : 'props' in a && a.props && 'font' in a.props ? a.props.font : undefined
+    if (face && !isBuiltinFont(face) && !addedFonts(d).has(face))
+      throw Error('“' + face + '” isn’t in this project yet. Choose it for a text layer first.')
     if (d.kind !== 'video' && videoOps.has(a.op)) throw Error('Open Video to make timeline edits.')
     if (a.op === 'background') {
       d = { ...d, background: a.color }

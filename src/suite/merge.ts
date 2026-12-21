@@ -1,5 +1,5 @@
 import { rows as jobs, fields as taskFields } from '../board/planner/jobs'
-import type { Doc, WindowKey, Item } from './model'
+import { addedFonts, type Doc, type WindowKey, type Item } from './model'
 
 // Apply a user's changes on top of the newest snapshot. Independent layer
 // properties, brush strokes, timeline keys and layer insertions can coexist.
@@ -9,6 +9,7 @@ type Row = { id: string }
 const collections = new Set([
   'items',
   'sources',
+  'fonts',
   'lanes',
   'markers',
   'strokes',
@@ -112,6 +113,18 @@ export function mergeDoc(base: Doc, mine: Doc, theirs: Doc): Doc {
         present.add(q.id)
       }
     }
-  if (!restored.length && items.length === merged.items.length) return merged
-  return { ...merged, items, sources: [...merged.sources, ...restored] }
+  // The same applies to a font that one person stopped using as another picked it.
+  const families = addedFonts({ ...merged, items })
+  const held = new Set(merged.fonts?.map((f) => f.family))
+  const faces = new Map<string, NonNullable<Doc['fonts']>[number]>()
+  for (const row of [theirs, mine, base])
+    for (const f of row.fonts ?? [])
+      if (families.has(f.family) && !held.has(f.family)) faces.set(f.id, f)
+  if (!restored.length && !faces.size && items.length === merged.items.length) return merged
+  return {
+    ...merged,
+    items,
+    sources: [...merged.sources, ...restored],
+    ...(faces.size ? { fonts: [...(merged.fonts ?? []), ...faces.values()] } : {}),
+  }
 }

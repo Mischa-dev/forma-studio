@@ -3,7 +3,7 @@ import { type Item, type Doc, blank, nano, blends, clamp, docSchema } from '../s
 import { canvas, draw, encode, sourceItem, type Resources } from '../suite/media'
 import { type Painter } from '../suite/render'
 import { bounds } from '../suite/geometry'
-import { psdText, asText } from './psdType'
+import { psdText, asText, prepareType } from './psdType'
 import { readMask, writeMask, masked } from './psdMask'
 
 function blend(psd?: BlendMode): Item['blend'] {
@@ -20,6 +20,7 @@ export async function readLayers(file: File, r: Resources, flatten = false) {
   if (!w || !h || w > 16384 || h > 16384 || w * h > 64 * 1024 * 1024)
     throw Error('This PSD exceeds 64 megapixels or 16,384 pixels per side.')
   const psd = readPsd(await file.arrayBuffer(), { skipThumbnail: true, skipLayerImageData: flatten })
+  await prepareType(psd.children)
   const doc = blank('photo', psd.width, psd.height)
   doc.name = file.name.replace(/\.psd$/i, '').slice(0, 200) || 'Imported PSD'
   let skipped = 0,

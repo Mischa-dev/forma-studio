@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import { type Doc, type Item, type Point, item, nano, clamp, round, accents, errorText } from '../suite/model'
 import { useDoc } from '../suite/session'
+import { useFontVersion } from '../suite/fonts'
 import { type WorkProps, useTools, editKey, editCommands } from '../suite/workbench'
 import {
   type Box,
@@ -544,6 +545,7 @@ export default function Board({ w }: WorkProps) {
     s.select(q.id)
     v.show(bounds(q))
   }
+  const fonts = useFontVersion()
   useEffect(() => {
     let live = true
     Promise.all([w.media.ready(d), loadPosters(w.media, d)])
@@ -556,7 +558,8 @@ export default function Board({ w }: WorkProps) {
     }
   }, [
     d.sources,
-    d.items.map((i) => (i.type === 'video' ? [i.source, i.poster, i.hidden].join('-') : i.font)).join('/'),
+    fonts,
+    d.items.map((i) => (i.type === 'video' ? [i.source, i.poster, i.hidden].join('-') : i.font + '-' + i.weight + '-' + i.italic)).join('/'),
   ])
   useEffect(() => {
     if (!i) return
