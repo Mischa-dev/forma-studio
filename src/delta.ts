@@ -26,6 +26,7 @@ export interface Delta extends RowChanges {
   fx?: RowChanges
   params?: Delta
   orbit?: Delta
+  monk?: Delta
 }
 
 const relations = ['tracks', 'clips', 'notes']
@@ -106,11 +107,11 @@ function diff(before: object, after: object, depth: number): Delta | undefined {
     } else if (key === 'slots' && depth === leafDepth) {
       const edit = diffRows(children(before, key), children(after, key), leafDepth + 1)
       if (edit) patch.slots = edit
-    } else if (key === 'orbit' && depth === 1 && prev && next) {
+    } else if ((key === 'orbit' || key === 'monk') && depth === 1 && prev && next) {
       // Changing an oscillator and tweaking the filter on another machine
       // should preserve both edits, without resending the waveform.
       const edit = diff(prev as object, next as object, leafDepth + 1)
-      if (edit) patch.orbit = edit
+      if (edit) patch[key] = edit
     } else if (key === 'params' && depth === leafDepth && prev && next) {
       // Two collaborators can turn different knobs on the same insert.
       const edit = diff(prev as object, next as object, depth + 1)
@@ -188,8 +189,11 @@ function merge<T extends object>(before: T, patch: Delta, depth: number): T {
   if (depth === leafDepth && patch.slots && Array.isArray(result.slots)) {
     result.slots = mergeRows(children(before, 'slots'), patch.slots, leafDepth + 1)
   }
-  if (depth === 1 && patch.orbit && typeof result.orbit === 'object' && result.orbit) {
-    result.orbit = merge(result.orbit, patch.orbit, leafDepth + 1)
+  for (const key of ['orbit', 'monk'] as const) {
+    const edit = patch[key],
+      synth = result[key]
+    if (depth === 1 && edit && synth && typeof synth === 'object')
+      result[key] = merge(synth, edit, leafDepth + 1)
   }
   if (depth === leafDepth && patch.params && typeof result.params === 'object' && result.params) {
     result.params = merge(result.params, patch.params, depth + 1)

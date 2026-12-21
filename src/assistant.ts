@@ -628,6 +628,7 @@ export function loadSound(
     ...track,
     ...sound,
     orbit: 'orbit' in sound ? sound.orbit : undefined,
+    monk: 'monk' in sound ? sound.monk : undefined,
     macroX: 'macroX' in sound ? sound.macroX : undefined,
     macroY: 'macroY' in sound ? sound.macroY : undefined,
     id: track.id,
@@ -780,6 +781,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       /\b(selected|playing|active|using|current|this|on (the |my )?track)\b/.test(s)
     ) {
       const source =
+        t.monk?.name ||
         t.orbit?.name ||
         t.sampler?.name ||
         (t.program !== undefined ? catalog[t.program]?.name : t.instrument)

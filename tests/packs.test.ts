@@ -43,7 +43,9 @@ test('presets produce distinct, validated, editable sounds with independent trac
     unique.add(JSON.stringify(sound))
   }
   assert.equal(unique.size, presets.length)
-  validateProject({ ...blank(), tracks: presets.map(presetTrack) })
+  // A song holds 128 tracks, and the library has more presets than that.
+  for (let i = 0; i < presets.length; i += 128)
+    validateProject({ ...blank(), tracks: presets.slice(i, i + 128).map(presetTrack) })
 })
 
 test('all MIDI phrases differ after normalizing pitch, tempo, microtiming, velocity, and timbre', () => {
