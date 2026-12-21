@@ -23,7 +23,7 @@ const label = (t: string) => page.getByLabel(t, { exact: true }).first()
 const region = (name: string) => page.locator('.region').filter({ hasText: name }).first()
 const selected = () => page.locator('.region.chosen')
 async function song() {
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
   return readProject(await readFile(await dl.path(), 'utf8'))
 }
 async function drag(x: number, y: number, dx: number, dy: number) {

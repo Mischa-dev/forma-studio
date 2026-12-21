@@ -475,7 +475,7 @@ function AudioEditor({ s }: S) {
     return (
       <div className="empty">
         Choose a region to edit
-        <button onClick={() => s.fileInput.current?.click()}>Import audio</button>
+        <button onClick={() => s.pickFile()}>Import audio</button>
         <button onClick={() => s.record(true)}>Record microphone</button>
       </div>
     )

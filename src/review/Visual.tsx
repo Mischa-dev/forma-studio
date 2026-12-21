@@ -381,7 +381,7 @@ export default function VisualReview({ w }: WorkProps) {
     if (anchor.item) w.s.select(anchor.item)
     const point = center(anchor)
     w.tools?.locate?.({ point, time: anchor.at })
-    if (missing) w.s.tell('Original layer unavailable. Showing the saved position.')
+    if (missing) w.s.tell('That layer was removed. This is where it used to be.')
   }
   return (
     <Panel

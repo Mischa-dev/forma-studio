@@ -120,7 +120,7 @@ try {
   const normalized = unzipSync(await dump('WAV stems', 48000, false, '-14'))
   assert.deepEqual(normalized['01 Pulse.wav'], stems['01 Pulse.wav'])
   assert.ok(Math.abs(stats(normalized['02 Keys.wav']).peak - keys.peak) < 1e-5)
-  await btn('Project menu').click()
+  await btn('File menu').click()
   await btn('New project').click()
   await page.getByLabel('Name', { exact: true }).fill('Reopen')
   await btn('Create project').click()

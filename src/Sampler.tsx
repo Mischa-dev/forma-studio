@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import PerformanceRack from './PerformanceRack'
 import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import { FlipHorizontal, ScanLine, RotateCcw, Slice, Play, ListMusic } from 'lucide-react'
@@ -82,7 +83,7 @@ export default function Sampler({ s }: S) {
           ' at the playhead.',
       )
     } catch (e) {
-      s.tell(e instanceof Error ? e.message : 'Could not place these slices.')
+      s.tell(errorText(e, 'Could not place these slices.'))
     }
   }
   function strike(e: PointerEvent, n: number) {

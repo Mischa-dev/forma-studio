@@ -206,7 +206,7 @@ export function arrangeStory(d: Doc, plan: import('../suite/shotPlan').ShotPlan,
   if (guide && score) {
     const total = shots.at(-1)!.end,
       src = d.sources.find((s) => s.id === guide.source)
-    if (!src) throw Error('The soundtrack file is unavailable.')
+    if (!src) throw Error('The soundtrack file is missing. Send the mix from Music again.')
     if (score.project) sources = sources.map((s) => (s === src ? { ...s, project: score.project } : s))
     const span = Math.min(score.duration, src.duration - score.offset)
     if (span < 0.001 || (score.repeat && Math.ceil(total / span) + items.length + captions.length > 3000))

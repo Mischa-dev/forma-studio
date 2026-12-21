@@ -15,12 +15,12 @@ export type AudioPool = Map<string, Map<string, Prepared>>
 
 export function sourceBuffer(ctx: BaseAudioContext, url: string) {
   if (!isBundledHit(url) && !/^data:audio\//i.test(url) && !/^\/loops\/[\w-]+\.wav$/i.test(url))
-    throw new Error('Unsupported audio source')
+    throw new Error('One of this song’s sounds is in a format this browser can’t play. Replace it with a WAV or MP3.')
   let pending = base.get(url)
   if (!pending) {
     pending = fetch(url)
       .then(async (response) => {
-        if (!response.ok) throw new Error('Could not load audio clip')
+        if (!response.ok) throw new Error('One of this song’s recordings couldn’t be loaded. Check your connection, then try again.')
         return ctx.decodeAudioData(await response.arrayBuffer())
       })
       .catch((error) => {

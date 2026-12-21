@@ -72,7 +72,7 @@ async function commons(q: string, page: number, signal: AbortSignal) {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
   })
-  if (!r.ok) throw Error('Commons unavailable. Try again later.')
+  if (!r.ok) throw Error('Wikimedia Commons can’t be reached right now. Try again in a few minutes.')
   const data = await r.json()
   if (data.error) throw Error('Commons could not run this search.')
   return {

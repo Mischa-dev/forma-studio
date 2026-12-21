@@ -1,3 +1,4 @@
+import { errorText } from '../explain'
 import { loopCore } from '../regionLoops'
 import {
   useState,
@@ -474,7 +475,7 @@ function Editor({ s, clip }: S & { clip: Clip }) {
           name + '.musicxml',
         )
     } catch (e) {
-      s.tell(e instanceof Error ? e.message : 'Unable to export this score.')
+      s.tell(errorText(e, 'Unable to export this score.'))
     } finally {
       rendering(false)
     }
@@ -629,7 +630,7 @@ function Editor({ s, clip }: S & { clip: Clip }) {
             Song as MusicXML
           </button>
           <hr />
-          <button onClick={() => s.fileInput.current?.click()}>
+          <button onClick={() => s.pickFile()}>
             <FileInput />
             Import MusicXML
           </button>
@@ -757,7 +758,7 @@ export default function Score({ s }: S) {
         >
           <Plus size={15} /> New MIDI clip
         </button>
-        <button onClick={() => s.fileInput.current?.click()}>Import MusicXML or MIDI</button>
+        <button onClick={() => s.pickFile()}>Import MusicXML or MIDI</button>
       </div>
     )
   return <Editor key={clip.id} s={s} clip={loopCore(clip)} />

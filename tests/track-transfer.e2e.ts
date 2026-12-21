@@ -21,12 +21,12 @@ const label = (name: string) => page.getByLabel(name, { exact: true }).first()
 const hit = (name: string) =>
   page.locator('.tc-modal').getByRole('button', { name, exact: true }).first().click()
 const copy = async () => {
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
   const file = await readFile(await dl.path())
   return { file, song: readProject(file.toString()) }
 }
 async function open() {
-  await click('Project menu')
+  await click('File menu')
   await click('Import tracks')
   await page.locator('.tc-tracks').waitFor()
 }
@@ -51,7 +51,7 @@ try {
   await page.locator('.region').first().waitFor()
   await saved()
   const source = await copy()
-  await click('Project menu')
+  await click('File menu')
   await click('New project')
   await label('Name').fill('West')
   await click('Create project')
