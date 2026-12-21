@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { assets, placeAsset } from './creative'
 import { snapshot } from '../sdk/capture'
 import { docSchema, errorText, fonts } from './model'
+import { FontPicker } from './FontPicker'
 import type { WorkProps } from './workbench'
 import './creative.css'
 
@@ -16,7 +17,7 @@ export default function Creative({ w, shelfQuery }: WorkProps & { shelfQuery?: s
   const [color, setColor] = useState('#d4fc64'),
     [image, show] = useState(''),
     [error, warn] = useState('')
-  const [font, setFont] = useState<(typeof fonts)[number] | undefined>()
+  const [font, setFont] = useState<string>()
   const query = shelfQuery ?? localQuery
   const list = all.filter((a) =>
     query
@@ -132,22 +133,7 @@ export default function Creative({ w, shelfQuery }: WorkProps & { shelfQuery?: s
                 </>
               )}
               {active.category === 'Type' && (
-                <label>
-                  Title typeface
-                  <select
-                    aria-label="Title typeface"
-                    value={font || ''}
-                    onChange={(e) => setFont(fonts.find((name) => name === e.target.value))}
-                  >
-                    <option value="">Use preset</option>
-                    {fonts.map((name, i) => (
-                      <option key={name} value={name}>
-                        {name}
-                        {i < 5 ? ' · bundled' : ' · device'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <FontPicker label="Title typeface" none="Use preset" value={font} set={setFont} />
               )}
               {key === 'arrangement' && (
                 <label>

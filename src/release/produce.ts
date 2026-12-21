@@ -1,8 +1,9 @@
 import type { Project } from '../model'
 import { timing, meter } from '../conductor'
-import { type Source, type Doc, type Mark, nano, round, validID, clamp } from '../suite/model'
+import { type Source, type Doc, type Mark, filesOf, nano, round, validID, clamp } from '../suite/model'
 import { Resources, canvas, encode, safeFilename } from '../suite/media'
 import { Painter } from '../suite/render'
+import { embedFonts } from '../suite/fonts'
 import { saveCollection, Files } from '../suite/storage'
 import { previewBlob, sendPreview } from '../suite/covers'
 import { movieFrame } from '../video/composite'
@@ -182,9 +183,10 @@ export class Producer {
       }
     }
     signal.throwIfAborted()
+    for (const row of rows) row.doc = embedFonts(row.doc, this.media.files)
     const files = new Map<string, Blob>()
     for (const { doc } of rows)
-      for (const src of doc.sources)
+      for (const src of filesOf(doc))
         if (!src.builtin && !files.has(src.id)) files.set(src.id, await this.media.files.blob(src))
     status('Saving projects…')
     await saveCollection(rows, folder, files, signal, (n) =>

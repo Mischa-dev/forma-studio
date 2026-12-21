@@ -16,7 +16,6 @@ import {
   type Lane,
   type Lyrics,
   lyricModes,
-  fonts,
   nano,
   timecode,
   clamp,
@@ -24,6 +23,7 @@ import {
   round,
 } from '../suite/model'
 import { words, wordTimes } from '../suite/karaoke'
+import { FontPicker } from '../suite/FontPicker'
 import { Help, Color, Select, Slider, Tabs, IconButton, Num } from '../suite/widgets'
 import { usePlayer } from './Player'
 import { captions } from './timedText'
@@ -51,7 +51,6 @@ type Tools = {
   go: (i: Item) => void
   warn: (message: string) => void
 }
-const clean = (font: string) => font.replace(' Variable', '')
 const patterns = ['As timed', 'Phrasing', 'Even', 'Beats', 'Pauses'] as const
 type Pattern = (typeof patterns)[number]
 export function InputPanel({
@@ -326,13 +325,7 @@ export function StylePanel({ desk, list, target, current, go, warn }: Tools) {
         />
       )}
       <Color label="Letters" value={current.color} set={(color) => edit({ color }, 'color')} />
-      <Select
-        label="Font"
-        values={fonts}
-        format={clean}
-        value={current.font || 'Inter Variable'}
-        set={(font) => edit({ font })}
-      />
+      <FontPicker label="Font" value={current.font || 'Inter Variable'} set={(font) => edit({ font })} />
       <Slider
         label="Weight"
         min={100}

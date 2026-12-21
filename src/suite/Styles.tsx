@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, Palette } from 'lucide-react'
-import { fonts, names, errorText, getTime, type Identity } from './model'
+import { names, errorText, getTime, type Identity } from './model'
 import { roles, roleNames, swatches, chooseStyle, kits, restyle, type ApplyStyle } from './identity'
 import { projects, type Available } from './links'
-import { load } from './storage'
+import { Files, load } from './storage'
+import { adoptFonts, fontLabel } from './fonts'
+import { FontPicker } from './FontPicker'
 import type { WorkProps, Workbench } from './workbench'
 import { draw } from './media'
 import { inkRatio, sampledColors } from './palette'
-import { Color, Help, Select, Slider, Tabs } from './widgets'
+import { Color, Help, Slider, Tabs } from './widgets'
 import './styles.css'
 
-const face = (name: string) => name.replace(' Variable', '')
 // Sample a bounded copy of the composition. In Video, decode the frame
 // at the playhead, not a stale monitor canvas rendered during a seek.
 async function capture(w: Workbench) {
@@ -59,6 +60,7 @@ export function StyleControls({
       if (id) {
         const { doc } = await load(id)
         if (!doc) throw Error('Project unavailable.')
+        await adoptFonts(doc, new Files(id))
         set(chooseStyle(doc))
       } else if (sample) edit(await capture(sample))
     } catch (e) {
@@ -153,13 +155,7 @@ export function StyleControls({
               <Color key={k} label={roleNames[k]} value={value[k]} set={(c) => edit({ [k]: c })} />
             ))}
           </div>
-          <Select
-            label="Display type"
-            values={fonts}
-            format={face}
-            value={value.display}
-            set={(display) => edit({ display })}
-          />
+          <FontPicker label="Display type" value={value.display} set={(display) => edit({ display })} />
           <Slider
             label="Weight"
             value={value.weight}
@@ -169,13 +165,7 @@ export function StyleControls({
             reset={600}
             set={(weight) => edit({ weight })}
           />
-          <Select
-            label="Detail type"
-            values={fonts}
-            format={face}
-            value={value.detail}
-            set={(detail) => edit({ detail })}
-          />
+          <FontPicker label="Detail type" value={value.detail} set={(detail) => edit({ detail })} />
         </div>
       </details>
     </section>
@@ -202,7 +192,7 @@ export default function StylePanel({ w }: WorkProps) {
     <>
       <div className="style-sample" style={{ color: style.ink, background: style.paper }}>
         <span style={{ fontFamily: style.detail, color: style.accent }}>
-          {face(style.detail).toUpperCase()} / 01
+          {fontLabel(style.detail).toUpperCase()} / 01
         </span>
         <strong style={{ fontFamily: style.display, fontWeight: style.weight }}>{w.d.name}</strong>
         <div>

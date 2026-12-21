@@ -48,6 +48,14 @@ export const fonts = [
   'serif',
   'monospace',
 ] as const
+/** A family from the list above, or one that someone added. Safe inside a quoted CSS name. */
+export const fontName = z
+  .string()
+  .max(100)
+  .regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._&+'’()-]*$/u)
+export const isBuiltinFont = (name: string) => (fonts as readonly string[]).includes(name)
+export const fontMimes = new Set(['font/ttf', 'font/otf', 'font/woff', 'font/woff2'])
+export const fontLimit = 32 * 1024 * 1024
 export const motions = [
   'spectrum',
   'wave',
@@ -239,6 +247,21 @@ const sourceSchema = z.object({
   hasAudio: z.boolean().optional(),
   peaks: z.array(unit).max(4096).optional(),
 })
+// One font file, carried by each project that uses it so that the design opens
+// the same for people who never installed the font.
+const faceSchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{32}$/),
+  name,
+  mime: z.string().refine((m) => fontMimes.has(m)),
+  bytes: z.int().min(1).max(fontLimit),
+  family: fontName.refine((n) => !isBuiltinFont(n)),
+  // The weights it can draw. Both are the same unless the font is variable.
+  from: z.int().min(1).max(1000),
+  to: z.int().min(1).max(1000),
+  italic: z.boolean(),
+  postscript: z.string().max(128).optional(),
+})
+export type Face = z.infer<typeof faceSchema>
 const soundSchema = z
   .object({
     bypass: z.boolean(),
@@ -471,7 +494,7 @@ export const itemSchema = z.object({
     .enum(['box', 'ellipse', 'star', 'triangle', 'line', 'arrow', 'diamond', 'polygon', 'gradient'])
     .optional(),
   text: z.string().max(32000).optional(),
-  font: z.enum(fonts).optional(),
+  font: fontName.optional(),
   size: num(1, 8192).optional(),
   weight: num(100, 1000).optional(),
   italic: z.boolean().optional(),
@@ -556,8 +579,8 @@ export const styleSchema = z.object({
   ink: hex,
   accent: hex,
   secondary: hex,
-  display: z.enum(fonts),
-  detail: z.enum(fonts),
+  display: fontName,
+  detail: fontName,
   weight: z.int().min(100).max(1000),
 })
 export type Identity = z.infer<typeof styleSchema>
@@ -599,6 +622,7 @@ export const docSchema = z
     ceiling: num(-18, 0).optional(),
     items: z.array(itemSchema).max(3000).refine(unique),
     sources: z.array(sourceSchema).max(500).refine(unique),
+    fonts: z.array(faceSchema).max(200).refine(unique).optional(),
     lanes: z.array(trackSchema).max(64).refine(unique),
     markers: z.array(marker).max(2000).refine(unique),
   })
@@ -618,6 +642,16 @@ export const docSchema = z
 export type Doc = z.infer<typeof docSchema>
 export type Source = z.infer<typeof sourceSchema>
 export type Item = z.infer<typeof itemSchema>
+/** What storage needs to know about a file that belongs to a project. */
+export type Stored = Pick<Source, 'id' | 'name' | 'mime' | 'bytes' | 'builtin'>
+export const filesOf = (d: Pick<Doc, 'sources' | 'fonts'>): Stored[] => [...d.sources, ...(d.fonts ?? [])]
+/** Families in use that did not ship with Forma. */
+export function addedFonts(d: Pick<Doc, 'items' | 'style'>) {
+  const used = new Set<string>()
+  for (const i of d.items) if (i.font && !isBuiltinFont(i.font)) used.add(i.font)
+  for (const f of [d.style?.display, d.style?.detail]) if (f && !isBuiltinFont(f)) used.add(f)
+  return used
+}
 export type Lane = z.infer<typeof trackSchema>
 export type Mark = z.infer<typeof marker>
 export type Grade = z.infer<typeof gradeSchema>

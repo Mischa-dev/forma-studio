@@ -33,7 +33,8 @@ import {
   Plus,
   Minus,
 } from 'lucide-react'
-import { type Doc, type Grade, type Item, docSchema, clamp, fonts, blends, itemDimensions } from './model'
+import { FontPicker } from './FontPicker'
+import { type Doc, type Grade, type Item, docSchema, clamp, blends, itemDimensions } from './model'
 import { repeatItems, sized, sharedBox, withFrameContents, transformSet, replaceItems } from './geometry'
 import { LookActions, Balance, LUTControls } from './ColorTools'
 import { looks } from './grade'
@@ -458,13 +459,7 @@ export function TypeTools({ i, set }: InspectorProps) {
           props({ text: e.target.value, name: (e.target.value.trim().split('\n')[0] || 'Text').slice(0, 90) })
         }
       />
-      <Select
-        label="Font"
-        value={i.font || 'Inter Variable'}
-        values={fonts}
-        format={(v) => v.replace(' Variable', '')}
-        set={(font) => props({ font })}
-      />
+      <FontPicker label="Font" value={i.font || 'Inter Variable'} set={(font) => props({ font })} />
       <div className="s-grid2">
         <Num
           label="Font size"

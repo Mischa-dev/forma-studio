@@ -4,7 +4,7 @@ import { searchSounds, libraryKinds } from '../assistant'
 import { fxCatalog, type FxType } from '../fx'
 import { percussion, drumPrograms, mappedKit } from '../percussion'
 import type { Sound } from '../soundSources'
-import { fonts, type Doc } from '../suite/model'
+import { addedFonts, fonts, type Doc } from '../suite/model'
 import type { Project } from '../model'
 const builtins = [...libraryKinds, 'sample', 'audioLoop', 'kit', 'synth', 'visual', 'font'] as const
 export const kinds = [...builtins, 'all', 'project'] as const
@@ -52,11 +52,11 @@ function catalog(kind: Exclude<Kind, 'all'>, query: string, bank: Sound[], proje
   return kind === 'project'
     ? projectCatalog(project).filter((x) => matches([x.name, x.category, x.id].join(' ')))
     : kind === 'font'
-      ? fonts
+      ? [...fonts, ...(project && 'items' in project ? addedFonts(project) : [])]
           .map((name, i) => ({
             id: name,
             name,
-            pack: i < 5 ? 'Bundled' : 'Device fallback',
+            pack: i < 5 ? 'Bundled' : i < fonts.length ? 'Device fallback' : 'Added to this project',
             category: 'Typeface',
           }))
           .filter((x) => matches([x.name, x.category, x.pack].join(' ')))

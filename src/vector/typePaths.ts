@@ -9,6 +9,7 @@ import { canvas, draw, fontFor } from '../suite/media'
 import { wrap } from '../suite/render'
 import { mapCurves, point } from './curves'
 import { parseD } from './svgPaths'
+import { faceFor, fontLabel, fontsReady } from '../suite/fonts'
 import { boxPath, fitCurves } from './shapes'
 import { pathGlyphs } from './paint'
 import type { Workbench } from '../suite/workbench'
@@ -22,32 +23,37 @@ const faces: Record<string, string> = {
 }
 const memory = new Map<string, Promise<Face>>()
 async function loadFace(i: Item) {
+  await fontsReady()
   const name = i.font || 'Inter Variable',
-    url = faces[name]
-  if (!url) throw Error('Choose Inter, Space Grotesk, Bodoni Moda, Anton or IBM Plex Mono to outline type.')
-  if (!memory.has(url))
+    url = faces[name],
+    added = url ? undefined : faceFor(i),
+    key = url || added?.id
+  if (!key)
+    throw Error('Forma needs the font file to outline ' + fontLabel(name) + '. Add it from the font list.')
+  if (!memory.has(key))
     memory.set(
-      url,
-      fetch(url)
-        .then(async (r) => {
-          if (!r.ok) throw Error('The font could not be loaded.')
-          return create(new Uint8Array(await r.arrayBuffer()))
-        })
-        .catch((e) => {
-          memory.delete(url)
-          throw e
+      key,
+      (added ? added.blob.arrayBuffer() : fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())))
+        .then((data) => create(new Uint8Array(data)))
+        .catch(() => {
+          memory.delete(key)
+          throw Error('The font could not be loaded.')
         }),
     )
-  const font = await memory.get(url)!
+  const font = await memory.get(key)!
   const axis = font.variationAxes?.wght
-  return axis ? font.getVariation({ wght: clamp(i.weight || 400, axis.min, axis.max) }) : font
+  return {
+    font: axis ? font.getVariation({ wght: clamp(i.weight || 400, axis.min, axis.max) }) : font,
+    // A real italic already leans.
+    slant: i.italic && !added?.italic ? 0.21 : 0,
+  }
 }
 export async function outlines(i: Item): Promise<Contour[]> {
   if (i.type !== 'text' || !i.text?.trim()) throw Error('Select a text layer with some letters.')
   if (i.text.length > 4096) throw Error('Split this text into shorter layers before outlining.')
   const size = i.size || 48,
     tracking = i.tracking || 0
-  const font = await loadFace(i)
+  const { font, slant } = await loadFace(i)
   const ctx = draw(canvas()),
     unit = size / font.unitsPerEm
   ctx.font = fontFor(i)
@@ -93,7 +99,7 @@ export async function outlines(i: Item): Promise<Contour[]> {
       add(
         mapCurves(cache.get(glyph.id)!, (p) =>
           xform(
-            x + (p.x + xOffset) * scaleX + (i.italic ? (p.y + yOffset) * unit * 0.21 : 0),
+            x + (p.x + xOffset) * scaleX + (p.y + yOffset) * unit * slant,
             -(p.y + yOffset) * unit,
           ),
         ),

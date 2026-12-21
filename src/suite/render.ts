@@ -321,7 +321,9 @@ export class Painter {
   private pixels = 0
   private brush?: Brushwork
   private shown = new WeakMap<HTMLCanvasElement, Shown>()
-  constructor(readonly resources: Resources) {}
+  constructor(readonly resources: Resources) {
+    resources.fontsChanged = () => this.clear()
+  }
   clear() {
     this.cache.clear()
     this.pixels = 0

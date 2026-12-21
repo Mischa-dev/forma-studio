@@ -2,6 +2,7 @@ import { type Item, type Source, type Identity, item, blank, nano, round } from 
 import { shade } from '../suite/identity'
 import { resizeDoc } from '../suite/geometry'
 import { fontFor, canvas, draw } from '../suite/media'
+import { fontsReady } from '../suite/fonts'
 export const designs = ['Orbit', 'Horizon', 'Sleeve', 'Echo'] as const
 export type Design = (typeof designs)[number]
 export type Brief = {
@@ -15,6 +16,7 @@ export type Brief = {
 }
 export async function prepareFonts(style: Identity) {
   if (typeof document === 'undefined') return
+  await fontsReady()
   await Promise.all([
     document.fonts.load(style.weight + ' 80px "' + style.display + '"'),
     document.fonts.load('500 20px "' + style.detail + '"'),

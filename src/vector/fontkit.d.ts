@@ -10,5 +10,18 @@ declare module 'fontkit' {
       advanceWidth: number
     }
   }
-  export function create(bytes: Uint8Array): Face
+  export interface Font extends Face {
+    familyName?: string
+    subfamilyName?: string
+    postscriptName?: string
+    italicAngle?: number
+    name: { records: Record<string, Record<string, string> | undefined> }
+    'OS/2'?: {
+      usWeightClass: number
+      usWidthClass: number
+      fsType?: { noEmbedding: boolean }
+      fsSelection?: { italic: boolean; oblique: boolean }
+    }
+  }
+  export function create(bytes: Uint8Array): Font
 }
