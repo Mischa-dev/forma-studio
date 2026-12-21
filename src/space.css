@@ -1,0 +1,39 @@
+.space-notice {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 5px 12px;
+  background: #382b22;
+  color: #ffdfb8;
+  font-size: 12px;
+}
+.s-devices .space-notice {
+  border-radius: 9px;
+}
+.space-notice span {
+  flex: 1 1 260px;
+}
+.space-notice button,
+.space-status button {
+  min-height: 34px;
+  padding-inline: 12px;
+  border-radius: 7px;
+  background: #ffffff12;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.space-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+  color: #b9bcc2;
+  font-size: 13px;
+}
+.space-status svg {
+  flex: none;
+}
