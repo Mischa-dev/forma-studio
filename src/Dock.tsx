@@ -5,6 +5,7 @@ import { preview as wavePreview } from './orbit/tables'
 import { useState, lazy, Suspense } from 'react'
 import {
   Music2,
+  UserRound,
   Drum,
   Grid2x2,
   Orbit,
@@ -44,6 +45,7 @@ const Score = lazy(() => import('./notation/Score'))
 const DrumMachine = lazy(() => import('./DrumMachine'))
 const Console = lazy(() => import('./Console'))
 const Equalizer = lazy(() => import('./EqualizerPanel'))
+const PlayerPanel = lazy(() => import('./players/Panel'))
 const Flex = lazy(() => import('./Flex'))
 const MidiTools = lazy(() => import('./MidiTools'))
 const Takes = lazy(() => import('./Takes'))
@@ -554,6 +556,7 @@ export default function Dock({ s }: S) {
         ['Effects', Activity],
       ]
     : [
+        ...(s.clip?.player ? [['Player', UserRound] as [Panel, typeof Piano]] : []),
         ...(s.track.instrument === 'drums' ? [['Pads', Grid2x2] as [Panel, typeof Piano]] : []),
         ...(s.track.sampler ? [['Sampler', Piano] as [Panel, typeof Piano]] : []),
         ['Instrument', SlidersHorizontal],
@@ -635,7 +638,9 @@ export default function Dock({ s }: S) {
       </div>
       <Suspense fallback={<div className="empty">Opening editor…</div>}>
         {!s.folded &&
-          (panel === 'Score' ? (
+          (panel === 'Player' ? (
+            <PlayerPanel key={s.track.id + s.clip?.id} s={s} />
+          ) : panel === 'Score' ? (
             <Score s={s} />
           ) : panel === 'Pads' ? (
             <DrumMachine key={s.track.id} s={s} />

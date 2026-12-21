@@ -83,6 +83,8 @@ import {
   type Clip,
   type Selection,
 } from './model'
+import { nearestPlayer } from './players/band'
+import { refreshPlayers } from './players/refresh'
 import { demo, blank, makeTrack, makePattern } from './music'
 import { applyDelta, projectDelta } from './delta'
 import { checkpoint, saveVersion } from './library'
@@ -136,6 +138,7 @@ export type Panel =
   | 'MIDI FX'
   | 'Sampler'
   | 'Pads'
+  | 'Player'
   | 'Takes'
 export type LibraryPage = 'All' | 'Loops' | 'Samples' | 'Instruments'
 export type Dialog =
@@ -159,6 +162,7 @@ export type Dialog =
   | 'share'
   | 'help'
   | 'add'
+  | 'players'
   | 'export'
   | 'record'
   | 'midi'
@@ -505,7 +509,7 @@ export function useStudio() {
     setSel({ trackId: t.id, clipId: c?.id })
     if (c?.audio || (!c && t.instrument === 'audio'))
       setPanel((p) =>
-        ['Instrument', 'Piano Roll', 'Score', 'MIDI FX', 'Sampler', 'Pads'].includes(p) ? 'Audio' : p,
+        ['Instrument', 'Piano Roll', 'Score', 'MIDI FX', 'Sampler', 'Pads', 'Player'].includes(p) ? 'Audio' : p,
       )
     else
       setPanel((p) =>
@@ -513,6 +517,7 @@ export function useStudio() {
         p === 'Pitch' ||
         p === 'Takes' ||
         p === 'Flex' ||
+        (p === 'Player' && !c?.player) ||
         (p === 'Sampler' && !t.sampler) ||
         (p === 'Pads' && t.instrument !== 'drums')
           ? t.sampler
@@ -536,7 +541,7 @@ export function useStudio() {
   function openPanel(p: Panel) {
     if ((p === 'Mixer' || p === 'EQ' || p === 'Pads' || p === 'Score') && !height)
       setHeight(Math.max(301, Math.min(410, window.innerHeight * 0.42)))
-    else if (['Pitch', 'Effects', 'Sampler', 'Takes', 'MIDI FX', 'Flex'].includes(p) && !height)
+    else if (['Player', 'Pitch', 'Effects', 'Sampler', 'Takes', 'MIDI FX', 'Flex'].includes(p) && !height)
       setHeight(Math.max(315, Math.min(355, window.innerHeight * 0.34)))
     setPanel(p)
     setFolded(false)
@@ -572,6 +577,7 @@ export function useStudio() {
   function edit(p: Project, group?: string) {
     if (current.current === p) return true
     const previous = current.current
+    p = refreshPlayers(p, previous)
     const reason = editSizeError(previous.tracks, p.tracks)
     if (reason) {
       tell(reason)
@@ -779,10 +785,10 @@ export function useStudio() {
       )
     const c = pattern
       ? makePattern(t, project, start, bars)
-      : { id: uid(), name: t.name, start, duration, notes: [] }
+      : { id: uid(), name: t.name, start, duration, notes: [], player: nearestPlayer(t, start) }
     if (!modTrack(t, { clips: [...t.clips, c] })) return
     choose(t, c)
-    openPanel('Piano Roll')
+    openPanel(c.player ? 'Player' : 'Piano Roll')
   }
   const selected = useMemo(() => resolve(project, sel), [project, sel])
   const selectedKeys = useMemo(() => new Set(selected.map(regionKey)), [selected])
