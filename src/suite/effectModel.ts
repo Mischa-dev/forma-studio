@@ -15,6 +15,11 @@ export function effect<K extends EffectName>(e: Effects | undefined, key: K) {
   const value = e?.hidden ? undefined : e?.[key]
   return value && !value.off ? value : undefined
 }
+export function shadowPaint(i: Item) {
+  const color = i.shadowColor || '#000000',
+    a = Math.round(clamp(i.shadowOpacity ?? 1, 0, 1) * 255)
+  return a === 255 ? color : color + a.toString(16).padStart(2, '0')
+}
 export const fillOf = (i: Item) => (i.effects?.hidden ? 1 : (i.effects?.fill ?? 1))
 export const hasEffects = (i: Item) =>
   !!i.effects && i.type !== 'adjust' && (fillOf(i) < 1 || effectNames.some((key) => effect(i.effects, key)))

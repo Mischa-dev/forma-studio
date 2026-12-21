@@ -76,9 +76,18 @@ export class Workbench {
   abort?: AbortController
   tools?: Toolset
   clipboard: Item[] = []
-  constructor(readonly s: Session) {
-    this.media = new Resources(s.files)
-    this.paint = new Painter(this.media)
+  /** Effects copied from one layer to put on others. */
+  effects?: Item['effects']
+  /** Edit what is inside a smart object. Set by the workspace that shows it. */
+  open?: (i: Item) => void
+  constructor(
+    readonly s: Session,
+    /** The project around it, while editing the contents of a smart object. */
+    readonly outer?: Workbench,
+  ) {
+    this.media = outer?.media ?? new Resources(s.files)
+    this.paint = outer?.paint ?? new Painter(this.media)
+    if (outer) return
     if (typeof requestIdleCallback === 'function') requestIdleCallback(() => warmGrade())
     else setTimeout(warmGrade, 500)
   }

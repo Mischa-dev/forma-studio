@@ -228,7 +228,7 @@ function dragSelection(p: StagePoint, o: StageProps, guide: MutableGuides): Gest
     return {
       move: (q) => {
         const proportional =
-          (i.type === 'image' || i.type === 'video' || i.type === 'text' || i.type === 'caption') &&
+          (i.type === 'image' || i.type === 'smart' || i.type === 'video' || i.type === 'text' || i.type === 'caption') &&
           h.length === 2
         const next = transformItem(
           i,

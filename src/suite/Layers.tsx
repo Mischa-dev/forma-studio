@@ -10,6 +10,7 @@ import {
   LockOpen,
   Paintbrush,
   Image,
+  Package,
   Type,
   Shapes,
   Layers as LayersIcon,
@@ -33,6 +34,7 @@ import {
   Ungroup,
 } from 'lucide-react'
 import { type Item } from './model'
+import { hasEffects } from './effectModel'
 import { type WorkProps, editCommands } from './workbench'
 import { InlineName, IconButton, Popup, Help, cx, type Command } from './widgets'
 import { Compositing } from './Inspector'
@@ -42,6 +44,7 @@ export function ItemIcon({ item: i, size = 15 }: { item: Item; size?: number }) 
     (
       {
         image: Image,
+        smart: Package,
         text: Type,
         draw: Paintbrush,
         shape: Shapes,
@@ -297,6 +300,11 @@ export function Layers({
                       >
                         {q.name}
                       </button>
+                    )}
+                    {hasEffects(q) && (
+                      <span className="s-fx" title="Has effects">
+                        fx
+                      </span>
                     )}
                     {(q.maskSource ||
                       q.strokes?.some((b) => b.mode === 'hide' || b.mode === 'show') ||

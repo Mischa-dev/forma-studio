@@ -2,7 +2,7 @@ import { type Doc, type Item } from './model'
 import { type Box } from './geometry'
 import { type Ctx, type Image, type Painter, place, putEffects, raw } from './render'
 import { applyEffects } from './effects'
-import { effectSpread, hasEffects } from './effectModel'
+import { effectSpread, hasEffects, shadowPaint } from './effectModel'
 import { applyStrokes } from './strokes'
 import { canvas, draw } from './media'
 import { applyGrade, hasGrade } from './grade'
@@ -174,7 +174,7 @@ function single(painter: Painter, ctx: Ctx, d: Sheet, i: Item, options: Options)
     }
     const z = outer * i.scale
     if (i.shadow && !dressed) {
-      ctx.shadowColor = i.shadowColor || '#000000'
+      ctx.shadowColor = shadowPaint(i)
       ctx.shadowBlur = i.shadow * z
       ctx.shadowOffsetX = (i.shadowX || 0) * z
       ctx.shadowOffsetY = (i.shadowY || 0) * z

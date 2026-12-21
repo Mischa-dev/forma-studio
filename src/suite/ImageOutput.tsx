@@ -237,18 +237,24 @@ export function ImageOutput({
             <>
               <label className="s-strip">
                 <input type="checkbox" checked={editable} onChange={(e) => keep(e.target.checked)} />
-                Keep compatible type and masks editable
+                Keep type, masks, effects and smart objects editable
               </label>
               {editable && summary && (
                 <div className="s-meta">
                   {summary.type} text {summary.type === 1 ? 'layer' : 'layers'} · {summary.masks}{' '}
                   {summary.masks === 1 ? 'mask' : 'masks'}
+                  {summary.effects
+                    ? ' · ' + summary.effects + (summary.effects === 1 ? ' layer' : ' layers') + ' with effects'
+                    : ''}
+                  {summary.smart
+                    ? ' · ' + summary.smart + (summary.smart === 1 ? ' smart object' : ' smart objects')
+                    : ''}
                 </div>
               )}
               <Help>
                 {summary && summary.through >= 0 ? 'Visible adjustments merge with the artwork below. ' : ''}
                 {editable
-                  ? 'Complex type, masked shadows and shapes use rendered pixels. The same fonts are needed for text editing.'
+                  ? 'Shapes, complex type and smart objects with color or warp changes use rendered pixels. Photoshop draws effects its own way, so they can look slightly different there. The same fonts are needed for text editing.'
                   : 'Each layer exports as pixels, including its type and mask.'}{' '}
                 Save a Forma project to keep all controls.
               </Help>

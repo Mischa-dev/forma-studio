@@ -547,6 +547,7 @@ const layerSchema = z.object({
   radius: num(0, 10000).optional(),
   shadow: num(0, 1000).optional(),
   shadowColor: hex.optional(),
+  shadowOpacity: unit.optional(),
   shadowX: coordinate.optional(),
   shadowY: coordinate.optional(),
   shape: z

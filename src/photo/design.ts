@@ -69,6 +69,7 @@ const style: (keyof Item)[] = [
   'radius',
   'shadow',
   'shadowColor',
+  'shadowOpacity',
   'shadowX',
   'shadowY',
   'effects',

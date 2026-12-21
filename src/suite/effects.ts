@@ -1,13 +1,13 @@
 import { type Item, clamp } from './model'
 import { canvas, draw, rgb } from './media'
 import { radians, rotate } from './geometry'
-import { effect, effectSpread, fillOf, outlineReach } from './effectModel'
+import { effect, effectSpread, fillOf, outlineReach, shadowPaint } from './effectModel'
 
 // Distance to the nearest edge, using the exact transform of Felzenszwalb and
 // Huttenlocher.
 const far = 1e20
-type Lines = { f: Float64Array; v: Int32Array; z: Float64Array; a: Uint8Array }
-function pass(grid: Float32Array, near: Uint8Array, start: number, step: number, n: number, t: Lines) {
+type Lines = { f: Float64Array; v: Int32Array; z: Float64Array; a: Float32Array }
+function pass(grid: Float32Array, near: Float32Array, start: number, step: number, n: number, t: Lines) {
   const { f, v, z, a } = t
   let k = -1
   for (let q = 0; q < n; q++) {
@@ -37,23 +37,35 @@ function pass(grid: Float32Array, near: Uint8Array, start: number, step: number,
 }
 /** Distance from every pixel to the edge of the shape, or from inside it to the space around. */
 export function distances(alpha: Uint8Array | Uint8ClampedArray, w: number, h: number, inside: boolean) {
-  const grid = new Float32Array(w * h),
-    near = new Uint8Array(w * h)
-  for (let k = 0; k < grid.length; k++) {
-    near[k] = inside ? 255 - alpha[k] : alpha[k]
-    if (!near[k]) grid[k] = far
-  }
+  const grid = new Float32Array(w * h).fill(far),
+    near = new Float32Array(w * h)
+  const at = (k: number) => (inside ? 255 - alpha[k] : alpha[k])
+  for (let y = 0, k = 0; y < h; y++)
+    for (let x = 0; x < w; x++, k++) {
+      const a = at(k)
+      if (!a) continue
+      // The edge runs where the shape is half solid. How fast it fades there
+      // says how far that is, so soft brushes get as steady an edge as type.
+      let slope = 0
+      if (x) slope = Math.abs(a - at(k - 1))
+      if (x < w - 1) slope = Math.max(slope, Math.abs(a - at(k + 1)))
+      if (y) slope = Math.max(slope, Math.abs(a - at(k - w)))
+      if (y < h - 1) slope = Math.max(slope, Math.abs(a - at(k + w)))
+      const past = (127.5 - a) / Math.max(slope, 0.01)
+      if (past > 0.5) continue
+      grid[k] = 0
+      near[k] = Math.max(-0.5, past)
+    }
   const n = Math.max(w, h)
   const lines = {
     f: new Float64Array(n),
     v: new Int32Array(n),
     z: new Float64Array(n + 1),
-    a: new Uint8Array(n),
+    a: new Float32Array(n),
   }
   for (let x = 0; x < w; x++) pass(grid, near, x, w, h, lines)
   for (let y = 0; y < h; y++) pass(grid, near, y * w, 1, w, lines)
-  // How full the nearest edge pixel is says where the edge crosses it.
-  for (let k = 0; k < grid.length; k++) grid[k] = Math.max(0, Math.sqrt(grid[k]) + 0.5 - near[k] / 255)
+  for (let k = 0; k < grid.length; k++) grid[k] = Math.max(0, Math.sqrt(grid[k]) + near[k])
   return grid
 }
 /** Three box blurs, close to a Gaussian one. */
@@ -85,7 +97,31 @@ function soften(a: Float32Array, w: number, h: number, radius: number) {
 export type EdgeCache = { w: number; h: number; outer?: Float32Array; inner?: Float32Array }
 /** The complete layer that `content` is part of, in the same pixels. */
 export type Frame = { x: number; y: number; width: number; height: number }
-export type Dressed = { canvas: HTMLCanvasElement; pad: number }
+/** `x` and `y` are where the pixels start in the layer, when empty space around them was left out. */
+export type Dressed = { canvas: HTMLCanvasElement; pad: number; x?: number; y?: number }
+
+/** The part of a paint layer that has paint on it. Most of one is usually empty. */
+export function paintedArea(c: HTMLCanvasElement) {
+  const { width: w, height: h } = c,
+    data = new Uint32Array(draw(c).getImageData(0, 0, w, h).data.buffer)
+  const row = (y: number) => {
+    for (let k = y * w, end = k + w; k < end; k++) if (data[k]) return true
+  }
+  let top = 0,
+    bottom = h - 1
+  while (top < h && !row(top)) top++
+  if (top === h) return
+  while (!row(bottom)) bottom--
+  let left = w,
+    right = 0
+  for (let y = top; y <= bottom; y++) {
+    const at = y * w
+    for (let x = 0; x < left; x++) if (data[at + x]) left = x
+    for (let x = w - 1; x > right; x--) if (data[at + x]) right = x
+  }
+  right = Math.max(right, left)
+  return { x: left, y: top, w: right - left + 1, h: bottom - top + 1 }
+}
 
 /** A layer's pixels with its effects and drop shadow, on a canvas with `pad` more pixels on each side. */
 export function applyEffects(
@@ -121,7 +157,7 @@ export function applyEffects(
   }
 
   // Finding edges is the slow part, so very large pictures use a smaller copy.
-  const limit = options.preview ? 2.5e6 : 24e6
+  const limit = options.preview ? 2e6 : 24e6
   const q = Math.min(1, Math.sqrt(limit / (w * h))),
     qw = Math.max(1, Math.round(w * q)),
     qh = Math.max(1, Math.round(h * q))
@@ -200,7 +236,7 @@ export function applyEffects(
       ctx.drawImage(shape, 0, 0)
     }
     const p = local((i.shadowX || 0) * z, (i.shadowY || 0) * z)
-    under.drawImage(haze(cast, i.shadowColor || '#000000', i.shadow * z, p.x, p.y), 0, 0)
+    under.drawImage(haze(cast, shadowPaint(i), i.shadow * z, p.x, p.y), 0, 0)
   }
   if (glow) {
     const size = glow.size * z,

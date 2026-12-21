@@ -6,6 +6,10 @@ import { usePixels } from './Selection'
 import { useDetail } from './useDetail'
 import {
   Camera,
+  Package,
+  PackageOpen,
+  Replace,
+  Sparkles,
   MousePointer,
   ScanLine,
   Spline,
@@ -43,6 +47,7 @@ import {
   SplitSquareHorizontal,
 } from 'lucide-react'
 import {
+  allItems,
   type Item,
   type Stroke,
   type Point,
@@ -56,9 +61,11 @@ import {
 import { type WorkProps, useTools, editKey, editCommands } from '../suite/workbench'
 import { useFontVersion } from '../suite/fonts'
 import { useDoc } from '../suite/session'
-import { photoAccept, canvas, draw, sample } from '../suite/media'
+import { photoAccept, pictureAccept, canvas, draw, sample } from '../suite/media'
 import { type Ctx } from '../suite/render'
-import { type Box, type View, area, bounds, enclose, dist, toLocal, toWorld } from '../suite/geometry'
+import { LayerEffects } from './Effects'
+import { canWrap, releaseItems, replaceContents, sharing, wrapItems } from './smart'
+import { type Box, type View, area, bounds, drawnBounds, enclose, dist, toLocal, toWorld } from '../suite/geometry'
 import { type Gesture, type StagePoint, Stage, useViewport, ZoomControls } from '../suite/Stage'
 import {
   type Command,
@@ -215,7 +222,7 @@ export default function Photo({ w }: WorkProps) {
       clearTimeout(timer)
       alive = false
     }
-  }, [d.sources, fonts, d.items.map((a) => a.font + '-' + a.weight + '-' + a.italic).join('/')])
+  }, [d.sources, fonts, allItems(d.items).map((a) => a.font + '-' + a.weight + '-' + a.italic).join('/')])
   useEffect(() => {
     stamp(undefined)
     panelBody.current?.scrollTo(0, 0)
@@ -534,6 +541,49 @@ export default function Photo({ w }: WorkProps) {
     if (layer) openDeveloper({ layer })
     else w.pick(rawExtensions)
   }
+  function wrap() {
+    try {
+      const { doc, layer } = wrapItems(
+        w.d,
+        w.movable.map((q) => q.id),
+      )
+      s.edit(doc, 'Make smart object')
+      s.select(layer.id)
+      show('Properties')
+    } catch (e) {
+      s.tell(errorText(e))
+    }
+  }
+  function release() {
+    if (!i?.smart) return
+    try {
+      const { doc, items } = releaseItems(w.d, i)
+      s.edit(doc, 'Release smart object')
+      s.select(items.map((q) => q.id))
+      if (i.effects || i.warp || i.grade || i.maskSource || i.strokes?.length || i.shadow)
+        s.tell('Layers released. The object’s own effects, color, warp and mask were left behind.')
+    } catch (e) {
+      s.tell(errorText(e))
+    }
+  }
+  function swapContents() {
+    const layer = i
+    if (!layer?.smart) return
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = pictureAccept
+    input.onchange = () => {
+      const file = input.files?.[0]
+      if (file)
+        void s.task('Reading picture…', async () => {
+          const source = await w.media.add(file)
+          const now = w.d.items.find((q) => q.id === layer.id)
+          if (!now?.smart) throw Error('This smart object is no longer here.')
+          s.edit(replaceContents(w.d, now, source), 'Replace contents')
+        })
+    }
+    input.click()
+  }
   const add: Command[] = [
     { name: 'Place image…', icon: ImagePlus, run: w.import },
     { name: 'Open camera RAW…', icon: Camera, run: () => w.pick(rawExtensions) },
@@ -550,7 +600,7 @@ export default function Photo({ w }: WorkProps) {
     { name: 'Adjustment layer', icon: SlidersHorizontal, run: addAdjustment },
   ]
   const canCut = i?.type === 'image' && !i.locked
-  const canWarp = !!i && !i.locked && ['image', 'text', 'shape', 'path'].includes(i.type)
+  const canWarp = !!i && !i.locked && ['image', 'text', 'shape', 'path', 'smart'].includes(i.type)
   const extra: Command[] = [
     { name: 'Develop photo', icon: Camera, keys: 'Shift D', run: develop },
     {
@@ -561,6 +611,34 @@ export default function Photo({ w }: WorkProps) {
       run: () => w.show('cutout'),
     },
     { name: 'Warp & liquify', keys: 'W', icon: Spline, disabled: !canWarp, run: () => w.show('warp') },
+    {
+      name: 'Make smart object',
+      icon: Package,
+      disabled: !canWrap(w.selected),
+      hint: 'Resize, warp and recolor as often as you like without losing quality',
+      run: wrap,
+    },
+    ...(i?.smart
+      ? [
+          { name: 'Edit contents', icon: PackageOpen, run: () => w.open?.(i) },
+          { name: 'Release smart object', icon: Layers2, disabled: i.locked, run: release },
+        ]
+      : []),
+    {
+      name: 'Copy effects',
+      icon: Sparkles,
+      disabled: !i?.effects,
+      run: () => {
+        w.effects = i?.effects
+        s.tell('Effects copied. Select other layers and choose Paste effects.')
+      },
+    },
+    {
+      name: 'Paste effects',
+      icon: Sparkles,
+      disabled: !w.effects || !w.enabled,
+      run: () => w.patch({ effects: w.effects }, 'Paste effects'),
+    },
     {
       name: 'Clip to layer below',
       active: i?.clipBelow,
@@ -593,7 +671,7 @@ export default function Photo({ w }: WorkProps) {
       disabled: !d.items.length,
       run: () =>
         void s.task('Fitting…', async () =>
-          s.edit(cropDoc(d, enclose(d.items.filter((a) => a.type !== 'adjust').map(bounds))), 'Fit canvas'),
+          s.edit(cropDoc(d, enclose(d.items.filter((a) => a.type !== 'adjust').map(drawnBounds))), 'Fit canvas'),
         ),
     },
     {
@@ -925,7 +1003,8 @@ export default function Photo({ w }: WorkProps) {
               if (t?.type === 'text') {
                 s.select(t.id)
                 editText()
-              } else if (t && isVector(t)) {
+              } else if (t?.smart) w.open?.(t)
+              else if (t && isVector(t)) {
                 s.select(t.id)
                 select('anchors')
               }
@@ -1131,8 +1210,38 @@ export default function Photo({ w }: WorkProps) {
                               />
                             </div>
                           )}
+                          {i.smart && (
+                            <Group title="Smart object" always>
+                              <div className="s-grid2">
+                                <button className="s-chip" onClick={() => w.open?.(i)}>
+                                  <PackageOpen size={14} /> Edit contents
+                                </button>
+                                <button className="s-chip" onClick={swapContents}>
+                                  <Replace size={14} /> Replace…
+                                </button>
+                              </div>
+                              {sharing(d, i) > 1 && (
+                                <button
+                                  className="s-chip"
+                                  onClick={() =>
+                                    set({ smart: { ...i.smart!, id: nano() } }, 'Make independent copy')
+                                  }
+                                >
+                                  Make this copy independent
+                                </button>
+                              )}
+                              <Help>
+                                {i.smart.items.length} {i.smart.items.length === 1 ? 'layer' : 'layers'} inside,
+                                kept at full quality.
+                                {sharing(d, i) > 1
+                                  ? ' ' + sharing(d, i) + ' copies share them, so an edit changes every copy.'
+                                  : ' Duplicates share the same contents.'}
+                              </Help>
+                            </Group>
+                          )}
                           <Transform {...prop} doc={d} align={w} initial={!isText} />
                           <Appearance {...prop} composite={false} initial={false} />
+                          <LayerEffects key={i.id} {...prop} />
                         </>
                       )}
                       {source && (

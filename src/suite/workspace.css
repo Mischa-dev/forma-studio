@@ -1219,6 +1219,24 @@
 .s-warning button + button {
   margin-left: 0;
 }
+.s-inside {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  padding: 6px 13px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--accent) 13%, #1b1c20);
+}
+.s-inside span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-inside button {
+  margin-left: auto;
+}
 .s-toast {
   position: fixed;
   z-index: 380;
@@ -1733,4 +1751,9 @@
 }
 .sl-child .s-btn {
   flex: none;
+}
+
+.s-fx {
+  font: italic 11px Georgia, serif;
+  opacity: 0.75;
 }

@@ -8,8 +8,8 @@ import { distort } from './warp'
 import { radians } from './geometry'
 import { applyGrade, hasGrade } from './grade'
 import { graphicsCard } from './gpu'
-import { type Dressed, type EdgeCache, applyEffects } from './effects'
-import { hasEffects } from './effectModel'
+import { type Dressed, type EdgeCache, applyEffects, paintedArea } from './effects'
+import { hasEffects, shadowPaint } from './effectModel'
 import {
   type Raster,
   type Rect,
@@ -250,7 +250,7 @@ type CacheEntry = {
   canvas: HTMLCanvasElement
   w: number
   h: number
-  pad?: number
+  dressed?: Dressed
 }
 function unchanged(a: Item, b: Item) {
   if (a === b) return true
@@ -294,6 +294,7 @@ const placing = new Set<string>([
   'effects',
   'shadow',
   'shadowColor',
+  'shadowOpacity',
   'shadowX',
   'shadowY',
 ])
@@ -439,18 +440,31 @@ export class Painter {
       old = this.cache.get(id)
     let done: Dressed
     if (old && old.source === content && old.item.strokes === i.strokes && sameEffects(old.item, i))
-      done = { canvas: old.canvas, pad: old.pad! }
+      done = old.dressed!
     else {
       let edges = this.edges.get(content)
       if (!edges || edges.strokes !== i.strokes)
         this.edges.set(content, (edges = { strokes: i.strokes, found: new Map() }))
       // One margin at a time is enough while a size is dragged.
       if (edges.found.size > 2) edges.found.clear()
-      done = applyEffects(content, i, content.width / i.w, { preview: options.preview, edges: edges.found })
+      const part = i.type === 'draw' ? paintedArea(content) : undefined
+      if (i.type === 'draw' && !part) return
+      let shown = content
+      if (part) {
+        shown = canvas(part.w, part.h)
+        draw(shown).drawImage(content, -part.x, -part.y)
+      }
+      const { x, y } = part || { x: 0, y: 0 }
+      done = applyEffects(shown, i, content.width / i.w, {
+        preview: options.preview,
+        edges: edges.found,
+        frame: { x, y, width: content.width, height: content.height },
+      })
+      done = { ...done, x, y }
       const { width: w, height: h } = done.canvas
-      this.keep(id, { item: i, source: content, canvas: done.canvas, w, h, pad: done.pad })
+      this.keep(id, { item: i, source: content, canvas: done.canvas, w, h, dressed: done })
     }
-    putEffects(ctx, done, i.w / content.width, i.h / content.height)
+    putEffects(ctx, done, i.w / content.width, i.h / content.height, done.x, done.y)
   }
   layer(i: Item, z: number, source?: Image, options: RenderOptions = {}) {
     const { scale, w, h } = this.size(i, z, options.preview)
@@ -679,7 +693,7 @@ export class Painter {
       z = Math.hypot(m.a, m.b)
     const src = i.type === 'adjust' ? ctx.canvas : this.source(i, z, options)
     if (i.shadow && !dressed) {
-      ctx.shadowColor = i.shadowColor || '#000000'
+      ctx.shadowColor = shadowPaint(i)
       ctx.shadowBlur = i.shadow * z
       ctx.shadowOffsetX = (i.shadowX || 0) * z
       ctx.shadowOffsetY = (i.shadowY || 0) * z
@@ -813,6 +827,7 @@ function sameEffects(a: Item, b: Item) {
     a.effects === b.effects &&
     a.shadow === b.shadow &&
     a.shadowColor === b.shadowColor &&
+    a.shadowOpacity === b.shadowOpacity &&
     a.shadowX === b.shadowX &&
     a.shadowY === b.shadowY &&
     a.rotation === b.rotation &&
