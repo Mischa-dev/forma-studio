@@ -33,7 +33,7 @@ export function writeProject(input: Project): Blob {
     if (!clip.audio?.startsWith('data:')) return clip
     if (!samples.has(clip.audio)) {
       bytes += clip.audio.length
-      if (bytes > LOCAL_LIMIT) throw new Error('This project exceeds the 200 MB local file limit.')
+      if (bytes > LOCAL_LIMIT) throw new Error('This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.')
       samples.set(clip.audio, samples.size)
     }
     return { ...clip, audio: 'sample:' + samples.get(clip.audio) }
@@ -42,17 +42,17 @@ export function writeProject(input: Project): Blob {
   const picture = project.picture ? { ...project.picture, video: undefined } : undefined
   const document = { ...project, picture, tracks, samples: [...samples.keys()] }
   const file = new Blob([JSON.stringify(document)], { type: 'application/json' })
-  if (file.size > LOCAL_LIMIT) throw new Error('This project exceeds the 200 MB local file limit.')
+  if (file.size > LOCAL_LIMIT) throw new Error('This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.')
   return file
 }
 
 export function readProject(json: string): Project {
-  if (json.length > LOCAL_LIMIT) throw new Error('This project exceeds the 200 MB local file limit.')
+  if (json.length > LOCAL_LIMIT) throw new Error('This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.')
   let value
   try {
     value = JSON.parse(json)
   } catch {
-    throw new Error('Choose a valid Forma project file.')
+    throw new Error('This isn’t a Forma song, or the file is damaged. Try another copy of it.')
   }
   if (Array.isArray(value?.samples) && Array.isArray(value.tracks)) {
     for (const track of value.tracks) {
@@ -62,7 +62,7 @@ export function readProject(json: string): Project {
       for (const clip of [...track.clips, track.sampler, ...zones, ...pads]) {
         if (typeof clip?.audio !== 'string' || !/^sample:\d+$/.test(clip.audio)) continue
         const source = value.samples[Number(clip.audio.slice(7))]
-        if (typeof source !== 'string') throw new Error('Missing audio in this project file.')
+        if (typeof source !== 'string') throw new Error('Some recordings are missing from this song file. Try another copy of it.')
         clip.audio = source
       }
     }
@@ -115,7 +115,7 @@ export async function importAudio(
   const data = await file.arrayBuffer()
   const decoder = new OfflineAudioContext(2, 1, 44100)
   const buffer = await decoder.decodeAudioData(data).catch(() => {
-    throw new Error('This browser could not decode the audio. Try a WAV or MP3 file.')
+    throw new Error('This browser can’t read this sound. Save it as a WAV or MP3, then try again.')
   })
   if (!buffer.duration || !buffer.length) throw new Error('This audio is empty.')
   const captured = captureTiming(typeof bpm === 'number' ? { bpm } : bpm, start, buffer.duration)

@@ -79,7 +79,7 @@ import {
 } from '../suite/widgets'
 import { Layers } from '../suite/Layers'
 import { ImageOutput } from '../suite/ImageOutput'
-import { boardAccept } from '../suite/media'
+import { anyFile } from '../fileKinds'
 import { sendTo, toShelf } from '../suite/storage'
 import { vectorPath } from '../photo/operations'
 import { lines, toggleJob } from './planner/jobs'
@@ -860,7 +860,7 @@ export default function Board({ w }: WorkProps) {
       ...arrange.map((c) => ({ ...c, group: 'Board' })),
       ...editCommands(w),
     ],
-    accept: boardAccept,
+    accept: anyFile,
     bring: async (files, p) => {
       await addReferences(w, files, p || center, !!p)
       if (!p) v.show(enclose(w.selected.map(bounds)))

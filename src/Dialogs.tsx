@@ -236,7 +236,7 @@ function Share({ s }: S) {
           {s.guest ? 'Return to local draft' : 'Leave session'}
         </button>
         <button type="button" className="primary" onClick={() => s.saveFile('forma')}>
-          Save a copy
+          Download project
         </button>
       </div>
     </>
@@ -332,7 +332,7 @@ function Versions({ s }: S) {
   const [remove, setRemove] = useState('')
   const [title, setTitle] = useState('')
   const [saving, setSaving] = useState(false)
-  const error = () => s.tell('Could not access version storage on this device.')
+  const error = () => s.tell('Saved versions couldn’t be read. Reload the page and try again.')
   const refresh = () => listVersions().then(update).catch(error)
   useEffect(() => {
     refresh()
@@ -508,6 +508,7 @@ const titles: Record<Dialog, string> = {
   monk: 'MonkSynth',
   rides: 'Write automation',
   '': '',
+  elsewhere: 'Open in another workspace',
   review: 'Project notes',
   copyTracks: 'Import tracks',
   repair: 'Audio repair',
@@ -522,7 +523,7 @@ const titles: Record<Dialog, string> = {
   record: 'Record a take',
   midi: 'MIDI devices',
   export: 'Export',
-  help: 'Studio guide',
+  help: 'Workspace guide',
   project: 'Rename project',
   new: 'New project',
   demo: 'Open Neon Drift',
@@ -534,7 +535,7 @@ const titles: Record<Dialog, string> = {
   house: 'Server projects',
   share: 'Live session',
   marker: 'Arrangement marker',
-  versions: 'Project versions',
+  versions: 'Version history',
 }
 export default function Dialogs({ s }: S) {
   const close = () => s.show('')
@@ -666,7 +667,7 @@ export default function Dialogs({ s }: S) {
       <p>
         {s.room
           ? 'Opening another project leaves this live session. '
-          : 'The current song will be saved in Project versions on this device. '}
+          : 'The current song will be saved in Version history on this device. '}
         <button type="button" className="inline" onClick={() => s.saveFile('forma')}>
           Download a copy
         </button>{' '}
@@ -803,7 +804,7 @@ export default function Dialogs({ s }: S) {
             <input type="checkbox" checked={pattern} onChange={(e) => setPattern(e.target.checked)} />
             Start with a four-bar MIDI pattern
           </label>
-          <button className="secondary" type="button" onClick={() => s.fileInput.current?.click()}>
+          <button className="secondary" type="button" onClick={() => s.pickFile()}>
             <FolderOpen size={16} />
             Import MIDI or audio
           </button>

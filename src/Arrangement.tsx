@@ -121,9 +121,9 @@ function Toolbar({ s }: S) {
             <UsersRound />
             Session players
           </button>
-          <button onClick={() => s.fileInput.current?.click()}>
+          <button onClick={() => s.pickFile()}>
             <ArrowUpFromLine />
-            Import audio, MIDI or project
+            Import files…
           </button>
         </Menu>
         <Btn label="Add track" onClick={() => s.show('add')} icon={Plus} cls="plus" size={16}>
@@ -855,7 +855,7 @@ const TrackRow = live(function TrackRow({ s, t, i, count, total, current, quiet,
       <div
         className="lane"
         onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes('application/x-forma')) return
+          if (!e.dataTransfer.types.some((t) => t === 'application/x-forma' || t === 'Files')) return
           e.preventDefault()
           e.dataTransfer.dropEffect = 'copy'
           const pos = beatAt(e, e.currentTarget, total, s.snap)
@@ -868,6 +868,13 @@ const TrackRow = live(function TrackRow({ s, t, i, count, total, current, quiet,
         }}
         onDrop={(e) => {
           e.currentTarget.classList.remove('drop-zone')
+          if (e.dataTransfer.files.length) {
+            e.preventDefault()
+            e.stopPropagation()
+            const at = beatAt(e, e.currentTarget, total, s.snap)
+            void s.importFiles([...e.dataTransfer.files], { at, track: t })
+            return
+          }
           if (!e.dataTransfer.types.includes('application/x-forma')) return
           e.preventDefault()
           e.stopPropagation()

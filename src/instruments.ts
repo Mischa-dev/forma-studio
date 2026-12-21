@@ -262,7 +262,7 @@ function remember(program: number, sound: Sound) {
 
 async function request(path: string) {
   const response = await fetch('/instruments/' + path)
-  if (!response.ok) throw new Error('Could not load the local instrument library.')
+  if (!response.ok) throw new Error('The instruments couldn’t be loaded. Check your connection, then try again.')
   return response
 }
 
@@ -285,7 +285,7 @@ async function decode(program: number): Promise<Sound> {
   bank.decoder ??= new OfflineAudioContext(1, 1, bank.rate)
   const buffer = await bank.decoder.decodeAudioData(data)
   const extra = buffer.length - entry.length
-  if (Math.abs(extra) > 4608) throw new Error('Invalid instrument sample length.')
+  if (Math.abs(extra) > 4608) throw new Error('This instrument didn’t download fully. Check your connection, then try again.')
   // Legacy non-gapless MP3 decoders include encoder delay and a guard frame.
   const padding = extra >= 2257 ? 2257 : extra >= 1105 ? 1105 : 0
   return { buffer, zones: entry.zones, padding, rate: bank.rate, studio }

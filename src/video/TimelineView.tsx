@@ -49,7 +49,7 @@ import { type Item, type Lane, getTime, nano, timecode, clamp, round } from '../
 import { type Desk } from './Desk'
 import { usePlayer } from './Player'
 import { roll, rollPair } from './edits'
-import { frame, sorted, end, trim, slip, available, snapTime, unlocked } from './timeline'
+import { frame, sorted, end, trim, slip, available, snapTime, unlocked, hasAudio } from './timeline'
 import { area, overlap, replaceItems, copyItems } from '../suite/geometry'
 import { type Command, InlineName, IconButton, Popup, trackPointer, dragPointer, cx } from '../suite/widgets'
 
@@ -741,6 +741,15 @@ export default function Timeline({ desk }: { desk: Desk }) {
             disabled={locks}
             run={() => desk.delete(true)}
           />
+          <IconButton
+            icon={AudioLines}
+            label="Remove silence"
+            disabled={!d.items.some((i) => hasAudio(d, i))}
+            run={() => desk.w.show('silence')}
+            size={15}
+          >
+            <span className="vt-long">Silence</span>
+          </IconButton>
           <i />
           <IconButton icon={Flag} label="Add marker  M" run={() => desk.mark()} size={15} />
           <IconButton
@@ -857,8 +866,8 @@ export default function Timeline({ desk }: { desk: Desk }) {
                     if (src) desk.place(src, time, l.id)
                     else if (e.dataTransfer.files.length) {
                       const files = [...e.dataTransfer.files]
-                      void s.task('Importing…', () =>
-                        desk.addSources(files, { x: time, y: 0 }, undefined, false, l.id),
+                      void desk.w.bring(files, { x: time, y: 0 }, undefined, (ready, at) =>
+                        desk.addSources(ready, at, undefined, false, l.id),
                       )
                     }
                   }}

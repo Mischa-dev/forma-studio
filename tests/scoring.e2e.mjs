@@ -33,7 +33,7 @@ await runHosted(
       assert.ok(result.ok(), await result.text())
     }
     async function read(p) {
-      const [dl] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+s')])
+      const [dl] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+Shift+s')])
       const buf = await readFile(await dl.path(), 'utf-8')
       assert.ok(!buf.includes(id), 'Portable song cannot include a private Video ID')
       return JSON.parse(buf)

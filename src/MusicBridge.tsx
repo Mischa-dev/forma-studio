@@ -34,6 +34,8 @@ import {
   sendTo,
   shelfList,
   toShelf,
+  finishTransfer,
+  transferURL,
 } from './suite/storage'
 import { nano, sizeText, errorText, timecode } from './suite/model'
 import { safeFilename, when, openVideo, releaseMedia } from './suite/media'
@@ -41,6 +43,8 @@ import { Modal, Select, Tabs, Help, SearchCommands, type Command } from './suite
 import ScoreLink from './ScoreLink'
 import SaveRecovery from './SaveRecovery'
 import { Shelf } from './suite/Shelf'
+import Elsewhere from './suite/Elsewhere'
+import { sortFile } from './fileKinds'
 import './suite/workspace.css'
 import './musicBridge.css'
 import { openReport } from './report/report'
@@ -86,8 +90,11 @@ function commands(s: S['s']): Command[] {
     dialog('Chord track · progression, detection and accompaniment', 'harmony'),
     dialog('Rename project', 'project'),
     dialog('Share project', 'share'),
-    dialog('Save or open a version', 'versions'),
+    dialog('Version history', 'versions'),
     dialog('Media shelf', 'shelf'),
+    action('Open project', () => s.pickFile('project'), s.keyFor('open'), 'Project'),
+    action('Save', s.saveNow, s.keyFor('save'), 'Project'),
+    action('Download project', () => void s.saveFile('forma'), s.keyFor('download'), 'Project'),
     action('Report a problem', openReport, undefined, 'Project'),
     action(
       'Release kit',
@@ -131,7 +138,7 @@ function commands(s: S['s']): Command[] {
     action('Show picture monitor', () => s.showPicture(), undefined, 'Studio'),
     action('Ask the assistant', () => s.setAi(true), undefined, 'Studio'),
     action('Find sounds and instruments', () => s.openSounds(), s.keyFor('sounds'), 'Studio'),
-    action('Import audio, MIDI or MusicXML', () => s.fileInput.current?.click(), undefined, 'Studio'),
+    action('Import files', () => s.pickFile(), s.keyFor('import'), 'Studio'),
     action(s.grid ? 'Show arrangement' : 'Live grid', () => s.setGrid(!s.grid), undefined, 'Studio'),
     action('Add Orbit wavetable synth track', () => s.orbit(true), undefined, 'Studio'),
     action('Add MonkSynth singing voice track', () => s.monk(true), undefined, 'Studio'),
@@ -218,7 +225,7 @@ function commands(s: S['s']): Command[] {
       .map((c) => action(c.label, () => s.keyAction(c.id), s.keyFor(c.id), 'Arrange')),
     action('Bounce track to audio', () => void s.bounce(s.track), undefined, 'Arrange'),
     action('Freeze or unfreeze track', () => s.freeze(s.track), undefined, 'Arrange'),
-    action('Studio guide', () => s.show('help'), s.keyFor('guide'), 'Help'),
+    action('Workspace guide', () => s.show('help'), s.keyFor('guide'), 'Help'),
   ]
 }
 type Done = { close: () => void }
@@ -311,7 +318,14 @@ function TransferPrompt({ s, close }: S & Done) {
       return
     }
     receive(id)
-      .then((x) => {
+      .then(async (x) => {
+        // Songs, MIDI and scores open directly. There is nothing to choose.
+        const kind = x.files[0] && (await sortFile(x.files[0])).kind
+        if (kind === 'song' || kind === 'midi' || kind === 'score') {
+          close()
+          if (await s.importFiles(x.files, { fresh: true })) await finishTransfer(id, x)
+          return
+        }
         show(x)
         title(
           (
@@ -638,6 +652,41 @@ export default function MusicBridge({ s }: S) {
   if (s.dialog === 'find') return <SearchCommands commands={commands(s)} close={close} />
   if (s.dialog === 'linkVideo') return <ScoreLink s={s} close={close} />
   if (s.dialog === 'send') return <Send s={s} close={close} />
+  if (s.dialog === 'elsewhere')
+    return (
+      <Modal title="Open in another workspace" subtitle="FORMA  /  MUSIC" width={465} close={close}>
+        <Elsewhere
+          app="studio"
+          files={s.away}
+          close={close}
+          leave={(url) => {
+            s.allowNavigation()
+            s.stop()
+            location.assign(url)
+          }}
+          extra={
+            s.away.length === 1 && s.away[0].kind === 'video'
+              ? [
+                  {
+                    name: 'Play it beside this song',
+                    icon: Film,
+                    run: async () => {
+                      const { file } = s.away[0]
+                      const { id } = await toShelf(file, file.name, 'studio')
+                      const url = await transferURL('studio', {
+                        files: [id],
+                        name: file.name.replace(/\.[^.]+$/, ''),
+                      })
+                      window.history.replaceState(null, '', url + location.hash)
+                      s.show('transfer')
+                    },
+                  },
+                ]
+              : []
+          }
+        />
+      </Modal>
+    )
   if (s.dialog === 'transfer') return <TransferPrompt s={s} close={close} />
   return (
     <Modal title="Media shelf" subtitle="FORMA  /  MUSIC" width={690} close={close}>

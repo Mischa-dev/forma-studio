@@ -159,7 +159,7 @@ export function programCut(doc: Doc, requests: Switch[], stop: number) {
     )
       throw Error('Shot ' + (k + 1) + ' needs a full frame within its camera clip. Check switch times.')
     const media = doc.sources.find((s) => s.id === i.source)
-    if (!media || !media.duration) throw Error('A camera original is unavailable.')
+    if (!media || !media.duration) throw Error('A camera’s original video is missing. Use File → Replace media to choose it again.')
     const shot = trim(i, q.at, to, doc.fps, media)
     if (Math.abs(shot.start - q.at) > eps || Math.abs(end(shot) - to) > eps)
       throw Error('Shot ' + (k + 1) + ' runs past the recorded footage.')

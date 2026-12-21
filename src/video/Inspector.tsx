@@ -22,6 +22,7 @@ import {
   Unlink,
   SquareDashed,
   Maximize2,
+  Scissors,
 } from 'lucide-react'
 import { type Item, type Keyframe, type Lane, motions, transitions, clamp, timecode } from '../suite/model'
 import { ShotFields, ShotLog } from '../suite/ShotFields'
@@ -485,6 +486,9 @@ function Sound({ desk, i }: { i: Item } & DeskProps) {
       <button className="s-chip" aria-label="Audio repair" onClick={desk.repair}>
         <AudioLines size={14} />
         Audio repair {i.repair?.length ? ' · ' + i.repair.length : ''}
+      </button>
+      <button className="s-chip" onClick={() => desk.w.show('silence')}>
+        <Scissors size={14} /> Remove silence
       </button>
       {i.type === 'video' && (
         <button className="s-chip" onClick={desk.detach}>

@@ -64,7 +64,7 @@ export async function renderReference(
   set: Render,
   proxy = false,
 ): Promise<Asset> {
-  if (!validID(input.id)) throw Error('Invalid project link.')
+  if (!validID(input.id)) throw Error('This project link is damaged. Remove it and link the project again.')
   const project = { ...input }
   const result = (blob: Blob, name: string, ext: string) => {
     signal.throwIfAborted()
