@@ -230,7 +230,7 @@ export default function Header({ s }: S) {
           <b>{p.name}</b>
           <span
             className={'saved ' + (s.room ? 'live' : '')}
-            title={s.room ? s.status : s.saved === 'Saved' ? 'Saved on this device' : s.saved}
+            title={s.room ? s.status : s.saved === 'Saved' ? 'Autosaved on this device' : s.saved}
           >
             {s.room ? (
               <Users />
