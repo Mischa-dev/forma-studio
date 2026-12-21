@@ -296,7 +296,11 @@ export default function Photo({ w }: WorkProps) {
     panel(true)
     hide(false)
     show('Properties')
+    // Wait out the click that added the text. Anyone already typing in a field by then keeps it.
+    const before = document.activeElement
     window.setTimeout(() => {
+      const now = document.activeElement
+      if (now !== before && now?.matches('input, textarea, select')) return
       const t = panelBody.current?.querySelector('textarea')
       t?.focus()
       t?.select()
