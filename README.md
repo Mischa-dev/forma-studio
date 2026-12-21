@@ -27,7 +27,7 @@ Try the playable synth on the homepage, then choose **Music**. In hosted mode, s
 
 [Studio guide](STUDIO.md) covers the new sound browser, song templates, sampler, live grid, markers, recording and mixing. Open **New project → Start with** and try **Candy Circuit** for hyperpop or **Front Porch** for acoustic music.
 
-The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, 101 MIT-licensed FluidR3 percussion sounds, [444 original MIDI loops and 96 presets](PACKS.md), and [128 sampled instruments](INSTRUMENTS.md). Online search is optional. The other editors have dedicated guides for [Pitch](TUNING.md), [Flex](FLEX.md), [Takes](TAKES.md), [MIDI FX](MIDI-TOOLS.md), [Effects](FX.md) and [mastering](MASTERING.md).
+The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered drum kits, 101 MIT-licensed FluidR3 percussion sounds, [444 original MIDI loops and 96 presets](PACKS.md), and [128 sampled instruments](INSTRUMENTS.md). Online search is optional. The other editors have dedicated guides for [Pitch](TUNING.md), [Flex](FLEX.md), [Takes](TAKES.md), [MIDI FX](MIDI-TOOLS.md), [Effects](FX.md) and [mastering](MASTERING.md).
 
 ## A first duet
 
@@ -79,6 +79,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, 101 MIT-license
 ## Scope and limits
 
 - Instruments use synthesis, the compact FluidR3 GM sample set or your sampler sources. Pitch correction works best on one clear voice at a time. Forma does not load desktop AU or VST plugins.
+- If a dense song outruns the computer's audio thread, Music plays the rest of that pass with lighter synth voices and drive instead of crackling. Exports always use every layer. This needs a browser that reports audio dropouts, such as current Chrome or Edge.
 - The Music tempo map supports ramps and meter changes. Standard MIDI export approximates ramps with tempo events and omits audio. Audio import depends on browser codecs. Stereo WAV export supports 44.1 or 48 kHz with 16-bit or 24-bit PCM or 32-bit float. The 20-minute export limit includes tails. Stem ZIPs use the selected format and can contain up to 512 MiB of uncompressed audio. Dry and processed track stems ignore mixer mutes and solos. Group and return stems respect them.
 - Music project files are limited to 200 MiB. Shared sessions accept up to 32 MiB of distinct encoded audio plus 15 MiB of metadata. Audio takes are sent after recording ends. Follow playback relays transport controls. Network delay and browser scheduling can affect timing.
 - The built-in [assistant](ASSISTANT.md) interprets supported English requests and produces editable patterns. Optional Ollama and hosted model providers can interpret broader prompts. Supported hosted models can review short mixes and rendered frames with your permission. The [SDK and MCP guide](SDK.md) covers connecting a trusted agent, reviewing drafts and editing native objects in all four apps.

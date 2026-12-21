@@ -32,6 +32,7 @@ import {
 import { applyWindows, createWindow, windowKey, windowAt, defaultPath } from '../suite/windows'
 import { draw, sample } from '../suite/media'
 import { applyGrade, hasGrade } from '../suite/grade'
+import { graphicsCard } from '../suite/gpu'
 import { Modal, Help, IconButton, Select, Tabs, Slider, Num, Color, cx } from '../suite/widgets'
 import { local, unlocked, frame } from './timeline'
 import { MaskGuide } from './MaskGuide'
@@ -246,7 +247,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     const raf = requestAnimationFrame(() => {
       if (el.width !== picture.width) el.width = picture.width
       if (el.height !== picture.height) el.height = picture.height
-      const g = draw(el, true)
+      const g = draw(el, !graphicsCard())
       g.clearRect(0, 0, el.width, el.height)
       g.drawImage(picture, 0, 0)
       if (view === 'Original') return

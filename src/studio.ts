@@ -1,6 +1,15 @@
 import { separateLoops as separate } from './regionLoops'
 import { routeSelection } from './routing'
-import { readPrefs, keyIndex, chord, assigned, displayKey, noteKeys, type Preferences } from './keymap'
+import {
+  readPrefs,
+  keyIndex,
+  chord,
+  assigned,
+  displayKey,
+  drumPitch,
+  noteKeys,
+  type Preferences,
+} from './keymap'
 import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
@@ -168,6 +177,9 @@ export type Tool = 'Select' | 'Draw' | 'Split' | 'Erase' | 'Automate' | 'Paint' 
 const keys = noteKeys
 const initRoom = new URLSearchParams(location.hash.slice(1)).get('room') || ''
 export const keyboardNotes = keys
+/** Tracks whose notes pick drum sounds. Samplers and synths on a drum track stay melodic. */
+export const playsKit = (t: Track) =>
+  t.instrument === 'drums' && !t.sampler && t.program === undefined && !isOrbit(t)
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function useStudio() {
   const prefsKey = 'forma:preferences:v1:' + localKey()
@@ -2204,15 +2216,28 @@ export function useStudio() {
       if (!e.repeat) launchScene(+e.code.slice(5) - 1)
       return
     }
-    if (prefs.typing && key.length === 1 && keys.includes(key.toLowerCase())) {
+    const kit = playsKit(recordingRef.current?.take.lane.track || now.current.track)
+    const step = keys.indexOf(key.toLowerCase())
+    const typed =
+      !prefs.typing || key.length !== 1
+        ? undefined
+        : kit
+          ? drumPitch(prefs.drumKeys, key)
+          : step < 0
+            ? undefined
+            : (octave + 1) * 12 + step
+    if (typed !== undefined) {
       e.preventDefault()
       if (e.repeat || keyNotes.current.has(e.code)) return
-      const pitch = (octave + 1) * 12 + keys.indexOf(key.toLowerCase())
+      const pitch = typed
       keyNotes.current.set(e.code, pitch)
       note(pitch, prefs.velocity)
       return
     }
-    const id = commandKeys.get(key)
+    // A pad key still reaches its own command with Shift held.
+    const plain = /^Shift\+(.)$/.exec(key)?.[1]
+    const covered = prefs.typing && kit && plain && drumPitch(prefs.drumKeys, plain) !== undefined
+    const id = commandKeys.get(key) ?? (covered ? commandKeys.get(plain) : undefined)
     if (!id) return
     if ((id === 'copy' || id === 'cut') && (!selected.length || window.getSelection()?.toString())) return
     if ((id === 'paste' || id === 'pasteOverlap') && !clipboard.current.length) return

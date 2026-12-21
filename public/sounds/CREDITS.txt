@@ -1,7 +1,7 @@
 Forma Studio • Sample and loop credits
 =====================================
 
-The 2,059 audio files in this folder were selected from the following
+The 2,059 catalog files in this folder were selected from the following
 collections released under Creative Commons Zero 1.0 Universal (CC0).
 See CC0-1.0.txt here or https://creativecommons.org/publicdomain/zero/1.0/
 for details. The dedication covers copyright and related rights to the
@@ -76,3 +76,16 @@ browser. Pitch and tempo hints come from the collections or estimates of
 loop duration. The two source packs that reference Freesound above were
 obtained as downloadable public domain archives. The optional Freesound
 API search is independent of these bundled files.
+
+Layered drum kits (files named k4-)
+-----------------------------------
+Not listed in catalog.json. Big Studio, Indie Garage and Soft Brushes use Big
+Rusty Drums and Swirly Drums by Karoryfer Samples. Jazz Club and Dusty Tape
+use Virtuosity Drums by Versilian Studios, performed by Austin McMahon, with
+some cymbals from Swirly Drums. Studio 808 uses Michael Fischer's TR-808 set.
+All are CC0 1.0. Microphones were mixed, trimmed, balanced and compressed.
+Club 909, Trap Night and Hyperpop were synthesized for Forma.
+https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+https://github.com/sfzinstruments/karoryfer.swirly-drums
+https://github.com/sfzinstruments/virtuosity_drums
+https://github.com/tidalcycles/sounds-tr808-fischer

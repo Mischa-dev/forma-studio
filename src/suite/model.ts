@@ -708,7 +708,13 @@ export function timecode(t: number, fps = 30, frames = true) {
   )
 }
 export const sizeText = (n: number) =>
-  n < 1024 ? 'under 1 KB' : n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'
+  n < 1024
+    ? 'under 1 KB'
+    : n < 1048576
+      ? Math.ceil(n / 1024) + ' KB'
+      : n < 1073741824
+        ? (n / 1048576).toFixed(1) + ' MB'
+        : (n / 1073741824).toFixed(1) + ' GB'
 export function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e)
 }
