@@ -42,6 +42,9 @@ case "${1:-}" in
 # FORMA_COMPAT_KEY=
 # FORMA_COMPAT_MODELS=
 FORMA_DAILY_LIMIT=30
+# FORMA_WORKSPACE_URL=https://workspace.example.org
+# FORMA_WORKSPACE_TOKEN=
+# FORMA_WORKSPACE_PROJECT=FORMA
 SETTINGS
   fi
   chmod 600 "$config/server.env"

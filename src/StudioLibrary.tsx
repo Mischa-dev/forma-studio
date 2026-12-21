@@ -4,6 +4,7 @@ import { customCover, sendPreview, previewURL } from './suite/covers'
 import { Access, partner, type FolderInfo } from './Access'
 import { useEffect, useState, useRef, lazy, Suspense } from 'react'
 import {
+  Bug,
   LockKeyhole,
   ArrowUpRight,
   ChevronRight,
@@ -37,6 +38,7 @@ import {
   Link,
 } from 'lucide-react'
 import { home, request } from './home'
+import { openReport } from './report/report'
 import { Palette } from './Landing'
 import './library.css'
 const Agenda = lazy(() => import('./board/planner/Agenda'))
@@ -256,6 +258,9 @@ export default function Library() {
             Forma
           </b>
           <Palette />
+          <button title="Report a problem" aria-label="Report a problem" onClick={openReport}>
+            <Bug />
+          </button>
           <span>{home.user}</span>
           <button
             title="Sign out"

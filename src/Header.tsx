@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
-import { MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
+import { Bug, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
 import {
   LayoutGrid,
   LibraryBig,
@@ -33,6 +33,7 @@ import {
 import { Btn, Menu, LogoIcon, type S } from './ui'
 import { useBeat } from './studio'
 import { engine } from './audio'
+import { openReport } from './report/report'
 import { liveChord } from './chords'
 import { meter, timing } from './conductor'
 function Timing({ s, held }: S & { held: string }) {
@@ -250,6 +251,10 @@ export default function Header({ s }: S) {
             <Keyboard />
             Studio guide<kbd>{s.keyFor('guide')}</kbd>
           </button>
+          <button onClick={openReport}>
+            <Bug />
+            Report a problem
+          </button>
         </Menu>
         <span
           className={'saved ' + (s.room ? 'live' : '')}
@@ -322,6 +327,7 @@ export default function Header({ s }: S) {
             onClick={() => s.showPicture(!s.monitor)}
           />
         )}
+        <Btn icon={Bug} cls="music-report" label="Report a problem" onClick={openReport} />
         <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')} />
         <Btn icon={HardDrive} cls="music-shelf" label="Media shelf" onClick={() => s.show('shelf')} />
         <Btn
