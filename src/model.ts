@@ -44,6 +44,7 @@ export interface Clip {
   start: number
   duration: number
   notes: Note[]
+  player?: import('./players/model').Player // a session player writes these notes
   audio?: string // local /loops/..wav or data URL
   offset?: number // seconds into audio
   repair?: import('./repair/model').Repair[]

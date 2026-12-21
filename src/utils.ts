@@ -1,3 +1,4 @@
+import { sliceEdits } from './players/model'
 import { trimSource } from './tempoEdits'
 import { clamp, uid, type Clip, type Track, type Project } from './model'
 
@@ -52,6 +53,7 @@ export function sliceClip(c: Clip, offset: number, duration: number, bpm: number
     duration,
     peaks,
     notes,
+    ...(c.player?.edits ? { player: sliceEdits(c.player, offset, duration) } : {}),
     ...(c.fadeIn ? { fadeIn: Math.min(duration, Math.max(0, c.fadeIn - offset)) } : {}),
     ...(c.fadeOut
       ? { fadeOut: Math.min(duration, Math.max(0, c.fadeOut - (c.duration - offset - duration))) }

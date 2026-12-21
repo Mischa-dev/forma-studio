@@ -20,6 +20,7 @@ const Release = lazy(() => import('./release/Release'))
 const MusicBridge = lazy(() => import('./MusicBridge'))
 const MidiPanel = lazy(() => import('./MidiPanel'))
 const Harmony = lazy(() => import('./ChordEditor'))
+const AddPlayers = lazy(() => import('./players/AddPlayers'))
 const TempoEditor = lazy(() => import('./TempoEditor'))
 const Picture = lazy(() => import('./Picture'))
 const Dialogs = lazy(() => import('./Dialogs'))
@@ -139,6 +140,8 @@ export default function Music() {
             <MidiPanel s={s} />
           ) : s.dialog === 'harmony' ? (
             <Harmony s={s} />
+          ) : s.dialog === 'players' ? (
+            <AddPlayers s={s} />
           ) : s.dialog === 'tempoMap' ? (
             <TempoEditor s={s} />
           ) : ['find', 'linkVideo', 'transfer', 'shelf', 'send'].includes(s.dialog) ? (

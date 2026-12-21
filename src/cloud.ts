@@ -254,6 +254,7 @@ export function execute(
           id: uid(),
           start: clip.start + (k + 1) * (clip.duration + (a.gap ?? 0)),
           notes: clip.notes.map((n) => ({ ...n, id: uid(), pitch: n.pitch + (a.transpose ?? 0) })),
+          player: undefined,
         }))
         patch.clips = [...t.clips, ...copies]
         s.clipId = copies.at(-1)!.id

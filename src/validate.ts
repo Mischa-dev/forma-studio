@@ -3,6 +3,7 @@ import { orbitSchema } from './orbit/schema'
 import { kit } from './rhythm'
 import { fxSchema } from './fxSchema'
 import { repairs } from './repair/model'
+import { playerSchema } from './players/schema'
 import { tuningSchema } from './tuningSchema'
 import { z } from 'zod'
 import { shapes, maxChords } from './chords'
@@ -131,6 +132,7 @@ const clip = z.object({
   offset: z.number().min(0).max(86400).optional(),
   origin,
   repair: repairs.optional(),
+  player: playerSchema.optional(),
   tuning: tuningSchema.optional(),
   pitch: z.number().min(-48).max(48).optional(),
   sourceBpm: tempo.optional(),

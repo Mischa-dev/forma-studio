@@ -20,6 +20,7 @@ import {
   Trash2,
   Check,
   Users,
+  UsersRound,
   Link,
   VolumeX,
   X,
@@ -496,6 +497,7 @@ function Versions({ s }: S) {
   )
 }
 const titles: Record<Dialog, string> = {
+  players: 'Session players',
   preferences: 'Studio settings',
   tools: 'Tools',
   position: 'Go to bar',
@@ -763,6 +765,9 @@ export default function Dialogs({ s }: S) {
           <button className="primary" type="button" onClick={() => s.openSounds('Instruments')}>
             <KeyboardMusic size={17} />
             Browse instrument library
+          </button>
+          <button className="secondary" type="button" onClick={() => s.show('players')}>
+            <UsersRound size={16} /> Session players
           </button>
           <button className="secondary" type="button" onClick={() => s.orbit(true, pattern)}>
             <Orbit size={16} /> Orbit wavetable synth

@@ -112,7 +112,8 @@ export function mergeMidi(p: Project, rows: Region[]): Edits {
     }
   if (notes.length > 32768) throw Error('The joined region would be too large.')
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
-  const joined = { ...clip, start, duration: end - start, notes }
+  // Two performances become one set of ordinary notes.
+  const joined = { ...clip, start, duration: end - start, notes, player: undefined }
   const project = updateRegions(p, rows, (c) => (c.id === clip.id ? joined : null))
   return { project, selection: [{ trackId: track.id, clipId: clip.id }] }
 }
