@@ -407,6 +407,7 @@ function play(
     g.setValueAtTime(0, stop)
     src.stop(stop)
   }
+  src.addEventListener('ended', () => amp.disconnect(), { once: true })
   src.start(now, (start + padding + offset) / rate)
   schedule(gate ?? 90)
   return () => schedule(Math.max(0.003, ctx.currentTime - now))
