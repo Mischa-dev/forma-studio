@@ -3,8 +3,8 @@ import { rangeFor } from './stream'
 import { api, identity } from './home'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, resolve, sep } from 'node:path'
-import { open } from 'node:fs/promises'
-import { networkInterfaces } from 'node:os'
+import { open, statfs } from 'node:fs/promises'
+import { homedir, networkInterfaces } from 'node:os'
 import { attachRooms } from './rooms'
 import { handleAssistant } from './ollama'
 import { soundService } from './freesound'
@@ -32,15 +32,34 @@ const types: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 }
 
-function lanHosts(req: IncomingMessage, res: ServerResponse) {
-  res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('Content-Type', 'application/json')
+function sameComputer(req: IncomingMessage) {
   const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
   const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? '')
   const proxied = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'cf-connecting-ip'].some(
     (key) => req.headers[key] !== undefined,
   )
-  if (!loopback || !localHost || proxied || req.headers['sec-fetch-site'] === 'cross-site') {
+  return loopback && localHost && !proxied && req.headers['sec-fetch-site'] !== 'cross-site'
+}
+
+// Chrome no longer tells a page how full the disk is. A studio running on the
+// same computer as the browser can, so Forma can warn before a save fails.
+async function freeSpace(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Content-Type', 'application/json')
+  if (process.env.FORMA_DATA || !sameComputer(req)) return res.writeHead(403).end('{}')
+  if (req.method !== 'GET') return res.writeHead(405, { Allow: 'GET' }).end('{}')
+  try {
+    const disk = await statfs(homedir())
+    res.end(JSON.stringify({ free: disk.bavail * disk.bsize }))
+  } catch {
+    res.end('{}')
+  }
+}
+
+function lanHosts(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Content-Type', 'application/json')
+  if (!sameComputer(req)) {
     return res.writeHead(403).end('{"hosts":[]}')
   }
   if (req.method !== 'GET') return res.writeHead(405, { Allow: 'GET' }).end('{"hosts":[]}')
@@ -135,6 +154,7 @@ server.on('request', (req, res) => {
   if (path === '/api/freesound' || path.startsWith('/api/freesound/'))
     return void handleSounds(req, res, path)
   if (path === '/api/lan') return void lanHosts(req, res)
+  if (path === '/api/space') return void freeSpace(req, res)
   if (vite) return vite.middlewares(req, res)
   void serve(req, res, path).catch(() => {
     if (res.headersSent) res.destroy()

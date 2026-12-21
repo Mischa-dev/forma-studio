@@ -64,9 +64,11 @@ Select a layer, clip or card and press **Ctrl / Cmd + J**. Try “Give it a warm
 
 | Mode | Storage and collaboration |
 | --- | --- |
-| Local launcher | Browser storage on this device and origin. Temporary music rooms run in host memory. Clearing browser data can remove projects. |
+| Local launcher | Browser storage on this device and origin. Temporary music rooms run in host memory. Clearing browser data removes projects. The home page shows how much space they use. **Protect projects** asks the browser not to clear them when the disk fills up. |
 | [Hosted studio](RED-HAT.md) | Private accounts, project gallery, folders, shared edits, review notes, media and persistent versions. The server stores the database and media directory together. |
 | Portable files | Music uses `.forma`. In the other editors choose **File → Download project** for a `.forma.zip` with embedded sources. Keep the ZIP intact when opening it. Links become independent media. Back up review threads and version history on the host. |
+
+Music recordings and samples on this device are stored beside each song, not inside it, so an edit doesn't rewrite them. Songs from earlier versions open as they are and convert on their next edit. Forma warns when space runs low. If a save doesn't fit, your last saved version stays intact.
 
 New projects are private by default. A shared folder grants editing access to everything placed inside. A direct grant survives a folder change. Removing access cannot recall a download or media already copied to another project. Check sharing on each destination when transferring private work.
 

@@ -74,6 +74,7 @@ import {
 import { demo, blank, makeTrack, makePattern } from './music'
 import { applyDelta, projectDelta } from './delta'
 import { checkpoint, saveVersion } from './library'
+import { openDraft, saveDraft } from './songDraft'
 import { makeSampler } from './samplerVoice'
 import { takeDestination } from './takePlacement'
 import { MidiTake, recordingLane, placeMidiParts, recoverable } from './midiTake'
@@ -90,7 +91,7 @@ import {
   writeProject,
 } from './media'
 import { connect, validRoom, roomId } from './sync'
-import { persist, download, sliceClip } from './utils'
+import { download, sliceClip } from './utils'
 
 const clock = {
   value: 8,
@@ -170,7 +171,7 @@ export function useStudio() {
   const [prefs, setPrefs] = useState(() => readPrefs(prefsKey))
   const device = useRef<DeviceSong | null>(null)
   function restoreDraft(id?: string | null) {
-    if (home.hosted) return persist<Project>(localKey())
+    if (home.hosted) return openDraft(localKey())
     const slot = (device.current = new DeviceSong())
     return slot.open(id)
   }
@@ -2281,7 +2282,7 @@ export function useStudio() {
     function save() {
       if (writing || !valid || current.current !== project) return
       writing = true
-      void (home.hosted ? persist(localKey(), project) : (slot?.save(project) ?? Promise.reject()))
+      void (home.hosted ? saveDraft(localKey(), project) : (slot?.save(project) ?? Promise.reject()))
         .then(() => {
           if (!valid || current.current !== project) return
           if (!home.hosted && slot && slot === device.current) {

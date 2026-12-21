@@ -41,6 +41,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { home } from '../home'
+import SpaceNotice from '../SpaceNotice'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
 import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
@@ -513,6 +514,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           <button onClick={() => saveArchive(w)}>Download</button>
         </div>
       )}
+      <SpaceNotice />
       <DockContext.Provider value={dock}>
         <Component w={w} />
       </DockContext.Provider>

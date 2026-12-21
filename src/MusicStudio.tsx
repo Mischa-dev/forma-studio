@@ -3,7 +3,8 @@ import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
 import Header from './Header'
-import SaveRecovery, { TakeRecovery } from './SaveRecovery'
+import SpaceNotice from './SpaceNotice'
+import SaveRecovery, { MissingAudio, TakeRecovery } from './SaveRecovery'
 import Arrangement from './Arrangement'
 import Dock from './Dock'
 import Assistant from './AssistantPanel'
@@ -78,6 +79,8 @@ export default function Music() {
     >
       <Header s={s} />
       {s.dialog !== 'transfer' && <SaveRecovery s={s} />}
+      <MissingAudio s={s} />
+      <SpaceNotice />
       <main>
         <div className="workspace">
           <Arrangement s={s} />

@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { S } from './ui'
 import { Modal, Help } from './suite/widgets'
 import './suite/workspace.css'
 import { writeProject } from './media'
 import { download } from './utils'
 import { errorText } from './suite/model'
+import { useSpace } from './space'
+import { unreadable } from './songMedia'
 
 export function TakeRecovery({ s }: S) {
   const [requested, request] = useState(false)
@@ -76,8 +78,24 @@ export function TakeRecovery({ s }: S) {
   )
 }
 
+export function MissingAudio({ s }: S) {
+  const count = useMemo(() => unreadable(s.project), [s.project])
+  if (!count) return null
+  return (
+    <div className="save-recovery" role="alert">
+      <span>
+        {count === 1
+          ? "1 recording couldn't be read and is silent."
+          : count + " recordings couldn't be read and are silent."}{' '}
+        The rest of the song is here. Reload to try again, or look in Project versions.
+      </span>
+    </div>
+  )
+}
+
 export default function SaveRecovery({ s, disabled }: S & { disabled?: boolean }) {
   const [error, setError] = useState('')
+  const { full } = useSpace()
   if (s.room || s.saved !== 'Save failed') return null
   // The normal export command closes any open dialog. Recovery must not
   // dismiss an incoming transfer or switch projects.
@@ -91,7 +109,10 @@ export default function SaveRecovery({ s, disabled }: S & { disabled?: boolean }
   }
   return (
     <div className="save-recovery" role="alert">
-      <span>Autosave failed. Keep this tab open until you save a copy.</span>
+      <span>
+        {full ? 'This device is out of space, so autosave failed.' : 'Autosave failed.'} Keep this tab open
+        until you save a copy.
+      </span>
       <button
         type="button"
         disabled={disabled}

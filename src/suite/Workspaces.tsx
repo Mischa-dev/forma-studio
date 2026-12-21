@@ -1,3 +1,4 @@
+import SpaceNotice, { SpaceStatus } from '../SpaceNotice'
 import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   CalendarDays,
@@ -271,6 +272,8 @@ export function LocalProjects() {
           </span>
         )}
       </div>
+      <SpaceNotice />
+      <SpaceStatus />
       <OfflineInstall/>
       {schedule && (
         <Suspense fallback={null}>
