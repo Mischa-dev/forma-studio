@@ -11,6 +11,9 @@ import {
   assigned,
   displayKey,
   noteKeys,
+  drumLayouts,
+  drumLayoutNames,
+  type DrumKeys,
   reserved,
   defaults,
   type Preferences,
@@ -150,7 +153,11 @@ export default function PreferencesPanel({ s }: S) {
                 aria-pressed={p.layout === l}
                 onClick={() => {
                   cancel()
-                  update({ layout: l, typing: l === 'Forma' })
+                  update({
+                    layout: l,
+                    typing: l === 'Forma',
+                    drumKeys: l === 'Logic Pro' ? 'logic' : 'right',
+                  })
                 }}
               >
                 {l}
@@ -171,6 +178,20 @@ export default function PreferencesPanel({ s }: S) {
               onChange={(e) => update({ typing: e.target.checked })}
             />
             Typing piano · A–K play notes
+          </label>
+          <label className="pref-toggle">
+            Drum pads
+            <select
+              aria-label="Drum pad keys"
+              value={p.drumKeys}
+              onChange={(e) => update({ drumKeys: e.target.value as DrumKeys })}
+            >
+              {drumLayouts.map((k) => (
+                <option key={k} value={k}>
+                  {drumLayoutNames[k]}
+                </option>
+              ))}
+            </select>
           </label>
           {record ? (
             <div className="pref-record" role="status">
@@ -255,7 +276,10 @@ export default function PreferencesPanel({ s }: S) {
                   ask(true)
                   return
                 }
-                update({ custom: { ...p.custom, [p.layout]: {} }, typing: p.layout === 'Forma' })
+                update({
+                  custom: { ...p.custom, [p.layout]: {} },
+                  typing: p.layout === 'Forma',
+                })
                 cancel()
               }}
             >
@@ -367,7 +391,15 @@ export default function PreferencesPanel({ s }: S) {
           </div>
           <button
             type="button"
-            onClick={() => update({ ...defaults, typing: p.typing, layout: p.layout, custom: p.custom })}
+            onClick={() =>
+              update({
+                ...defaults,
+                typing: p.typing,
+                drumKeys: p.drumKeys,
+                layout: p.layout,
+                custom: p.custom,
+              })
+            }
           >
             Restore playback defaults
           </button>

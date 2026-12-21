@@ -131,7 +131,7 @@ export async function renderReference(
         set(msg + ' · ' + Math.round(n * 100) + '%'),
       )
       return {
-        ...result(blob, d.name + (proxy ? ' · Reference' : ''), 'webm'),
+        ...result(blob!, d.name + (proxy ? ' · Reference' : ''), 'webm'),
         sequence: { fps: d.fps, duration, cues: d.markers },
       }
     }

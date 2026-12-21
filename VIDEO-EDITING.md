@@ -27,3 +27,9 @@ The editor inserts silent picture clips above the cameras, not a flattened expor
 Select related layers and sound, then choose **Nested sequences**. Include whole existing sequences to build a parent, up to eight levels deep. Children stay expanded across their original tracks. Edit them directly or select the sequence in this panel to move, copy or unnest it as a unit. Copies keep links to embedded source files but have new editable clip and sequence identities. Unnesting an outer sequence preserves inner sequences.
 
 Placement does not push other clips or timeline markers. Overlaps can layer or mix; check the destination before adding another copy. Unlock all member tracks and clips before rearranging. A project update from a collaborator requires reopening the panel.
+
+## Speed and long movies
+
+Color grading and warping run on the graphics card in Photo and Video. Computers without a usable card, and browsers without WebGL 2, use the processor and give the same picture. To rule out a graphics driver, open the browser console, run `localStorage.setItem('forma-renderer', 'processor')` and reload. Remove the item to go back.
+
+A movie estimated above 256 MB is written to disk while it renders. Chrome and Edge ask where to save it first. Other browsers use their own storage and then download the file, so they need free space for it. The media shelf accepts movies up to 2 GB.
