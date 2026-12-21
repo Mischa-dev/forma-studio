@@ -157,6 +157,9 @@ export function mapPitches(c: Clip, fn: (pitch: number) => number): Pick<Clip, '
   return { notes: c.notes.map(change), ...(c.head ? { head: c.head.map(change) } : {}) }
 }
 
+/** Two parts of one note can only be joined while they still sound the same. */
+const sameSound = (a: Note, b: Note) => a.id === b.id && a.pitch === b.pitch && a.velocity === b.velocity
+
 /** Hide the notes before a later start. A note under the new edge is cut in two. */
 function hideNotes(c: Clip, by: number) {
   const notes: Note[] = [],
@@ -169,10 +172,13 @@ function hideNotes(c: Clip, by: number) {
     const lead = by - n.start,
       rest = n.duration - lead
     // A piece that an earlier trim already cut: grow the hidden part instead.
-    const joined = n.start < epsilon && head.find((h) => h.id === n.id)
-    if (joined) joined.duration += Math.min(lead, n.duration)
-    else head.push({ ...n, start: lead, duration: Math.min(lead, n.duration) })
-    if (rest > epsilon) notes.push({ ...n, start: 0, duration: rest })
+    const earlier = head.find((h) => h.id === n.id)
+    const joined = n.start < epsilon && earlier && sameSound(earlier, n)
+    // An edited piece is a note of its own now, so it needs its own id.
+    const id = earlier && !joined ? uid() : n.id
+    if (joined) earlier.duration += Math.min(lead, n.duration)
+    else head.push({ ...n, id, start: lead, duration: Math.min(lead, n.duration) })
+    if (rest > epsilon) notes.push({ ...n, id, start: 0, duration: rest })
   }
   return { notes, head }
 }
@@ -191,8 +197,13 @@ function showNotes(c: Clip, by: number) {
       duration = h.duration - Math.max(0, hidden)
     const rest = known.get(h.id)
     const cut = hidden > epsilon
-    // Join the two parts if the visible one is still at the old edge.
-    if (rest && Math.abs(rest.start - by) < epsilon && Math.abs(start + duration - by) < epsilon) {
+    // Join the two parts if the visible one was not edited since the cut.
+    if (
+      rest &&
+      sameSound(rest, h) &&
+      Math.abs(rest.start - by) < epsilon &&
+      Math.abs(start + duration - by) < epsilon
+    ) {
       rest.start = start
       rest.duration += duration
       if (cut) head.push({ ...h, start: hidden, duration: hidden })

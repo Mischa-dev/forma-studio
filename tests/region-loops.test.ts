@@ -15,7 +15,7 @@ import {
   unroll,
   unrolled,
 } from '../src/regionLoops'
-import { cutAt, quantize, regions, transpose } from '../src/regions'
+import { cutAt, mergeMidi, quantize, regions, transpose } from '../src/regions'
 import { editRange, loopProject } from '../src/range'
 import { validateProject } from '../src/validate'
 import { trackNotes, beat } from '../src/notation/events'
@@ -236,6 +236,32 @@ test('An edited or deleted note does not lose the part that was hidden', () => {
     [3.5, 2, 60],
   ])
   assert.equal(new Set(back.notes.map((n) => n.id)).size, 2)
+})
+
+test('A cut note that was edited stays separate from its hidden part', () => {
+  const c = riff({ notes: [{ id: 'a', start: 0, duration: 3, pitch: 60, velocity: 1 }] })
+  const cut = moveStart(c, 1, 60)
+  const edited = { ...cut, notes: [{ ...cut.notes[0], pitch: 64 }] }
+  assert.deepEqual(heard(moveStart(edited, -1, 60)), [
+    [2, 1, 60],
+    [3, 2, 64],
+  ])
+  // Trimming through the edited or moved piece must not repeat an id.
+  const moved = { ...cut, notes: [{ ...cut.notes[0], start: 0.5 }] }
+  for (const piece of [edited, moved]) {
+    const again = moveStart(piece, 1, 60)
+    assert.equal(new Set(again.head!.map((n) => n.id)).size, 2)
+    validateProject(JSON.parse(JSON.stringify(song(again))))
+    assert.deepEqual(heard(moveStart(again, -2, 60)), heard(moveStart(piece, -1, 60)))
+  }
+})
+
+test('Joining regions keeps a cut note linked to its hidden part', () => {
+  const cut = moveStart(riff({ notes: [{ id: 'a', start: 0, duration: 3, pitch: 60, velocity: 1 }] }), 1, 60)
+  const p = song(cut)
+  p.tracks[0].clips.push(riff({ id: 'next', start: cut.start + cut.duration }))
+  const joined = mergeMidi(p, regions(p)).project.tracks[0].clips[0]
+  assert.deepEqual(heard(moveStart(joined, -1, 60))[0], [2, 3, 60])
 })
 
 test('A split keeps the hidden notes with the first half only', () => {
