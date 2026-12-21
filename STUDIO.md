@@ -1,6 +1,6 @@
 # Making a song in Forma
 
-**Choose Music on the home page.** Start blank, pick **Write a song**, **Make a beat** or **Sing something**, or open one of 37 editable arrangements. In a song, the project menu beside Forma → **New project** offers the same choices. **Explore an example** opens **Neon Drift**, the demo. **Open demo** in the project menu does the same. Download a copy of important work before changing projects.
+**Choose Music on the home page.** Start blank, pick **Write a song**, **Make a beat** or **Sing something**, or open one of 37 editable arrangements. In a song, **File → New project** offers the same choices. **Explore an example** opens **Neon Drift**, the demo. **Open demo** in the File menu does the same. Download a copy of important work before changing projects.
 
 ## A first session together
 
