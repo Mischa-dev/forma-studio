@@ -13,6 +13,10 @@
   font-size: 13px;
   color: #ebedf0;
 }
+/* On a short screen the shortcut list gives up height, so the buttons below it stay in view. */
+.dialog.pref-dialog > .pref-body {
+  flex-shrink: 1;
+}
 .pref-layouts,
 .pref-tabs,
 .pref-foot,
