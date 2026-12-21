@@ -13,7 +13,7 @@ const shot = async (name: string) => {
   if (process.env.TEST_SHOTS) await page.screenshot({ path: '/tmp/loops-' + name + '.png' })
 }
 const copy = async () => {
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
   return readProject((await readFile(await dl.path())).toString())
 }
 const region = (name: string) => page.locator('.region[aria-label$="· ' + name + '"]').first()

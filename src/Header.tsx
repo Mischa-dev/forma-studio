@@ -5,16 +5,20 @@ import { Switcher } from './suite/Workspaces'
 import { Bug, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
 import {
   LayoutGrid,
+  BookOpen,
+  FileDown,
+  FilePenLine,
+  House,
+  Plus,
+  Upload,
   LibraryBig,
   ChevronDown,
-  FilePlus,
   FolderOpen,
   FileMusic,
   Save,
   History,
   Undo2,
   Redo2,
-  FileCheck2,
   CloudOff,
   LoaderCircle,
   Download,
@@ -26,12 +30,12 @@ import {
   Repeat2,
   SlidersHorizontal,
   Keyboard,
-  PenLine,
   Users,
   KeyboardMusic,
 } from 'lucide-react'
-import { Btn, Menu, LogoIcon, type S } from './ui'
-import { useBeat } from './studio'
+import { Btn, LogoIcon, type S } from './ui'
+import { useBeat, type Dialog } from './studio'
+import { Popup, fileMenu } from './suite/widgets'
 import { engine } from './audio'
 import { openReport } from './report/report'
 import { liveChord } from './chords'
@@ -129,151 +133,124 @@ function MetronomeArm({
   )
 }
 export default function Header({ s }: S) {
-  const goHome = () => s.navigate('/')
   const p = s.project
+  const halt = (dialog: Dialog) => () => {
+    s.stop(false, false)
+    s.show(dialog)
+  }
+  // Photo, Video and Boards list the same groups in the same order.
+  const file = fileMenu({
+    Project: [
+      { name: 'Studio home', icon: House, run: () => s.navigate('/') },
+      { name: 'New project', icon: Plus, run: () => s.show('new'), keys: s.keyFor('new') },
+      ...(home.hosted ? [{ name: 'Server projects', icon: Cloud, run: () => s.show('house') }] : []),
+      { name: 'Open project…', icon: FolderOpen, run: () => s.pickFile('project'), keys: s.keyFor('open') },
+      {
+        name: 'Import files…',
+        icon: Upload,
+        run: () => s.pickFile(),
+        keys: s.keyFor('import'),
+        hint: 'Any kind. You can also drop files in',
+      },
+      { name: 'Import tracks', icon: FileMusic, run: halt('copyTracks'), hint: 'From another song' },
+      { name: 'Open demo', icon: FileMusic, run: () => s.show('demo') },
+    ],
+    Save: [
+      { name: 'Save', icon: Save, run: s.saveNow, keys: s.keyFor('save') },
+      {
+        name: 'Download project',
+        icon: FileDown,
+        run: () => void s.saveFile('forma'),
+        keys: s.keyFor('download'),
+        hint: 'One .forma file with everything in it',
+      },
+      { name: 'Version history', icon: History, run: () => s.show('versions'), keys: s.keyFor('history') },
+      { name: 'Rename…', icon: FilePenLine, run: () => s.show('project') },
+      {
+        name: 'Project settings…',
+        icon: SlidersHorizontal,
+        run: () => s.show('timing'),
+        keys: s.keyFor('project'),
+        hint: 'Tempo, time signature and key',
+      },
+    ],
+    Share: [
+      { name: 'Share…', icon: Users, run: () => s.show('share') },
+      {
+        name: 'Project notes',
+        icon: MessageSquare,
+        disabled: s.recording,
+        run: halt('review'),
+        keys: s.keyFor('notes'),
+      },
+      { name: 'Send to workspace…', icon: ArrowRightLeft, run: () => s.show('send') },
+      { name: 'Export…', icon: Download, run: () => s.show('export'), keys: s.keyFor('export') },
+      {
+        name: 'Release kit',
+        icon: Disc3,
+        run: () => {
+          s.stop()
+          s.show('release')
+        },
+      },
+    ],
+    Tools: [
+      { name: 'Media shelf', icon: HardDrive, run: () => s.show('shelf') },
+      { name: 'Sound library', icon: LibraryBig, run: () => s.openSounds(), keys: s.keyFor('sounds') },
+      {
+        name: s.grid ? 'Show arrangement' : 'Live grid',
+        icon: LayoutGrid,
+        run: () => s.setGrid(!s.grid),
+        keys: s.keyFor('grid'),
+      },
+      {
+        name: (s.monitor ? 'Hide' : 'Show') + ' picture',
+        icon: Film,
+        run: () => s.showPicture(!s.monitor),
+      },
+      { name: 'MIDI devices', icon: KeyboardMusic, run: () => s.show('midi'), keys: s.keyFor('midi') },
+    ],
+    'Settings and help': [
+      { name: 'Studio settings', icon: Keyboard, run: () => s.show('preferences'), keys: s.keyFor('settings') },
+      {
+        name: s.prefs.layout === 'Logic Pro' ? 'Use Forma shortcuts' : 'Use Logic shortcuts',
+        icon: Command,
+        run: () => s.pickLayout(s.prefs.layout === 'Logic Pro' ? 'Forma' : 'Logic Pro'),
+      },
+      { name: 'Find a command', icon: Search, run: () => s.show('find'), keys: s.keyFor('find') },
+      { name: 'Workspace guide', icon: BookOpen, run: () => s.show('help'), keys: s.keyFor('guide') },
+      { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
+    ],
+  })
   return (
     <header>
       <div className="head-left">
         <Switcher app="studio" navigate={s.navigate} />
         <i />
-        <Menu
-          cls="project-name"
-          label="Project menu"
-          button={
-            <>
-              <b>{p.name}</b>
-              <ChevronDown size={14} />
-            </>
-          }
-        >
-          <Palette />
-          <button onClick={goHome}>
-            <LayoutGrid />
-            Studio home
-          </button>
-          <button onClick={() => s.show('project')}>
-            <PenLine />
-            Rename project
-          </button>
-          {home.hosted && (
-            <button onClick={() => s.show('house')}>
-              <Cloud />
-              Server projects
-            </button>
-          )}
-          <button onClick={() => s.show('new')}>
-            <FilePlus />
-            New project
-          </button>
-          <button onClick={() => s.show('demo')}>
-            <FileMusic />
-            Open demo
-          </button>
-          <hr />
-          <button onClick={() => s.fileInput.current?.click()}>
-            <FolderOpen />
-            Open or import…
-          </button>
-          <button onClick={() => s.setGrid(!s.grid)}>
-            <LayoutGrid />
-            {s.grid ? 'Show arrangement' : 'Open live grid'}
-          </button>
-          <button onClick={() => s.openSounds()}>
-            <LibraryBig />
-            Sound library<kbd>{s.keyFor('sounds')}</kbd>
-          </button>
-          <button onClick={() => s.show('find')}>
-            <Search />
-            Find a command<kbd>{s.keyFor('find')}</kbd>
-          </button>
-          <button
-            disabled={s.recording}
-            onClick={() => {
-              s.stop(false, false)
-              s.show('review')
-            }}
+        <Popup label="File menu" commands={file} className="btn file-opener" foot={<Palette />}>
+          <span>File</span>
+          <ChevronDown size={13} />
+        </Popup>
+        <button className="project-name" title={'Rename ' + p.name} onClick={() => s.show('project')}>
+          <b>{p.name}</b>
+          <span
+            className={'saved ' + (s.room ? 'live' : '')}
+            title={s.room ? s.status : s.saved === 'Saved' ? 'Autosaved on this device' : s.saved}
           >
-            <MessageSquare />
-            Project notes<kbd>{s.keyFor('notes')}</kbd>
-          </button>
-          <button
-            onClick={() => {
-              s.stop(false, false)
-              s.show('copyTracks')
-            }}
-          >
-            <FileMusic />
-            Import tracks
-          </button>
-          <button onClick={() => s.show('shelf')}>
-            <HardDrive />
-            Media shelf
-          </button>
-          <button
-            onClick={() => {
-              s.stop()
-              s.show('release')
-            }}
-          >
-            <Disc3 />
-            Release kit
-          </button>
-          <button onClick={() => s.show('send')}>
-            <ArrowRightLeft />
-            Send to Video
-          </button>
-          <button onClick={() => s.showPicture(!s.monitor)}>
-            <Film />
-            {s.monitor ? 'Hide' : 'Show'} picture
-          </button>
-          <button onClick={() => s.show('versions')}>
-            <History />
-            Project versions
-          </button>
-          <button onClick={() => s.saveFile('forma')}>
-            <Save />
-            Save a copy<kbd>{s.keyFor('save')}</kbd>
-          </button>
-          <hr />
-          <button onClick={() => s.show('preferences')}>
-            <Keyboard />
-            Studio settings<kbd>{s.keyFor('settings')}</kbd>
-          </button>
-          <button onClick={() => s.pickLayout(s.prefs.layout === 'Logic Pro' ? 'Forma' : 'Logic Pro')}>
-            <Command />
-            {s.prefs.layout === 'Logic Pro' ? 'Use Forma shortcuts' : 'Use Logic shortcuts'}
-          </button>
-          <button onClick={() => s.show('timing')}>
-            <SlidersHorizontal />
-            Project settings
-          </button>
-          <button onClick={() => s.show('midi')}>
-            <KeyboardMusic />
-            MIDI devices
-          </button>
-          <button onClick={() => s.show('help')}>
-            <Keyboard />
-            Studio guide<kbd>{s.keyFor('guide')}</kbd>
-          </button>
-          <button onClick={openReport}>
-            <Bug />
-            Report a problem
-          </button>
-        </Menu>
-        <span
-          className={'saved ' + (s.room ? 'live' : '')}
-          title={s.room ? s.status : s.saved === 'Saved' ? 'Autosaved on this device' : s.saved}
-        >
-          {s.room ? (
-            <Users />
-          ) : s.saved === 'Save failed' ? (
-            <CloudOff />
-          ) : s.saved === 'Saved' ? (
-            <FileCheck2 />
-          ) : (
-            <LoaderCircle />
-          )}
-        </span>
+            {s.room ? (
+              <Users />
+            ) : s.saved === 'Save failed' ? (
+              <CloudOff />
+            ) : s.saved === 'Saved' ? (
+              <HardDrive />
+            ) : (
+              <LoaderCircle />
+            )}
+            <small>
+              {s.room ? (s.status === 'Live' ? 'Live now' : s.status) : s.saved === 'Saving' || s.saved === 'Loading' ? s.saved + '…' : s.saved}
+            </small>
+          </span>
+        </button>
       </div>
       <div className="transport">
         <Btn cls="back" label="Return to start (Home)" onClick={() => s.seek(0)}>

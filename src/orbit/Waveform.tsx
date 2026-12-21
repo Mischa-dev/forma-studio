@@ -1,3 +1,4 @@
+import { errorText } from '../explain'
 import { useRef, useState, useMemo, type PointerEvent } from 'react'
 import {
   FlipVertical2,
@@ -141,7 +142,7 @@ export function Waveform({ id, choose, w, set, copy, name }: Props) {
       firstSound(sample)
       load(sample)
     } catch (e) {
-      message(e instanceof Error ? e.message : 'This browser could not read that audio.')
+      message(errorText(e, 'This browser could not read that audio.'))
     } finally {
       wait(false)
     }

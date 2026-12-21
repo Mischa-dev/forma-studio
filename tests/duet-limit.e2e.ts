@@ -9,7 +9,7 @@ const url = process.env.STUDIO_URL || 'http://127.0.0.1:3000'
 const errors: string[] = []
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).first()
 async function save(p: Page) {
-  const [file] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+s')])
+  const [file] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+Shift+s')])
   return readProject(await readFile(await file.path(), 'utf8'))
 }
 

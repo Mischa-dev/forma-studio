@@ -10,7 +10,7 @@ export function usedBy(d: Doc, layer?: Item) {
 export async function openSource(w: Workbench, origin: OpenSource, small: boolean): Promise<DevelopInput> {
   if (origin.file) return { file: origin.file, kind: 'camera', small }
   const source = usedBy(w.d, origin.layer)
-  if (!source) throw Error('The original image is missing.')
+  if (!source) throw Error('The original RAW photo is missing. Open it again from your computer.')
   return { file: await w.s.files.blob(source), kind: origin.layer?.develop?.linear ? 'negative' : 'image' }
 }
 export function fresh(d: Doc, layer: Item) {

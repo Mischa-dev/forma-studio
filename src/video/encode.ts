@@ -123,7 +123,7 @@ async function nativeStills(r: Resources, d: Doc, t: number, opened: HTMLVideoEl
   for (const i of stack(d, t)) {
     if (i.type !== 'video') continue
     const src = d.sources.find((s) => s.id === i.source)
-    if (!src) throw Error('Missing video source.')
+    if (!src) throw Error('A video in this project is missing. Use File → Replace media to choose it again.')
     if (i.flow) throw Error('Optical flow needs WebCodecs. Use HTTPS or localhost in a compatible browser.')
     const el = openVideo(await r.files.url(src))
     opened.push(el)

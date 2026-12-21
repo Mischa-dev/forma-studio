@@ -27,6 +27,7 @@ import {
   ListChecks,
   Link,
   Frame,
+  Component,
   CornerDownRight,
   Ellipsis,
   Group,
@@ -214,6 +215,25 @@ export function Layers({
       </div>
       {all && (
         <>
+          {d.kind === 'photo' && (
+            <div className="s-layer-tools">
+              <button
+                type="button"
+                title="Several designs in one project, exported together"
+                onClick={() => w.show('artboards')}
+              >
+                <Frame size={13} /> Artboards
+                {!!d.artboards?.length && <small>{d.artboards.length}</small>}
+              </button>
+              <button
+                type="button"
+                title="Copies of a layer you can update together"
+                onClick={() => w.show('components')}
+              >
+                <Component size={13} /> Linked components
+              </button>
+            </div>
+          )}
           {i && d.kind === 'photo' && (
             <div className="s-layer-values">
               <Compositing i={i} set={(p, l, k) => s.patch(i.id, p, l, k ? i.id + k : '')} />

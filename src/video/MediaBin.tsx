@@ -19,7 +19,7 @@ import {
   Film,
 } from 'lucide-react'
 import { type Source, motions, timecode, sizeText, errorText } from '../suite/model'
-import { videoAccept } from '../suite/media'
+import { anyFile } from '../fileKinds'
 import { startMic } from '../microphone'
 import { type Command, IconButton, Help, Group, Tabs, Modal, Num, cx } from '../suite/widgets'
 import { type DeskProps, mimeDrag } from './TimelineView'
@@ -259,7 +259,9 @@ export default function MediaBin({ desk }: DeskProps) {
   const shown = d.sources.filter((src) => src.name.toLowerCase().includes(query.trim().toLowerCase()))
   const pick = () => sourceRef.current?.click()
   const bring = (files: File[]) =>
-    void s.task('Reading sources…', () => desk.addSources(files, undefined, undefined, true))
+    void desk.w.bring(files, undefined, undefined, (ready) =>
+      desk.addSources(ready, undefined, undefined, true),
+    )
   return (
     <div
       className="vb-bin"
@@ -277,7 +279,7 @@ export default function MediaBin({ desk }: DeskProps) {
     >
       <input
         type="file"
-        accept={videoAccept}
+        accept={anyFile}
         multiple
         ref={sourceRef}
         hidden

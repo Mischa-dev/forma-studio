@@ -53,7 +53,18 @@ import { cuts } from './joins'
 import { transitionName } from './transitions'
 import { roll, rollPair } from './edits'
 import { speedLine } from './speed'
-import { frame, sourceTime, sorted, end, trim, slip, available, snapTime, unlocked } from './timeline'
+import {
+  frame,
+  sourceTime,
+  sorted,
+  end,
+  trim,
+  slip,
+  available,
+  snapTime,
+  unlocked,
+  hasAudio,
+} from './timeline'
 import { area, overlap, replaceItems, copyItems } from '../suite/geometry'
 import { type Command, InlineName, IconButton, Popup, trackPointer, dragPointer, cx } from '../suite/widgets'
 
@@ -580,7 +591,15 @@ export default function Timeline({ desk }: { desk: Desk }) {
     [d.lanes, d.items],
   )
   const joints = useMemo(
-    () => d.lanes.map((l) => (l.type === 'audio' || l.locked ? [] : cuts(d, l.id))),
+    () =>
+      d.lanes.map((l) =>
+        l.type === 'audio' || l.locked
+          ? []
+          : // Clips that overlap without a transition are layers, not a cut.
+            cuts(d, l.id).filter(
+              ([a, b]) => end(a) - b.start < 1 / d.fps || (b.transitionIn && b.transitionIn !== 'none'),
+            ),
+      ),
     [d.lanes, d.items, d.fps],
   )
   const grid = state.beat ? 60 / d.bpm : rulerStep(scale, d.fps)
@@ -757,6 +776,15 @@ export default function Timeline({ desk }: { desk: Desk }) {
             disabled={locks}
             run={() => desk.delete(true)}
           />
+          <IconButton
+            icon={AudioLines}
+            label="Remove silence"
+            disabled={!d.items.some((i) => hasAudio(d, i))}
+            run={() => desk.w.show('silence')}
+            size={15}
+          >
+            <span className="vt-long">Silence</span>
+          </IconButton>
           <i />
           <IconButton icon={Flag} label="Add marker  M" run={() => desk.mark()} size={15} />
           <IconButton
@@ -873,8 +901,8 @@ export default function Timeline({ desk }: { desk: Desk }) {
                     if (src) desk.place(src, time, l.id)
                     else if (e.dataTransfer.files.length) {
                       const files = [...e.dataTransfer.files]
-                      void s.task('Importing…', () =>
-                        desk.addSources(files, { x: time, y: 0 }, undefined, false, l.id),
+                      void desk.w.bring(files, { x: time, y: 0 }, undefined, (ready, at) =>
+                        desk.addSources(ready, at, undefined, false, l.id),
                       )
                     }
                   }}

@@ -297,7 +297,7 @@ export default function MusicReview({ s }: S) {
       )
       s.scrollTrack(t.id)
     }
-    if (q.missing) s.tell('The region is unavailable. Showing its saved position.')
+    if (q.missing) s.tell('That region was removed. This is where it used to be.')
     if (a.at !== undefined) {
       s.seek(a.at)
     }

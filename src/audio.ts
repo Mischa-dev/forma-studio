@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { shareSound } from './report/sound'
 import { fadeRegion, unrolled } from './regionLoops'
 import { sliceClip } from './utils'
@@ -682,7 +683,7 @@ export class AudioEngine {
     } catch (e) {
       if (!abort.signal.aborted) {
         this.refused.set(track.clips, track)
-        this.onFreezeError?.(track, e instanceof Error ? e.message : 'Unknown error')
+        this.onFreezeError?.(track, errorText(e))
       }
     } finally {
       this.freezing = undefined

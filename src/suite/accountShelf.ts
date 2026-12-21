@@ -36,7 +36,7 @@ export async function addFile(
   if (!home.hosted || !home.user) throw Error('Sign in to save to an account.')
   const mime = mimeOf(file),
     bytes = file.size
-  if (!mime || !mediaMimes.has(mime)) throw Error('Unsupported file type. Choose audio, video or a picture.')
+  if (!mime || !mediaMimes.has(mime)) throw Error('The shelf holds sounds, videos and pictures. Choose one of those.')
   if (!bytes || bytes > 2147483648) throw Error('Each file must be between 1 byte and 2 GB.')
   const entry = { id: existing?.id || nano(), name: file.name.trim().slice(0, 256) || 'Untitled', mime }
   await upload(entry, file, (n) => progress(n / bytes), signal)
@@ -60,7 +60,7 @@ export async function addFile(
 export async function fetchEntry(entry: Entry, signal?: AbortSignal) {
   if (!entry.owner) return shelfFile(entry.id)
   const res = await fetch(accountURL(entry), { signal, cache: 'no-store' })
-  if (!res.ok) throw Error('Shelf item unavailable. Refresh to check access.')
+  if (!res.ok) throw Error('This shelf file can’t be opened. It may have been removed or is no longer shared with you.')
   const blob = await res.blob()
   if (blob.size !== entry.bytes) throw Error('Incomplete media download. Try again.')
   return attachCredit(new File([blob], entry.name, { type: entry.mime }), entry.credit)

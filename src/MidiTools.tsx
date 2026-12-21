@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { loopCore } from './regionLoops'
 import { meter, clipPages, type MeterMap } from './conductor'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -297,7 +298,7 @@ function Edit({ s, clip }: S & { clip: Clip }) {
     try {
       return { notes: transform(clip, project.bpm, q), error: '' }
     } catch (err) {
-      return { notes: [], error: err instanceof Error ? err.message : 'Try fewer notes.' }
+      return { notes: [], error: errorText(err, 'Try fewer notes.') }
     }
   }, [q, clip, project.bpm])
   const notes = result.notes
@@ -391,7 +392,7 @@ function Edit({ s, clip }: S & { clip: Clip }) {
         s.tell(label + ' applied. Undo to restore the original notes.')
       }
     } catch (error) {
-      s.tell(error instanceof Error ? error.message : 'Could not apply effect.')
+      s.tell(errorText(error, 'Could not apply effect.'))
     }
   }
   return (

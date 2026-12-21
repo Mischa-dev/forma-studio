@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   LibraryBig,
@@ -234,7 +235,7 @@ function SoundBrowser({ s }: S) {
         receive((prev) => [...(page > 1 ? prev : []), ...result.items.map(sampleEntry)])
         next(result.more)
       } catch (e) {
-        if (alive) inform(e instanceof Error ? e.message : 'Could not reach Freesound.')
+        if (alive) inform(errorText(e, 'Could not reach Freesound.'))
       } finally {
         if (alive) search(false)
       }
@@ -333,7 +334,7 @@ function SoundBrowser({ s }: S) {
     } catch (err) {
       if (previewRef.current === token) {
         play('')
-        s.tell(err instanceof Error ? err.message : 'Preview unavailable')
+        s.tell(errorText(err, 'Preview unavailable'))
       }
     } finally {
       if (previewRef.current === token) wait('')
@@ -347,7 +348,7 @@ function SoundBrowser({ s }: S) {
       await insert(s, e, sync, mode)
       if (mode === 'new') s.tell(e.name + ' added')
     } catch (err) {
-      s.tell(err instanceof Error ? err.message : 'Could not add that sound')
+      s.tell(errorText(err, 'Could not add that sound'))
     } finally {
       wait('')
     }

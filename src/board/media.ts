@@ -42,7 +42,7 @@ export async function videoPicture(v: HTMLVideoElement, t: number, max = 960) {
     if (v.seeking) await when(v, 'seeked')
   }
   if (v.readyState < 2) await when(v, 'loadeddata')
-  if (!v.videoWidth) throw Error('Video frame is unavailable.')
+  if (!v.videoWidth) throw Error('That frame couldn’t be read. Move a little along the video and try again.')
   const dim = fit(v.videoWidth, v.videoHeight, max, max)
   const c = canvas(dim.w, dim.h)
   draw(c).drawImage(v, 0, 0, c.width, c.height)

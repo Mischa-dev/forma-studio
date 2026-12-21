@@ -38,7 +38,7 @@ export async function openClip(source: Source, i: Item, media: Resources) {
     } else {
       await media.load(source)
       image = media.images.get(source.id)
-      if (!image) throw Error('Image unavailable.')
+      if (!image) throw Error('A picture couldn’t be opened. Use File → Replace media to choose it again.')
     }
   } catch (e) {
     close()
@@ -56,7 +56,7 @@ export async function openClip(source: Source, i: Item, media: Resources) {
       let n = 0
       for await (const picture of sink.canvasesAtTimestamps(times.map(time))) {
         if (signal.aborted) return
-        if (!picture) throw Error('Could not read the next frame.')
+        if (!picture) throw Error('The next frame couldn’t be read. Move the playhead a little and try again.')
         yield { at: times[n++], img: render(picture.canvas, 540) }
       }
     },

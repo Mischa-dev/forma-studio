@@ -246,8 +246,23 @@ header {
 .saved {
   color: var(--muted);
 }
+.saved {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
 .saved svg {
-  width: 17px;
+  width: 13px;
+}
+.saved small {
+  font-size: 11px;
+}
+.file-opener {
+  flex: none;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 13px;
 }
 .save-recovery {
   flex: none;
