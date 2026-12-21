@@ -76,7 +76,7 @@ await runHosted(
     await click(a, 'Explore an example')
     await text(a, '1 live').waitFor()
     const song = (await library(a)).songs.find((x) => x.kind === 'studio')
-    await click(a, 'Project menu')
+    await click(a, 'File menu')
     await click(a, 'Release kit')
     await label(a, 'Passage').selectOption('15 sec')
     await label(a, 'Start bar').fill('2')

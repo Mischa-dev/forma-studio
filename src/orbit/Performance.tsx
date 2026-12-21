@@ -1,3 +1,4 @@
+import { errorText } from '../explain'
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { Circle, SlidersHorizontal, KeyboardMusic, Minus, Plus } from 'lucide-react'
 import { engine } from '../audio'
@@ -77,7 +78,7 @@ export function MacroPad({
         if (after !== current.track) current.modTrack(current.track, { curves: after.curves })
         notify('Recorded Orbit X and Y · ' + (end - start).toFixed(2) + ' beats')
       } catch (e) {
-        notify(e instanceof Error ? e.message : 'Could not record the gesture.')
+        notify(errorText(e, 'Could not record the gesture.'))
       }
     }
     function move(evt: { clientX: number; clientY: number }) {

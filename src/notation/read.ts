@@ -27,9 +27,9 @@ const num = (p: Element | undefined, t: string, fallback = 0) => {
 const fixed = (n: number) => Math.round(n * 1e8) / 1e8
 const limit = 32 * 1024 * 1024
 function xml(source: string) {
-  if (/<!ENTITY/i.test(source)) throw Error('The score contains unsupported XML declarations.')
+  if (/<!ENTITY/i.test(source)) throw Error('This score has extra content Forma won’t open. Export it again as MusicXML.')
   const doc = new DOMParser().parseFromString(source, 'application/xml')
-  if (doc.querySelector('parsererror')) throw Error('Unable to read this MusicXML file.')
+  if (doc.querySelector('parsererror')) throw Error('This score couldn’t be read. Export it again as MusicXML, then try that copy.')
   return doc.documentElement
 }
 async function songFile(file: Blob) {

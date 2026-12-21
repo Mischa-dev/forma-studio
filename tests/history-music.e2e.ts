@@ -5,8 +5,8 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 page.setDefaultTimeout(7000)
 const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
 const versions = async () => {
-  await click('Project menu')
-  await click('Project versions')
+  await click('File menu')
+  await click('Version history')
 }
 try {
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:37646') + '/?studio')

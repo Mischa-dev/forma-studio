@@ -237,25 +237,6 @@ async function unpack(file: File) {
 }
 const isZip = (file: File) => /\.zip$/i.test(file.name)
 export const fontAccept = '.ttf,.otf,.ttc,.otc,.woff,.woff2,.zip'
-/** Font sites hand out ZIP files. Tell one apart from a Forma project. */
-export async function holdsFonts(file: File) {
-  if (!isZip(file) || file.size > 300 * 1024 * 1024) return false
-  const { unzipSync } = await import('fflate')
-  let fonts = false,
-    project = false
-  try {
-    unzipSync(new Uint8Array(await file.arrayBuffer()), {
-      filter: ({ name }) => {
-        if (name === 'project.json') project = true
-        else if (isFontFile({ name, type: '' })) fonts = true
-        return false
-      },
-    })
-  } catch {
-    return false
-  }
-  return fonts && !project
-}
 /** Save font files on this device and offer them in every font list. */
 export async function installFonts(files: File[]): Promise<Installed> {
   const failed: string[] = []

@@ -1,3 +1,4 @@
+import { errorText } from '../explain'
 import { useEffect, useState } from 'react'
 import { request } from '../home'
 
@@ -35,7 +36,7 @@ export function SavedPair({
     try {
       set(await request('grants', { project, action, ...(action === 'revoke' ? { id: grant?.id } : {}) }))
     } catch (e) {
-      warn(e instanceof Error ? e.message : 'Connection unavailable.')
+      warn(errorText(e, 'Connection unavailable.'))
     } finally {
       wait(false)
     }

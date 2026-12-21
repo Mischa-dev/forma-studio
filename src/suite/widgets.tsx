@@ -1,3 +1,4 @@
+import { isMac } from '../keymap'
 import {
   useState,
   useRef,
@@ -79,6 +80,10 @@ export type Command = {
   active?: boolean
   hint?: string
 }
+export const fileGroups = ['Project', 'Save', 'Share', 'Tools', 'Settings and help'] as const
+/** Every workspace lists its File menu in the same groups and order. */
+export const fileMenu = (groups: Record<(typeof fileGroups)[number], Command[]>): Command[] =>
+  fileGroups.flatMap((group) => groups[group].map((c) => ({ ...c, group })))
 export const cx = (...str: Array<string | undefined | false | null>) => str.filter(Boolean).join(' ')
 export function IconButton({
   icon: Icon,
@@ -525,6 +530,24 @@ export function Modal({
     </dialog>
   )
 }
+const modifiers: Record<string, number> = { '⌘': 0, Mod: 0, '⌥': 1, Alt: 1, '⇧': 2, Shift: 2 }
+/** Write a shortcut the way this computer does: ⇧⌘S on a Mac, Ctrl+Shift+S elsewhere. */
+export function showKeys(keys: string, mac = isMac) {
+  if (keys.includes(' / ')) return keys
+  const used = [false, false, false]
+  let control = false
+  const rest = keys.split(/ \+ |\s+|\+(?=.)/).filter((k) => {
+    if (k === 'Ctrl' || k === '⌃') return !(control = true)
+    if (!(k in modifiers)) return true
+    return !(used[modifiers[k]] = true)
+  })
+  const [command, option, shift] = used
+  if (!command && !option && !shift && !control) return keys
+  const key = rest.join(' ')
+  return mac
+    ? (control ? '⌃' : '') + (option ? '⌥' : '') + (shift ? '⇧' : '') + (command ? '⌘' : '') + key
+    : [(command || control) && 'Ctrl', option && 'Alt', shift && 'Shift', key].filter(Boolean).join('+')
+}
 export function commandList(commands: Command[], close: (event: ReactMouseEvent) => void, at = -1) {
   return commands.map(({ name, run, keys, icon: Icon, active, disabled, group, hint, id }, i) => (
     <div key={id || name}>
@@ -544,7 +567,7 @@ export function commandList(commands: Command[], close: (event: ReactMouseEvent)
           {name}
           {hint && <small>{hint}</small>}
         </span>
-        {keys && <kbd>{keys}</kbd>}
+        {keys && <kbd>{showKeys(keys)}</kbd>}
       </button>
     </div>
   ))
@@ -557,6 +580,7 @@ export function Popup({
   resumePlaybackKeys = false,
   className = 's-btn',
   title,
+  foot,
 }: {
   children: ReactNode
   label: string
@@ -567,6 +591,7 @@ export function Popup({
   align?: 'left' | 'right'
   className?: string
   title?: string
+  foot?: ReactNode
 }) {
   const { open, close, button, panel, triggerProps, panelProps } = useButtonPanel(label)
   useLayoutEffect(() => {
@@ -603,6 +628,7 @@ export function Popup({
         createPortal(
           <div {...panelProps} className="s-menu">
             {commandList(commands, (event) => close(!resumePlaybackKeys || event.detail === 0))}
+            {foot}
           </div>,
           button.current?.closest('dialog') || button.current?.closest('.suite') || document.body,
         )}

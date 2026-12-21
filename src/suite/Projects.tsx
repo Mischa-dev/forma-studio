@@ -1,11 +1,11 @@
 import { describeHistory, layerChoices } from '../historyMerge'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Copy, Download, History, Plus } from 'lucide-react'
-import { type Doc, type Kind, blank, filesOf, errorText, projectURL, nano, docSchema } from './model'
+import { type Doc, type Kind, blank, errorText, projectURL, docSchema } from './model'
 import { type WorkProps } from './workbench'
 import { PeerTools } from './Presence'
 import { useDoc } from './session'
-import { Files, archive, unarchive, versions, readVersion, type Version, save } from './storage'
+import { archive, versions, readVersion, type Version } from './storage'
 import { download, safeFilename } from './media'
 import { home } from '../home'
 import { Destination, Access } from '../Access'
@@ -15,24 +15,8 @@ import { Help, Color, Num } from './widgets'
 export async function saveArchive(w: WorkProps['w']) {
   await w.s.task('Packing source files…', async () => {
     const file = await archive(w.d, w.s.files)
-    download(file, safeFilename(w.d.name) + '.forma.zip')
+    download(file, safeFilename(w.d.name) + '.forma')
   })
-}
-export async function openArchive(w: WorkProps['w'], file: File) {
-  const { s } = w
-  const url = await s.task('Importing project…', async () => {
-    const target = new Files(nano())
-    try {
-      const d = await unarchive(file, target)
-      await target.persist(filesOf(d), (n) => s.setBusy('Saving sources ' + Math.round(n * 100) + '%'))
-      const result = await save(target.id, 0, d, 0)
-      if (result.conflict) throw Error('Project could not be saved. Please try again.')
-      return projectURL(d.kind, target.id)
-    } finally {
-      target.dispose()
-    }
-  })
-  if (url) await s.leave(url)
 }
 /** On a narrow screen the name sits below the templates. Focusing it would scroll past them. */
 export const roomy = () => matchMedia('(min-width: 821px)').matches
@@ -438,7 +422,7 @@ export function Versions({ w }: WorkProps) {
               onClick={async () => {
                 busy(true)
                 try {
-                  download(await archive(compare.doc, s.files), safeFilename(compare.title) + '.forma.zip')
+                  download(await archive(compare.doc, s.files), safeFilename(compare.title) + '.forma')
                 } catch (e) {
                   warn(errorText(e))
                 } finally {
@@ -491,7 +475,7 @@ export function Versions({ w }: WorkProps) {
               choose(undefined)
               try {
                 const doc = await readVersion(s.id, v)
-                if (!doc) throw Error('Version unavailable.')
+                if (!doc) throw Error('That version can’t be opened. Choose another one.')
                 chooseItem('')
                 setComparison({ doc, title: v.title, baseline: s.doc })
               } catch (e) {

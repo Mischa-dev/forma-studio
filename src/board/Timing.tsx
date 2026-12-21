@@ -117,7 +117,7 @@ function Score({ w, close, preview, item, src, sound }: Props & { item: Item; sr
         }
         audio.onplay = () => state(true)
         audio.onpause = () => state(false)
-        audio.onerror = () => warn('Audio unavailable.')
+        audio.onerror = () => warn('This sound couldn’t be played. Try again, or replace the file.')
         audio.src = u
       })
       .catch((e) => warn(errorText(e)))

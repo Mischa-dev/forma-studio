@@ -20,7 +20,7 @@ const btn = (name: string) => page.getByRole('button', { name, exact: true }).fi
 const click = (name: string) => btn(name).click()
 const label = (name: string) => page.getByLabel(name, { exact: true }).first()
 const copy = async () => {
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
   return readProject((await readFile(await dl.path())).toString())
 }
 async function put(name: string, value: string) {

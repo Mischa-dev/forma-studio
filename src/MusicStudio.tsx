@@ -11,6 +11,7 @@ import SaveRecovery, { MissingAudio, TakeRecovery } from './SaveRecovery'
 import Arrangement from './Arrangement'
 import DockView from './Dock'
 import AssistantView from './AssistantPanel'
+import { anyFile } from './fileKinds'
 import './dock.css'
 import './compact.css'
 import './musicBridge.css'
@@ -100,8 +101,7 @@ export default function Music() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault()
-        const file = e.dataTransfer.files[0]
-        if (file) s.importFile(file)
+        void s.importFiles([...e.dataTransfer.files])
       }}
     >
       <Header s={s} />
@@ -135,10 +135,10 @@ export default function Music() {
         type="file"
         hidden
         ref={s.fileInput}
-        accept=".mid,.midi,.musicxml,.xml,.mxl,.json,.forma,audio/*"
+        multiple
+        accept={anyFile}
         onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) s.importFile(file)
+          void s.importFiles([...(e.target.files || [])])
           e.target.value = ''
         }}
       />
@@ -181,7 +181,7 @@ export default function Music() {
             <AddPlayers s={s} />
           ) : s.dialog === 'tempoMap' ? (
             <TempoEditor s={s} />
-          ) : ['find', 'linkVideo', 'transfer', 'shelf', 'send'].includes(s.dialog) ? (
+          ) : ['find', 'elsewhere', 'linkVideo', 'transfer', 'shelf', 'send'].includes(s.dialog) ? (
             <MusicBridge key={s.dialog} s={s} />
           ) : (
             <Dialogs key={s.dialog} s={s} />

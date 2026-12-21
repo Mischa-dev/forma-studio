@@ -97,7 +97,7 @@ async function hints() {
 
 async function logic() {
   const p = await open()
-  await btn(p, 'Project menu').click()
+  await btn(p, 'File menu').click()
   await btn(p, 'Use Logic shortcuts').click()
   await p.getByText('Logic Pro shortcuts on', { exact: false }).waitFor()
   await clip(p, 'Glass Hook').click()
@@ -140,7 +140,7 @@ async function logic() {
   await p.keyboard.press('Escape')
   await p.reload()
   await p.locator('.region').first().waitFor()
-  await btn(p, 'Project menu').click()
+  await btn(p, 'File menu').click()
   await btn(p, 'Use Forma shortcuts').click()
   await p.context().close()
 }

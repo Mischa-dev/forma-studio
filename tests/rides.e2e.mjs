@@ -20,7 +20,7 @@ await runHosted(36644, async ({ client, btn, click, label, text, restart, shot }
   await lead(a).click()
   await lead(b).click()
   const song = async (p) => {
-    const [f] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+s')])
+    const [f] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+Shift+s')])
     return JSON.parse(await readFile(await f.path(), 'utf8'))
   }
   const write = async (kind) => {

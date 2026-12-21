@@ -115,7 +115,7 @@ async function analyze(buffer: Signal) {
       }
     }
   }
-  if (!Number.isFinite(peak)) throw new Error('The mix contains invalid sample values.')
+  if (!Number.isFinite(peak)) throw new Error('Something in this mix produced broken sound. Turn off effects one at a time to find it, then export again.')
   // 400 ms windows stepped by 100 ms. For very short clips report the
   // mean across the available frames instead of inventing silence.
   const blocks = new Float64Array(Math.max(1, Math.floor(buffer.length / hop) - 3))
@@ -167,7 +167,7 @@ function header(buffer: Signal, bits: number) {
   const size = floating ? 58 : 44
   const align = (buffer.numberOfChannels * bits) / 8
   const bytes = buffer.length * align
-  if (bytes + size > 0xffffffff) throw new Error('This mix is too large for a RIFF WAV file.')
+  if (bytes + size > 0xffffffff) throw new Error('This mix is too long for one WAV file. Export a shorter section, or use 16-bit.')
   const h = new DataView(new ArrayBuffer(size))
   function tag(i: number, s: string) {
     for (let j = 0; j < s.length; j++) h.setUint8(i + j, s.charCodeAt(j))
@@ -219,7 +219,7 @@ export async function masterWav(buffer: Signal, options: MasterOptions = {}): Pr
     for (let i = first; i < end; i++)
       for (let ch = 0; ch < channels.length; ch++) {
         const sample = channels[ch][i] * gain
-        if (!Number.isFinite(sample)) throw new Error('The mix contains invalid sample values.')
+        if (!Number.isFinite(sample)) throw new Error('Something in this mix produced broken sound. Turn off effects one at a time to find it, then export again.')
         if (bits === 32) {
           chunk.setFloat32(offset, sample, true)
           offset += 4

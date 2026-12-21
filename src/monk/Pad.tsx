@@ -1,3 +1,4 @@
+import { errorText } from '../explain'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { Circle } from 'lucide-react'
 import { engine } from '../audio'
@@ -92,7 +93,7 @@ export function SingingPad({ s, notify }: { notify: (text: string) => void } & S
           notify('Drew ' + (until - from).toFixed(1) + ' beats of vowels')
         } else if (value !== track.macroX) current.modTrack(track, { macroX: value })
       } catch (e) {
-        notify(e instanceof Error ? e.message : 'Could not keep that move.')
+        notify(errorText(e, 'Could not keep that move.'))
       }
     }
     function move(evt: { clientX: number; clientY: number }) {

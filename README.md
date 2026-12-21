@@ -2,7 +2,11 @@
 
 Make a song, design its cover, cut a video and plan the shoot in one browser studio. [Follow the four-workspace walkthrough](SUITE.md) or choose **Release kit** on the home screen to create three connected projects from your track.
 
-Music → Project → **Studio settings** includes [Logic Pro and FL Studio keyboard presets](KEY-COMMANDS.md), custom key assignments, local checkpoints and importable preferences. In each visual editor use File → **Creative library**. Photo also has **Artboards** and Video has **Remove silence**. Try the [SDK playground and agent tools](SDK.md).
+Music → File → **Studio settings** includes [Logic Pro and FL Studio keyboard presets](KEY-COMMANDS.md), custom key assignments, local checkpoints and importable preferences. In each visual editor use File → **Creative library**. Photo also has **Artboards** above its layer list and Video has **Remove silence** in the timeline bar.
+
+Drop any file into any workspace. Forma looks inside it to work out what it is, even when its name or extension is missing. If it belongs somewhere else, Forma offers to open it there. AIFF and uncompressed CAF recordings from Logic work too.
+
+Try the [SDK playground and agent tools](SDK.md).
 
 | Workspace | Try this |
 | --- | --- |
@@ -66,7 +70,9 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 | Cut, copy and paste a clip | Ctrl or Cmd + X, C and V |
 | Delete | Backspace or Delete |
 | Undo or redo | Ctrl or Cmd + Z or Shift + Z |
-| Save a project file | Ctrl or Cmd + S |
+| Save now | Ctrl or Cmd + S. Projects also save themselves |
+| Download a project file | Ctrl or Cmd + Shift + S |
+| Open a project or import files | Ctrl or Cmd + O or I |
 | Select multiple notes | Shift-click or Shift-drag in the piano roll |
 | Follow a groove | Select a phrase in Piano Roll and open **Groove**. Pick a drum or instrument clip on another track at the same time. Listen to **Original** and **Matched** against that guide. Choose 50% to keep some of your timing or 100% to land on its hits. Apply is one undo. |
 | Shape velocities | Open **Velocity → Shape** in the piano roll. Compare the original phrase with Build, Fade or Swell. Apply once to the selected notes, or all visible notes if none are selected. |
@@ -76,7 +82,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 | In-app guide | ? |
 | Report a problem | Bug button in any workspace. Type it, record a voice note, or record the sound Forma is playing |
 
-**Project versions** are snapshots stored on the current device. To borrow one fader or EQ from an older mix, choose **Recover part**, audition the current and saved versions at the same beat, then restore a setting on the matching track. **Copy as muted track** also recovers a deleted region. In Photo, Video and Boards, **Version history → Compare** shows changes and lets you recover a copy or one property of a matching editable item. If another edit arrives, compare again before merging. Local projects keep five rotating checkpoints, separate from named versions. Set the interval or turn them off under **Music → Studio settings → Local project checkpoints**. Opening another song from a solo session also keeps an automatic snapshot. The current solo draft is saved in browser storage. Clearing site data removes those copies. Temporary music sessions use server memory and expire after everyone disconnects. Hosted songs persist on the server. Keep a downloaded project for anything you care about.
+**Version history** holds snapshots stored on the current device. To borrow one fader or EQ from an older mix, choose **Recover part**, audition the current and saved versions at the same beat, then restore a setting on the matching track. **Copy as muted track** also recovers a deleted region. In Photo, Video and Boards, **Version history → Compare** shows changes and lets you recover a copy or one property of a matching editable item. If another edit arrives, compare again before merging. Local projects keep five rotating checkpoints, separate from named versions. Set the interval or turn them off under **Music → Studio settings → Local project checkpoints**. Opening another song from a solo session also keeps an automatic snapshot. The current solo draft is saved in browser storage. Clearing site data removes those copies. Temporary music sessions use server memory and expire after everyone disconnects. Hosted songs persist on the server. Keep a downloaded project for anything you care about.
 
 ## Scope and limits
 

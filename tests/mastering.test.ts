@@ -93,11 +93,11 @@ test('Integer WAV output uses repeatable dither, signed interleaving and zero-pr
   }
 })
 
-test('Float WAV retains headroom and invalid samples are rejected', async () => {
+test('Float WAV retains headroom and broken sounds are rejected', async () => {
   const { bytes } = await render(
     signal(() => 1.25, 0.02),
     { bits: 32 },
   )
   assert.equal(bytes.readFloatLE(58), 1.25)
-  await assert.rejects(masterWav(signal(() => NaN, 0.1)), /invalid sample/)
+  await assert.rejects(masterWav(signal(() => NaN, 0.1)), /broken sound/)
 })

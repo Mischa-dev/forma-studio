@@ -78,7 +78,7 @@ async function video() {
 }
 async function music() {
   await page.goto(url + '/?studio')
-  await click('Project menu')
+  await click('File menu')
   await click('New project')
   await page.getByLabel('Name', { exact: true }).fill('Work song')
   await click('Create project')
@@ -214,7 +214,7 @@ async function exercise(app: 'music' | 'video') {
 try {
   await music()
   await exercise('music')
-  const before = readProject((await download(() => page.keyboard.press('Control+s'))).toString())
+  const before = readProject((await download(() => page.keyboard.press('Control+Shift+s'))).toString())
     .tracks.flatMap((t) => t.clips)
     .find((c) => c.audio)!
   assert.equal(before.repair?.length, 1)

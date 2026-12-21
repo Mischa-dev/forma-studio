@@ -75,8 +75,8 @@ try {
       buffer: Buffer.from(JSON.stringify(song)),
     })
   await region(page, 'Skippy').waitFor()
-  await click('Project menu')
-  await click('Send to Video')
+  await click('File menu')
+  await click('Send to workspace…')
   const source = page.getByLabel('Video markers', { exact: true })
   assert.equal(await source.inputValue(), '')
   await click('Cover')

@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { timing, meter } from './conductor'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Magnet, Minus, Plus, Play, RotateCcw, Square, Trash2, ScanLine } from 'lucide-react'
@@ -12,7 +13,7 @@ import './flex.css'
 
 const pct = (x: number) => x * 100 + '%'
 const rounded = (n: number) => Number(n.toFixed(3))
-const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not analyze this audio.')
+const message = (e: unknown) => errorText(e, 'Could not analyze this audio.')
 
 function usePreview(s: S['s'], parts: Clip[]) {
   const context = useRef<AudioContext | null>(null)
@@ -550,7 +551,7 @@ export default function Flex({ s }: S) {
     return (
       <div className="empty">
         Choose an audio clip to adjust its timing.
-        <button onClick={() => s.fileInput.current?.click()}>Import audio</button>
+        <button onClick={() => s.pickFile()}>Import audio</button>
         <button onClick={() => s.record(true)}>Record microphone</button>
       </div>
     )

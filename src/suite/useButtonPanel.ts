@@ -3,8 +3,9 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKe
 // Save, find a command and project notes are shared across all workspaces.
 // Let the existing handlers run them, but keep editing keys in the panel.
 export function projectShortcut(e: KeyboardEvent) {
-  if (e.isComposing || e.shiftKey || !(e.metaKey || e.ctrlKey)) return false
+  if (e.isComposing || !(e.metaKey || e.ctrlKey)) return false
   const k = e.key.toLowerCase()
+  if (e.shiftKey) return k === 's' && !e.altKey
   return e.altKey ? k === 'm' : k === 's' || k === 'k'
 }
 

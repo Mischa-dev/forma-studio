@@ -33,7 +33,7 @@ try {
       port.dispatchEvent(Object.assign(new Event('midimessage'), { data: new Uint8Array(bytes) }))
   })
   await page.goto((env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?studio')
-  await click('Project menu')
+  await click('File menu')
   await click('New project')
   await page.getByLabel('Name', { exact: true }).fill('Synthetic MIDI')
   await click('Create project')
@@ -83,7 +83,7 @@ try {
   await page.locator('.region.chosen').waitFor()
   await emit([0x80, 64, 0])
   assert.equal(await preview.count(), 0)
-  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
   const project = readProject(await readFile(await file.path(), 'utf8'))
   assert.equal(project.tracks[0].clips.length, 1)
   const take = project.tracks[0].clips[0]
@@ -137,7 +137,7 @@ try {
   const select = (index: number) => tracks.nth(index).locator('.track-no').click()
   const bars = (index: number) => tracks.nth(index).locator('.midi-take .pattern b')
   async function savedBytes() {
-    const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+    const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
     return readFile(await file.path())
   }
   async function savedTracks() {
