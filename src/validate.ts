@@ -1,5 +1,7 @@
+import { maxPasses } from './regionLoops'
 import { isBundledHit } from './percussion'
 import { orbitSchema } from './orbit/schema'
+import { monkSchema } from './monk/schema'
 import { kit } from './rhythm'
 import { fxSchema } from './fxSchema'
 import { repairs } from './repair/model'
@@ -141,7 +143,11 @@ const clip = z.object({
   reverse: z.boolean().optional(),
   fadeIn: beat.optional(),
   fadeOut: beat.optional(),
+  loop: beat.positive().optional(),
+  head: z.array(note).max(songLimits.notesPerClip).refine(uniqueIds).optional(),
 })
+const boundedLoop = (c: { loop?: number; duration: number }) =>
+  !c.loop || c.duration <= c.loop * maxPasses * 1.000001
 
 const eqGain = z.number().min(-12).max(12).optional()
 const pan = z.number().min(-1).max(1)
@@ -174,6 +180,7 @@ const bus = z.object({
 })
 const track = z.object({
   orbit: orbitSchema.optional(),
+  monk: monkSchema.optional(),
   macroX: unit.optional(),
   macroY: unit.optional(),
   eq,
@@ -199,7 +206,10 @@ const track = z.object({
   name,
   instrument: z.enum(['lead', 'bass', 'pad', 'pluck', 'drums', 'piano', 'guitar', 'audio']),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  clips: z.array(clip).max(songLimits.clipsPerTrack).refine(uniqueIds),
+  clips: z
+    .array(clip.refine(boundedLoop, 'Too many loops in one region'))
+    .max(songLimits.clipsPerTrack)
+    .refine(uniqueIds),
   volume: unit,
   pan: z.number().min(-1).max(1),
   mute: z.boolean(),
@@ -349,7 +359,7 @@ export function validateProject(
       ...(track.pads || []).map((p) => p.sample),
     ]) {
       if (!clip) continue
-      if ('notes' in clip) notes += clip.notes.length
+      if ('notes' in clip) notes += clip.notes.length + (clip.head?.length ?? 0)
       if (clip.audio !== undefined && !included.has(clip.audio)) {
         audioBytes += clip.audio.length
         if (audioBytes > maxAudioBytes) throw new Error('Embedded audio exceeds the project size limit')

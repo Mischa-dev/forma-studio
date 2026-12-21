@@ -18,6 +18,10 @@ export const laneNames: Record<Parameter, string> = {
   macroY: 'Orbit Y',
 }
 
+/** The two macro lanes mean something specific on a singing track. */
+export const laneName = (key: Parameter, t?: Track) =>
+  t?.monk && key === 'macroX' ? 'Vowel' : t?.monk && key === 'macroY' ? 'Vibrato' : laneNames[key]
+
 export function points(t: Track, param: Parameter) {
   return (param === 'volume' ? t.automation : t.curves?.[param]) || []
 }

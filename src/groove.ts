@@ -1,3 +1,4 @@
+import { unroll } from './regionLoops'
 import type { Clip, Note, Project, Track } from './model'
 import { silentPad } from './drumVoice'
 import { processNote, zoneFor } from './performanceMap'
@@ -40,7 +41,7 @@ export function guides(p: Project, trackId: string, clip: Clip) {
   const choices: Guide[] = []
   for (const track of p.tracks) {
     if (track.id === trackId || track.instrument === 'audio') continue
-    for (const raw of track.clips) {
+    for (const raw of track.clips.flatMap((c) => unroll(c, p.bpm))) {
       const part = asGuide(track, raw)
       if (part.audio || part.start >= clip.start + clip.duration || part.start + part.duration <= clip.start)
         continue

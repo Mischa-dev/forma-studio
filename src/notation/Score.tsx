@@ -1,3 +1,4 @@
+import { loopCore } from '../regionLoops'
 import {
   useState,
   useMemo,
@@ -385,7 +386,8 @@ function Editor({ s, clip }: S & { clip: Clip }) {
     )
   }
   function place(n: Note, changes: Partial<Note>, fresh = false, group?: string, mute = false) {
-    const current = s.current.current.tracks.find((q) => q.id === t.id)?.clips.find((c) => c.id === clip.id)
+    const live = s.current.current.tracks.find((q) => q.id === t.id)?.clips.find((c) => c.id === clip.id)
+    const current = live && loopCore(live)
     if (!current || current.audio || (!fresh && !current.notes.some((q) => q.id === n.id))) return
     if (fresh && current.notes.length >= 32768) {
       s.tell('Split this part into shorter clips before adding more notes.')
@@ -758,5 +760,5 @@ export default function Score({ s }: S) {
         <button onClick={() => s.fileInput.current?.click()}>Import MusicXML or MIDI</button>
       </div>
     )
-  return <Editor key={clip.id} s={s} clip={clip} />
+  return <Editor key={clip.id} s={s} clip={loopCore(clip)} />
 }

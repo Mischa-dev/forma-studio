@@ -177,6 +177,7 @@ bank('drums','Room Mics','Drums',[
 
 import { factory } from './orbit/presets'
 import { presetPatch } from './orbit/schema'
+import { voices } from './monk/presets'
 for (const { category, tags, preset } of factory) {
   const instrument: Instrument =
     category === 'Plucks' ? 'pluck' : category === 'Bass' ? 'bass' : category === 'Pads' ? 'pad' : 'lead'
@@ -198,3 +199,21 @@ for (const { category, tags, preset } of factory) {
     },
   })
 }
+for (const { tags, preset } of voices)
+  sounds.push({
+    name: preset.monk.name,
+    pack: 'MonkSynth',
+    category: 'Voices',
+    instrument: 'lead',
+    tags: ['monk', 'monksynth', 'voice', 'vocal', 'choir', ...tags],
+    patch: {
+      wave: 'sine',
+      cutoff: 19000,
+      resonance: 0.02,
+      detune: 0,
+      drive: 0,
+      delay: 0,
+      reverb: 0.14,
+      ...preset,
+    },
+  })
