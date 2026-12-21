@@ -1,4 +1,5 @@
 import { home } from './home'
+import { describeProject } from './report/report'
 import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
@@ -27,6 +28,21 @@ const Dialogs = lazy(() => import('./Dialogs'))
 const SoundBrowser = lazy(() => import('./SoundBrowser'))
 export default function Music() {
   const s = useStudio()
+  useEffect(
+    () =>
+      describeProject(() => ({
+        Project: s.project.name,
+        'Project size':
+          s.project.tracks.length +
+          ' tracks, ' +
+          s.project.tracks.reduce((n, t) => n + t.clips.length, 0) +
+          ' clips, ' +
+          s.project.bpm +
+          ' BPM',
+        Saving: s.room ? s.status : s.saved,
+      })),
+    [s.project, s.room, s.status, s.saved],
+  )
   useEffect(() => {
     const id = home.hosted
       ? s.status === 'Live'

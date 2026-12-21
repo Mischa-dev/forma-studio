@@ -1,0 +1,257 @@
+.report,
+.report-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 600;
+  color: var(--text);
+  background: #202226;
+  border: 1px solid #43464c;
+  box-shadow: 0 18px 60px #000a;
+}
+.report {
+  width: min(372px, calc(100vw - 24px));
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  border-radius: 14px;
+  padding: 16px;
+  font-size: 13px;
+}
+.report-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.report-head svg {
+  color: var(--lime);
+}
+.report-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 auto 0 0;
+}
+.report button,
+.report-pill button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  min-height: 34px;
+  padding: 0 11px;
+}
+.report button:hover:not(:disabled) {
+  background: #ffffff12;
+}
+.report button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.report button:focus-visible,
+.report textarea:focus-visible,
+.report summary:focus-visible,
+.report-pill button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+.report-head button,
+.report-clip > button {
+  width: 34px;
+  padding: 0;
+  flex: none;
+}
+.report-head button svg {
+  color: inherit;
+}
+.report textarea {
+  display: block;
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  user-select: text;
+  line-height: 1.5;
+  padding: 10px 12px;
+  background: #141517;
+  border: 1px solid #3a3d42;
+  border-radius: 9px;
+}
+.report textarea::placeholder {
+  color: #9da0a7;
+}
+.report-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin: 10px 0;
+}
+.report-parts > button {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  min-height: 50px;
+  background: #2a2c31;
+}
+.report-parts small {
+  display: block;
+  color: #a9acb3;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.report-parts > .recording {
+  color: #ffb3b9;
+  background: #4a2529;
+}
+.report-parts > .recording small {
+  color: #f0c3c7;
+}
+.report time {
+  font-family: var(--mono);
+}
+.report-clip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: #2a2c31;
+  border-radius: 8px;
+}
+.report-clip span {
+  flex: none;
+  width: 90px;
+  white-space: nowrap;
+}
+.report-clip audio {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+}
+.report-clip img {
+  max-height: 96px;
+  max-width: calc(100% - 48px);
+  margin-right: auto;
+  border-radius: 5px;
+}
+.report summary {
+  color: #a9acb3;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.report dl {
+  max-height: 150px;
+  overflow: auto;
+  margin: 6px 0;
+  font-size: 12px;
+  user-select: text;
+}
+.report dl div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px;
+  padding: 3px 0;
+}
+.report dt {
+  color: #a9acb3;
+}
+.report dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.report [role='alert'] {
+  color: #ffb3b9;
+  line-height: 1.45;
+  margin: 8px 0 0;
+}
+.report-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.report-actions button {
+  flex: 1;
+  min-height: 38px;
+  background: #33363b;
+  font-weight: 560;
+}
+.report button.report-main {
+  background: var(--lime);
+  color: #15170f;
+}
+.report button.report-main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lime) 86%, white);
+}
+.report-note {
+  color: #a9acb3;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 10px 0 0;
+}
+.report-done {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 12px 0 2px;
+}
+.report-done svg {
+  color: var(--lime);
+}
+.report-done p {
+  margin: 0;
+  color: #b4b7bd;
+  line-height: 1.5;
+}
+.report-done button {
+  min-width: 120px;
+  margin-top: 6px;
+}
+.report-spin {
+  animation: report-spin 0.9s linear infinite;
+}
+@keyframes report-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.report-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  border-radius: 24px;
+  padding: 7px 8px 7px 16px;
+}
+.report-pill i {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: #7c8087;
+}
+.report-pill i.on {
+  background: #ff5d69;
+}
+.report-pill time {
+  font-family: var(--mono);
+}
+.report-pill button {
+  border-radius: 18px;
+  background: #eceeed;
+  color: #17191b;
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  .report,
+  .report-pill {
+    right: 12px;
+    bottom: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-spin {
+    animation: none;
+  }
+}

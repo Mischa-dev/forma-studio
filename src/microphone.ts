@@ -1,4 +1,4 @@
-export async function startMic() {
+export async function startMic(audioBitsPerSecond = 192000) {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
     throw new Error('Microphone recording requires HTTPS or localhost and a supported browser.')
   }
@@ -7,7 +7,7 @@ export async function startMic() {
   })
   const release = () => stream.getTracks().forEach((track) => track.stop())
   try {
-    const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 192000 })
+    const recorder = new MediaRecorder(stream, { audioBitsPerSecond })
     const chunks: Blob[] = []
     let canceled = false
     const result = new Promise<Blob | Error>((resolve) => {

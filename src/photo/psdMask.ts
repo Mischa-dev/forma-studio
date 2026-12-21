@@ -1,7 +1,8 @@
 import type { Layer, LayerMaskData } from 'ag-psd'
 import type { Item } from '../suite/model'
 import { canvas, draw } from '../suite/media'
-import { type Painter, applyStrokes, place } from '../suite/render'
+import { type Painter, place } from '../suite/render'
+import { applyStrokes } from '../suite/strokes'
 
 export function masked(i: Item) {
   return !!(i.maskSource || i.maskInverted || i.strokes?.some((s) => s.mode === 'show' || s.mode === 'hide'))

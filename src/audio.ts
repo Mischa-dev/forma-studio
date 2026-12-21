@@ -1,3 +1,4 @@
+import { shareSound } from './report/sound'
 import { fadeRegion, unrolled } from './regionLoops'
 import { sliceClip } from './utils'
 import { gridLane, switchBeat } from './scenes'
@@ -207,6 +208,7 @@ export class AudioEngine {
     const resumed = ctx.resume()
     if (!this.mixer) {
       this.mixer = new Mixer(ctx)
+      shareSound(ctx, this.mixer.monitor.node)
       if (this.project) this.mixer.set(this.project)
     }
     return resumed

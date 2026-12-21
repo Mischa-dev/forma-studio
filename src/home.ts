@@ -8,6 +8,8 @@ export const home = {
   user: '',
   mediaModels: {} as Record<string,import('./sdk/media').Channels>,
   models: [] as string[],
+  // The Agent Workspace project that receives problem reports, if one does.
+  reportProject: '',
   assistantUsage:undefined as import('../server/usage').Usage|undefined,
 }
 export const localKey = () => (home.hosted ? 'local-' + home.user : 'local')

@@ -1,5 +1,5 @@
 import { paintLyrics } from './karaoke'
-import { type Point, type Doc, type Item, type Stroke, clamp } from './model'
+import { type Point, type Doc, type Item, clamp } from './model'
 import { colorStyle, strokeStyle, paintType } from '../vector/paint'
 import { trace } from '../vector/curves'
 import { canvas, draw, fontFor, Resources } from './media'
@@ -7,6 +7,23 @@ import { applyWindows, visibleWindows } from './windows'
 import { distort } from './warp'
 import { radians } from './geometry'
 import { applyGrade, hasGrade } from './grade'
+import {
+  type Raster,
+  type Rect,
+  StrokePixels,
+  applyMask,
+  applyStrokes,
+  changedRect,
+  copy,
+  featherReach,
+  grow,
+  maskBase,
+  masked,
+  raster,
+  split,
+  union,
+  within,
+} from './strokes'
 
 export type Ctx = CanvasRenderingContext2D
 export type Image =
@@ -20,6 +37,8 @@ export type RenderOptions = {
   plain?: boolean
   background?: Doc['background']
   preview?: boolean
+  /** Reuse what `target` already shows. Only for a target nothing else draws on. */
+  partial?: boolean
   media?: Map<string, Image>
   special?: (ctx: Ctx, item: Item) => void
   transform?: (ctx: Ctx, item: Item) => void
@@ -42,99 +61,6 @@ export function outline(ctx: Ctx, p: Point[], smooth = false, close = false) {
   }
   if (close) ctx.closePath()
 }
-function paintStroke(ctx: Ctx, s: Stroke, z: number, mask = false) {
-  const p = s.points
-  if (!p.length) return
-  ctx.save()
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.globalCompositeOperation = s.mode === 'hide' || s.mode === 'erase' ? 'destination-out' : 'source-over'
-  ctx.strokeStyle = ctx.fillStyle = mask ? '#fff' : s.color
-  ctx.globalAlpha = s.opacity
-  if (s.softness > 0.01) ctx.filter = 'blur(' + Math.max(0.1, z * s.size * s.softness * 0.32) + 'px)'
-  const pressure = p.some((v) => v.p !== undefined)
-  if (pressure && p.length > 1) {
-    // A solid ribbon avoids seams in low-opacity strokes.
-    const left: Point[] = [],
-      right: Point[] = []
-    for (let j = 0; j < p.length; j++) {
-      const a = p[Math.max(0, j - 1)],
-        b = p[Math.min(j + 1, p.length - 1)]
-      const w = (s.size * (0.08 + 0.92 * (p[j].p ?? 1))) / 2,
-        angle = Math.atan2(b.y - a.y, b.x - a.x)
-      const dx = Math.sin(angle) * w,
-        dy = -Math.cos(angle) * w
-      left.push({ x: p[j].x + dx, y: p[j].y + dy })
-      right.push({ x: p[j].x - dx, y: p[j].y - dy })
-    }
-    ctx.beginPath()
-    outline(ctx, [...left, ...right.reverse()], false, true)
-    ctx.fill()
-  } else if (p.length === 1) {
-    ctx.beginPath()
-    ctx.arc(p[0].x, p[0].y, s.size / 2, 0, TAU)
-    ctx.fill()
-  } else {
-    ctx.lineWidth = s.size
-    ctx.beginPath()
-    outline(ctx, p, true)
-    ctx.stroke()
-  }
-  ctx.restore()
-}
-export function applyStrokes(c: HTMLCanvasElement, i: Item, z: number, mask: boolean, base?: Image) {
-  const strokes = i.strokes?.filter((s) =>
-    mask ? s.mode === 'hide' || s.mode === 'show' : s.mode !== 'hide' && s.mode !== 'show',
-  )
-  if (
-    (!strokes?.length && !mask) ||
-    (mask && (i.maskDisabled || (!strokes?.length && !i.maskInverted && !i.maskSource)))
-  )
-    return
-  const target = mask ? canvas(c.width, c.height) : c
-  const ctx = draw(target)
-  ctx.save()
-  ctx.scale(c.width / i.w, c.height / i.h)
-  if (mask) {
-    if (base) ctx.drawImage(base, 0, 0, i.w, i.h)
-    else if (!i.maskSource) {
-      ctx.fillStyle = 'white'
-      ctx.fillRect(0, 0, i.w, i.h)
-    }
-  }
-  for (const stroke of strokes || []) {
-    if (stroke.mode === 'clone') {
-      const temp = canvas(c.width, c.height),
-        t = draw(temp)
-      t.scale(c.width / i.w, c.height / i.h)
-      paintStroke(t, stroke, z, true)
-      t.globalCompositeOperation = 'source-in'
-      t.drawImage(c, stroke.offsetX || 0, stroke.offsetY || 0, i.w, i.h)
-      ctx.drawImage(temp, 0, 0, i.w, i.h)
-    } else paintStroke(ctx, stroke, z, mask)
-  }
-  ctx.restore()
-  if (mask) {
-    const out = draw(c)
-    const density = i.maskDensity ?? 1
-    if (density === 0) return
-    // Reduce the mask's strength without changing the underlying image.
-    if (density < 1) {
-      ctx.save()
-      ctx.globalAlpha = 1 - density
-      ctx.fillStyle = 'white'
-      if (i.maskInverted) ctx.globalCompositeOperation = 'destination-out'
-      ctx.fillRect(0, 0, target.width, target.height)
-      ctx.restore()
-    }
-    out.save()
-    out.globalCompositeOperation = i.maskInverted ? 'destination-out' : 'destination-in'
-    if (i.maskFeather) out.filter = 'blur(' + i.maskFeather * z + 'px)'
-    out.drawImage(target, 0, 0)
-    out.restore()
-  }
-}
-
 export function shapePath(ctx: Ctx, i: Item) {
   const w = i.w,
     h = i.h,
@@ -319,7 +245,7 @@ type CacheEntry = { item: Item; source: Image | undefined; canvas: HTMLCanvasEle
 function unchanged(a: Item, b: Item) {
   if (a === b) return true
   // Moving or changing layer opacity doesn't invalidate pixels.
-  if (a.type !== 'image' || b.type !== 'image') return false
+  if (a.type !== b.type || (a.type !== 'image' && a.type !== 'draw')) return false
   return (
     a.source === b.source &&
     a.windows === b.windows &&
@@ -338,13 +264,68 @@ function unchanged(a: Item, b: Item) {
     a.radius === b.radius
   )
 }
+// Fields that place a layer without changing the pixels inside it.
+const placing = new Set<string>([
+  'x',
+  'y',
+  'rotation',
+  'scale',
+  'flipX',
+  'flipY',
+  'opacity',
+  'blend',
+  'name',
+  'locked',
+  'hidden',
+  'group',
+  'clipBelow',
+  'shadow',
+  'shadowColor',
+  'shadowX',
+  'shadowY',
+])
+/** Same layer apart from its strokes and, optionally, its placement. */
+function repainted(a: Item, b: Item, placed = false) {
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Item>) {
+    if (key === 'strokes' || (placed && placing.has(key))) continue
+    if (key === 'maskDisabled' ? !a[key] !== !b[key] : a[key] !== b[key]) return false
+  }
+  return true
+}
+/** Pixels of context a grade needs around an area, if it can work on one. */
+function gradeMargin(g: Item['grade'], z: number) {
+  // These read their position in the whole picture, or blur across it.
+  if (g?.grain || g?.vignette || g?.blur || g?.pixelate) return
+  return Math.max(g?.sharpen ? 1 : 0, Math.ceil((g?.split || 0) * z) + (g?.split ? 1 : 0))
+}
+/** The layer being painted, kept so the next brush move only adds to it. */
+type Brushwork = {
+  item: Item
+  source?: Image
+  base?: Image
+  w: number
+  h: number
+  paint?: StrokePixels
+  mask?: StrokePixels
+  graded?: HTMLCanvasElement
+  out?: HTMLCanvasElement
+}
+const ordinary = (o: RenderOptions) =>
+  !!o.preview && !o.plain && o.background === undefined && !o.media && !o.special && !o.transform
+type Shown = Pick<Doc, 'width' | 'height' | 'items' | 'background'> & { w: number; h: number }
+const paintable = new Set<Item['type']>(['image', 'draw', 'text', 'shape', 'path', 'adjust'])
+
 export class Painter {
   private cache = new Map<string, CacheEntry>()
   private pixels = 0
+  private brush?: Brushwork
+  private shown = new WeakMap<HTMLCanvasElement, Shown>()
   constructor(readonly resources: Resources) {}
   clear() {
     this.cache.clear()
     this.pixels = 0
+    this.brush = undefined
+    this.shown = new WeakMap()
   }
   private keep(id: string, entry: CacheEntry) {
     // Repainting many layers at once must not rebuild and scan a complete
@@ -363,15 +344,36 @@ export class Painter {
     this.cache.set(id, entry)
     this.pixels += size
   }
-  layer(i: Item, z: number, source?: Image, options: RenderOptions = {}) {
+  private size(i: Item, z: number, preview?: boolean) {
     const scale = Math.min(
       z,
-      Math.sqrt((options.preview ? 5e6 : 64 * 1024 * 1024) / (i.w * i.h)),
+      Math.sqrt((preview ? 6e6 : 64 * 1024 * 1024) / (i.w * i.h)),
       16384 / Math.max(i.w, i.h),
     )
-    const w = Math.max(1, Math.round(i.w * scale)),
-      h = Math.max(1, Math.round(i.h * scale))
-    const base = i.maskSource ? this.resources.images.get(i.maskSource) : undefined
+    return {
+      scale,
+      w: Math.max(1, Math.round(i.w * scale)),
+      h: Math.max(1, Math.round(i.h * scale)),
+    }
+  }
+  private maskImage(i: Item) {
+    return i.maskSource ? this.resources.images.get(i.maskSource) : undefined
+  }
+  /** A layer's own pixels, before strokes, color and masks. */
+  private content(i: Item, w: number, h: number, source?: Image, options: RenderOptions = {}) {
+    const c = canvas(w, h),
+      ctx = draw(c, hasGrade(i.grade) || !!i.warp)
+    ctx.save()
+    ctx.scale(w / i.w, h / i.h)
+    ctx.imageSmoothingQuality = options.preview ? 'low' : 'high'
+    raw(ctx, i, source, options.special, options.time)
+    ctx.restore()
+    if (!options.plain && i.warp) distort(c, i.warp)
+    return c
+  }
+  layer(i: Item, z: number, source?: Image, options: RenderOptions = {}) {
+    const { scale, w, h } = this.size(i, z, options.preview)
+    const base = this.maskImage(i)
     const cacheable =
       !visibleWindows(i) &&
       (!i.maskSource || !!base) &&
@@ -384,23 +386,203 @@ export class Painter {
     const cached = cacheable ? this.cache.get(i.id) : undefined
     if (cached && cached.w === w && cached.h === h && cached.source === source && unchanged(cached.item, i))
       return cached.canvas
-    const c = canvas(w, h),
-      ctx = draw(c, hasGrade(i.grade) || !!i.warp)
-    ctx.save()
-    ctx.scale(w / i.w, h / i.h)
-    ctx.imageSmoothingQuality = options.preview ? 'low' : 'high'
-    raw(ctx, i, source, options.special, options.time)
-    ctx.restore()
+    const live = cacheable && options.preview ? this.brush : undefined
+    if (
+      live?.out &&
+      live.item.id === i.id &&
+      live.w === w &&
+      live.h === h &&
+      live.source === source &&
+      live.base === base &&
+      live.item.strokes === i.strokes &&
+      repainted(live.item, i, true)
+    )
+      // The next brush move draws on this canvas, so only the screen may hold it.
+      return options.partial ? live.out : copy(live.out)
+    const c = this.content(i, w, h, source, options)
     if (!options.plain) {
-      if (i.warp) distort(c, i.warp)
       if (i.strokes?.length) applyStrokes(c, i, scale, false)
       if (i.grade && hasGrade(i.grade)) applyGrade(c, i.grade, scale)
       if (i.windows && visibleWindows(i))
         applyWindows(c, i.windows, clamp((options.time ?? i.start) - i.start, 0, i.duration))
-      if (i.strokes?.length || i.maskInverted || i.maskSource) applyStrokes(c, i, scale, true, base)
+      if (i.type === 'adjust' && options.preview && (!i.maskSource || base)) {
+        if (masked(i, split(i.strokes).mask)) applyMask(c, this.adjustMask(i, w, h, scale), i, scale)
+      } else if (i.strokes?.length || i.maskInverted || i.maskSource) applyStrokes(c, i, scale, true, base)
     }
     if (cacheable) this.keep(i.id, { item: i, w, h, source, canvas: c })
     return c
+  }
+  /**
+   * Bring the painted layer from `before` to `i`, touching only what changed.
+   * Returns that area in layer pixels, or nothing when it can't be isolated.
+   */
+  private stroke(before: Item, i: Item, z: number, options: RenderOptions) {
+    const { scale, w, h } = this.size(i, z, options.preview)
+    const source = i.source ? this.resources.images.get(i.source) : undefined,
+      base = this.maskImage(i)
+    if (visibleWindows(i) || (i.maskSource && !base) || (i.type === 'image' && !source)) return
+    const r = raster(i, w, h, scale),
+      now = split(i.strokes),
+      was = split(before.strokes)
+    const adjust = i.type === 'adjust'
+    let b = this.brush
+    const same =
+      b &&
+      b.item.id === i.id &&
+      b.w === w &&
+      b.h === h &&
+      b.source === source &&
+      b.base === base &&
+      repainted(b.item, i, true)
+    const old = same && b ? split(b.item.strokes) : now
+    if (!same || !b) this.brush = b = { item: i, source, base, w, h }
+    const cut = masked(i, now.mask),
+      graded = !adjust && hasGrade(i.grade) ? i.grade : undefined
+    const spread = featherReach(i, scale)
+    const area = (from: typeof now) => {
+      const m = changedRect(from.mask, now.mask, r)
+      const p = changedRect(from.paint, now.paint, r)
+      const margin = graded ? gradeMargin(graded, scale) : 0
+      const all = p && margin === undefined
+      return {
+        paint: all ? { x: 0, y: 0, w, h } : p && within(grow(p, margin!), w, h),
+        mask: m && within(grow(m, spread), w, h),
+      }
+    }
+    if (cut) {
+      const make = () => maskBase(i, w, h, base)
+      if (b.mask) b.mask.update(now.mask)
+      else b.mask = new StrokePixels(r, true, make, now.mask)
+    } else b.mask = undefined
+    if (!adjust) {
+      if (b.paint) b.paint.update(now.paint)
+      else {
+        // The picture already on screen has every earlier stroke in it.
+        const last = this.cache.get(i.id)
+        const ready =
+          last &&
+          last.w === w &&
+          last.h === h &&
+          last.source === source &&
+          !graded &&
+          repainted(last.item, i, true) &&
+          !masked(last.item, split(last.item.strokes).mask)
+            ? { canvas: last.canvas, strokes: split(last.item.strokes).paint }
+            : undefined
+        b.paint = new StrokePixels(r, false, () => this.content(i, w, h, source, options), now.paint, ready)
+      }
+      this.finish(b, i, scale, same && b.out ? area(old) : undefined, graded, cut)
+    }
+    b.item = i
+    const change = area(was)
+    // A feathered mask also softens the layer's edges, far from its first stroke.
+    if (spread && cut !== masked(before, was.mask)) return { r, area: { x: 0, y: 0, w, h } }
+    return { r, area: union(change.paint, change.mask) }
+  }
+  /** Color and mask the painted pixels, in one area or everywhere. */
+  private finish(
+    b: Brushwork,
+    i: Item,
+    z: number,
+    change: { paint?: Rect; mask?: Rect } | undefined,
+    grade: Item['grade'],
+    cut: boolean,
+  ) {
+    const { w, h } = b,
+      all = { x: 0, y: 0, w, h },
+      paint = b.paint!.live
+    let content = paint
+    if (grade) {
+      const fresh = !b.graded
+      b.graded ??= canvas(w, h)
+      const area = fresh || !change ? all : change.paint
+      if (area) {
+        const box = within(grow(area, gradeMargin(grade, z) ?? 0), w, h)!
+        const c = canvas(box.w, box.h)
+        draw(c, true).drawImage(paint, -box.x, -box.y)
+        applyGrade(c, grade, z)
+        const ctx = draw(b.graded)
+        ctx.clearRect(area.x, area.y, area.w, area.h)
+        const x = area.x - box.x,
+          y = area.y - box.y
+        ctx.drawImage(c, x, y, area.w, area.h, area.x, area.y, area.w, area.h)
+      }
+      content = b.graded
+    } else b.graded = undefined
+    if (!cut) {
+      b.out = content
+      return
+    }
+    const own = b.out && b.out !== paint && b.out !== b.graded
+    if (!own) b.out = canvas(w, h)
+    const area = own && change ? union(change.paint, change.mask) : all
+    if (!area) return
+    const c = canvas(area.w, area.h)
+    draw(c).drawImage(content, -area.x, -area.y)
+    applyMask(c, b.mask!.live, i, z, area)
+    const ctx = draw(b.out!)
+    ctx.clearRect(area.x, area.y, area.w, area.h)
+    ctx.drawImage(c, area.x, area.y)
+  }
+  /** The mask of an adjustment that covers the whole canvas. */
+  private adjustMask(i: Item, w: number, h: number, z: number) {
+    const base = this.maskImage(i),
+      b = this.brush
+    if (b?.mask && b.item === i && b.w === w && b.h === h) return b.mask.live
+    const id = i.id + ' mask',
+      old = this.cache.get(id)
+    if (
+      old &&
+      old.w === w &&
+      old.h === h &&
+      old.source === base &&
+      old.item.strokes === i.strokes &&
+      repainted(old.item, i, true)
+    )
+      return old.canvas
+    const strokes = split(i.strokes).mask
+    const c = new StrokePixels(raster(i, w, h, z), true, () => maskBase(i, w, h, base), strokes).live
+    this.keep(id, { item: i, source: base, canvas: c, w, h })
+    return c
+  }
+  /** Whether an adjustment can color part of the canvas on its own. */
+  private local(i: Item, d: Doc, w: number, h: number) {
+    const size = this.size(i, w / d.width, true)
+    return (
+      !i.clipBelow &&
+      i.x === d.width / 2 &&
+      i.y === d.height / 2 &&
+      i.w === d.width &&
+      i.h === d.height &&
+      i.scale === 1 &&
+      !i.rotation &&
+      !i.flipX &&
+      !i.flipY &&
+      !i.warp &&
+      !i.shadow &&
+      !i.radius &&
+      !i.sourceRect &&
+      !visibleWindows(i) &&
+      !split(i.strokes).paint.length &&
+      (!i.maskSource || !!this.maskImage(i)) &&
+      size.w === w &&
+      size.h === h &&
+      gradeMargin(i.grade, size.scale) === 0
+    )
+  }
+  private adjustArea(ctx: Ctx, i: Item, r: Rect) {
+    const { width: w, height: h } = ctx.canvas,
+      z = this.size(i, w / i.w, true).scale
+    const c = canvas(r.w, r.h)
+    draw(c, true).drawImage(ctx.canvas, -r.x, -r.y)
+    applyGrade(c, i.grade!, z)
+    if (masked(i, split(i.strokes).mask)) applyMask(c, this.adjustMask(i, w, h, z), i, z, r)
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = i.opacity
+    ctx.globalCompositeOperation = i.blend
+    ctx.drawImage(c, r.x, r.y)
+    ctx.restore()
   }
   single(ctx: Ctx, i: Item, options: RenderOptions = {}, force = false) {
     if (i.hidden || i.opacity <= 0 || i.type === 'audio') return
@@ -443,42 +625,133 @@ export class Painter {
     if (out.width !== w) out.width = w
     if (out.height !== h) out.height = h
     const ctx = draw(out)
+    const area = this.changed(ctx, d, options)
+    // Forget the old picture first, so a failed draw is never built upon.
+    this.shown.delete(out)
+    const { width, height, background } = d
+    const shown = { width, height, background, items: options.items || d.items, w, h }
+    if (area === null) {
+      this.shown.set(out, shown)
+      return out
+    }
+    ctx.save()
+    if (area) {
+      ctx.beginPath()
+      ctx.rect(area.x, area.y, area.w, area.h)
+      ctx.clip()
+    }
     ctx.clearRect(0, 0, w, h)
     const bg = options.background ?? d.background
     if (bg !== 'transparent') {
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, w, h)
     }
-    ctx.save()
     ctx.scale(w / d.width, h / d.height)
     ctx.imageSmoothingQuality = options.preview ? 'low' : 'high'
     const items = options.items || d.items
+    // A clipped layer is composed apart. An area only needs that much canvas.
+    const box = area || { x: 0, y: 0, w, h }
+    const apart = () => {
+      const c = canvas(box.w, box.h),
+        ctx = draw(c)
+      ctx.translate(-box.x, -box.y)
+      ctx.scale(w / d.width, h / d.height)
+      return { c, ctx }
+    }
     let base: Item | undefined
     for (const i of items) {
       if (!i.clipBelow) base = i
       if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
       if (i.clipBelow && base && base.type !== 'adjust') {
-        const mask = canvas(w, h),
-          m = draw(mask)
-        m.save()
-        m.scale(w / d.width, h / d.height)
-        this.single(m, { ...base, blend: 'source-over', shadow: 0 }, options)
-        m.restore()
-        const content = canvas(w, h),
-          cc = draw(content)
-        cc.save()
-        cc.scale(w / d.width, h / d.height)
-        this.single(cc, { ...i, blend: 'source-over' }, options)
-        cc.restore()
-        cc.globalCompositeOperation = 'destination-in'
-        cc.drawImage(mask, 0, 0)
+        const mask = apart()
+        this.single(mask.ctx, { ...base, blend: 'source-over', shadow: 0 }, options)
+        const content = apart()
+        this.single(content.ctx, { ...i, blend: 'source-over' }, options)
+        content.ctx.setTransform(1, 0, 0, 1, 0, 0)
+        content.ctx.globalCompositeOperation = 'destination-in'
+        content.ctx.drawImage(mask.c, 0, 0)
         ctx.save()
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.globalCompositeOperation = i.blend
-        ctx.drawImage(content, 0, 0, d.width, d.height)
+        ctx.drawImage(content.c, box.x, box.y)
         ctx.restore()
+      } else if (area && i.type === 'adjust') {
+        if (i.opacity > 0) this.adjustArea(ctx, i, area)
       } else this.single(ctx, i, options)
     }
     ctx.restore()
+    if (options.target && ordinary(options)) this.shown.set(out, shown)
     return out
   }
+  /**
+   * The part of `target` that a brush move changed. Undefined means all of it,
+   * null means none. Also brings the painted layer up to date.
+   */
+  private changed(ctx: Ctx, d: Doc, options: RenderOptions): Rect | null | undefined {
+    const { width: w, height: h } = ctx.canvas,
+      old = this.shown.get(ctx.canvas),
+      items = options.items || d.items
+    if (
+      !options.partial ||
+      !ordinary(options) ||
+      !old ||
+      old.w !== w ||
+      old.h !== h ||
+      old.width !== d.width ||
+      old.height !== d.height ||
+      old.background !== d.background ||
+      old.items.length !== items.length
+    )
+      return
+    const differ = items.flatMap((i, n) => (i === old.items[n] ? [] : [n]))
+    if (!differ.length) return null
+    if (differ.length > 1) return
+    const before = old.items[differ[0]],
+      i = items[differ[0]]
+    if (before.id !== i.id || !paintable.has(i.type) || !repainted(before, i)) return
+    if (i.hidden || i.opacity <= 0) return null
+    if (i.type === 'adjust' && !hasGrade(i.grade)) return null
+    ctx.save()
+    ctx.scale(w / d.width, h / d.height)
+    place(ctx, i)
+    const m = ctx.getTransform()
+    ctx.restore()
+    const z = Math.hypot(m.a, m.b)
+    const adjusts = items.filter((q) => q.type === 'adjust' && !q.hidden && hasGrade(q.grade))
+    const local = adjusts.every((q) => this.local(q, d, w, h))
+    const result = this.stroke(before, i, z, options)
+    if (!result || !local) return
+    if (!result.area) return null
+    return screenArea(i, m, z, result.r, result.area, w, h) || null
+  }
+}
+/** Where an area of a layer lands on the canvas, with room for smoothing. */
+function screenArea(i: Item, m: DOMMatrix, z: number, r: Raster, a: Rect, w: number, h: number) {
+  const x: number[] = [],
+    y: number[] = []
+  for (const u of [a.x / r.kx, (a.x + a.w) / r.kx])
+    for (const v of [a.y / r.ky, (a.y + a.h) / r.ky]) {
+      x.push(m.a * u + m.c * v + m.e)
+      y.push(m.b * u + m.d * v + m.f)
+    }
+  const pad = 2 + 2 * Math.max(1, z / r.z)
+  const l = Math.floor(Math.min(...x) - pad),
+    t = Math.floor(Math.min(...y) - pad)
+  let box: Rect | undefined = {
+    x: l,
+    y: t,
+    w: Math.ceil(Math.max(...x) + pad) - l,
+    h: Math.ceil(Math.max(...y) + pad) - t,
+  }
+  if (i.shadow) {
+    const shade = grow(box, Math.ceil(2 * i.shadow * z) + 2)
+    box = union(box, {
+      ...shade,
+      x: Math.floor(shade.x + (i.shadowX || 0) * z),
+      y: Math.floor(shade.y + (i.shadowY || 0) * z),
+      w: shade.w + 1,
+      h: shade.h + 1,
+    })
+  }
+  return box && within(box, w, h)
 }

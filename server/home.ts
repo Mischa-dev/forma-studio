@@ -16,6 +16,7 @@ import { applyDelta, type Delta } from '../src/delta'
 import type { Project } from '../src/model'
 import { models, generate, mediaModels } from './models'
 import {remaining,usageTables} from './usage'
+import { reports, reportProject } from './reports'
 
 const dir = process.env.FORMA_DATA
 const code = process.env.FORMA_INVITE_CODE
@@ -186,6 +187,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     if (path === '/api/home')
       return reply({
         hosted: !!db,
+        ...(reportProject && user ? { reportProject } : {}),
         ...(oidc ? { homeSignIn: true, providerName, oidcOnly } : {}),
         gated: !!code,
         signup: !oidcOnly && canJoin(),
@@ -193,6 +195,8 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         models: db && user ? models() : [],
         ...(db && user && models().length ? {mediaModels:mediaModels(),assistantUsage:remaining(user,db)} : {}),
       })
+    if (path === '/api/reports')
+      return user ? await reports(req, user, reply) : reply({ error: 'Sign in again.' }, 401)
     if (!db) return reply({}, 404)
     if (oidc && (path === '/auth/oidc/start' || path === '/auth/oidc/callback')) {
       return oidc(
