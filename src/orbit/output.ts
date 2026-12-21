@@ -3,6 +3,7 @@ import type { TempoMap } from '../conductor'
 import { processNote } from '../performanceMap'
 import { scheduleCurve } from '../automation'
 import { bendSignal } from '../bend'
+import { sounding } from '../activity'
 import { active, inputs, outputs, divisions, settings } from './schema'
 import { tables, waveSignature } from './tables'
 import type { Program, Note } from './dsp'
@@ -197,6 +198,7 @@ class PatchOutput {
   }
   play(pitch: number, velocity: number, at: number, gate: number | undefined, elapsed: number) {
     if (this.notes) return () => {}
+    sounding(this.out, at + (gate ?? 180) + this.t.release + 0.1)
     const ctx = this.out.context,
       rate = ctx.sampleRate,
       id = ++this.serial

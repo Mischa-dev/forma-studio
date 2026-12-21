@@ -269,6 +269,9 @@ test(
       linkBend(link, tone)
       tone.connect(link)
       tone.start()
+      // The engine didn't schedule this tone, so say how long the track is busy.
+      const { sounding } = await import('/src/activity.ts')
+      sounding(link, Infinity)
       monitor.fftSize = 4096
       monitor.smoothingTimeConstant = 0
       const pcm = new Float32Array(4096),

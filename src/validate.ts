@@ -216,6 +216,7 @@ const track = z.object({
   pan: z.number().min(-1).max(1),
   mute: z.boolean(),
   solo: z.boolean(),
+  frozen: z.boolean().optional(),
   program: z.int().min(0).max(127).optional(),
   fx,
   sampler: sampler.optional(),
