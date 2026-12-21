@@ -74,6 +74,23 @@ try {
   await page.getByText('That is all of this recording.').waitFor()
   await shot('audio')
 
+  // The start comes back out too, for sound and for notes.
+  const reply = await clip('Reply')
+  await pull('Reply', 'left', 3)
+  const hidden = await clip('Reply')
+  assert.ok(hidden.notes.length < reply.notes.length && hidden.head!.length)
+  await pull('Reply', 'left', -3)
+  assert.deepEqual(
+    (await clip('Reply')).notes.map((n) => [n.pitch, n.start, n.duration]),
+    reply.notes.map((n) => [n.pitch, n.start, n.duration]),
+  )
+  const solo = await clip('Vox B')
+  await pull('Vox B', 'left', 4)
+  assert.equal((await clip('Vox B')).start, solo.start + 4)
+  await pull('Vox B', 'left', -6)
+  const again = await clip('Vox B')
+  assert.deepEqual([again.start, again.duration, again.offset], [solo.start, solo.duration, 0])
+
   // Playback runs through a later pass of the audio loop.
   await page.keyboard.press('Space')
   await page.getByRole('button', { name: 'Pause (Space)' }).first().waitFor()

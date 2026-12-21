@@ -46,7 +46,7 @@ import { MapStrip, BarGrid } from './BarGrid'
 import { meter } from './conductor'
 import { Undo } from './Header'
 import { drag, beatAt, vol } from './utils'
-import { loopCore, loopTo, passLength, passLimit, resizePass, trimStart } from './regionLoops'
+import { loopCore, loopTo, passLength, passLimit, resizePass, moveStart } from './regionLoops'
 import { sourceExtent, type Extent } from './sourceExtent'
 
 const tools: [Tool, LucideIcon][] = [
@@ -511,7 +511,7 @@ function Region({
     )
     // Sound that an earlier trim hid can be pulled back out.
     let extent: Extent | undefined
-    if (trim === 'right' && c.audio)
+    if (trim !== 'loop' && c.audio)
       sourceExtent(s.project, c)
         .then((v) => (extent = v))
         .catch(() => s.tell('Could not read this recording to make it longer.'))
@@ -524,10 +524,13 @@ function Region({
         const d = Math.round((x * total) / width / grid) * grid
         const wanted = pass + d
         const limit = c.audio ? pass + (extent?.room ?? 0) : 32768 - c.start
-        stuck = trim === 'right' && !!c.audio && !!extent && wanted > limit + 0.01
+        const lead = c.audio ? Math.min(c.start, extent?.lead ?? 0) : c.start
+        stuck =
+          !!extent &&
+          (trim === 'right' ? wanted > limit + 0.01 : trim === 'left' && lead < c.start && d < -lead - 0.01)
         const value =
           trim === 'left'
-            ? clamp(d, 0, pass - min)
+            ? clamp(d, -lead, pass - min)
             : trim === 'loop'
               ? clamp(
                   c.duration + d,
@@ -539,7 +542,7 @@ function Region({
         last = value
         const patch =
           trim === 'left'
-            ? trimStart(c, value, bpm)
+            ? moveStart(c, value, bpm, value < 0 ? extent?.growStart(-value) : undefined)
             : trim === 'loop'
               ? loopTo(c, value)
               : {
@@ -549,7 +552,12 @@ function Region({
         s.modClip(t, c, patch, id)
       },
       () => {
-        if (stuck) s.tell('That is all of this recording. Drag the top corner to loop it.')
+        if (stuck)
+          s.tell(
+            trim === 'left'
+              ? 'That is the start of this recording.'
+              : 'That is all of this recording. Drag the top corner to loop it.',
+          )
       },
     )
   }
@@ -614,7 +622,7 @@ function Region({
           )}
         </div>
         {c.loop && <Passes c={c} />}
-        <div className="trim" data-trim="left" />
+        <div className="trim" data-trim="left" title="Drag to move the start" />
         <div
           className="trim right"
           data-trim="right"

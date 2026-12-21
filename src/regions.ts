@@ -1,6 +1,6 @@
 import { clamp, uid, type Project, type Track, type Clip, type Note, type Selection } from './model'
 import { sliceClip } from './utils'
-import { passLength, slices, unroll } from './regionLoops'
+import { freshNotes, mapPitches, passLength, slices, unroll } from './regionLoops'
 import { songLimits } from './songLimits'
 import { timing } from './conductor'
 
@@ -71,7 +71,7 @@ export function transpose(p: Project, rows: Region[], amount: number) {
       ? c
       : c.audio
         ? { ...c, pitch: clamp((c.pitch || 0) + amount, -48, 48) }
-        : { ...c, notes: c.notes.map((n) => ({ ...n, pitch: clamp(n.pitch + amount, 0, 127) })) },
+        : { ...c, ...mapPitches(c, (pitch) => clamp(pitch + amount, 0, 127)) },
   )
 }
 // Trimming can hide a note or part of its tail. Only move visible onsets;
@@ -101,20 +101,29 @@ export function mergeMidi(p: Project, input: Region[]): Edits {
     { start, end } = bounds(rows)
   if (rows.some((r) => !!r.clip.muted !== !!clip.muted || (r.clip.gain ?? 1) !== (clip.gain ?? 1)))
     throw Error('Match the region gains and mute switches before joining.')
-  const notes: Note[] = []
-  for (const { clip: c } of rows)
-    for (const note of c.notes) {
+  const notes: Note[] = [],
+    head: Note[] = []
+  for (const { clip: c } of rows) {
+    const fresh = freshNotes(c)
+    if (c.start === start) head.push(...(fresh.head || []))
+    for (const note of fresh.notes) {
       if (note.start >= c.duration) continue
       notes.push({
         ...note,
-        id: uid(),
         start: note.start + c.start - start,
         duration: Math.min(note.duration, c.duration - note.start),
       })
     }
-  if (notes.length > 32768) throw Error('The joined region would be too large.')
+  }
+  if (notes.length > 32768 || head.length > 32768) throw Error('The joined region would be too large.')
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
-  const joined = { ...clip, start, duration: end - start, notes }
+  const joined = {
+    ...clip,
+    head: head.length ? head : undefined,
+    start,
+    duration: end - start,
+    notes,
+  }
   const project = updateRegions(p, input, (c) => (c.id === clip.id ? joined : null))
   return { project, selection: [{ trackId: track.id, clipId: clip.id }] }
 }

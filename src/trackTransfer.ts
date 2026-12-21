@@ -213,6 +213,7 @@ export function copyTracks(input: Project, dest: Project, options: TrackCopy) {
     const copy: Clip = {
       ...c,
       id: uid(),
+      head: undefined,
       start,
       duration,
       fadeIn: c.fadeIn ? beat(c.start + Math.min(c.duration, c.fadeIn)) - start : undefined,

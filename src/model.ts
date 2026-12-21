@@ -45,6 +45,7 @@ export interface Clip {
   duration: number
   loop?: number // beats in one pass, when the region repeats it up to its duration
   notes: Note[]
+  head?: Note[] // notes trimmed off the start. Their `start` counts back from the region's edge
   audio?: string // local /loops/..wav or data URL
   offset?: number // seconds into audio
   repair?: import('./repair/model').Repair[]
