@@ -130,7 +130,7 @@
   transform: scale(1.06) translateY(-3%);
 }
 .pack-art span {
-  font: 500 8px var(--mono);
+  font: 500 11px var(--mono);
   position: absolute;
   left: 9px;
   top: 8px;
@@ -150,7 +150,7 @@
 }
 .pack-art small {
   font:
-    550 10px 'Inter Variable',
+    550 11px 'Inter Variable',
     sans-serif;
   letter-spacing: -0.24px;
 }
@@ -186,7 +186,7 @@
   padding: 5px 7px;
 }
 .sound-chips span {
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
   color: var(--muted);
   margin-left: auto;
 }
@@ -251,7 +251,7 @@
 }
 .sound-name small {
   font:
-    450 10.4px 'Inter Variable',
+    450 11px 'Inter Variable',
     sans-serif;
   color: #9da1a7;
   letter-spacing: -0.1px;
@@ -407,7 +407,7 @@
 }
 
 .pack-title .all-packs {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #aeb1b8;
   padding: 3px 4px;
   margin-right: 3px;

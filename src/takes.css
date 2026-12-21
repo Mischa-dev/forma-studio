@@ -133,7 +133,7 @@
 .takes-picker small {
   margin-top: 2px;
   font:
-    10px 'Inter Variable',
+    11px 'Inter Variable',
     sans-serif;
   color: #a0a4ad;
 }
@@ -168,7 +168,7 @@
   height: 100%;
   width: 1px;
   background: #82838c26;
-  font-size: 9px;
+  font-size: 11px;
   color: #81858f;
   text-indent: 3px;
 }
@@ -202,7 +202,7 @@
   position: absolute;
   bottom: 2px;
   left: 2px;
-  font: 500 9px var(--mono);
+  font: 500 11px var(--mono);
   padding: 0 4px;
   border-radius: 2px;
   background: #17181dec;
@@ -264,7 +264,7 @@
   height: 40px;
 }
 .takes-picker kbd {
-  font-size: 9px;
+  font-size: 11px;
 }
 .takes-more,
 .takes-empty {
@@ -288,7 +288,7 @@
   justify-content: space-between;
   padding: 0 15px;
   color: #b0b4bc;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .takes-hint span {
   color: #9699a3;
@@ -354,7 +354,7 @@
     display: none;
   }
   .takes-tools button {
-    font-size: 10px;
+    font-size: 11px;
     gap: 4px;
     padding: 0 5px;
   }
@@ -367,10 +367,10 @@
     margin: 0 3px;
   }
   .takes-caption strong {
-    font-size: 10px;
+    font-size: 11px;
   }
   .takes-caption small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .takes-caption .btn {
     min-width: 15px;

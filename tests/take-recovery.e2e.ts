@@ -63,7 +63,7 @@ async function recover(kind: 'audio' | 'decode' | 'midi') {
   if (!mic) await p.keyboard.press('a', { delay: 100 })
   await button(p, 'Stop recording').click()
   const dialog = p.getByRole('dialog', { name: 'Save this take' })
-  await dialog.getByText(kind === 'decode' ? /could not decode/ : /needs its own track/).waitFor()
+  await dialog.getByText(kind === 'decode' ? /can’t read this sound/ : /needs its own track/).waitFor()
   if (kind === 'decode') {
     const pending = p.waitForEvent('dialog')
     await p.evaluate(() => {

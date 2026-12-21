@@ -54,7 +54,7 @@
 .eq-graph small {
   position: absolute;
   color: #8c939f;
-  font: 9px var(--mono);
+  font: 11px var(--mono);
   font-style: normal;
 }
 .eq-vertical small {
@@ -79,7 +79,7 @@
   transform: translate(-50%, -50%);
   border: 1.5px solid var(--hue);
   border-radius: 50%;
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   width: 18px;
   height: 18px;
   padding: 0;
@@ -111,7 +111,7 @@
   position: absolute;
   top: 4px;
   right: 5px;
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   color: #999daa;
   pointer-events: none;
   white-space: pre;
@@ -222,7 +222,7 @@
     width: 104px;
   }
   .eq-graph .eq-vertical small {
-    font-size: 8px;
+    font-size: 11px;
   }
   .eq-band .eq-number {
     padding-inline: 4px;
@@ -230,7 +230,7 @@
   .eq-graph button.eq-handle {
     height: 15px;
     width: 15px;
-    font-size: 9px;
+    font-size: 11px;
   }
 }
 @container mix (max-height:235px) {

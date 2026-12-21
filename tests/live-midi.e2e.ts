@@ -110,7 +110,7 @@ try {
   // Cross the initial right edge without waiting for 16 bars of playback.
   const ruler = page.locator('.arrangement .ruler')
   const box = (await ruler.boundingBox())!
-  await ruler.click({ position: { x: (box.width * 63) / 64, y: 8 } })
+  await ruler.click({ position: { x: (box.width * 63) / 64, y: 24 } })
   await record('0')
   await preview.waitFor()
   await page.waitForFunction(

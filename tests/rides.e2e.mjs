@@ -47,7 +47,7 @@ await runHosted(36644, async ({ client, btn, click, label, text, restart, shot }
   await a.locator('.ar-hint').filter({ hasText: 'The project changed' }).waitFor()
   await click(a, 'Keep automation')
   await a.locator('.ar-sheet').waitFor({ state: 'detached' })
-  await click(b, 'Automate')
+  await click(b, 'Automation')
   await label(b, 'Automation parameter').selectOption('pan')
   await b.locator('.automation.drawn').first().waitFor()
   const merged = await song(b)

@@ -14,6 +14,8 @@ import { anyFile } from './fileKinds'
 import './dock.css'
 import './compact.css'
 import './musicBridge.css'
+import './calm.css'
+import Hints from './Hints'
 const Header = live(HeaderView)
 const Dock = live(DockView)
 const Assistant = live(AssistantView)
@@ -100,6 +102,7 @@ export default function Music() {
       }}
     >
       <Header s={s} />
+      <Hints keyFor={s.keyFor} />
       {s.dialog !== 'transfer' && <SaveRecovery s={s} />}
       <MissingAudio s={s} />
       <SpaceNotice />

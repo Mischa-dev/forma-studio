@@ -1,4 +1,4 @@
-import { separateLoops as separate } from './regionLoops'
+import { loopTo, separateLoops as separate } from './regionLoops'
 import { routeSelection } from './routing'
 import {
   readPrefs,
@@ -8,6 +8,8 @@ import {
   displayKey,
   drumPitch,
   noteKeys,
+  withLayout,
+  type Layout,
   type Preferences,
 } from './keymap'
 import { bundledKit } from './percussion'
@@ -190,6 +192,14 @@ export const keyboardNotes = keys
 /** Tracks whose notes pick drum sounds. Samplers and synths on a drum track stay melodic. */
 export const playsKit = (t: Track) =>
   t.instrument === 'drums' && !t.sampler && t.program === undefined && !isOrbit(t)
+const browserKey = 'forma:music:sounds'
+function browserClosed() {
+  try {
+    return localStorage.getItem(browserKey) === 'closed'
+  } catch {
+    return false
+  }
+}
 export function useStudio() {
   const prefsKey = 'forma:preferences:v1:' + localKey()
   const [prefs, setPrefs] = useState(() => readPrefs(prefsKey))
@@ -221,8 +231,15 @@ export function useStudio() {
   const [ai, showAssistant] = useState(false)
   const previewOctave = useRef<((request: OctaveRequest) => string) | null>(null)
   const [sounds, setSounds] = useState<{ tab: LibraryPage; search: string } | null>(
-    window.innerWidth >= 980 ? { tab: 'All', search: '' } : null,
+    window.innerWidth >= 980 && !browserClosed() ? { tab: 'All', search: '' } : null,
   )
+  // Someone who closes the sound browser to get more room keeps it closed.
+  useEffect(() => {
+    if (window.innerWidth < 980 || (!sounds && (ai || monitor))) return
+    try {
+      localStorage.setItem(browserKey, sounds ? 'open' : 'closed')
+    } catch {}
+  }, [sounds, ai, monitor])
   const [grid, showGrid] = useState(false)
   const inGrid = useRef(false)
   const [setList, showSet] = useState<SetList>([])
@@ -481,6 +498,7 @@ export function useStudio() {
   const [countIn, setCountIn] = useState(0)
   const preparing = useRef(false)
   const [arm, setArm] = useState('')
+  const [renaming, setRenaming] = useState('')
   const recordingRef = useRef<null | {
     take: MidiTake
     from: number
@@ -891,6 +909,26 @@ export function useStudio() {
   function muteRegions() {
     const muted = selected.some((r) => !r.clip.muted)
     edit(updateRegions(current.current, selected, (c) => ({ ...c, muted })))
+  }
+  /** Loop each selected region up to the next one, as Logic's L key does, or stop looping it. */
+  function loopRegions() {
+    if (!selected.length) return tell('Select a region to loop.')
+    const p = current.current
+    const looped = selected.every((r) => r.clip.loop)
+    const end = endBeat(p)
+    const next = updateRegions(p, selected, (c, t) => {
+      if (looped) return c.loop ? { ...c, duration: c.loop, loop: undefined } : c
+      if (c.loop) return c
+      const stop = c.start + c.duration
+      const wall = Math.min(
+        ...t.clips.filter((x) => x.id !== c.id && x.start >= stop - 1e-6).map((x) => x.start),
+        // The last region of the song has nothing to reach, so repeat it once.
+        end > stop + 1e-6 ? end : stop + c.duration,
+      )
+      return wall > stop + 1e-6 ? loopTo(c, wall - c.start) : c
+    })
+    if (next === p) tell('There is no room to loop before the next region.')
+    else edit(next)
   }
   function nudge(step: number) {
     if (!selected.length) return
@@ -1733,6 +1771,14 @@ export function useStudio() {
       tell('Settings only available until you reload.')
     }
   }
+  function pickLayout(layout: Layout) {
+    updatePrefs(withLayout(prefs, layout))
+    tell(
+      layout === 'Forma'
+        ? 'Forma shortcuts on'
+        : layout + ' shortcuts on. ' + displayKey(assigned({ ...prefs, layout }, 'typing')) + ' plays notes.',
+    )
+  }
   function playAt(at: number) {
     if (recordingRef.current) return
     seek(at)
@@ -1948,6 +1994,10 @@ export function useStudio() {
         if (sounds) setSounds(null)
         else openSounds()
         break
+      case 'library':
+        if (sounds?.tab === 'Instruments') setSounds(null)
+        else openSounds('Instruments')
+        break
       case 'mixer':
         toggle('Mixer')
         break
@@ -1978,8 +2028,11 @@ export function useStudio() {
       case 'effects':
         toggle('Effects')
         break
-      case 'inspector':
       case 'rename':
+        setRenaming(track.id)
+        scrollTrack(track.id)
+        break
+      case 'inspector':
         show('track')
         break
       case 'automation':
@@ -2083,6 +2136,9 @@ export function useStudio() {
       case 'solo':
         modTrack(track, { solo: !track.solo })
         break
+      case 'arm':
+        setArm(arm === track.id ? '' : track.id)
+        break
       case 'clearMute':
       case 'clearSolo':
         patch({
@@ -2179,6 +2235,9 @@ export function useStudio() {
       case 'delBack':
         remove()
         break
+      case 'loopClip':
+        loopRegions()
+        break
       case 'duplicate':
         duplicate()
         break
@@ -2259,13 +2318,21 @@ export function useStudio() {
       case 'new':
       case 'add':
       case 'midi':
+      case 'players':
       case 'export':
         show(id)
         break
     }
   }
   function hotkey(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
+    if (e.defaultPrevented || e.isComposing) return
+    // Saving works during an import or in a dialog too. Otherwise the browser offers to save the web page.
+    if (ready && commandKeys.get(chord(e)) === 'save') {
+      e.preventDefault()
+      if (!e.repeat) saveNow()
+      return
+    }
+    if (document.querySelector('dialog[open]')) return
     if (e.key === 'Escape') {
       if (!dialog && !busy && !grid) {
         if (multi) selectMode(false)
@@ -2514,6 +2581,9 @@ export function useStudio() {
     noteClipboard,
     prefs,
     updatePrefs,
+    pickLayout,
+    renaming,
+    setRenaming,
     keyAction,
     playAt,
     paintRegion,

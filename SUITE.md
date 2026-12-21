@@ -84,4 +84,4 @@ From **Media shelf → Discover**, preview a sound or search Wikimedia Commons. 
 
 In Photo, Video or Boards, select an object and open **Transform → Step and repeat**. Set spacing in pixels. Leave Columns at zero to keep moving in a line. For Video, Delay is in seconds. Try a 0.1 second delay and 75% opacity for an echo on a title. Each copy remains editable. Undo removes the batch.
 
-Choose **Version history → Compare** to preview a saved revision beside the current composition. Select one item and **Recover as copy** to bring it into the current project. The copy is an ordinary edit and appears for collaborators. In Music, use **Project versions → Recover part** to copy a track or region instead.
+Choose **Version history → Compare** to preview a saved revision beside the current composition. Select one item and **Recover as copy** to bring it into the current project. The copy is an ordinary edit and appears for collaborators. In Music, use **Version history → Recover part** to copy a track or region instead.

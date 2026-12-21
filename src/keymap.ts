@@ -39,7 +39,7 @@ const groups: Record<string, Row[]> = {
   Project: [
     ['settings', 'Studio settings', 'Mod+,', 'Mod+,', 'Mod+,'],
     ['keys', 'Key commands', '', 'Alt+K'],
-    ['find', 'Command palette', 'Mod+K', 'Mod+K', 'Mod+K'],
+    ['find', 'Command palette', 'Mod+K', 'Mod+Shift+K', 'Mod+K'],
     ['notes', 'Project notes', 'Mod+Alt+M', 'Mod+Alt+M', 'Mod+Alt+M'],
     ['guide', 'Workspace guide', 'Shift+/', 'Shift+/', 'F1'],
     ['save', 'Save', 'Mod+S', 'Mod+S', 'Mod+S'],
@@ -57,13 +57,14 @@ const groups: Record<string, Row[]> = {
     ['undoStep', 'Step back in history', '', '', 'Mod+Alt+Z'],
   ],
   Workspace: [
-    ['sounds', 'Sound browser', 'B', 'B', 'Alt+F8'],
+    ['sounds', 'Sound browser', 'B', 'O', 'Alt+F8'],
+    ['library', 'Instrument library', '', 'Y'],
     ['mixer', 'Mixer', '', 'X', 'F9'],
     ['piano', 'Piano roll', '', 'P', 'F7'],
     ['score', 'Score', '', 'N'],
     ['audio', 'Audio editor', '', 'W'],
     ['pads', 'Drum pads', 'Shift+D', '', 'F6'],
-    ['instrument', 'Instrument controls', '', 'Y'],
+    ['instrument', 'Instrument controls', '', 'B'],
     ['effects', 'Effects rack', '', 'V', 'F8'],
     ['inspector', 'Track inspector', '', 'I'],
     ['midi', 'MIDI devices', '', '', 'F10'],
@@ -77,7 +78,7 @@ const groups: Record<string, Row[]> = {
     ['zoomFit', 'Zoom to selection or fit all', '', 'Z', '5'],
     ['fitAll', 'Fit whole song', '', '', 'Shift+4'],
     ['assistant', 'Open assistant'],
-    ['typing', 'Typing keyboard to piano', 'Mod+Shift+K', 'Mod+Shift+K', 'Mod+T'],
+    ['typing', 'Typing keyboard to piano', 'Mod+Shift+K', 'Mod+K', 'Mod+T'],
     ['octDown', 'Typing octave down', 'Z'],
     ['octUp', 'Typing octave up', 'X'],
   ],
@@ -89,12 +90,14 @@ const groups: Record<string, Row[]> = {
     ['add', 'Add track', '', 'Mod+Alt+N'],
     ['newAudio', 'New audio track', '', 'Mod+Alt+A'],
     ['newSynth', 'New software instrument', '', 'Mod+Alt+S'],
+    ['players', 'Add session players', '', 'Mod+Alt+U'],
     ['previous', 'Previous track', '', 'ArrowUp', 'ArrowUp'],
     ['next', 'Next track', '', 'ArrowDown', 'ArrowDown'],
     ['upTrack', 'Move track up', '', '', 'Alt+ArrowUp'],
     ['downTrack', 'Move track down', '', '', 'Alt+ArrowDown'],
     ['mute', 'Mute track', '', 'M'],
     ['solo', 'Solo track', '', 'S', 'S'],
+    ['arm', 'Record-enable track', '', 'Ctrl+R'],
     ['clearMute', 'Unmute all tracks', '', 'Ctrl+Shift+M'],
     ['clearSolo', 'Clear all solos'],
     ['clone', 'Duplicate track and contents', '', 'Mod+Alt+Shift+D', 'Alt+C'],
@@ -134,6 +137,7 @@ const groups: Record<string, Row[]> = {
     ['del', 'Delete selection', 'Delete', 'Delete', 'Delete'],
     ['delBack', 'Delete with backspace', 'Backspace', 'Backspace'],
     ['duplicate', 'Duplicate regions', 'Mod+D', 'Mod+R', 'Mod+B'],
+    ['loopClip', 'Loop region on or off', '', 'L'],
     ['split', 'Split at playhead', 'Mod+B', 'Mod+T'],
     ['splitCycle', 'Split at loop edges', '', 'Mod+Alt+T'],
     ['join', 'Join MIDI regions', 'Mod+J', 'Mod+J', 'Mod+G'],
@@ -223,12 +227,19 @@ export function readPrefs(key: string): Preferences {
     if (n.zoom < 1 || n.zoom > 6) n.zoom = 1
     if (n.octave < 1 || n.octave > 6) n.octave = 4
     n.custom = {}
-    for (const l of layouts)
-      n.custom[l] = Object.fromEntries(
+    for (const l of layouts) {
+      const custom: Record<string, string> = Object.fromEntries(
         commands.flatMap((c) =>
           typeof p.custom?.[l]?.[c.id] === 'string' ? [[c.id, p.custom[l][c.id]]] : [],
         ),
       )
+      // A preset can gain a shortcut on a key that was chosen for something
+      // else before. The person's own choice keeps the key.
+      const chosen = new Set(Object.values(custom).filter(Boolean))
+      for (const c of commands)
+        if (custom[c.id] === undefined && chosen.has(c.defaults[l])) custom[c.id] = ''
+      n.custom[l] = custom
+    }
     return n
   } catch {
     return defaults
@@ -238,9 +249,19 @@ export function assigned(p: Preferences, id: string) {
   const c = commands.find((c) => c.id === id)
   let key = p.custom[p.layout]?.[id] ?? c?.defaults[p.layout] ?? ''
   if (!isMac && /^Ctrl\+Shift\+[,.]$/.test(key)) return key.replace('Ctrl+', 'Alt+')
+  // Command-R already repeats regions, and both are Control here.
+  if (!isMac && key === 'Ctrl+R') return 'Alt+R'
   if (!isMac) key = key.replace('Mod+Ctrl+', 'Mod+Alt+').replace('Ctrl+', 'Mod+')
   return key
 }
+/** Everything that goes with a layout. Logic and FL Studio play notes from the
+ * computer keyboard only while their own typing command is on. */
+export const withLayout = (p: Preferences, layout: Layout): Preferences => ({
+  ...p,
+  layout,
+  typing: layout === 'Forma',
+  drumKeys: layout === 'Logic Pro' ? 'logic' : 'right',
+})
 export function displayKey(key: string) {
   return key
     .replace('Mod+', isMac ? '⌘ + ' : 'Ctrl + ')

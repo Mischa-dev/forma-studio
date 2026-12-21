@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
-import { Bug, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
+import { Bug, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
 import {
   LayoutGrid,
   BookOpen,
@@ -212,6 +212,11 @@ export default function Header({ s }: S) {
     ],
     'Settings and help': [
       { name: 'Studio settings', icon: Keyboard, run: () => s.show('preferences'), keys: s.keyFor('settings') },
+      {
+        name: s.prefs.layout === 'Logic Pro' ? 'Use Forma shortcuts' : 'Use Logic shortcuts',
+        icon: Command,
+        run: () => s.pickLayout(s.prefs.layout === 'Logic Pro' ? 'Forma' : 'Logic Pro'),
+      },
       { name: 'Find a command', icon: Search, run: () => s.show('find'), keys: s.keyFor('find') },
       { name: 'Workspace guide', icon: BookOpen, run: () => s.show('help'), keys: s.keyFor('guide') },
       { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
@@ -242,7 +247,7 @@ export default function Header({ s }: S) {
               <LoaderCircle />
             )}
             <small>
-              {s.room ? s.status : s.saved === 'Saving' || s.saved === 'Loading' ? s.saved + '…' : s.saved}
+              {s.room ? (s.status === 'Live' ? 'Live now' : s.status) : s.saved === 'Saving' || s.saved === 'Loading' ? s.saved + '…' : s.saved}
             </small>
           </span>
         </button>
@@ -287,7 +292,9 @@ export default function Header({ s }: S) {
       <div className="head-right">
         {home.hosted && <Btn icon={Cloud} label="Server projects" onClick={() => s.show('house')} />}
         {!s.sounds && !s.ai && (
-          <Btn label="Sound library (B)" cls="show-ai" icon={LibraryBig} onClick={() => s.openSounds()} />
+          <Btn label="Sound library (B)" cls="show-ai" icon={LibraryBig} onClick={() => s.openSounds()}>
+            <span className="lbl keep">Sounds</span>
+          </Btn>
         )}
         {!s.ai && !s.sounds && (
           <Btn label="Show assistant" cls="show-ai" onClick={() => s.setAi(true)}>
@@ -303,15 +310,12 @@ export default function Header({ s }: S) {
             onClick={() => s.showPicture(!s.monitor)}
           />
         )}
-        <Btn icon={Bug} cls="music-report" label="Report a problem" onClick={openReport} />
-        <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')} />
-        <Btn icon={HardDrive} cls="music-shelf" label="Media shelf" onClick={() => s.show('shelf')} />
-        <Btn
-          icon={ArrowRightLeft}
-          cls="music-send"
-          label="Send to workspace"
-          onClick={() => s.show('send')}
-        />
+        <Btn icon={Bug} cls="music-report" label="Report a problem" onClick={openReport}>
+          <span className="lbl">Report</span>
+        </Btn>
+        <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')}>
+          <span className="lbl">Search</span>
+        </Btn>
         <Btn cls="share" icon={s.room ? Users : UserRoundPlus} label="Share" onClick={() => s.show('share')}>
           <span>{s.room ? (s.status === 'Live' ? s.peers.length + 1 + ' live' : s.status) : 'Share'}</span>
         </Btn>

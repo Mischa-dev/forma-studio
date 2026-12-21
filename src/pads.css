@@ -191,14 +191,14 @@
   overflow: hidden;
 }
 .dm-pad > span {
-  font-size: clamp(10px, 2.5cqi, 12px);
+  font-size: clamp(11px, 2.5cqi, 12px);
   font-weight: 590;
   line-height: 1.2;
 }
 .dm-pad span b {
   margin-left: auto;
   color: var(--ink);
-  font: 10px var(--mono);
+  font: 11px var(--mono);
 }
 .dm-pad i {
   background: var(--ink);
@@ -208,7 +208,7 @@
   border-radius: 50%;
 }
 .dm-pad small {
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   color: #afb1b6;
   line-height: 1.15;
 }
@@ -216,7 +216,7 @@
   color: inherit;
 }
 .dm-pad kbd {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   min-width: 16px;
   padding: 2px 3px;
   flex: none;
@@ -229,7 +229,7 @@
   display: block;
   padding: 9px 10px 4px;
   color: #a0a3a9;
-  font: 10.5px var(--mono);
+  font: 11px var(--mono);
 }
 .dm-actions .dm-preview {
   background: none;
@@ -304,7 +304,7 @@
   bottom: 2px;
   color: #d1d3d8;
   background: #131519c4;
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   padding: 2px;
   pointer-events: none;
 }
@@ -380,7 +380,7 @@
 }
 .dm-controls output {
   text-align: right;
-  font: 10.5px var(--mono);
+  font: 11px var(--mono);
   color: var(--text);
   white-space: nowrap;
 }
@@ -408,7 +408,7 @@
     grid-area: 2/1/3/3;
   }
   .dm-head label {
-    font-size: 10px;
+    font-size: 11px;
     gap: 4px;
   }
   .dm-head label input {
@@ -430,7 +430,7 @@
     height: 4px;
   }
   .dm-pad small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .dm-actions {
     gap: 4px;
