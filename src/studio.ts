@@ -1591,12 +1591,19 @@ export function useStudio() {
         setBusy('Importing ' + s.file.name)
         await importOne(await prepareFile('studio', s), s.kind, at, place.track)
       }
-      if (plan.problems.length) tell(plan.problems.join(' '))
+      const notes = [...plan.problems]
+      if (plan.fonts.length) {
+        setBusy('Adding fonts…')
+        const { fontMessage, installFonts } = await import('./suite/fonts')
+        const result = await installFonts(plan.fonts.map((s) => s.file))
+        notes.unshift(fontMessage(result) + (result.families.length ? ' Fonts work in Photo, Video and Boards.' : ''))
+      }
+      if (notes.length) tell(notes.join(' '))
       if (plan.away.length) {
         setAway(plan.away)
         show('elsewhere')
       }
-      return plan.use.length > 0
+      return plan.use.length + plan.fonts.length > 0
     } catch (e) {
       tell(errorText(e))
       return false

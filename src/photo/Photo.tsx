@@ -54,6 +54,7 @@ import {
   errorText,
 } from '../suite/model'
 import { type WorkProps, useTools, editKey, editCommands } from '../suite/workbench'
+import { useFontVersion } from '../suite/fonts'
 import { useDoc } from '../suite/session'
 import { anyFile } from '../fileKinds'
 import { canvas, draw, sample } from '../suite/media'
@@ -195,6 +196,7 @@ export default function Photo({ w }: WorkProps) {
   })
   const vector = useVector({ w, v, tool, pick: select, type: editText, color, paint })
   const pictured = d.items.find((a) => a.type === 'image' && !a.hidden)
+  const fonts = useFontVersion()
   useEffect(() => {
     let alive = true
     const timer = setTimeout(() => {
@@ -214,7 +216,7 @@ export default function Photo({ w }: WorkProps) {
       clearTimeout(timer)
       alive = false
     }
-  }, [d.sources, d.items.map((a) => a.font + '-' + a.weight + '-' + a.italic).join('/')])
+  }, [d.sources, fonts, d.items.map((a) => a.font + '-' + a.weight + '-' + a.italic).join('/')])
   useEffect(() => {
     stamp(undefined)
     panelBody.current?.scrollTo(0, 0)

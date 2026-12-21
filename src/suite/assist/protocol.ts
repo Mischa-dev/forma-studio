@@ -4,6 +4,7 @@ import { presets } from '../../video/animation/keys'
 import {
   artboardSchema,
   fonts,
+  fontName,
   kinds,
   itemSchema,
   gradeSchema,
@@ -16,6 +17,9 @@ const num = (min: number, max: number) => z.number().min(min).max(max)
 const index = z.int().min(1).max(3000)
 const text = z.string().trim().min(1).max(3000)
 const name = z.string().max(120)
+const font = z
+  .union([z.enum(fonts), fontName])
+  .describe('A built-in family, or an added one that this project already uses')
 const color = z.string().regex(/^#[a-f0-9]{6}$/i)
 const props = itemSchema
   .pick({
@@ -97,7 +101,7 @@ const props = itemSchema
   })
   .partial()
   .strict()
-  .extend({ text: text.optional() })
+  .extend({ text: text.optional(), font: font.optional() })
 const target = z
   .union([
     index,
@@ -130,7 +134,7 @@ export const action = z.discriminatedUnion('op', [
   artboardSchema.omit({ id: true }).extend({ op: z.literal('artboard') }),
   z.strictObject({
     op: z.literal('asset'),
-    font: z.enum(fonts).optional(),
+    font: font.optional(),
     id: name,
     title: name.optional(),
     subtitle: name.optional(),

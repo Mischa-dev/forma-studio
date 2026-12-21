@@ -1,0 +1,173 @@
+.s-property .s-font-value {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  max-width: 72%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #42454a;
+  border-radius: 6px;
+  background: #1b1d20;
+  color: #eceef2;
+  font-size: 13px;
+  text-align: left;
+}
+.s-property .s-font-value:hover,
+.s-property .s-font-value[aria-expanded='true'] {
+  border-color: #6a6e76;
+}
+.s-font-value > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-font-value > svg {
+  flex: none;
+}
+.s-font-value [aria-label='Missing font'],
+.s-font-missing > svg {
+  color: #ffc062;
+}
+.s-menu.s-font-menu {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  max-height: min(520px, calc(100dvh - 30px));
+  overflow: hidden;
+}
+.s-font-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px 8px;
+  border-bottom: 1px solid #393c41;
+}
+.s-font-menu .s-font-search input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+}
+.s-font-list {
+  flex: 1;
+  min-height: 90px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.s-font-list > div {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
+}
+.s-font-list .s-command-group {
+  display: block;
+  padding: 10px 9px 4px;
+  color: #a7abb4;
+  font-size: 11px;
+}
+.s-font-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.s-font-row:hover,
+.s-font-row[data-active] {
+  background: #383b41;
+}
+.s-font-row [role='option'] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.s-font-row [role='option'] > span {
+  flex: 1;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-font-row svg {
+  flex: none;
+}
+.s-font-remove {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 0;
+  background: none;
+  color: #b3b6be;
+  font-size: 11.5px;
+}
+.s-font-remove:hover,
+.s-font-remove:focus-visible {
+  color: #ffaaa7;
+}
+.s-font-message {
+  margin: 0;
+  padding: 8px 9px;
+  border-top: 1px solid #393c41;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.s-font-actions {
+  display: grid;
+  padding-top: 5px;
+  border-top: 1px solid #393c41;
+}
+.s-font-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-size: 12.5px;
+}
+.s-font-actions button:hover {
+  background: #383b41;
+}
+.s-font-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 13px;
+  border-bottom: 1px solid #5c4d2c;
+  background: #382f1d;
+  color: #f3ead7;
+  font-size: 12px;
+}
+.s-font-missing > span {
+  flex: 1 1 260px;
+}
+.s-font-missing button {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid #7a683f;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+}
+.s-font-missing button:hover {
+  background: #4b3f27;
+}

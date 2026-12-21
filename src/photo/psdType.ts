@@ -1,6 +1,7 @@
 import type { Layer, LayerTextData } from 'ag-psd'
-import { fonts, item, clamp, type Item } from '../suite/model'
+import { fonts, item, clamp, isBuiltinFont, type Item } from '../suite/model'
 import { canvas, draw, fontFor, rgb } from '../suite/media'
+import { faceByPostscript, faceFor, fontsReady } from '../suite/fonts'
 import { wrap } from '../suite/render'
 import { hasGrade } from '../suite/grade'
 import { radians, toWorld } from '../suite/geometry'
@@ -20,6 +21,7 @@ const names: Partial<Record<NonNullable<Item['font']>, string>> = {
 }
 const weights = ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black']
 function face(i: Item) {
+  if (i.font && !isBuiltinFont(i.font)) return faceFor(i)?.postscript
   const family = names[i.font || 'Inter Variable']
   if (!family) return
   const weight = clamp(Math.round((i.weight || 400) / 100), 1, 9)
@@ -90,7 +92,7 @@ export function psdText(i: Item): LayerTextData | undefined {
       font: { name },
       fontSize: size,
       fauxBold: name.startsWith('Anton') && (i.weight || 400) >= 700,
-      fauxItalic: i.italic && !name.includes('Italic'),
+      fauxItalic: i.italic && !/italic|oblique/i.test(name),
       fillColor: { r, g, b },
       tracking: Math.round(((i.tracking || 0) * 1000) / size),
       autoLeading: false,
@@ -106,6 +108,25 @@ function weight(name: string) {
     .sort((a, b) => b.label.length - a.label.length)
     .find((q) => normalized.includes(q.label))
   return index?.value || 400
+}
+/** Load the added fonts a Photoshop file names, so its text can be measured. */
+export async function prepareType(layers: Layer[] = []) {
+  await fontsReady()
+  const names = new Set<string>()
+  const visit = (l: Layer) => {
+    const name = l.text?.styleRuns?.[0]?.style.font?.name ?? l.text?.style?.font?.name
+    if (name) names.add(name)
+    l.children?.forEach(visit)
+  }
+  layers.forEach(visit)
+  await Promise.all(
+    [...names].map((name) => {
+      const face = faceByPostscript(name)
+      if (!face) return
+      const { family: font, from: weight, italic } = face
+      return document.fonts.load(fontFor(item('text', '', { font, weight, italic }))).catch(() => [])
+    }),
+  )
 }
 // Simple point text can retain its real type controls. If the browser cannot
 // represent the original type layout, use its Photoshop-rendered raster layer.
@@ -124,7 +145,8 @@ export function asText(l: Layer, name: string): Item | undefined {
     return
   const style = { ...t.style, ...t.styleRuns?.[0]?.style }
   const face = style.font?.name || ''
-  const font = familyFor(face)
+  const added = faceByPostscript(face)
+  const font = added?.family ?? familyFor(face)
   if (!font || style.strokeFlag || style.fillFlag === false) return
   const size = style.fontSize || 48
   if (!(size >= 1 && size <= 8192)) return
@@ -146,7 +168,7 @@ export function asText(l: Layer, name: string): Item | undefined {
     font,
     size,
     align,
-    weight: style.fauxBold ? 700 : weight(face),
+    weight: style.fauxBold ? 700 : added ? clamp(weight(face), added.from, added.to) : weight(face),
     italic: !!(style.fauxItalic || /italic|oblique/i.test(face)),
     underline: !!style.underline,
     tracking: clamp(Math.round((((style.tracking || 0) * size) / 1000) * 1000) / 1000, -1024, 1024),

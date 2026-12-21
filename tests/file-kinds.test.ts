@@ -37,6 +37,8 @@ test('Files are recognized by their contents, with or without a name', async () 
     ['words', '[00:12.00]Line', 'captions', 'words.lrc'],
     ['film look', 'TITLE "x"\nLUT_3D_SIZE 2\n', 'look', 'film look.cube'],
     ['type', 'OTTO\0', 'font', 'type.otf'],
+    ['family', 'ttcf\0\x01', 'font', 'family.ttf'],
+    ['Inter.zip', zipSync({ 'static/Inter.ttf': strToU8('x') }), 'font', 'Inter.zip'],
     ['Drift', '{"name":"Drift","bpm":120,"tracks":[]}', 'song', 'Drift.forma'],
     ['Drift.json', '{"name":"Drift","bpm":120,"tracks":[]}', 'song', 'Drift.json'],
     ['Cover', zipSync({ 'project.json': strToU8('{}') }), 'project', 'Cover.forma'],
@@ -63,6 +65,11 @@ test('Formats Forma cannot open say what to do instead', async () => {
     assert.equal(s.kind, 'unknown')
     assert.match(s.help!, help)
   }
+})
+test('Fonts are kept apart in every workspace', async () => {
+  const type = await sortFile(file('type.woff2', 'wOF2'))
+  for (const app of ['studio', 'photo', 'video', 'board'] as const)
+    assert.deepEqual(planFiles(app, [type]), { use: [], away: [], problems: [], fonts: [type] })
 })
 test('Files join this workspace, open their own or go where they fit', async () => {
   const [song, wav, png, midi, cap] = await Promise.all([

@@ -123,6 +123,9 @@ try {
   await music.locator('.region', { hasText: 'Bass' }).first().waitFor()
   await music.keyboard.press('Control+s')
   await music.getByText('Saved on this device', { exact: true }).first().waitFor()
+  // A font without its extension is still a font, even where there is no text to set.
+  await drop(music, '.shell', [{ name: 'type', data: readFileSync('tests/fixtures/fonts/FormaBlocks-Bold.ttf') }])
+  await music.getByText(/Added Forma Blocks.*Fonts work in Photo/).waitFor()
   await drop(music, '.shell', [{ name: 'menu', data: Buffer.from('%PDF-1.7 test') }])
   await music.getByText(/“menu” is a PDF\. Save the page you need/).waitFor()
   await drop(music, '.shell', [{ name: 'cover', data: png }])

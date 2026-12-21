@@ -11,6 +11,7 @@ import {
   docSchema,
 } from '../suite/model'
 import { canvas, draw, fontFor, type Resources } from '../suite/media'
+import { familyNamed, fontsReady } from '../suite/fonts'
 import type { Workbench } from '../suite/workbench'
 import { mapCurves, reverseCurve, point, curveBounds } from './curves'
 import { boxPath, ellipse, makeVector } from './shapes'
@@ -191,6 +192,7 @@ const maxSvg = 108 * 1024 * 1024
 export async function readSvg(file: File, resources: Resources) {
   if (!file.size || file.size > maxSvg) throw Error('Choose an SVG up to 108 MB.')
   const source = await file.text()
+  await fontsReady()
   if (/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(source)) throw Error('Export the SVG without external entities.')
   const xml = new DOMParser().parseFromString(source, 'image/svg+xml')
   const root = xml.documentElement
@@ -422,9 +424,9 @@ export async function readSvg(file: File, resources: Resources) {
       ).slice(0, 32000)
       if (!text.trim()) return
       const face = styles['font-family']?.split(',')[0].trim().replace(/["']/g, '').toLowerCase() || 'inter'
-      const font = fonts.find(
-        (f) => f.toLowerCase() === face || f.toLowerCase().replace(' variable', '') === face,
-      )
+      const font =
+        fonts.find((f) => f.toLowerCase() === face || f.toLowerCase().replace(' variable', '') === face) ??
+        familyNamed(face)
       if (!font) partial++
       const align = e.getAttribute('data-align')
       const i = item('text', id, {

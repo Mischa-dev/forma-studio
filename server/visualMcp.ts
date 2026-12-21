@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { z } from 'zod'
-import { docSchema, validID, type Doc } from '../src/suite/model'
+import { docSchema, filesOf, validID, type Doc } from '../src/suite/model'
 import { contextFor, action } from '../src/suite/assist/protocol'
 import { planChanges } from '../src/suite/assist/actions'
 import { localPlan, prompts } from '../src/suite/assist/local'
@@ -134,7 +134,7 @@ export function visualTools(server: McpServer) {
         const spec = strToU8(JSON.stringify(entry.doc))
         if (spec.length > 12 * mb) throw Error('The edited project exceeds the metadata limit.')
         const copy: Record<string, Uint8Array> = { 'project.json': spec }
-        for (const s of entry.doc.sources) {
+        for (const s of filesOf(entry.doc)) {
           const key = 'media/' + s.id
           if (!validID(s.id) || files[key]?.length !== s.bytes)
             throw Error('A media attachment is missing from the original archive.')

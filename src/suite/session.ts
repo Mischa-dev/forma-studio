@@ -4,7 +4,8 @@ import { Presence } from './Presence'
 import { home, localKey } from '../home'
 import { readPrefs } from '../keymap'
 import { mergeDoc } from './merge'
-import { type Doc, type Item, type Kind, nano, projectURL, errorText } from './model'
+import { type Doc, type Item, type Kind, filesOf, nano, projectURL, errorText } from './model'
+import { embedFonts } from './fonts'
 import { Files, AccessLost, load, save, automaticVersion } from './storage'
 
 export type Edit = Doc | ((d: Doc) => Doc)
@@ -148,8 +149,9 @@ export class Session {
       extend ? (this.ids.includes(id) ? this.ids.filter((k) => k !== id) : [...this.ids, id]) : [id],
     )
   edit = (next: Edit, label = 'Edit', group = '') => {
-    const doc = typeof next === 'function' ? next(this.doc) : next
+    let doc = typeof next === 'function' ? next(this.doc) : next
     if (doc === this.doc || this.lost || this.closed) return
+    doc = embedFonts(doc, this.files, this.doc)
     if (doc.kind !== this.kind) throw Error('Choose a project for this editor.')
     const now = performance.now()
     // A compound edit (such as a transfer or an entire brush stroke) undoes as a single change.
@@ -162,6 +164,14 @@ export class Session {
     this.group = group
     this.future = []
     this.set({ doc, status: 'Saving…', error: '' })
+    this.schedule()
+  }
+  /** Carry a font that arrived after the text using it. Not an edit to undo. */
+  carryFonts = () => {
+    if (!this.editable) return
+    const doc = embedFonts(this.doc, this.files)
+    if (doc === this.doc) return
+    this.set({ doc, status: 'Saving…' })
     this.schedule()
   }
   patch = (id: string, patch: Partial<Item>, label = 'Edit layer', group = '') => {
@@ -190,7 +200,7 @@ export class Session {
     if (!entry) return
     to.push({ doc: this.doc, label: entry.label })
     this.group = ''
-    this.set({ doc: entry.doc, status: 'Saving…', error: '' })
+    this.set({ doc: embedFonts(entry.doc, this.files), status: 'Saving…', error: '' })
     this.tell(action + ' · ' + entry.label)
     this.schedule()
   }
@@ -238,16 +248,16 @@ export class Session {
       if (++attempts > 24) throw Error('Busy project. Try saving again.')
       const doc = this.doc
       this.set({ status: 'Saving…', error: '' })
-      await this.files.persist(doc.sources, (n) =>
+      await this.files.persist(filesOf(doc), (n) =>
         this.set({ status: 'Uploading ' + Math.round(n * 100) + '%' }),
       )
-      const r = await save(this.id, this.revision, doc, this.folder, this.files.imports(doc.sources))
+      const r = await save(this.id, this.revision, doc, this.folder, this.files.imports(filesOf(doc)))
       if (this.closed) return
       if (r.conflict && r.doc) {
         this.rebase(r.doc, r.revision)
         continue
       }
-      this.files.attached(doc.sources)
+      this.files.attached(filesOf(doc))
       if (!this.revision) {
         window.history.replaceState(null, '', projectURL(this.kind, this.id))
       }
@@ -298,7 +308,7 @@ export class Session {
     const operation = async () => {
       // All sources already belong to this saved project. A restore never
       // uploads unrelated bytes or requires an intermediate project edit.
-      const result = await save(this.id, revision, next, this.folder, this.files.imports(next.sources))
+      const result = await save(this.id, revision, next, this.folder, this.files.imports(filesOf(next)))
       if (this.closed || this.lost) throw Error('This project is no longer open here. Reload the page and try again.')
       if (result.conflict) {
         if (result.doc) this.rebase(result.doc, result.revision)

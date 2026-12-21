@@ -1,6 +1,7 @@
 import { creditOf } from './credit'
 import type { Files } from './storage'
-import { type Source, type Doc, type Item, nano, round, clamp, fit, item, mediaMimes } from './model'
+import { adoptFonts } from './fonts'
+import { type Source, type Doc, type Item, nano, round, clamp, fit, item, isBuiltinFont, mediaMimes } from './model'
 
 export function canvas(w = 1, h = 1) {
   const c = document.createElement('canvas')
@@ -145,6 +146,9 @@ export class Resources {
   readonly images = new Map<string, HTMLImageElement>()
   readonly sounds = new Map<string, AudioBuffer>()
   readonly thumbs = new Map<string, string>()
+  /** Runs when text drawn earlier may have used a stand-in font. */
+  fontsChanged?: () => void
+  private typeset = new Set<string>()
   private loading = new Map<string, Promise<void>>()
   private decoding = new Map<string, Promise<AudioBuffer>>()
   private decoder?: OfflineAudioContext
@@ -275,12 +279,25 @@ export class Resources {
       )
     return this.loading.get(src.id)!
   }
+  async loadFonts(d: Doc) {
+    await adoptFonts(d, this.files)
+    const styles = new Map(d.items.filter((i) => i.text).map((i) => [fontFor(i), i.font]))
+    const fresh = [...styles].filter(([style]) => !this.typeset.has(style) || !document.fonts.check(style))
+    if (!fresh.length) return
+    await Promise.all(
+      fresh.map(async ([style, family]) => {
+        const loaded = document.fonts.load(style)
+        // Text in a damaged added font still shows, in the stand-in.
+        await (family && !isBuiltinFont(family) ? loaded.catch(() => []) : loaded)
+        this.typeset.add(style)
+      }),
+    )
+    this.fontsChanged?.()
+  }
   async ready(d: Doc) {
     const used = new Set(d.items.flatMap((i) => [i.source, i.maskSource]))
     await Promise.all(d.sources.filter((s) => used.has(s.id)).map((src) => this.load(src)))
-    await Promise.all(
-      [...new Set(d.items.filter((i) => i.text).map((i) => fontFor(i)))].map((f) => document.fonts.load(f)),
-    )
+    await this.loadFonts(d)
   }
 }
 export function fontFor(i: Item, size = i.size || 48) {
@@ -291,6 +308,8 @@ export function fontFor(i: Item, size = i.size || 48) {
     size +
     'px "' +
     (i.font || 'Inter Variable') +
+    // An added font may be missing here. Fall back to one that every device has.
+    (i.font && !isBuiltinFont(i.font) ? '", "Inter Variable' : '') +
     '", sans-serif'
   )
 }

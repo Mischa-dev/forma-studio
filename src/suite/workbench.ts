@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect } from 'react'
 import { type Session } from './session'
 import { Resources } from './media'
+import { fontMessage, installFonts } from './fonts'
 import { Painter } from './render'
 import { warmGrade } from './grade'
 import { type Item, type Doc, type Point, nano } from './model'
@@ -119,11 +120,22 @@ export class Workbench {
       if (url) await this.s.leave(url)
       return
     }
-    if (plan.problems.length) this.s.tell(plan.problems.join(' '))
+    const notes = [...plan.problems]
+    if (plan.fonts.length) {
+      const result = await this.s.task('Adding fonts…', () => installFonts(plan.fonts.map((s) => s.file)))
+      if (result) notes.unshift(fontMessage(result))
+    }
+    if (notes.length) this.s.tell(notes.join(' '))
     if (plan.away.length) {
       this.away = plan.away
       this.show('elsewhere')
     }
+  }
+  /** Save fonts on this device. Resolves with the families that can now be used. */
+  addFonts = async (files: File[]) => {
+    const result = await this.s.task('Adding fonts…', () => installFonts(files))
+    if (result) this.s.tell(fontMessage(result))
+    return result?.families ?? []
   }
   add = (items: Item[], label = 'Add layer', patch: Partial<Doc> = {}) => {
     if (!items.length) return

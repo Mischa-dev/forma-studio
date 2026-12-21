@@ -69,6 +69,7 @@ import {
   useHotkeys,
 } from './widgets'
 import { Shelf } from './Shelf'
+import { MissingFonts } from './FontPicker'
 import { Resize } from './ImageOutput'
 import { ProjectForm, Rename, Share, Versions, saveArchive } from './Projects'
 import '@fontsource/anton/400.css'
@@ -558,6 +559,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
         </div>
       )}
       <SpaceNotice />
+      <MissingFonts w={w} />
       <DockContext.Provider value={dock}>
         <Component w={w} />
       </DockContext.Provider>

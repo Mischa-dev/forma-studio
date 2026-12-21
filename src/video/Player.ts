@@ -4,6 +4,7 @@ import { proxyFingerprint } from './proxyData'
 import { useSyncExternalStore } from 'react'
 import { type Doc, type Item, type Source, getTime, clamp, errorText } from '../suite/model'
 import { type Workbench } from '../suite/workbench'
+import { onFonts } from '../suite/fonts'
 import { openVideo, when, releaseMedia, mini, getPeaks } from '../suite/media'
 import { type Image } from '../suite/render'
 import { type Spectrum, analyse, spectrumAt } from '../suite/analysis'
@@ -145,7 +146,12 @@ export class Player {
     } else this.node = undefined
   }
   init = () => {
-    this.detach = this.w.s.subscribe(this.onChange)
+    const detach = this.w.s.subscribe(this.onChange)
+    const forget = onFonts(this.typeset)
+    this.detach = () => {
+      detach()
+      forget()
+    }
     this.onChange()
     return this.dispose
   }
@@ -161,6 +167,11 @@ export class Player {
     this.refresh()
     this.invalidate()
   }
+  private typeset = () =>
+    void this.w.media
+      .ready(this.d)
+      .then(() => this.invalidate())
+      .catch((e) => this.w.s.tell(errorText(e)))
   private onChange = () => {
     const d = this.d
     if (d === this.doc) return
@@ -181,11 +192,7 @@ export class Player {
         }
       this.fillBin()
     }
-    if (!old || d.items !== old.items)
-      void this.w.media
-        .ready(d)
-        .then(() => this.invalidate())
-        .catch((e) => this.w.s.tell(errorText(e)))
+    if (!old || d.items !== old.items) this.typeset()
     for (const [id, v] of this.slots) {
       const i = d.items.find((i) => i.id === id)
       if (!i || i.source !== v.src) this.free(v)

@@ -3,7 +3,17 @@ import type { Project } from '../model'
 import { home } from '../home'
 import { attach, readMedia, unreadable, writeSong, type StoredMedia } from '../songMedia'
 import { outOfSpace, savedToDevice, spaceError } from '../space'
-import { docSchema, validID, nano, type Doc, type Source, type Workspace, builtins } from './model'
+import {
+  docSchema,
+  filesOf,
+  validID,
+  nano,
+  type Doc,
+  type Face,
+  type Stored,
+  type Workspace,
+  builtins,
+} from './model'
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
 
 export type Saved = { revision: number; doc: Doc; id: string; updated: number }
@@ -508,7 +518,7 @@ export async function readVersion(
   return history?.find((v) => v.checkpointId === checkpointId)?.doc
 }
 export async function upload(
-  src: Pick<Source, 'id' | 'mime' | 'name'>,
+  src: Pick<Stored, 'id' | 'mime' | 'name'>,
   file: Blob,
   onProgress: (n: number) => void,
   signal?: AbortSignal,
@@ -545,7 +555,7 @@ export class Files {
   // Temporary source addresses only last until the first successful save.
   // They are absent from archives and from the document shared with peers.
   private origins = new Map<string, string>()
-  async borrow(sources: Source[], from: string, signal: AbortSignal) {
+  async borrow(sources: Stored[], from: string, signal: AbortSignal) {
     if (home.hosted) {
       for (const src of sources) if (!src.builtin) this.origins.set(src.id, from)
       return
@@ -560,13 +570,13 @@ export class Files {
       original.dispose()
     }
   }
-  imports(sources: Source[]) {
+  imports(sources: Stored[]) {
     if (!this.origins.size) return undefined
     return Object.fromEntries(
       sources.filter((s) => this.origins.has(s.id)).map((s) => [s.id, this.origins.get(s.id)!]),
     )
   }
-  attached(sources: Source[]) {
+  attached(sources: Stored[]) {
     for (const src of sources) this.origins.delete(src.id)
   }
   private blobs = new Map<string, Blob>()
@@ -574,7 +584,7 @@ export class Files {
   private uploaded = new Set<string>()
   private disposed = false
   constructor(readonly id: string) {}
-  add(src: Source, blob: Blob) {
+  add(src: Stored, blob: Blob) {
     this.blobs.set(src.id, blob)
   }
   discard(id: string) {
@@ -583,7 +593,7 @@ export class Files {
     this.urls.delete(id)
     this.blobs.delete(id)
   }
-  async url(src: Source) {
+  async url(src: Stored) {
     if (src.builtin) return builtins[src.builtin]
     const cached = this.urls.get(src.id)
     if (cached) return cached
@@ -597,7 +607,7 @@ export class Files {
     this.urls.set(src.id, url)
     return url
   }
-  async blob(src: Source): Promise<Blob> {
+  async blob(src: Stored): Promise<Blob> {
     if (this.blobs.has(src.id)) return this.blobs.get(src.id)!
     if (src.builtin || home.hosted) {
       const r = await fetch(
@@ -612,7 +622,7 @@ export class Files {
     if (!blob) throw Error('A media file is missing. Open a downloaded copy of this project to get it back.')
     return blob
   }
-  async persist(sources: Source[], progress: (p: number) => void) {
+  async persist(sources: Stored[], progress: (p: number) => void) {
     const pending = sources.filter((s) => !s.builtin && this.blobs.has(s.id) && !this.uploaded.has(s.id))
     const size = pending.reduce((n, s) => n + s.bytes, 0)
     let done = 0
@@ -644,6 +654,12 @@ export async function archive(doc: Doc, files: Pick<Files, 'blob'>) {
     data['media/' + src.id] = new Uint8Array(await file.arrayBuffer())
     copy.sources[i] = { ...src, bytes: file.size, builtin: undefined, project: undefined }
   }
+  for (const face of doc.fonts ?? []) {
+    const file = await files.blob(face)
+    size += file.size
+    if (size > 512 * 1024 * 1024) throw Error('Portable archives support up to 512 MB of source media.')
+    data['media/' + face.id] = new Uint8Array(await file.arrayBuffer())
+  }
   const credits = creditsFile(copy.sources)
   if (credits) data['CREDITS.txt'] = strToU8(credits)
   data['project.json'] = strToU8(JSON.stringify(copy))
@@ -674,6 +690,14 @@ export async function unarchive(file: File, files: Pick<Files, 'add'>) {
     delete src.builtin
     files.add(src, blob)
   }
+  // Text still opens without its font, so a damaged one never blocks a project.
+  doc.fonts = doc.fonts?.flatMap((face) => {
+    const bytes = bundle['media/' + face.id]
+    if (bytes?.length !== face.bytes) return []
+    const copy = { ...face, id: nano() }
+    files.add(copy, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: face.mime }))
+    return [copy]
+  })
   for (const x of doc.items) {
     if (x.source) x.source = ids.get(x.source)
     if (x.maskSource) x.maskSource = ids.get(x.maskSource)
@@ -699,6 +723,39 @@ export async function changeLook(id: string, entry?: SavedLook) {
   })
 }
 
+// Fonts someone added for themselves. The rows sit beside the saved looks and
+// their files beside other media, so no database upgrade locks out older tabs.
+export type LibraryFont = Face & { restricted?: boolean }
+const fontRow = 'fonts:library'
+const fontFile = (id: string) => 'font:' + id
+export async function libraryFonts() {
+  return useDB<{ face: LibraryFont; blob: Blob }[]>(['handoffs', 'files'], false, (tx, done) => {
+    const list = tx.objectStore('handoffs').get(fontRow)
+    list.onsuccess = () => {
+      const found: { face: LibraryFont; blob: Blob }[] = []
+      done(found)
+      for (const face of (list.result ?? []) as LibraryFont[]) {
+        const file = tx.objectStore('files').get(fontFile(face.id))
+        file.onsuccess = () => file.result && found.push({ face, blob: file.result })
+      }
+    }
+  })
+}
+export async function changeFonts(add: { face: LibraryFont; blob: Blob }[], remove: string[]) {
+  return useDB<void>(['handoffs', 'files'], true, (tx, done) => {
+    const rows = tx.objectStore('handoffs')
+    const files = tx.objectStore('files')
+    const list = rows.get(fontRow)
+    list.onsuccess = () => {
+      const kept = ((list.result ?? []) as LibraryFont[]).filter((face) => !remove.includes(face.id))
+      for (const id of remove) files.delete(fontFile(id))
+      for (const { face, blob } of add) files.put(blob, fontFile(face.id))
+      rows.put([...kept, ...add.map((x) => x.face)], fontRow)
+      done()
+    }
+  })
+}
+
 // A release creates several related projects. Publish the index, media
 // references and documents in a single transaction. The server validates
 // the chosen folder and every source for the signed-in user.
@@ -711,7 +768,11 @@ export async function saveCollection(
 ) {
   const rows = entries.map(({ id, doc }) => ({ id, doc: docSchema.parse(doc) }))
   const sources = new Map(
-    rows.flatMap((row) => row.doc.sources.filter((s) => !s.builtin).map((s) => [s.id, s] as const)),
+    rows.flatMap((row) =>
+      filesOf(row.doc)
+        .filter((s) => !s.builtin)
+        .map((s) => [s.id, s] as const),
+    ),
   )
   let total = 0,
     done = 0
@@ -741,7 +802,7 @@ export async function saveCollection(
       const { kind, name, width, height } = doc
       tx.objectStore('docs').add({ doc, id, revision: 1, updated }, id)
       tx.objectStore('index').add({ id, updated, kind, name, width, height }, id)
-      for (const s of doc.sources)
+      for (const s of filesOf(doc))
         if (!s.builtin) tx.objectStore('files').add(files.get(s.id)!, id + ':' + s.id)
     }
     finish()

@@ -1,4 +1,4 @@
-import { names, nano, projectURL, type Workspace } from './suite/model'
+import { filesOf, names, nano, projectURL, type Workspace } from './suite/model'
 import { sortFile, type FileKind, type Sorted } from './fileKinds'
 import { convertMedia } from './convertMedia'
 import { attachCredit, creditOf } from './suite/credit'
@@ -31,10 +31,12 @@ export type Plan = {
   use: Sorted[]
   /** Good files that belong in a different workspace. */
   away: Sorted[]
+  /** Fonts join this device's library, whichever workspace is open. */
+  fonts: Sorted[]
   problems: string[]
 }
 export function planFiles(app: Workspace, sorted: Sorted[]): Plan {
-  const plan: Plan = { use: [], away: [], problems: [] }
+  const plan: Plan = { use: [], away: [], fonts: [], problems: [] }
   for (const s of sorted) {
     if (s.kind === 'song' || s.kind === 'project') {
       if (sorted.length === 1) plan.project = s
@@ -43,8 +45,7 @@ export function planFiles(app: Workspace, sorted: Sorted[]): Plan {
       plan.problems.push(
         quote(s) + ' is a color look. In Photo or Video, select a picture or clip, open its color settings and choose Load .cube.',
       )
-    else if (s.kind === 'font')
-      plan.problems.push(quote(s) + ' is a font. Forma can’t add fonts yet.')
+    else if (s.kind === 'font') plan.fonts.push(s)
     else if (!places[s.kind])
       plan.problems.push(quote(s) + ' is ' + s.label + '. ' + (s.help || ''))
     else if (places[s.kind]!.includes(app)) plan.use.push(s)
@@ -108,7 +109,7 @@ export async function importProject(s: Sorted, progress: (text: string) => void)
   const target = new Files(nano())
   try {
     const d = await unarchive(s.file, target)
-    await target.persist(d.sources, (n) => progress('Saving media ' + Math.round(n * 100) + '%'))
+    await target.persist(filesOf(d), (n) => progress('Saving media ' + Math.round(n * 100) + '%'))
     const result = await save(target.id, 0, d, 0)
     if (result.conflict) throw Error('The project couldn’t be saved. Try opening it again.')
     return projectURL(d.kind, target.id)

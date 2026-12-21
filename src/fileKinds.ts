@@ -84,7 +84,7 @@ const formats: [string, FileKind, string][] = [
   ['vtt', 'captions', 'text/vtt'],
   ['lrc', 'captions', 'text/plain'],
   ['ttf ttc', 'font', 'font/ttf'],
-  ['otf', 'font', 'font/otf'],
+  ['otf otc', 'font', 'font/otf'],
   ['woff', 'font', 'font/woff'],
   ['woff2', 'font', 'font/woff2'],
   ['cube', 'look', 'text/plain'],
@@ -138,6 +138,8 @@ async function zipped(file: File): Promise<Found> {
   if (names.includes('META-INF/container.xml') && !names.includes('epub')) return format('mxl')
   if (names.includes('word/') || names.includes('ppt/') || names.includes('xl/'))
     return cannot('an Office document', 'Save its pages as pictures, then drop those in.')
+  // Font sites hand out ZIP files.
+  if (/\.(ttf|otf|ttc|otc|woff2?)(?![a-z0-9])/i.test(names)) return found('font', 'zip', 'application/zip', 'a ZIP of fonts')
   return cannot('a ZIP archive', 'Open it on your computer, then drop in the files from inside.')
 }
 
@@ -249,7 +251,7 @@ export async function sortFile(file: File): Promise<Sorted> {
       file,
       kind: 'unknown',
       label: 'a kind of file Forma doesn’t know',
-      help: 'Forma opens pictures, sounds, videos, MIDI, scores, captions and Forma projects.',
+      help: 'Forma opens pictures, sounds, videos, MIDI, scores, captions, fonts and Forma projects.',
     }
   const { kind, label, help, mime } = result
   const own = byExtension(ext)
