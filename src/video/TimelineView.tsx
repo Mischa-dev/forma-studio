@@ -49,7 +49,8 @@ import { type Item, type Lane, getTime, nano, timecode, clamp, round } from '../
 import { type Desk } from './Desk'
 import { usePlayer } from './Player'
 import { roll, rollPair } from './edits'
-import { frame, sorted, end, trim, slip, available, snapTime, unlocked } from './timeline'
+import { speedLine } from './speed'
+import { frame, sourceTime, sorted, end, trim, slip, available, snapTime, unlocked } from './timeline'
 import { area, overlap, replaceItems, copyItems } from '../suite/geometry'
 import { type Command, InlineName, IconButton, Popup, trackPointer, dragPointer, cx } from '../suite/widgets'
 
@@ -252,18 +253,26 @@ const Wave = memo(function Wave({
     const at = (n: number) =>
       Math.min(
         1,
-        (peaks[Math.floor(((i.offset + (i.duration * i.speed * n) / rows) / srcDuration) * peaks.length)] ||
-          0) * 1.15,
+        (peaks[Math.floor((sourceTime(i, i.start + (i.duration * n) / rows) / srcDuration) * peaks.length)] || 0) *
+          1.15,
       )
     return Array.from({ length: rows }, (_, j) => {
       const x = (j / rows) * 1000,
         h = Math.max(0.3, at(j) * 13)
       return 'M' + round(x, 2) + ' ' + round(15 - h, 1) + 'v' + round(h * 2, 1)
     }).join('')
-  }, [peaks, srcDuration, i.duration, i.offset, i.speed])
+  }, [peaks, srcDuration, i.duration, i.offset, i.speed, i.ramp])
   return (
     <svg className="vt-wave" viewBox="0 0 1000 30" preserveAspectRatio="none">
       <path d={path} fill="none" stroke="currentColor" strokeWidth={Math.max(0.7, 950 / peaks.length)} />
+    </svg>
+  )
+})
+const SpeedLine = memo(function SpeedLine({ i }: { i: Item }) {
+  const path = useMemo(() => speedLine(i), [i.ramp, i.speed, i.offset, i.duration])
+  return (
+    <svg className="vt-speed" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path d={path} />
     </svg>
   )
 })
@@ -447,8 +456,7 @@ function Clip({
                 thumbs[
                   clamp(
                     Math.floor(
-                      ((i.offset + ((k + 0.5) * i.duration * i.speed) / blocks) /
-                        (src.duration || i.duration)) *
+                      (sourceTime(i, i.start + ((k + 0.5) * i.duration) / blocks) / (src.duration || i.duration)) *
                         thumbs.length,
                     ),
                     0,
@@ -470,8 +478,9 @@ function Clip({
           {i.sequence?.length ? '↳ ' + i.sequence[0].name + ' / ' : ''}
           {i.name}
         </span>
-        {i.speed !== 1 && <small>{round(i.speed, 2)}×</small>}
+        {i.ramp ? <small>Ramp</small> : i.speed !== 1 && <small>{round(i.speed, 2)}×</small>}
       </span>
+      {i.ramp && <SpeedLine i={i} />}
       {!!(i.fadeIn || i.audioIn) && (
         <div className="vt-fade" style={{ width: Math.max(i.fadeIn || 0, i.audioIn || 0) * scale }} />
       )}

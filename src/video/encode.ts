@@ -76,7 +76,7 @@ class Frames {
     }
     const sink = new CanvasSink(track, { poolSize: 3, alpha: true })
     const iterator = i.flow
-      ? flowFrames(sink, stamps(), origin + i.offset + i.duration * i.speed)
+      ? flowFrames(sink, stamps(), origin + sourceTime(i, end(i)))
       : sink.canvasesAtTimestamps(stamps())
     this.readers.set(i.id, iterator)
     return iterator

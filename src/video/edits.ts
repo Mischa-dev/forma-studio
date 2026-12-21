@@ -1,4 +1,5 @@
 import { type Doc, type Item, type Source, nano, clamp } from '../suite/model'
+import { timeOf } from './speed'
 import { active, end, trim, frame, unlocked, tween, canHear } from './timeline'
 
 export type RangeEdit = 'Lift' | 'Extract' | 'Repeat' | 'Keep'
@@ -128,11 +129,11 @@ export function roll(d: Doc, pair: [Item, Item], t: number) {
     last = d.sources.find((s) => s.id === b.source)
   const low = Math.max(
     a.start + Math.min(a.duration, 1 / d.fps),
-    canHear(b) && last ? b.start - b.offset / b.speed : 0,
+    canHear(b) && last ? timeOf(b, 0) : 0,
   )
   const high = Math.min(
     end(b) - Math.min(b.duration, 1 / d.fps),
-    canHear(a) && first ? a.start + (first.duration - a.offset) / a.speed : 86400,
+    canHear(a) && first ? timeOf(a, first.duration) : 86400,
   )
   if (low > high) return pair
   const next = clamp(frame(t, d.fps), low, high)
@@ -158,6 +159,7 @@ export function freeze(d: Doc, i: Item, src: Source, at: number, duration: numbe
     keys: undefined,
     offset: 0,
     speed: 1,
+    ramp: undefined,
     audioIn: 0,
     audioOut: 0,
     fadeIn: 0,

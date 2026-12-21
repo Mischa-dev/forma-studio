@@ -404,6 +404,14 @@ const ink = z.object({
 export type Anchor = z.infer<typeof anchor>
 export type Contour = z.infer<typeof contour>
 export type Ink = z.infer<typeof ink>
+const rampPoint = z.object({
+  id,
+  /** Seconds into the footage. */
+  at: seconds,
+  speed: num(0.05, 16),
+  ease: z.enum(['smooth', 'linear', 'hold']),
+})
+export type RampPoint = z.infer<typeof rampPoint>
 export const songSectionSchema = z.object({
   map: id,
   slot: z.string().regex(/^[0-9]{8}:[a-zA-Z0-9_-]{1,64}$/),
@@ -539,6 +547,8 @@ export const itemSchema = z.object({
   lane: id.optional(),
   offset: seconds,
   speed: num(0.05, 16),
+  // Multiplies the speed above. Points sit on the footage, not the timeline.
+  ramp: z.array(rampPoint).min(1).max(64).optional(),
   volume: num(0, 4),
   pan: num(-1, 1).optional(),
   muted: z.boolean().optional(),

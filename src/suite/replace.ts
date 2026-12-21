@@ -1,4 +1,5 @@
 import type { Doc, Source, Item } from './model'
+import { sourceEnd, timeOf } from '../video/speed'
 import { trim } from '../video/timeline'
 
 // Replacements get a new media ID. Previous versions, copies and undo states
@@ -40,10 +41,10 @@ export function replaceMedia(d: Doc, old: Source, next: Source, fit = false, onl
         if (i.poster !== undefined) updated.poster = Math.min(i.poster, Math.max(0, next.duration - 0.001))
       }
       if (next.duration && d.kind === 'video') {
-        const available = (next.duration - i.offset) / i.speed
+        const available = timeOf(i, next.duration) - i.start
         if (available < 0.001)
           throw Error('Part of the edit starts beyond the new media. Trim it in the timeline first.')
-        const full = i.offset === 0 && Math.abs(i.duration * i.speed - old.duration) <= 0.001
+        const full = i.offset === 0 && Math.abs(sourceEnd(i) - old.duration) <= 0.001
         if (available + 0.001 < i.duration && !fit)
           throw Error('This version is shorter. Enable “Fit clip ends” or trim the edit before updating.')
         if (fit && (available < i.duration || full)) {

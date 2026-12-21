@@ -3,10 +3,49 @@ import { repaired } from '../repair/cache'
 import { type Doc, type Source, type Item, getTime, clamp } from '../suite/model'
 import { SoundRack, needsFilmSound } from './SoundRack'
 import type { Resources } from '../suite/media'
+import { speedAt } from './speed'
 import { audible, hasAudio, byTrack, audioGain, sourceTime, end } from './timeline'
 
 export function audioInRange(d: Doc, from: number, to: number) {
   return d.items.filter((i) => i.start < to && end(i) > from && audible(d, i) && hasAudio(d, i))
+}
+// Sampled finely enough that a live clip lands within a frame of its picture.
+export function speedCurve(param: AudioParam, i: Item, from: number, length: number, when: number) {
+  if (!i.ramp) {
+    param.value = i.speed
+    return
+  }
+  const count = Math.max(2, Math.ceil(length * 100) + 1)
+  const values = new Float32Array(count)
+  for (let j = 0; j < count; j++) values[j] = speedAt(i, from + (length * j) / (count - 1))
+  param.setValueCurveAtTime(values, when, Math.max(0.00001, length))
+}
+// Movies are mixed a few seconds at a time. A ramped clip is resampled at exact
+// source positions, so the pieces join without a click.
+export function retimed(
+  { buffer, origin }: Segment,
+  i: Item,
+  from: number,
+  to: number,
+): Pick<Segment, 'buffer'> {
+  const length = Math.max(1, Math.round((to - from) * mixRate))
+  const out = new AudioBuffer({ length, numberOfChannels: buffer.numberOfChannels, sampleRate: mixRate })
+  const block = 64
+  const positions = new Float64Array(Math.ceil(length / block) + 1)
+  for (let j = 0; j < positions.length; j++)
+    positions[j] = (sourceTime(i, from + (j * block) / mixRate) - origin) * buffer.sampleRate
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const read = buffer.getChannelData(c),
+      write = out.getChannelData(c)
+    for (let n = 0; n < length; n++) {
+      const j = Math.floor(n / block),
+        x = positions[j] + ((positions[j + 1] - positions[j]) * (n % block)) / block
+      const k = Math.floor(x),
+        a = read[k] || 0
+      write[n] = a + ((read[k + 1] || 0) - a) * (x - k)
+    }
+  }
+  return { buffer: out }
 }
 export const mixRate = 48000
 type Segment = { buffer: AudioBuffer; origin: number }
@@ -115,12 +154,12 @@ export async function mix(r: Resources, d: Doc, from = 0, length = getTime(d) - 
       const node = context.createBufferSource(),
         gain = context.createGain(),
         pan = context.createStereoPanner()
-      node.buffer = data.buffer
-      node.playbackRate.value = i.speed
+      node.buffer = i.ramp ? retimed(data, i, a, b).buffer : data.buffer
+      if (!i.ramp) node.playbackRate.value = i.speed
       pan.pan.value = fitPan(d, i)
       gainEnvelope(gain.gain, d, i, a, b - a, start)
       node.connect(gain).connect(pan).connect(rack.input(i.lane!))
-      node.start(start, offset)
+      node.start(start, i.ramp ? 0 : offset)
       node.stop(start + b - a)
     }
     signal?.throwIfAborted()

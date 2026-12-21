@@ -42,12 +42,14 @@ import {
   unlocked,
   changeSpeed,
 } from './timeline'
+import { latestOffset, timeOf } from './speed'
+import { SpeedRamp } from './SpeedRamp'
 const panels = ['Clip', 'Color', 'Motion', 'Sound', 'Sequence'] as const
 const easeTypes = ['linear', 'smooth', 'in', 'out', 'hold'] as const
 function Timing({ desk, i }: { i: Item } & DeskProps) {
   const { d } = desk
   const source = d.sources.find((x) => x.id === i.source)
-  const max = source?.duration ? Math.max(0.001, (source.duration - i.offset) / i.speed) : 86400 - i.start
+  const max = source?.duration ? Math.max(0.001, timeOf(i, source.duration) - i.start) : 86400 - i.start
   const show = canHear(i)
   return (
     <Group title="Timing" always>
@@ -93,11 +95,11 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
             value={i.offset}
             step={0.01}
             min={0}
-            max={Math.max(0, source.duration - i.duration * i.speed)}
+            max={latestOffset(i, source.duration)}
             set={(offset) => desk.prop({ offset }, 'Slip', 'offset')}
           />
           <Slider
-            label="Playback speed"
+            label={i.ramp ? 'Overall speed' : 'Playback speed'}
             min={0.1}
             max={4}
             step={0.05}
@@ -106,6 +108,7 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
             value={i.speed}
             set={(v) => desk.s.patch(i.id, changeSpeed(i, v), 'Speed', i.id + 'speed')}
           />
+          <SpeedRamp desk={desk} i={i} />
           {i.type === 'video' && (
             <>
               <button

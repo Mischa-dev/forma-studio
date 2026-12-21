@@ -1,5 +1,6 @@
 import { type Doc, type Item, docSchema } from '../suite/model'
 import { editRange } from './edits'
+import { timeOf, speedAt } from './speed'
 import { sourceTime, end, unlocked } from './timeline'
 export type Level = { start: number; end: number; db: number }
 export type Gap = { start: number; end: number }
@@ -15,11 +16,11 @@ export function levels(
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, j) => buffer.getChannelData(j))
   const first = Math.max(0, Math.round((sourceTime(i, from) - origin) * rate))
   const last = Math.min(buffer.length, Math.round((sourceTime(i, to) - origin) * rate))
-  const stride = Math.max(1, Math.round(rate * 0.02 * i.speed))
-  const time = (n: number) => i.start + (origin + n / rate - i.offset) / i.speed
+  const time = (n: number) => timeOf(i, origin + n / rate)
+  const stride = (n: number) => Math.max(1, Math.round(rate * 0.02 * speedAt(i, time(n))))
   const result: Level[] = []
-  for (let j = first; j < last; j += stride) {
-    const stop = Math.min(last, j + stride)
+  for (let j = first; j < last; ) {
+    const stop = Math.min(last, j + stride(j))
     let max = 0
     for (const ch of channels) {
       let sum = 0
@@ -27,6 +28,7 @@ export function levels(
       max = Math.max(max, sum / (stop - j))
     }
     result.push({ start: time(j), end: time(stop), db: 10 * Math.log10(Math.max(1e-12, max)) })
+    j = stop
   }
   return result
 }

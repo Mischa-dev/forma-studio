@@ -2,6 +2,7 @@ import { loopCore } from '../regionLoops'
 import { useState } from 'react'
 import { type DeskProps } from '../video/TimelineView'
 import { unlocked } from '../video/timeline'
+import { sourceEnd } from '../video/speed'
 import type { S } from '../ui'
 import { sourceBuffer } from '../audioBuffers'
 import { sourceMap } from '../tempoEdits'
@@ -56,7 +57,7 @@ export function VideoRepair({ desk }: DeskProps) {
       source={{
         name: i.name,
         start: i.offset,
-        length: i.duration * i.speed,
+        length: sourceEnd(i) - i.offset,
         steps: i.repair,
         open: async () => {
           if (src.duration > 600) throw Error('Choose a source up to 10 minutes long.')

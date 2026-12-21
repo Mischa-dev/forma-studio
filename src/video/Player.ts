@@ -9,7 +9,8 @@ import { openVideo, when, releaseMedia, mini, getPeaks } from '../suite/media'
 import { type Image } from '../suite/render'
 import { type Spectrum, analyse, spectrumAt } from '../suite/analysis'
 import { canHear, active, frame, monitorTime, end, sourceTime, hasAudio, audible, enabled } from './timeline'
-import { clipGain, gainEnvelope, fitPan } from './mix'
+import { speedAt } from './speed'
+import { speedCurve, clipGain, gainEnvelope, fitPan } from './mix'
 import { SoundRack } from './SoundRack'
 import { activeRepairs, keyOf } from '../repair/model'
 import { repaired } from '../repair/cache'
@@ -581,7 +582,7 @@ export class Player {
       gain = c.createGain(),
       pan = c.createStereoPanner()
     node.buffer = b
-    node.playbackRate.value = i.speed
+    speedCurve(node.playbackRate, i, from, length, when)
     pan.pan.value = fitPan(this.d, i)
     gainEnvelope(gain.gain, this.d, i, from, length, when)
     node.connect(gain).connect(pan).connect(this.rack!.input(i.lane!))
@@ -632,7 +633,7 @@ export class Player {
       const target = clamp(sourceTime(i, Math.max(t, i.start)), 0, Math.max(0, src.duration - 0.0001))
       if (!el.seeking && Math.abs(el.currentTime - target) > (live ? 0.11 : 0.5 / d.fps))
         el.currentTime = target
-      const speed = clamp(i.speed, 0.0625, 16)
+      const speed = clamp(speedAt(i, t), 0.0625, 16)
       if (el.playbackRate !== speed) el.playbackRate = speed
       if (sound && !useBuffer && live) this.audioElement(slot, i, t)
       else el.muted = true

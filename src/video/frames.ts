@@ -1,3 +1,4 @@
+import { sourceTime } from './speed'
 import { inputFile, videoFile } from './source'
 import { Input, CanvasSink } from 'mediabunny'
 import { type Item, type Source, type MaskWindow, type WindowKey, clamp } from '../suite/model'
@@ -13,7 +14,7 @@ export async function openClip(source: Source, i: Item, media: Resources) {
   const time = (at: number) =>
     Math.max(
       first,
-      start + clamp(i.offset + i.speed * at, 0, Math.max(0, source.duration - 0.0002)) + 0.000001,
+      start + clamp(sourceTime(i, i.start + at), 0, Math.max(0, source.duration - 0.0002)) + 0.000001,
     )
   const close = () => input?.dispose()
   function render(img: Image, limit: number) {
