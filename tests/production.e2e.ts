@@ -26,10 +26,14 @@ try {
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: width === 360 ? 650 : 820 })
     if (process.env.CAPTURE) await page.screenshot({ path: '/tmp/prefs' + width + '.png' })
+    const [wide, tall, inside] = await panel.evaluate((el) => [
+      el.scrollWidth - el.clientWidth,
+      el.scrollHeight - el.clientHeight,
+      el.clientWidth + ' × ' + el.clientHeight,
+    ])
     assert.ok(
-      await panel.evaluate(
-        (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
-      ),
+      Number(wide) <= 1 && Number(tall) <= 1,
+      'Preferences overflow by ' + wide + ' × ' + tall + ' px inside ' + inside + ' at width ' + width,
     )
   }
   await page.setViewportSize({ width: 1280, height: 820 })
