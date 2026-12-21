@@ -11,6 +11,7 @@ import { chordName } from './chords'
 import { meter, timing } from './conductor'
 import type { Project, Selection, Track, Instrument } from './model'
 import { uid } from './model'
+import { richest } from './studioPatches'
 import { makeTrack } from './music'
 import { validateProject } from './validate'
 import { fxCatalog, makeFxPreset, makeFx, type FxType } from './fx'
@@ -290,8 +291,8 @@ export function execute(
         if (!track || track.instrument === 'audio') return fail()
         if (!a.addClip && a.program === undefined) {
           if (a.instrument === 'drums') Object.assign(track, bundledKit())
-          if (a.instrument === 'piano') track.program = 0
-          if (a.instrument === 'guitar') track.program = 25
+          if (a.instrument === 'piano') track.program = richest(0)
+          if (a.instrument === 'guitar') track.program = richest(25)
         }
         if (a.program !== undefined) track.program = a.program
         const grid = meter(p),

@@ -7,8 +7,10 @@ import {
   Guitar,
   Layers,
   Mic,
+  Music4,
   Piano,
   Waves,
+  Wind,
   KeyboardMusic,
   type LucideIcon,
 } from 'lucide-react'
@@ -24,10 +26,17 @@ export const instruments: Record<Instrument, [string, LucideIcon, string]> = {
   drums: ['Drum Kit', Drum, 'Fluid Standard · 22 sampled pads'],
   bass: ['Sub Bass', Waves, 'Deep bass lines and 808s'],
   pad: ['Atmospheric Pad', Layers, 'Slow, layered synth textures'],
-  guitar: ['Acoustic Guitar', Guitar, 'FluidR3 · steel strings'],
+  guitar: ['Acoustic Guitar', Guitar, 'Recorded steel strings, soft to loud'],
   pluck: ['Pluck', AudioLines, 'Short, percussive synth tones'],
   audio: ['Audio', Mic, 'Record a mic or import audio'],
 }
+/** Recorded instruments offered beside the basic track types. */
+export const studioStarters: [program: number, label: string, icon: LucideIcon, info: string][] = [
+  [128, 'Grand Piano', Piano, 'Concert grand, recorded soft to loud'],
+  [130, 'String Section', Music4, 'Violins, violas, cellos and bass'],
+  [147, 'Brass Section', Wind, 'Trumpet, horn, trombone and tuba'],
+  [144, 'Finger Bass', Guitar, 'Electric bass played with the fingers'],
+]
 export function instrumentIcon(t: Track) {
   if (t.instrument === 'audio') {
     if (/vocal|voice|mic/i.test(t.name)) return Mic

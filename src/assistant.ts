@@ -14,6 +14,7 @@ import { inferIntent } from './intent'
 import { defaultTuning, type Tuning } from './tuning'
 import { fxTypes, fxCatalog, fxPresets, makeFx, makeFxPreset, type Fx, type FxType } from './fx'
 import { catalog } from './instruments'
+import { naturalSound, richest } from './studioPatches'
 import { loops, presets, loopTrack, presetTrack } from './packs'
 
 export interface AssistantReply {
@@ -568,18 +569,31 @@ const sampleNames: [string, number][] = [
   ['tenor saxophone', 66],
   ['flutes', 73],
   ['bells', 14],
-  ['violins', 40],
+  ['violins', 134],
+  ['violas', 135],
+  ['cellos', 136],
+  ['string section', 130],
+  ['short strings', 131],
+  ['spiccato', 131],
+  ['pizzicato', 132],
+  ['upright piano', 129],
+  ['classical guitar', 24],
+  ['upright bass', 32],
+  ['double bass', 43],
+  ['picked bass', 34],
+  ['brass section', 147],
+  ['brass stabs', 148],
 ]
 sampleNames.sort(([a], [b]) => b.length - a.length)
 function sampleOf(s: string) {
   const phrase = wordsOf(s)
   const matched = sampleNames.find(([name]) => hasWords(phrase, name))
-  if (matched) return catalog[matched[1]]
-  if (/\b(piano|keys)\b/.test(s)) return catalog[0]
-  if (/\bguitar\b/.test(s)) return catalog[24]
-  if (/\bbass\b/.test(s)) return catalog[33]
-  if (/\bstrings\b/.test(s)) return catalog[48]
-  if (/\bbrass\b/.test(s)) return catalog[61]
+  if (matched) return catalog[richest(matched[1])]
+  if (/\b(piano|keys)\b/.test(s)) return catalog[richest(0)]
+  if (/\bguitar\b/.test(s)) return catalog[richest(24)]
+  if (/\bbass\b/.test(s)) return catalog[richest(33)]
+  if (/\bstrings\b/.test(s)) return catalog[richest(48)]
+  if (/\bbrass\b/.test(s)) return catalog[richest(61)]
 }
 
 export function loadSound(
@@ -992,7 +1006,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       const guitar = acoustic && t.instrument !== 'audio' && t.instrument !== 'drums'
       if (guitar) {
         t.instrument = 'guitar'
-        if (t.program !== undefined) t.program = 24
+        if (t.program !== undefined) t.program = richest(24)
       }
       Object.assign(t, {
         cutoff: acoustic ? 11000 : 2500,
@@ -1056,7 +1070,9 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       const track = makeTrack(voice, p.tracks.length + i)
       if (voice === 'drums') Object.assign(track, bundledKit())
       if (specific && sample && !arrangement) {
-        track.program = sample.program
+        Object.assign(track, naturalSound(sample.program), {
+          program: sample.program,
+        })
         track.name = sample.name
       }
       const style = arrangement ? s + (i === 2 ? ' chords' : i === 3 ? ' melody' : '') : s

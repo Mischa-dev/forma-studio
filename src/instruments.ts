@@ -1,6 +1,7 @@
 import { linkBend } from './bend'
 import { sounding } from './activity'
 import { biquad, Recorder, voicesFor, type Ramp } from './engine/output'
+import { firstStudio, studioPatches } from './studioPatches'
 import { clamp, type Instrument, type Project, type Track } from './model'
 
 // GM programs are zero-based in the MIDI stream. Keep the table in bank order
@@ -205,21 +206,41 @@ const overrides: Partial<Record<number, Instrument>> = {
   111: 'lead',
 }
 
-export const catalog: Patch[] = families.flatMap(([family, role, names], group) =>
-  names.map((name, i) => {
-    const program = group * 8 + i
-    return { program, name, family, instrument: overrides[program] ?? role }
-  }),
-)
+export const catalog: Patch[] = [
+  ...families.flatMap(([family, role, names], group) =>
+    names.map((name, i) => {
+      const program = group * 8 + i
+      return { program, name, family, instrument: overrides[program] ?? role }
+    }),
+  ),
+  ...studioPatches.map(({ name, family, instrument }, i) => ({
+    program: firstStudio + i,
+    name,
+    family,
+    instrument,
+  })),
+]
 
 // Each MP3 is a sequence of isolated tones with silent guards. Offsets are
 // in decoded frames, so holds and seeks can never run into the next tone.
 type Zone = [root: number, velocity: number, start: number, length: number, loop: number, decay: number]
 type Index = { length: number; zones: Zone[] }
-type Sound = { buffer: AudioBuffer; zones: Zone[]; padding: number }
-const rate = 32000
-let index: Promise<Index[]> | undefined
-let decoder: OfflineAudioContext | undefined
+type Sound = {
+  buffer: AudioBuffer
+  zones: Zone[]
+  padding: number
+  rate: number
+  studio: boolean
+}
+// The General MIDI bank and the Studio Instruments each have a table and a rate.
+const banks = [
+  { table: 'zones.json', rate: 32000, first: 0 },
+  { table: 'studio.json', rate: 44100, first: firstStudio },
+].map((bank) => ({
+  ...bank,
+  index: undefined as Promise<Index[]> | undefined,
+  decoder: undefined as OfflineAudioContext | undefined,
+}))
 const loading = new Map<number, Promise<Sound>>()
 const recent = new Map<number, Sound>()
 const projects = new WeakMap<BaseAudioContext, Map<number, Sound>>()
@@ -246,26 +267,28 @@ async function request(path: string) {
 }
 
 async function decode(program: number): Promise<Sound> {
-  index ??= request('zones.json')
+  const studio = program >= firstStudio
+  const bank = banks[studio ? 1 : 0]
+  bank.index ??= request(bank.table)
     .then((r) => r.json())
     .catch((error) => {
-      index = undefined
+      bank.index = undefined
       throw error
     })
   const [entries, data] = await Promise.all([
-    index,
+    bank.index,
     request(String(program).padStart(3, '0') + '.mp3').then((r) => r.arrayBuffer()),
   ])
-  const entry = entries[program]
+  const entry = entries[program - bank.first]
   // Decode at the bank's native rate, independently of the hardware and export
   // sample rates. Web Audio resamples during playback without copying the bank.
-  decoder ??= new OfflineAudioContext(1, 1, rate)
-  const buffer = await decoder.decodeAudioData(data)
+  bank.decoder ??= new OfflineAudioContext(1, 1, bank.rate)
+  const buffer = await bank.decoder.decodeAudioData(data)
   const extra = buffer.length - entry.length
   if (Math.abs(extra) > 4608) throw new Error('Invalid instrument sample length.')
   // Legacy non-gapless MP3 decoders include encoder delay and a guard frame.
   const padding = extra >= 2257 ? 2257 : extra >= 1105 ? 1105 : 0
-  return { buffer, zones: entry.zones, padding }
+  return { buffer, zones: entry.zones, padding, rate: bank.rate, studio }
 }
 
 async function resolveProgram(program: number) {
@@ -317,6 +340,19 @@ export async function loadInstruments(ctx: BaseAudioContext, project: Project) {
   if (version === loads.get(ctx)) projects.set(ctx, next)
 }
 
+// Counting per output makes every bounce start from the same take.
+const turns = new WeakMap<AudioNode, Map<number, number>>()
+/** Repeated short notes and plucks rotate through their recordings. */
+function nextTake(out: AudioNode, zones: Zone[], zone: Zone) {
+  const takes = zones.filter((z) => z[0] === zone[0] && z[1] === zone[1])
+  if (takes.length < 2) return zone
+  let counts = turns.get(out)
+  if (!counts) turns.set(out, (counts = new Map()))
+  const turn = counts.get(zone[0]) ?? 0
+  counts.set(zone[0], turn + 1)
+  return takes[turn % takes.length]
+}
+
 type Envelope = Pick<Track, 'attack' | 'decay' | 'sustain' | 'release' | 'detune'>
 
 function play(
@@ -330,7 +366,7 @@ function play(
   elapsed = 0,
 ) {
   const ctx = out.context
-  const { buffer, zones, padding } = sound
+  const { buffer, zones, padding, rate, studio } = sound
   const vel = clamp(velocity, 0, 4)
   const target = Math.min(127, vel * 127)
   let zone = zones[0],
@@ -342,6 +378,7 @@ function play(
       best = score
     }
   }
+  if (studio) zone = nextTake(out, zones, zone)
   const [root, , start, length, loop, decay] = zone
   const speed = 2 ** ((pitch - root + track.detune / 100) / 12)
   const second = rate * speed
@@ -361,12 +398,15 @@ function play(
   }
   const pool = voicesFor(out)
   const shared = pool?.desk.buffer(buffer, start + padding, length + 64)
-  const quiet = vel < 0.76
+  // Studio Instruments have real soft recordings, unless there is only one layer.
+  const quiet = vel < 0.76 && !(studio && zones.some((z) => z[1] !== zones[0][1]))
   const tone = Math.min(ctx.sampleRate * 0.47, 1800 + 23500 * vel ** 2)
-  const begin = Math.max(0, duration - elapsed)
+  // Their loops are levelled from the start of the loop, the older bank's only at its end.
+  const fades = studio ? loop / second : duration
+  const begin = Math.max(0, fades - elapsed)
   // A looped pluck continues to fade after its recorded natural decay.
   const wane = (gain: Ramp) => {
-    gain.setValueAtTime(Math.exp(-decay * speed * Math.max(0, elapsed - duration)), now)
+    gain.setValueAtTime(Math.exp(-decay * speed * Math.max(0, elapsed - fades)), now)
     gain.setTargetAtTime(0, now + begin, 1 / (decay * speed))
   }
   const src = shared ? undefined : ctx.createBufferSource()
