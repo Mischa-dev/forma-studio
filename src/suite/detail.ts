@@ -40,7 +40,7 @@ function visiblePart(ctx: Ctx, i: Item, scale: number): Part | undefined {
   ].map(([x, y]) => m.transformPoint({ x, y }))
   let pad = 3 / scale
   if (i.shadow) pad += i.shadow * 2 + Math.max(Math.abs(i.shadowX || 0), Math.abs(i.shadowY || 0))
-  if (i.grade) pad += (i.grade.blur || 0) * 3 + (i.grade.split || 0)
+  if (i.grade) pad += (i.grade.blur || 0) * 3 + Math.abs(i.grade.split || 0)
   if (i.maskFeather) pad += i.maskFeather * 3
   const x = Math.max(0, Math.floor((Math.min(...corners.map((p) => p.x)) - pad) * scale)),
     y = Math.max(0, Math.floor((Math.min(...corners.map((p) => p.y)) - pad) * scale))
@@ -204,7 +204,7 @@ export function renderDetail(
   if (!options.plain)
     for (const { type, hidden, grade: g, maskFeather } of options.items || d.items)
       if (type === 'adjust' && !hidden && hasGrade(g))
-        reach += (g?.blur || 0) * 3 + (g?.split || 0) + (maskFeather || 0) * 3 + (g?.sharpen ? 1 / scale : 0)
+        reach += (g?.blur || 0) * 3 + Math.abs(g?.split || 0) + (maskFeather || 0) * 3 + (g?.sharpen ? 1 / scale : 0)
   if (!reach) return renderBox(painter, d, box, scale, options)
   reach = Math.ceil(reach * scale + 1) / scale
   const wide = detailBox(

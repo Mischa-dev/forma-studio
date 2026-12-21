@@ -208,6 +208,8 @@ try {
         softened: [layer({}), Forma.item('adjust', 'Soft', { x: w / 2, y: h / 2, w, h, grade: { blur: 8 } })],
         fringed: [layer({}), Forma.item('adjust', 'Fringe', { x: w / 2, y: h / 2, w, h,
           grade: { split: 12, sharpen: 80 } })],
+        'fringed the other way': [layer({}), Forma.item('adjust', 'Fringe', { x: w / 2, y: h / 2, w, h,
+          grade: { split: -12 } })],
       }
       const out: Record<string, number> = {}
       for (const [name, items] of Object.entries(scenes)) {
