@@ -416,6 +416,20 @@ export function useStudio() {
       setBusy('')
     }
   }
+  const freezing = useSyncExternalStore(engine.watchFreezing, engine.freezingTrack)
+  useEffect(() => {
+    engine.onFreezeError = (t, reason) => tell(t.name + ' plays live for now. ' + reason)
+    return () => void (engine.onFreezeError = undefined)
+  }, [])
+  function freeze(t: Track) {
+    if (!t.frozen && !t.clips.length) return
+    if (!modTrack(t, { frozen: t.frozen ? undefined : true })) return
+    tell(
+      t.frozen
+        ? t.name + ' is playing live again.'
+        : t.name + ' is frozen. It plays from a recording that updates when you edit the track.',
+    )
+  }
   const [tool, setTool] = useState<Tool>('Select')
   const [dialog, show] = useState<Dialog>('')
   const [toast, setToast] = useState('')
@@ -1651,6 +1665,7 @@ export function useStudio() {
             ? await engine.render(options?.fixed ? loopProject(project) : project, {
                 ...options,
                 signal,
+                onProgress: (done) => setBusy('Bouncing stereo mix… ' + Math.floor(done * 100) + '%'),
                 onReport: (report) => {
                   const { outputLufs, outputPeakDb, limited } = report
                   if (!Number.isFinite(outputLufs)) tell('The mix is silent or too quiet to measure.')
@@ -2631,6 +2646,8 @@ export function useStudio() {
     adopt,
     sampleClip,
     bounce,
+    freeze,
+    freezing,
     grid,
     setGrid,
     setList,

@@ -9,17 +9,23 @@ import { loadInstruments } from './instruments'
 import { loadSamplers } from './samplerVoice'
 import { fxTail } from './fx'
 import { loadClips, lookup, previewSource, type AudioPool } from './audioBuffers'
-import { prepareOrbit, orbitOutput } from './orbit/output'
+import { engineFor, prepareOrbit, orbitOutput } from './orbit/output'
 import { prepareSidechain } from './sidechain'
 import { Mixer } from './mixer'
 import { click, strain, voice } from './synthesis'
+import { sounding } from './activity'
+import { canFreeze, chip, fits, sameSound, staysLive, toFreeze, weigh, type Ice } from './freeze'
+import { dropVoices, voicesFor, prepareVoices } from './engine/output'
 
 export type RenderOptions = MasterOptions & {
-  rate?: 44100 | 48000
+  rate?: number
   fixed?: boolean
   capture?: import('./stemPlan').Stem
   signal?: AbortSignal
   preFader?: boolean
+  /** Capture a track straight after its effects, as the freezer does. */
+  print?: boolean
+  onProgress?: (done: number) => void
   /** Preview an absolute interval as if starting playback at this beat. */
   audition?: { from: number; to: number }
 }
@@ -107,6 +113,7 @@ function sample(
   if (clip.reverse && !data.region)
     offset = Math.max(0, buffer.duration - offset - map.span(clip.start, clip.start + clip.duration) * rate)
   offset += elapsed * rate
+  if (rate === 1) offset = Math.round(offset * buffer.sampleRate) / buffer.sampleRate
   duration = Math.min(duration, (buffer.duration - offset) / rate)
   if (duration <= 0) return
   src.connect(amp).connect(out)
@@ -128,6 +135,7 @@ function sample(
       amp.gain.linearRampToValueAtTime(levelAt(t + elapsed), at + t)
     }
   amp.gain.linearRampToValueAtTime(0, at + duration)
+  sounding(out, at + duration)
   src.start(at, offset)
   src.stop(at + duration)
   src.addEventListener('ended', () => amp.disconnect(), { once: true })
@@ -146,14 +154,32 @@ function schedule(
   boundary: number,
   metro: boolean,
   tracks?: Set<string>,
+  frozen?: (track: Track) => Ice | undefined,
 ) {
   const map = timing(project)
   if (!tracks) mix.scheduleEffects({ map, from, to, at, chase })
-  const when = (beat: number) => at + Math.max(0, map.span(from, beat))
+  // Events begin on whole samples. A sound started between two is interpolated
+  // all the way through, which takes the edge off hats and other bright sounds.
+  const { sampleRate } = mix.ctx
+  const when = (beat: number) =>
+    Math.round((at + Math.max(0, map.span(from, beat))) * sampleRate) / sampleRate
   for (const track of project.tracks) {
     if (tracks && !tracks.has(track.id)) continue
-    const out = mix.channels.get(track.id)!.sequence
+    const strip = mix.channels.get(track.id)!
+    const out = strip.sequence
     if (chase) mix.channels.get(track.id)!.automate(track, from, at, map, boundary)
+    // Its recording covers the rest of the song in one go.
+    const ice = frozen?.(track)
+    if (ice) {
+      if (chase)
+        strip.playFrozen(
+          ice.pieces,
+          map.seconds(from),
+          boundary < Infinity ? map.seconds(boundary) : Infinity,
+          at,
+        )
+      continue
+    }
     for (const clip of track.clips) {
       const end = Math.min(boundary, clip.start + clip.duration)
       if (clip.muted || end <= from || clip.start >= to - epsilon) continue
@@ -201,6 +227,17 @@ export class AudioEngine {
   private missed = 0
   private strained = false
   private switches = new Map<string, number>()
+  private freezer = new Map<string, Ice>()
+  private freezing?: { id: string; abort: AbortController }
+  private freezeTimer = 0
+  private restTimer = 0
+  private rested = 0
+  private readonly frozen = (track: Track) => {
+    const ice = this.freezer.get(track.id)
+    return fits(ice, this.project!, track) ? ice : undefined
+  }
+  /** Called with a message when a track can't be frozen. */
+  onFreezeError?: (track: Track, reason: string) => void
   private readonly wake = () => this.tick()
 
   private unlock() {
@@ -239,6 +276,7 @@ export class AudioEngine {
       loadSamplers(ctx, project),
       prepareSidechain(ctx, project),
       prepareOrbit(ctx, project),
+      prepareVoices(ctx),
     ])
     if (id !== this.loadId) return
     if (this.mixer && project.tracks.some((t) => t.duck) && this.project === project) this.mixer.set(project)
@@ -291,6 +329,7 @@ export class AudioEngine {
   update(source: Project, loop: boolean, metro: boolean) {
     const project = unrolled(source)
     const previous = this.project
+    if (previous !== project) this.freezeSoon(project)
     if (!previous || !this.timer) {
       this.project = project
       this.mixer?.set(project)
@@ -305,6 +344,7 @@ export class AudioEngine {
       this.play(project, this.position(), loop, metro)
       return
     }
+    const wasFrozen = new Set(previous.tracks.filter(this.frozen).map((t) => t.id))
     const clickChanged = metro !== this.metro || project.beats !== previous.beats
     this.metro = metro
     this.project = project
@@ -320,6 +360,7 @@ export class AudioEngine {
       }
       return (
         !old ||
+        wasFrozen.has(t.id) !== !!this.frozen(t) ||
         old.clips !== t.clips ||
         old.automation !== t.automation ||
         old.curves !== t.curves ||
@@ -338,6 +379,35 @@ export class AudioEngine {
       )
     })
     if (changed.length || clickChanged) this.reschedule(changed, clickChanged)
+    // Notes already handed to the audio thread have their envelope built in.
+    // Replace the ones still waiting, and let sounding ones finish.
+    this.refresh(
+      project.tracks.filter((t) => {
+        const old = previous.tracks.find((p) => p.id === t.id)
+        return (
+          old &&
+          !changed.includes(t) &&
+          (old.attack !== t.attack ||
+            old.decay !== t.decay ||
+            old.sustain !== t.sustain ||
+            old.release !== t.release)
+        )
+      }),
+    )
+  }
+
+  private refresh(tracks: Track[]) {
+    const from = Math.max(this.start, this.context!.currentTime + 0.03)
+    if (from >= this.next) return
+    const ids = tracks.filter(
+      (t) =>
+        !engineFor(t) &&
+        !gridLane(t) &&
+        !this.frozen(t) &&
+        !t.clips.some((c) => c.audio) &&
+        dropVoices(this.mixer!.channels.get(t.id)!.sequence, from),
+    )
+    if (ids.length) this.fill(from, this.next, false, false, new Set(ids.map((t) => t.id)))
   }
 
   stop() {
@@ -349,6 +419,15 @@ export class AudioEngine {
     this.switches.clear()
     this.mixer!.channels.forEach((channel) => channel.reset())
     this.mixer!.resetMetro()
+    this.settle()
+  }
+
+  // While stopped, keep checking until every tail has died away.
+  private settle() {
+    clearTimeout(this.restTimer)
+    this.restTimer = window.setTimeout(() => {
+      if (!this.timer && this.mixer && !this.mixer.rest()) this.settle()
+    }, 1000)
   }
 
   elapsed() {
@@ -360,6 +439,8 @@ export class AudioEngine {
     const channel = this.mixer?.channels.get(id),
       p = this.project
     if (!this.timer || !this.context || !channel || !p) return
+    // Only the mixer's own controls can be ridden over a recording.
+    if (!staysLive(key)) this.thaw(id)
     const at = Math.max(this.context.currentTime, this.start)
     const beat = this.beatAt(at),
       map = timing(p)
@@ -374,6 +455,10 @@ export class AudioEngine {
   dispose() {
     this.stop()
     this.loadId++
+    clearTimeout(this.restTimer)
+    clearTimeout(this.freezeTimer)
+    this.freezing?.abort.abort()
+    this.freezer.clear()
     const ctx = this.context
     this.context = undefined
     this.mixer?.channels.forEach((c) => c.close())
@@ -434,7 +519,7 @@ export class AudioEngine {
     if (this.loop && Math.abs(beat - p.loopStart) <= epsilon) chase = true
     while (at < until - epsilon) {
       const to = Math.min(boundary, map.advance(beat, until - at))
-      schedule(this.mixer!, p, this.assets, beat, to, at, chase, boundary, metro, tracks)
+      schedule(this.mixer!, p, this.assets, beat, to, at, chase, boundary, metro, tracks, this.frozen)
       if (to < boundary) break
       at += map.span(beat, to)
       beat = p.loopStart
@@ -453,16 +538,26 @@ export class AudioEngine {
 
   private tick() {
     if (!this.timer) return
+    if (performance.now() - this.rested > 500) {
+      this.rested = performance.now()
+      this.mixer!.rest()
+    }
     if (!this.strained && dropouts(this.context!) > this.missed + 1) this.relieve(true)
     const now = this.context!.currentTime
     // Keep a second of music plus scheduling margin queued on the audio clock
     // through UI stalls. Build the reserve over several ticks so Play and seek
     // still only construct a short first batch of voices. Live grid launches
     // can replace upcoming rows, so keep their short scheduling window.
+    // Notes for the voice engine are only data until they sound, so it can
+    // hold far more of them.
+    const roomy = this.project!.tracks.some((t) => voicesFor(this.mixer!.channels.get(t.id)!.sequence))
     let at = Math.max(now, this.next)
     const until = document.hidden
-      ? now + 2.1
-      : Math.min(now + (gridLane(this.project!.tracks[0]) ? 0.22 : this.strained ? 0.5 : 1.25), at + 0.22)
+      ? now + (roomy ? 5 : 2.1)
+      : Math.min(
+          now + (gridLane(this.project!.tracks[0]) ? 0.22 : roomy ? 5 : this.strained ? 0.5 : 1.25),
+          at + 0.22,
+        )
     if (this.next >= until) return
     let chase = this.next === this.start || now > this.next
     while (this.switches.size) {
@@ -492,6 +587,7 @@ export class AudioEngine {
     const out = strip.input
     const release = voice(out, track, pitch, velocity, this.context!.currentTime)
     this.held.set(source + ':' + track.id + ':' + pitch, release)
+    if (!this.timer) this.settle()
   }
 
   noteOff(trackId: string, pitch: number, source = 'local') {
@@ -532,11 +628,108 @@ export class AudioEngine {
     return -(this.mixer?.compressor.reduction || 0)
   }
 
-  async render(source: Project, options?: RenderOptions) {
+  // Wait for a pause in editing, then record any frozen track whose recording
+  // is missing or out of date. Until it's ready the track plays live.
+  private freezeSoon(project = this.project, wait = 1200) {
+    clearTimeout(this.freezeTimer)
+    const id = this.freezing?.id
+    if (this.freezing && !project?.tracks.some((t) => t.id === id && t.frozen)) this.freezing.abort.abort()
+    this.freezeTimer = window.setTimeout(() => void this.freezeNext(), wait)
+  }
+  private readonly refused = new WeakMap<Track['clips'], Track>()
+  private async freezeNext() {
+    const p = this.project,
+      ctx = this.context
+    if (!p) return
+    for (const [id] of this.freezer)
+      if (!p.tracks.some((t) => t.id === id && t.frozen)) this.freezer.delete(id)
+    if (this.freezing) return
+    const track = p.tracks.find((t) => {
+      const no = this.refused.get(t.clips)
+      return t.frozen && canFreeze(t) && !this.frozen(t) && !(no && sameSound(no, t))
+    })
+    if (!track) return
+    const abort = new AbortController()
+    this.freezing = { id: track.id, abort }
+    this.announce()
+    try {
+      const rate = ctx?.sampleRate ?? 48000
+      const alone = toFreeze(p, track)
+      if (renderGeometry(alone, { rate }).length > 30 * 60 * rate)
+        throw Error('Tracks longer than 30 minutes can’t be frozen.')
+      const { buffer } = await this.bounce(alone, { rate, print: true, signal: abort.signal })
+      const pieces = chip(buffer, (channels) => {
+        const piece = new AudioBuffer({
+          numberOfChannels: channels.length,
+          length: channels[0].length,
+          sampleRate: rate,
+        })
+        channels.forEach((data, ch) => piece.copyToChannel(data as Float32Array<ArrayBuffer>, ch))
+        return piece
+      })
+      const bytes = weigh(pieces)
+      let held = bytes
+      for (const [id, ice] of this.freezer) if (id !== track.id) held += ice.bytes
+      if (held > 1024 ** 3)
+        throw Error('Frozen tracks already use 1 GB of memory. Unfreeze another one first.')
+      // Edited while recording: go round again with the latest version.
+      const now = this.project?.tracks.find((t) => t.id === track.id)
+      const ice = { project: p, track, pieces, bytes }
+      if (now && fits(ice, this.project!, now)) {
+        this.freezer.set(track.id, ice)
+        if (this.timer) this.reschedule([now], false)
+      }
+    } catch (e) {
+      if (!abort.signal.aborted) {
+        this.refused.set(track.clips, track)
+        this.onFreezeError?.(track, e instanceof Error ? e.message : 'Unknown error')
+      }
+    } finally {
+      this.freezing = undefined
+      this.announce()
+      this.freezeSoon(this.project, 50)
+    }
+  }
+  private thaw(id: string) {
+    const track = this.project?.tracks.find((t) => t.id === id)
+    if (!track || !this.frozen(track)) return
+    this.freezer.delete(id)
+    this.reschedule([track], false)
+  }
+  private listeners = new Set<() => void>()
+  private announce() {
+    this.listeners.forEach((fn) => fn())
+  }
+  /** Hear about tracks finishing or starting to freeze. */
+  readonly watchFreezing = (fn: () => void) => {
+    this.listeners.add(fn)
+    return () => void this.listeners.delete(fn)
+  }
+  readonly freezingTrack = () => this.freezing?.id
+
+  async render(project: Project, options?: RenderOptions) {
+    const { buffer, length, rate, lookahead } = await this.bounce(project, options)
+    const { masterWav } = await import('./mastering')
+    return masterWav(
+      {
+        sampleRate: rate,
+        length,
+        numberOfChannels: buffer.numberOfChannels,
+        getChannelData: (channel) => buffer.getChannelData(channel).subarray(lookahead),
+      },
+      options,
+    )
+  }
+
+  private async bounce(source: Project, options?: RenderOptions) {
     const project = unrolled(source)
     options?.signal?.throwIfAborted()
     const { length, end, rate } = renderGeometry(project, options)
-    if (length > 60 * 20 * rate) throw new Error('A mix can be up to 20 minutes long. Export it in parts: set the loop around each part, then choose Loop only.')
+    // Reject what a WAV file can't hold before spending minutes on it.
+    if (length * 2 * ((options?.bits ?? 16) / 8) > 0xffffffff - 64)
+      throw new Error(
+        'This mix is too long for one WAV file. Choose a lower bit depth or export it in parts.',
+      )
     // Studio mode sends every frame through the built-in compressor. Its
     // fixed 6 ms lookahead shifts the whole file later than MIDI and stems,
     // and cuts that much off a fixed-length loop. Render the extra frames
@@ -553,7 +746,8 @@ export class AudioEngine {
     options?.signal?.throwIfAborted()
     const mixer = new Mixer(ctx)
     mixer.set(project)
-    if (options?.capture)
+    if (options?.print) mixer.capture(project.tracks[0].id, false, false, true)
+    else if (options?.capture)
       mixer.capture(options.capture.tap, options.capture.kind === 'source', options.preFader)
     // Only queue a few seconds of notes at a time. Otherwise every future
     // oscillator participates in each render quantum, even on a long song.
@@ -588,21 +782,13 @@ export class AudioEngine {
         options.signal.throwIfAborted()
       }
       chunk(time)
+      options?.onProgress?.(time / span)
       pause = time + step < span ? ctx.suspend(time + step - 0.05) : undefined
       await ctx.resume()
     }
-    const { masterWav } = await import('./mastering')
     const buffer = await rendered
     options?.signal?.throwIfAborted()
-    return masterWav(
-      {
-        sampleRate: rate,
-        length,
-        numberOfChannels: buffer.numberOfChannels,
-        getChannelData: (channel) => buffer.getChannelData(channel).subarray(lookahead),
-      },
-      options,
-    )
+    return { buffer, length, rate, lookahead }
   }
 }
 

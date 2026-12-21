@@ -1910,3 +1910,8 @@ input[type='range']:hover::-webkit-slider-thumb {
 .recover-track {display:grid; gap:8px;min-width:0;overflow:auto;background:#15161a;padding:12px;border-radius:9px}
 .recover-track select{min-width:0;max-width:100%;color:inherit;background:#282a2f;padding:7px}
 .recover-track small{line-height:1.45;color:var(--muted)}
+.track-frozen{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:4px;background:#8fd3ff1c;color:#9bd8ff;cursor:pointer}
+.track-frozen:hover{background:#8fd3ff33}
+.track-frozen[data-busy=true] svg{animation:frost 1.2s ease-in-out infinite alternate}
+@keyframes frost{to{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.track-frozen[data-busy=true] svg{animation:none;opacity:.6}}
