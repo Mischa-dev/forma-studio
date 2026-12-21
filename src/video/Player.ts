@@ -1,3 +1,4 @@
+import { shareSound } from '../report/sound'
 import { ProxyBank } from './proxies'
 import { proxyFingerprint } from './proxyData'
 import { useSyncExternalStore } from 'react'
@@ -408,6 +409,7 @@ export class Player {
     }
     await Promise.all(pending)
   }
+  private unshare?: () => void
   private connect() {
     if (this.context) return this.context
     const c = (this.context = new AudioContext())
@@ -417,6 +419,7 @@ export class Player {
     master.gain.value = this.state.monitor ? 1 : 0
     this.rack = new SoundRack(c, master)
     master.connect(this.analyser).connect(c.destination)
+    this.unshare = shareSound(c, this.analyser)
     const splitter = c.createChannelSplitter(2)
     master.connect(splitter)
     for (let j = 0; j < 2; j++) {
@@ -681,6 +684,7 @@ export class Player {
     this.proxies.dispose()
     this.repairs.clear()
     this.rack?.dispose()
+    this.unshare?.()
     if (this.context) void this.context.close()
   }
 }

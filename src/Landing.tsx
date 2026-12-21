@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
-import { Disc3, ArrowUpRight, AudioLines, Minus, Plus, Check } from 'lucide-react'
+import { Bug, Disc3, ArrowUpRight, AudioLines, Minus, Plus, Check } from 'lucide-react'
 import { home } from './home'
+import { openReport } from './report/report'
 import { Tiles, LocalProjects, Credits } from './suite/Workspaces'
 import { SignIn } from './House'
 
@@ -221,6 +222,9 @@ export function Landing() {
           <span className="suite-edition">Creative suite</span>
           {!locked && projects}
           <Palette />
+          <button type="button" title="Report a problem" aria-label="Report a problem" onClick={openReport}>
+            <Bug size={18} />
+          </button>
         </nav>
         <section className="lead">
           <div>

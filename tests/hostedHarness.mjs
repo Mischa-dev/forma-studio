@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomInt, randomUUID } from 'node:crypto'
 
-export async function runHosted(port, run, { tls = false } = {}) {
+export async function runHosted(port, run, { tls = false, args = [] } = {}) {
   const env = {
     ...process.env,
     PORT: String(port),
@@ -20,7 +20,7 @@ export async function runHosted(port, run, { tls = false } = {}) {
   const password = randomUUID()
   let url = 'http://127.0.0.1:' + env.PORT
   let relay
-  const browser = await chromium.launch({ executablePath: env.CHROMIUM_PATH || '/usr/bin/chromium' })
+  const browser = await chromium.launch({ args, executablePath: env.CHROMIUM_PATH || '/usr/bin/chromium' })
   const errors = [],
     clients = []
   let server
