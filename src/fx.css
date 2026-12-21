@@ -100,7 +100,7 @@
   background: #191a1d;
 }
 .fx-cap {
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #999ea7;
@@ -301,7 +301,7 @@
   gap: 6px;
 }
 .fx-row small {
-  font-size: 9px;
+  font-size: 11px;
   opacity: 0.55;
 }
 .fx-row > svg {
@@ -335,7 +335,7 @@
 .fx-title small {
   text-transform: uppercase;
   color: var(--fx);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   margin-left: 7px;
 }
@@ -427,7 +427,7 @@
 .fx-knob select,
 .fx-knob button,
 .fx-knob input {
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
   color: #b0b4bc;
   min-height: 18px;
   background: none;
@@ -517,7 +517,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font: 10px var(--mono);
+  font: 11px var(--mono);
 }
 .fx-macro span {
   color: var(--fx);
@@ -539,7 +539,7 @@
 }
 .fx-macro small {
   font-weight: 400;
-  font-size: 9.5px;
+  font-size: 11px;
 }
 .fx-title .fx-macro-toggle {
   display: none;
@@ -648,7 +648,7 @@
     --dial: 37px;
   }
   .fx-knob .dial span {
-    font-size: 10px;
+    font-size: 11px;
   }
   .fx-knob {
     min-width: 45px;
@@ -804,10 +804,10 @@
   }
   .fx-target button {
     max-width: 80px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .fx-tools .btn {
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .fx-tools .fx-add {
     padding: 0 6px;

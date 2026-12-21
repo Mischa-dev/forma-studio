@@ -20,6 +20,7 @@ try {
     patch,
   )
   await p.goto(url + '/?studio')
+  await click('Project menu')
   await click('Media shelf')
   await click('Browse sounds & patches')
   await query('Arovane')

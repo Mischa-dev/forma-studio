@@ -79,7 +79,7 @@
 .hm-strip small,
 .hm-strip button span,
 .hm-pads small {
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   color: inherit;
   opacity: 0.78;
   white-space: nowrap;
@@ -152,7 +152,7 @@
   align-items: end;
   text-align: center;
   color: #1a2015;
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   padding-bottom: 3px;
   border-radius: 2px;
 }
@@ -357,7 +357,7 @@
   .hm-block .s-property,
   .hm-editor .s-chip,
   .hm-editor .s-num {
-    font-size: 10px;
+    font-size: 11px;
   }
   .hm-editor .s-num input {
     width: 34px;
@@ -372,6 +372,6 @@
   .hm-actions .s-secondary,
   .hm-actions .s-chip {
     padding-inline: 4px;
-    font-size: 10px;
+    font-size: 11px;
   }
 }

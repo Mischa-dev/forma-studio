@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
-import { Bug, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
+import { Bug, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
 import {
   LayoutGrid,
   LibraryBig,
@@ -180,11 +180,11 @@ export default function Header({ s }: S) {
           </button>
           <button onClick={() => s.openSounds()}>
             <LibraryBig />
-            Sound library<kbd>B</kbd>
+            Sound library<kbd>{s.keyFor('sounds')}</kbd>
           </button>
           <button onClick={() => s.show('find')}>
             <Search />
-            Find a command<kbd>⌘ K</kbd>
+            Find a command<kbd>{s.keyFor('find')}</kbd>
           </button>
           <button
             disabled={s.recording}
@@ -194,7 +194,7 @@ export default function Header({ s }: S) {
             }}
           >
             <MessageSquare />
-            Project notes<kbd>⌘ ⌥ M</kbd>
+            Project notes<kbd>{s.keyFor('notes')}</kbd>
           </button>
           <button
             onClick={() => {
@@ -238,6 +238,10 @@ export default function Header({ s }: S) {
           <button onClick={() => s.show('preferences')}>
             <Keyboard />
             Studio settings<kbd>{s.keyFor('settings')}</kbd>
+          </button>
+          <button onClick={() => s.pickLayout(s.prefs.layout === 'Logic Pro' ? 'Forma' : 'Logic Pro')}>
+            <Command />
+            {s.prefs.layout === 'Logic Pro' ? 'Use Forma shortcuts' : 'Use Logic shortcuts'}
           </button>
           <button onClick={() => s.show('timing')}>
             <SlidersHorizontal />
@@ -311,7 +315,9 @@ export default function Header({ s }: S) {
       <div className="head-right">
         {home.hosted && <Btn icon={Cloud} label="Server projects" onClick={() => s.show('house')} />}
         {!s.sounds && !s.ai && (
-          <Btn label="Sound library (B)" cls="show-ai" icon={LibraryBig} onClick={() => s.openSounds()} />
+          <Btn label="Sound library (B)" cls="show-ai" icon={LibraryBig} onClick={() => s.openSounds()}>
+            <span className="lbl keep">Sounds</span>
+          </Btn>
         )}
         {!s.ai && !s.sounds && (
           <Btn label="Show assistant" cls="show-ai" onClick={() => s.setAi(true)}>
@@ -327,15 +333,12 @@ export default function Header({ s }: S) {
             onClick={() => s.showPicture(!s.monitor)}
           />
         )}
-        <Btn icon={Bug} cls="music-report" label="Report a problem" onClick={openReport} />
-        <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')} />
-        <Btn icon={HardDrive} cls="music-shelf" label="Media shelf" onClick={() => s.show('shelf')} />
-        <Btn
-          icon={ArrowRightLeft}
-          cls="music-send"
-          label="Send to workspace"
-          onClick={() => s.show('send')}
-        />
+        <Btn icon={Bug} cls="music-report" label="Report a problem" onClick={openReport}>
+          <span className="lbl">Report</span>
+        </Btn>
+        <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')}>
+          <span className="lbl">Search</span>
+        </Btn>
         <Btn cls="share" icon={s.room ? Users : UserRoundPlus} label="Share" onClick={() => s.show('share')}>
           <span>{s.room ? (s.status === 'Live' ? s.peers.length + 1 + ' live' : s.status) : 'Share'}</span>
         </Btn>

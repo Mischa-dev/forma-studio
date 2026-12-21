@@ -53,7 +53,8 @@ try {
   await page.locator('.region', { hasText: 'Pulse' }).first().waitFor()
   assert.equal(await page.locator('.region').count(), 16384)
   await region.dblclick()
-  await page.locator('.tabs button').filter({ hasText: 'Flex' }).click()
+  await page.getByRole('button', { name: 'More editors' }).click()
+  await page.getByRole('button', { name: 'Flex', exact: true }).click()
   const wave = page.locator('.flex-wave')
   await wave.waitFor()
   await page

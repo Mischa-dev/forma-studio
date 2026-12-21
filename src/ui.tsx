@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type CSSProperties } from 'react'
+import { useEffect, useRef, type ReactNode, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AudioLines,
@@ -56,15 +56,18 @@ export function Btn({
   disabled,
   cls = '',
   size = 17,
+  toggles,
   children,
 }: {
   icon?: LucideIcon
   label: string
-  onClick?: () => void
+  onClick?: (e: MouseEvent) => void
   disabled?: boolean
   active?: boolean
   cls?: string
   size?: number
+  /** A track switch that can be swiped across several tracks. */
+  toggles?: 'mute' | 'solo'
   children?: ReactNode
 }) {
   return (
@@ -73,7 +76,8 @@ export function Btn({
       aria-label={label}
       aria-pressed={active}
       className={'btn ' + cls + (active ? ' active' : '')}
-      title={label}
+      data-hint={label}
+      data-switch={toggles}
       onClick={onClick}
       disabled={disabled}
     >
@@ -99,7 +103,7 @@ export function Menu({
   const rect = target.current?.getBoundingClientRect()
   return (
     <>
-      <button className={cls + ' menu-opener'} title={label} {...triggerProps}>
+      <button className={cls + ' menu-opener'} data-hint={label} {...triggerProps}>
         {button}
       </button>
       {open &&

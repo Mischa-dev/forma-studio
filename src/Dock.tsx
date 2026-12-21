@@ -104,6 +104,8 @@ function Dial({ s, field, t = s.track }: { field: Param; t?: Track } & S) {
   const value = t[field] ?? (field === 'eqFreq' ? 1000 : 0)
   const norm = clamp(log ? Math.log(value / min) / Math.log(max / min) : (value - min) / (max - min), 0, 1)
   const [moving, set] = useState(false)
+  const reset = () =>
+    s.modTrack(t, { [field]: makeTrack(t.instrument)[field] ?? (field === 'eqFreq' ? 1000 : 0) })
   const change = (a: number) => {
     a = clamp(a, 0, 1)
     s.modTrack(t, { [field]: log ? min * (max / min) ** a : min + (max - min) * a }, t.id + field)
@@ -122,6 +124,7 @@ function Dial({ s, field, t = s.track }: { field: Param; t?: Track } & S) {
       tabIndex={0}
       onPointerDown={(e) => {
         if (e.button) return
+        if (e.altKey) return reset()
         set(true)
         drag(
           e,
@@ -129,9 +132,7 @@ function Dial({ s, field, t = s.track }: { field: Param; t?: Track } & S) {
           () => set(false),
         )
       }}
-      onDoubleClick={() =>
-        s.modTrack(t, { [field]: makeTrack(t.instrument)[field] ?? (field === 'eqFreq' ? 1000 : 0) })
-      }
+      onDoubleClick={reset}
       onKeyDown={(e) => {
         if (e.key.startsWith('Arrow')) {
           e.preventDefault()
@@ -542,6 +543,13 @@ function AudioEditor({ s }: S) {
     </div>
   )
 }
+/** Editors that wait in the More menu, with what each is for. */
+const moreEditors: Partial<Record<Panel, string>> = {
+  Score: 'Sheet music',
+  'MIDI FX': 'Arpeggios, chords and more',
+  Flex: 'Fix timing',
+  EQ: 'Shape the tone',
+}
 export default function Dock({ s }: S) {
   const height = () => document.querySelector('.dock')?.clientHeight || 200
   const audio = s.track.instrument === 'audio' || s.clip?.audio
@@ -567,6 +575,7 @@ export default function Dock({ s }: S) {
         ['EQ', ChartNoAxesCombined],
         ['Effects', Activity],
       ]
+  const extra = tabs.filter(([name]) => name in moreEditors)
   const panel: Panel = tabs.some(([k]) => k === s.panel) ? s.panel : tabs[0][0]
   const size = s.height
   return (
@@ -596,18 +605,44 @@ export default function Dock({ s }: S) {
             <option key={name}>{name}</option>
           ))}
         </select>
-        {tabs.map(([name, Icon]) => (
-          <Btn
-            key={name}
-            icon={Icon}
-            label={name}
-            active={!s.folded && panel === name}
-            onClick={() => s.openPanel(name)}
-            size={16}
-          >
-            {name}
-          </Btn>
-        ))}
+        {tabs.map(([name, Icon]) =>
+          // An editor from the menu gets a tab while it is open.
+          name in moreEditors && panel !== name ? null : (
+            <Btn
+              key={name}
+              icon={Icon}
+              label={name}
+              active={!s.folded && panel === name}
+              onClick={() => s.openPanel(name)}
+              size={16}
+            >
+              {name}
+            </Btn>
+          ),
+        )}
+        <Menu
+          cls="btn more-editors"
+          label="More editors"
+          button={
+            <>
+              More
+              <ChevronDown size={13} />
+            </>
+          }
+        >
+          {extra.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-label={name}
+              className={panel === name ? 'picked' : ''}
+              onClick={() => s.openPanel(name)}
+            >
+              <Icon />
+              {name}
+              <small>{moreEditors[name]}</small>
+            </button>
+          ))}
+        </Menu>
         <div className="grow" />
         <Btn
           icon={KeyboardMusic}
