@@ -31,3 +31,5 @@ export function releaseBend(output: AudioNode) {
     bus.disconnect()
   }
 }
+/** Whether anything has needed this strip's pitch signal yet. */
+export const peekBend = (output: AudioNode) => signals.has(output)

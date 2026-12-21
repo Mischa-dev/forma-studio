@@ -23,17 +23,17 @@ try {
   await panel.getByText('Reassign', { exact: true }).click()
   await query.fill('')
   assert.equal(await page.getByLabel('Change binding for Metronome').innerText(), 'Assign')
-  for (const width of [1280, 360]) {
-    await page.setViewportSize({ width, height: width === 360 ? 650 : 820 })
-    if (process.env.CAPTURE) await page.screenshot({ path: '/tmp/prefs' + width + '.png' })
-    const [wide, tall, inside] = await panel.evaluate((el) => [
-      el.scrollWidth - el.clientWidth,
-      el.scrollHeight - el.clientHeight,
-      el.clientWidth + ' × ' + el.clientHeight,
-    ])
+  for (const [width, height] of [
+    [1280, 820],
+    [1280, 640],
+    [360, 650],
+  ]) {
+    await page.setViewportSize({ width, height })
+    if (process.env.CAPTURE) await page.screenshot({ path: '/tmp/prefs' + width + 'x' + height + '.png' })
     assert.ok(
-      Number(wide) <= 1 && Number(tall) <= 1,
-      'Preferences overflow by ' + wide + ' × ' + tall + ' px inside ' + inside + ' at width ' + width,
+      await panel.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+      ),
     )
   }
   await page.setViewportSize({ width: 1280, height: 820 })

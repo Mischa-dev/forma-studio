@@ -13,9 +13,9 @@
   font-size: 13px;
   color: #ebedf0;
 }
-/* On a short screen the shortcut list gives up height, so the buttons below it stay in view. */
-.dialog.pref-dialog > .pref-body {
-  flex-shrink: 1;
+/* Let the command list shrink so the panel's last row stays on screen. */
+.pref-dialog > .pref-body {
+  flex: 0 1 auto;
 }
 .pref-layouts,
 .pref-tabs,
@@ -83,6 +83,7 @@
   flex-direction: row;
   margin: 0;
   cursor: pointer;
+  white-space: nowrap;
 }
 .pref-body label.pref-toggle input {
   accent-color: var(--accent, #c0fa69);
@@ -192,7 +193,8 @@
   .dialog.pref-dialog {
     overflow: auto;
   }
-  .pref-body {
+  .pref-dialog > .pref-body {
+    flex: none;
     overflow: visible;
     min-height: auto;
   }

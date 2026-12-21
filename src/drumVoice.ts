@@ -1,5 +1,7 @@
 import { type DrumPad, type Track } from './model'
 import { kitRow } from './rhythm'
+import { relay } from './activity'
+import { Recorder, type PadShape, type Ramp } from './engine/output'
 import { chooseHit } from './percussion'
 
 export function defaultPad(row: number): DrumPad {
@@ -64,6 +66,25 @@ export function silentPad(track: Track, pitch: number) {
   return pad?.mute || pad?.level === 0 || (!pad?.solo && track.pads?.some((p) => p.solo))
 }
 
+// Open hats and crashes, on the General MIDI map and the home octave, are the
+// only synthesized drums with sound on both sides.
+const wideHits = new Set([46, 49, 51, 52, 53, 55, 57, 59, 67, 71, 72, 73])
+const wideClips = new WeakMap<Track['clips'], boolean>()
+/** Whether a drum track has anything in stereo. Web Audio pans one channel by a
+ * different law from two, 3 dB apart in the centre, so a kit has to pick one
+ * for the whole song. Otherwise every crash makes the kick louder. */
+export function wideKit(track: Track) {
+  if (track.instrument !== 'drums' || track.sampler) return false
+  if (track.pads?.length) return true
+  if (track.program !== undefined) return false
+  let wide = wideClips.get(track.clips)
+  if (wide === undefined) {
+    wide = track.clips.some((c) => c.notes.some((n) => wideHits.has(n.pitch)))
+    wideClips.set(track.clips, wide)
+  }
+  return wide
+}
+
 // The last node of each pad hit, by the node its voice plays into.
 const tails = new WeakMap<AudioNode, AudioNode>()
 /** Unplug a finished hit's own level, pan and choke gate from the track. */
@@ -78,12 +99,8 @@ export function padVoice(out: AudioNode, track: Track, pitch: number, at: number
   if (!pad) return { out, track }
   const ctx = out.context
   const level = ctx.createGain()
-  level.gain.setValueAtTime(pad.level, at)
-  if (pad.decay < 1) {
-    const duration = 0.025 * 280 ** pad.decay
-    level.gain.exponentialRampToValueAtTime(Math.max(0.000001, pad.level * 0.0003), at + duration)
-    level.gain.setValueAtTime(0, at + duration + 0.001)
-  }
+  relay(level, out)
+  shapeLevel(level.gain, pad, at)
   const pan = ctx.createStereoPanner()
   pan.pan.value = pad.pan
   level.connect(pan)
@@ -96,9 +113,40 @@ export function padVoice(out: AudioNode, track: Track, pitch: number, at: number
     pan.connect(out)
     tails.set(level, pan)
   }
+  return { out: level, track: padTrack(out, track, pad, pitch, velocity) }
+}
+
+/** The same hit for the voice engine, which pans and chokes it itself. */
+export function padHit(
+  out: AudioNode,
+  track: Track,
+  pitch: number,
+  at: number,
+  velocity: number,
+): { track: Track; shape?: PadShape } | undefined {
+  if (silentPad(track, pitch)) return
+  const pad = track.pads?.find((p) => p.id === String(kitRow(pitch)))
+  if (!pad) return { track }
+  const level = new Recorder()
+  shapeLevel(level, pad, at)
+  return {
+    track: padTrack(out, track, pad, pitch, velocity),
+    shape: { level, pan: pad.pan, choke: pad.choke },
+  }
+}
+
+function shapeLevel(gain: Ramp, pad: DrumPad, at: number) {
+  gain.setValueAtTime(pad.level, at)
+  if (pad.decay >= 1) return
+  const duration = 0.025 * 280 ** pad.decay
+  gain.exponentialRampToValueAtTime(Math.max(0.000001, pad.level * 0.0003), at + duration)
+  gain.setValueAtTime(0, at + duration + 0.001)
+}
+
+function padTrack(out: AudioNode, track: Track, pad: DrumPad, pitch: number, velocity: number) {
   const next: Track = { ...track, detune: track.detune + pad.tune * 100 }
   if (pad.sample) {
-    const hit = chooseHit(pad.sample.audio, velocity, nextTurn(out, row)) ?? pad.sample
+    const hit = chooseHit(pad.sample.audio, velocity, nextTurn(out, +pad.id)) ?? pad.sample
     // Trims are fractions of the main sample. Keep the same time in a shorter or longer take.
     const scale = pad.sample.length / hit.length
     const from = Math.min(0.999, pad.from * scale)
@@ -116,5 +164,5 @@ export function padVoice(out: AudioNode, track: Track, pitch: number, at: number
     next.decay = 0.01
     next.sustain = 1
   }
-  return { out: level, track: next }
+  return next
 }
