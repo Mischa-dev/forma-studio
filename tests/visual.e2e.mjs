@@ -124,6 +124,7 @@ async function testPhoto() {
   assert.equal(buf.readUInt32BE(20), 1024)
   assert.ok(buf.length > 500000)
   const psd = await exportPicture('PSD')
+  assert.match(psd.name, /\.psd$/)
   const p = await readFile(psd.path)
   assert.equal(p.subarray(0, 4).toString(), '8BPS')
   assert.equal(p.readUInt32BE(18), 1024)

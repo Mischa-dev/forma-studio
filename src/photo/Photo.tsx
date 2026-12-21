@@ -86,7 +86,7 @@ import { ImageOutput } from '../suite/ImageOutput'
 import { Layers } from '../suite/Layers'
 import { visibleBounds } from './trim'
 import { startCrop, CropOptions, cropOverlay, changeCrop, type Ratio } from './Crop'
-import { addPictures, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
+import { addPictures, isPsd, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
 
 import { isRaw, rawExtensions } from './develop/profile'
 import type { OpenSource } from './develop/place'
@@ -634,7 +634,7 @@ export default function Photo({ w }: WorkProps) {
           openDeveloper({ file: files[0], position: at })
           return
         }
-        await addPictures(w, files, at, unscaled && /\.psd$/i.test(files[0]?.name))
+        await addPictures(w, files, at, unscaled && (await isPsd(files[0])))
       } finally {
         sourceSize(false)
       }
