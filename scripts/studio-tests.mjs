@@ -16,8 +16,14 @@ const env = {
   PUBLIC_ORIGIN: '',
 }
 delete env.FORMA_INVITE_CODE
+// Without a UTF-8 locale, Linux Chromium saves any file with an accent or symbol in its name as "download".
+if (!/utf-?8/i.test(env.LC_ALL || env.LC_CTYPE || env.LANG || '')) env.LC_ALL = 'C.UTF-8'
 if (bundle) env.STUDIO_BUNDLE = bundle
-const choose = process.argv.slice(2)
+// Pass --shard=2/6 to run the second of six even parts, so separate computers can share the work.
+const choose = process.argv.slice(2).filter((arg) => !arg.startsWith('--shard='))
+const part = process.argv.find((arg) => arg.startsWith('--shard='))
+const [shard, shards] = part ? part.slice(8).split('/').map(Number) : [1, 1]
+if (!(shard >= 1 && shard <= shards)) throw Error('Use --shard=1/6 for the first of six parts.')
 const files = readdirSync('tests')
   .filter((file) => file.endsWith('.e2e.ts') || file.endsWith('.e2e.mjs'))
   .filter((file) => !choose.length || choose.includes(file) || choose.includes(file.split('.')[0]))
@@ -34,6 +40,7 @@ const files = readdirSync('tests')
       choose.some((name) => name.startsWith('speech')),
   )
   .sort()
+  .filter((_, index) => index % shards === shard - 1)
 if (!files.length) throw Error('No matching browser workflows. Pass a name such as planner or studio.')
 const standalone = (file) => file.endsWith('.mjs') && file !== 'visual.e2e.mjs'
 const server =

@@ -1,0 +1,76 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces a run in progress on a branch. Every change to main is checked in full.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  LC_ALL: C.UTF-8
+
+jobs:
+  unit:
+    name: Build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+      - run: npm test -- --test-reporter=spec
+
+  browser:
+    name: Browser workflows ${{ matrix.part }} of 6
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+      - uses: actions/cache@v6
+        with:
+          path: dist/speech
+          key: speech-base-${{ hashFiles('src/speech/models.ts') }}
+      - run: npm run speech -- base
+      - run: node scripts/studio-tests.mjs --shard=${{ matrix.part }}/6
+        env:
+          FORMA_TEST_TLS: '1'
+          FORMA_TEST_SPEECH: '1'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: failure-pictures-${{ matrix.part }}
+          path: /tmp/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  speed:
+    name: Speed against the version before
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/prepare
+      - name: Build the version before
+        run: |
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}"; then BEFORE=$(git rev-parse HEAD^); fi
+          git worktree add --detach ../before "$BEFORE"
+          cd ../before
+          npm ci
+          npm run build
+      - run: npx tsx scripts/speed-tests.ts --base ../before

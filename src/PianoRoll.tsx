@@ -205,6 +205,12 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const [ghost, setGhost] = useState<{ start: number; pitch: number }>()
   const [center, setCenter] = useState(0)
   const [layering, setLayering] = useState<LayerPreview>()
+  // Return focus as the octave window closes. A frame later, someone may already be typing elsewhere.
+  const wasLayering = useRef(false)
+  useLayoutEffect(() => {
+    if (wasLayering.current && !layering) editor.current?.focus({ preventScroll: true })
+    wasLayering.current = !!layering
+  }, [layering])
   const [following, setFollowing] = useState(false)
   const [shaping, setShaping] = useState(false)
   const fitOnce = useRef<Note[] | undefined>(undefined)
@@ -983,7 +989,6 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
               select(targets.map((n) => n.id))
               setCenter((v) => v + 1)
             }
-            requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }))
           }}
         />
       )}
