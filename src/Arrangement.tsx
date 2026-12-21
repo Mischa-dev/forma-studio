@@ -1,6 +1,6 @@
 import { points } from './automation'
 import { chordName, songChords, chordEnd } from './chords'
-import { lazy, memo, Suspense, useId, useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
+import { lazy, memo, Suspense, useId, useState, useRef, useEffect, useLayoutEffect, useMemo, type PointerEvent } from 'react'
 import {
   Piano,
   Repeat2,
@@ -9,6 +9,8 @@ import {
   Flag,
   AudioLines,
   MousePointer2,
+  Paintbrush,
+  Play,
   Pencil,
   Scissors,
   Eraser,
@@ -51,35 +53,81 @@ import { drag, beatAt, vol } from './utils'
 import { loopCore, loopTo, passLength, passLimit, resizePass, moveStart } from './regionLoops'
 import { sourceExtent, type Extent } from './sourceExtent'
 import { live } from './view'
+import { soloAlone, swipeSwitches } from './gestures'
 import { nearby, nearbyRows, overlaps, useDrawn } from './visible'
 
-const tools: [Tool, LucideIcon][] = [
-  ['Select', MousePointer2],
-  ['Draw', Pencil],
-  ['Split', Scissors],
-  ['Erase', Eraser],
-  ['Automate', Waypoints],
+const tools: [Tool, LucideIcon, string, string][] = [
+  ['Select', MousePointer2, 'Move and choose clips', 'select'],
+  ['Draw', Pencil, 'Add a clip', 'draw'],
+  ['Paint', Paintbrush, 'Repeat a clip', 'paint'],
+  ['Split', Scissors, 'Cut a clip in two', 'scissors'],
+  ['Erase', Eraser, 'Delete a clip', 'erase'],
+  ['Mute', VolumeX, 'Silence a clip', 'muteTool'],
+  ['Play', Play, 'Play from a point', 'playTool'],
 ]
+function ToolMenu({ s }: S) {
+  // Automation has its own button, and leaves the pointer tool as it was.
+  const [current, Icon] = tools.find(([tool]) => tool === s.tool) ?? tools[0]
+  return (
+    <Menu
+      label="Tool"
+      cls={'tool-menu' + (s.tool === 'Select' || s.tool === 'Automate' ? '' : ' enabled')}
+      button={
+        <>
+          <Icon size={15} />
+          <span>{current}</span>
+          <ChevronDown size={12} />
+        </>
+      }
+    >
+      {tools.map(([tool, Icon, text, command]) => (
+        <button
+          key={tool}
+          aria-label={tool}
+          className={s.tool === tool ? 'picked' : ''}
+          onClick={() => s.setTool(tool)}
+        >
+          <Icon />
+          {tool}
+          <small>{text}</small>
+          {s.keyFor(command) && <kbd>{s.keyFor(command)}</kbd>}
+        </button>
+      ))}
+    </Menu>
+  )
+}
 function Toolbar({ s }: S) {
   return (
     <div className="toolbar">
       <div className="tracks-title">
         <strong>{s.grid ? 'Live grid' : 'Tracks'}</strong>
-        <Btn
-          cls="live-trigger"
-          icon={s.grid ? Rows3 : LayoutGrid}
-          size={15}
-          active={s.grid}
-          label={s.grid ? 'Show arrangement' : 'Live grid'}
-          onClick={() => s.setGrid(!s.grid)}
-        />
-        <Btn
-          label="Import audio, MIDI or project"
-          onClick={() => s.fileInput.current?.click()}
-          icon={ArrowUpFromLine}
-          size={16}
-        />
-        <Btn label="Add track" onClick={() => s.show('add')} icon={Plus} cls="plus" size={18} />
+        {s.grid && (
+          <Btn
+            cls="live-trigger"
+            icon={Rows3}
+            size={15}
+            active
+            label="Show arrangement"
+            onClick={() => s.setGrid(false)}
+          />
+        )}
+        <Menu label="More track tools" cls="btn track-more" button={<Ellipsis size={17} />}>
+          <button onClick={() => s.setGrid(!s.grid)}>
+            {s.grid ? <Rows3 /> : <LayoutGrid />}
+            {s.grid ? 'Show arrangement' : 'Live grid'}
+          </button>
+          <button onClick={() => s.show('players')}>
+            <UsersRound />
+            Session players
+          </button>
+          <button onClick={() => s.fileInput.current?.click()}>
+            <ArrowUpFromLine />
+            Import audio, MIDI or project
+          </button>
+        </Menu>
+        <Btn label="Add track" onClick={() => s.show('add')} icon={Plus} cls="plus" size={16}>
+          <span>Add</span>
+        </Btn>
       </div>
       {s.grid ? (
         <SceneControls s={s} />
@@ -87,30 +135,25 @@ function Toolbar({ s }: S) {
         <div className="tools">
           <Undo s={s} />
           <i />
-          <div className="edit-tools">
-            {tools.map(([tool, icon]) => (
-              <Btn
-                key={tool}
-                icon={icon}
-                label={tool}
-                size={16}
-                active={s.tool === tool}
-                onClick={() => s.setTool(s.tool === tool ? 'Select' : tool)}
-              />
-            ))}
-          </div>
-          {['Paint', 'Mute', 'Play'].includes(s.tool) && (
-            <button className="secondary" title="Exit tool" onClick={() => s.setTool('Select')}>
-              {s.tool} ×
-            </button>
-          )}
+          <ToolMenu s={s} />
+          <Btn
+            label="Automation"
+            icon={Waypoints}
+            size={16}
+            active={s.tool === 'Automate'}
+            onClick={() => s.setTool(s.tool === 'Automate' ? 'Select' : 'Automate')}
+          >
+            <span className="lbl">Automation</span>
+          </Btn>
           <ArrangeMenu s={s} />
           <Btn
-            label={s.keyFor('marker') ? 'Add marker (' + s.keyFor('marker') + ')' : 'Add marker'}
+            label="Add marker"
             icon={Flag}
             size={15}
             onClick={() => s.marker()}
-          />
+          >
+            <span className="lbl">Marker</span>
+          </Btn>
           <div className="grow" />
           <Menu
             cls="snap"
@@ -119,7 +162,10 @@ function Toolbar({ s }: S) {
             button={
               <>
                 <Magnet size={15} />
-                <span>{s.snap === 0.01 ? 'Off' : '1/' + 4 / s.snap}</span>
+                <span>
+                  <span className="lbl">Snap </span>
+                  {s.snap === 0.01 ? 'Off' : '1/' + 4 / s.snap}
+                </span>
                 <ChevronDown size={13} />
               </>
             }
@@ -342,11 +388,21 @@ function TakeNotes({ notes, duration }: { notes: Note[]; duration: number }) {
 
 export function TrackSwitches({ s, t }: { t: Track } & S) {
   return (
-    <div className="switches">
-      <Btn label={'Mute ' + t.name} active={t.mute} onClick={() => s.modTrack(t, { mute: !t.mute })}>
+    <div className="switches" data-switches={t.id} onPointerDown={(e) => swipeSwitches(e, s, t)}>
+      <Btn
+        label={'Mute ' + t.name}
+        active={t.mute}
+        toggles="mute"
+        onClick={() => s.modTrack(t, { mute: !t.mute })}
+      >
         M
       </Btn>
-      <Btn label={'Solo ' + t.name} active={t.solo} onClick={() => s.modTrack(t, { solo: !t.solo })}>
+      <Btn
+        label={'Solo ' + t.name}
+        active={t.solo}
+        toggles="solo"
+        onClick={(e) => (e.altKey ? soloAlone(s, t) : s.modTrack(t, { solo: !t.solo }))}
+      >
         S
       </Btn>
       <Btn
@@ -358,6 +414,30 @@ export function TrackSwitches({ s, t }: { t: Track } & S) {
         <span />
       </Btn>
     </div>
+  )
+}
+function TrackName({ s, t }: { t: Track } & S) {
+  const cancelled = useRef(false)
+  return (
+    <input
+      className="track-rename"
+      aria-label={'Name of ' + t.name}
+      autoFocus
+      defaultValue={t.name}
+      maxLength={48}
+      onFocus={(e) => e.target.select()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape') cancelled.current = true
+        if (e.key === 'Escape' || (e.key === 'Enter' && !e.nativeEvent.isComposing)) e.currentTarget.blur()
+      }}
+      onBlur={(e) => {
+        const name = e.target.value.trim()
+        if (!cancelled.current && name && name !== t.name) s.modTrack(t, { name })
+        s.setRenaming('')
+      }}
+    />
   )
 }
 const QuickStrip = lazy(() => import('./FxRack').then((m) => ({ default: m.QuickStrip })))
@@ -408,14 +488,13 @@ export function TrackHeader({
       </button>
       <div className="track-content">
         <div className="track-name">
-          <strong
-            onDoubleClick={() => {
-              s.choose(t)
-              s.show('track')
-            }}
-          >
-            {t.name}
-          </strong>
+          {s.renaming === t.id ? (
+            <TrackName s={s} t={t} />
+          ) : (
+            <strong title={t.name + ' · Double-click to rename'} onDoubleClick={() => s.setRenaming(t.id)}>
+              {t.name}
+            </strong>
+          )}
           <button
             className="strip-trigger"
             data-used={!!t.fx?.length}
@@ -475,7 +554,12 @@ export function TrackHeader({
             step={0.01}
             value={t.volume}
             style={css({ '--value': t.volume * 100 + '%' })}
-            title={vol(t.volume)}
+            title={vol(t.volume) + ' · Double-click or Alt-click to reset'}
+            onPointerDown={(e) => {
+              if (!e.altKey) return
+              e.preventDefault()
+              s.modTrack(t, { volume: 0.76 })
+            }}
             onDoubleClick={() => s.modTrack(t, { volume: 0.76 })}
             onChange={(e) => s.modTrack(t, { volume: Number(e.target.value) }, t.id + 'volume')}
           />
@@ -826,6 +910,8 @@ const TrackRow = live(function TrackRow({ s, t, i, count, total, current, quiet,
     </div>
   )
 })
+/** Matches the height of .cycle-strip. */
+const cycleHeight = 12
 function Arrangement({ s }: S) {
   const p = s.project,
     scroll = useRef<HTMLDivElement>(null)
@@ -865,9 +951,50 @@ function Arrangement({ s }: S) {
     },
     [s.zoom, s.grid, p.tracks.length, hasMap, harmony, !!p.markers?.length],
   )
+  // The top edge of the ruler is the cycle area, as in Logic. Drag to draw it,
+  // drag its middle to move it or its ends to resize it, and click to switch it.
+  function cycleDown(e: PointerEvent) {
+    const el = e.currentTarget,
+      snap = s.snap,
+      width = el.getBoundingClientRect().width
+    const part = (e.target as HTMLElement).closest<HTMLElement>('[data-cycle]')?.dataset.cycle
+    const { loopStart: a, loopEnd: b } = p
+    const from = beatAt(e, el, total, snap)
+    const least = Math.max(0.25, Math.min(snap, 1))
+    const id = uid()
+    let moved = false
+    drag(
+      e,
+      (x, _, move) => {
+        if (!moved && Math.abs(x) < 4) return
+        moved = true
+        const at = beatAt(move, el, total, snap)
+        let start = a,
+          end = b
+        if (part === 'start') start = Math.min(at, b - least)
+        else if (part === 'end') end = Math.max(at, a + least)
+        else if (part) {
+          const by = clamp(Math.round((x * total) / width / snap) * snap, -a, Math.max(0, total - b))
+          start = a + by
+          end = b + by
+        } else {
+          start = Math.min(from, at)
+          end = Math.max(from, at)
+        }
+        if (start < 0 || end - start < least - 1e-6) return
+        s.patch({ loopStart: start, loopEnd: end }, id)
+        s.setLoop(true)
+      },
+      () => {
+        if (!moved) s.setLoop(!s.loop)
+      },
+    )
+  }
   function rulerDown(e: PointerEvent) {
+    if (e.button) return
     const el = e.currentTarget,
       snap = s.snap
+    if (!e.shiftKey && e.clientY - el.getBoundingClientRect().top < cycleHeight) return cycleDown(e)
     const start = beatAt(e, el, total, snap)
     const id = uid()
     if (!e.shiftKey) s.seek(start)
@@ -880,6 +1007,33 @@ function Arrangement({ s }: S) {
       }
     })
   }
+  // Pinching a trackpad arrives as a scroll with Control held.
+  const view = useRef(s)
+  view.current = s
+  const hold = useRef<{ part: number; x: number } | null>(null)
+  useEffect(() => {
+    const el = scroll.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.altKey) return
+      e.preventDefault()
+      const lane = el.querySelector('.ruler')!.getBoundingClientRect()
+      const by = (e.deltaY || e.deltaX) * (e.deltaMode ? 16 : 1)
+      hold.current = { part: clamp((e.clientX - lane.x) / lane.width, 0, 1), x: e.clientX }
+      view.current.setZoom((z) => clamp(z * Math.exp(-clamp(by, -60, 60) * 0.008), 1, 6))
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [s.grid])
+  // Keep the beat under the pointer where it was.
+  useLayoutEffect(() => {
+    const el = scroll.current,
+      at = hold.current
+    hold.current = null
+    if (!el || !at) return
+    const lane = el.querySelector('.ruler')!.getBoundingClientRect()
+    el.scrollLeft += lane.x + at.part * lane.width - at.x
+  }, [s.zoom])
   return (
     <section className="arrangement">
       <Toolbar s={s} />
@@ -905,6 +1059,12 @@ function Arrangement({ s }: S) {
               '--length': Math.max(p.tracks.length, 6),
               width: 'calc(var(--side) + (100% - var(--side)) * ' + s.zoom + ')',
             })}
+            // Dragging stops the browser from moving the focus here. Without this
+            // a button clicked earlier would still take Enter and the arrows.
+            onPointerDownCapture={(e) => {
+              const focus = document.activeElement
+              if (focus instanceof HTMLElement && (e.target as Element).closest('.lane,.ruler')) focus.blur()
+            }}
           >
             {hasMap && <MapStrip s={s} total={total} />}
             {!!p.meters?.length && <BarGrid grid={grid} to={total} />}
@@ -920,20 +1080,28 @@ function Arrangement({ s }: S) {
               </div>
               <div
                 className="ruler"
-                onDoubleClick={() => s.marker()}
+                onDoubleClick={(e) => {
+                  if (e.clientY - e.currentTarget.getBoundingClientRect().top >= cycleHeight) s.marker()
+                }}
                 onPointerDown={rulerDown}
-                title="Click to seek · Shift-drag for loop range"
               >
                 <BarNumbers bars={bars} total={total} grid={grid} zoom={s.zoom} />
-                {s.loop && (
+                <span
+                  className="cycle-strip"
+                  title="Drag to choose a part to repeat · Click to turn repeat on or off"
+                >
                   <span
-                    className="loop-line"
+                    className={'loop-line' + (s.loop ? '' : ' off')}
+                    data-cycle="move"
                     style={{
                       left: (p.loopStart / total) * 100 + '%',
                       width: ((p.loopEnd - p.loopStart) / total) * 100 + '%',
                     }}
-                  />
-                )}
+                  >
+                    <i data-cycle="start" />
+                    <i data-cycle="end" />
+                  </span>
+                </span>
               </div>
             </div>
             {p.tracks.map((t, i) => (

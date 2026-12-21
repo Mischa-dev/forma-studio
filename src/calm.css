@@ -1,0 +1,168 @@
+/* The essentials stay on screen with a name. Everything else is one step away. */
+.lbl {
+  white-space: pre;
+}
+.shell .head-right .btn.music-report,
+.shell .head-right .btn.music-command,
+.shell .head-right .btn.show-ai:has(.lbl) {
+  padding-inline: 8px;
+  height: 34px;
+  font-size: 13px;
+}
+.shell .head-right {
+  gap: 6px;
+}
+/* With the side panel closed there are two more buttons here, so the names of
+ * the least used ones give way first. */
+@media (max-width: 1599px) {
+  .shell .head-right:has(.show-ai) .lbl:not(.keep) {
+    display: none;
+  }
+}
+@media (max-width: 1399px) {
+  .shell .head-right .lbl {
+    display: none;
+  }
+}
+.shell .tracks-title {
+  padding: 0 12px 0 18px;
+}
+.shell .tracks-title .plus {
+  gap: 4px;
+  padding: 0 10px 0 7px;
+  height: 28px;
+  font-size: 13px;
+}
+.shell .tools .btn:has(.lbl) {
+  gap: 6px;
+  padding-inline: 7px;
+  font-size: 13px;
+}
+.shell .tool-menu {
+  height: 28px;
+  gap: 7px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: #e3e4e6;
+  background: #303236;
+}
+.shell .tool-menu.enabled {
+  color: #14170f;
+  background: var(--lime);
+}
+.shell .tools .arrange-menu,
+.shell .tools .snap {
+  font-size: 13px;
+}
+.shell .tools {
+  gap: 10px;
+}
+@media (max-width: 1399px) {
+  .shell .tools .lbl {
+    display: none;
+  }
+}
+@media (max-width: 1190px) {
+  .shell .tools {
+    gap: 5px;
+  }
+}
+@media (max-width: 600px) {
+  .shell .tracks-title .plus {
+    padding: 0 7px;
+  }
+  .shell .tracks-title .plus span {
+    display: none;
+  }
+}
+/* Menus explain themselves in smaller type beside each name. */
+.menu button > small {
+  margin-left: auto;
+  padding-left: 18px;
+  font:
+    400 12px 'Inter Variable',
+    sans-serif;
+  color: #a0a3a9;
+}
+.menu button > small + kbd {
+  margin-left: 6px;
+  min-width: 22px;
+  text-align: right;
+}
+/* Track controls that are rarely needed wait for the pointer or the keyboard.
+ * Touch screens have no hover, so they always show them. */
+@media (hover: hover) {
+  .track:not(.current) .track-head:not(:hover, :focus-within) {
+    .strip-trigger:not([data-used='true'], [aria-expanded='true']),
+    .menu-opener,
+    .arm:not(.active) {
+      opacity: 0;
+    }
+  }
+  .sound-row:not(:hover, :focus-within) .sound-heart:not(.loved) {
+    opacity: 0;
+  }
+}
+.track-rename {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  margin-left: -5px;
+  border: 1px solid var(--lime);
+  border-radius: 4px;
+  outline: 0;
+  background: #101114;
+  font-size: 13px;
+  font-weight: 570;
+  user-select: text;
+}
+.hint-card {
+  position: fixed;
+  z-index: 500;
+  left: 0;
+  top: 0;
+  max-width: 260px;
+  padding: 8px 11px;
+  display: grid;
+  gap: 3px;
+  pointer-events: none;
+  border: 1px solid #4a4d52;
+  border-radius: 8px;
+  background: #2b2d31;
+  color: #f2f2f3;
+  box-shadow: 0 8px 24px #0008;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.hint-card b {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.hint-card span {
+  color: #c3c5ca;
+}
+.hint-card kbd {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #ffffff17;
+  color: var(--lime);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.guide-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.guide .guide-keys button {
+  margin: 0;
+}
+.guide-keys [aria-pressed='true'] {
+  color: var(--lime);
+  box-shadow: inset 0 0 0 1px var(--lime);
+}

@@ -72,6 +72,12 @@ function commands(s: S['s']): Command[] {
   const audio = s.track.instrument === 'audio'
   return [
     dialog('Studio settings · key commands and playback', 'preferences', s.keyFor('settings')),
+    action(
+      s.prefs.layout === 'Logic Pro' ? 'Use Forma shortcuts' : 'Use Logic shortcuts',
+      () => s.pickLayout(s.prefs.layout === 'Logic Pro' ? 'Forma' : 'Logic Pro'),
+      undefined,
+      'Project',
+    ),
     dialog('Go to bar', 'position', s.keyFor('goTo')),
     dialog('Tools · draw, paint, mute, split and play', 'tools', s.keyFor('toolMenu')),
     dialog('New music project', 'new'),
@@ -101,7 +107,7 @@ function commands(s: S['s']): Command[] {
         s.stop(false, false)
         s.show('review')
       },
-      '⌘ ⌥ M',
+      s.keyFor('notes'),
       'Project',
     ),
     action(
@@ -204,6 +210,9 @@ function commands(s: S['s']): Command[] {
           'version',
           'clearSolo',
           'clearMute',
+          'loopClip',
+          'library',
+          'arm',
         ].includes(c.id),
       )
       .map((c) => action(c.label, () => s.keyAction(c.id), s.keyFor(c.id), 'Arrange')),
