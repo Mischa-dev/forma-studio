@@ -182,7 +182,7 @@
   min-width: 0;
 }
 .tc-track small {
-  font-size: 10.5px;
+  font-size: 11px;
   display: block;
   margin-top: 4px;
   white-space: nowrap;
@@ -222,7 +222,7 @@
   color: #cdcfd4;
 }
 .tc-track.tc-region small {
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   display: inline;
   margin-left: 10px;
   text-transform: none;
@@ -348,7 +348,7 @@
   }
   .tc-modal .s-tabs button {
     padding-inline: 4px;
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .tc-modal .tc-options {
     gap: 8px 4px;

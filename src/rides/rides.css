@@ -151,7 +151,7 @@
 .ar-clock > span {
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  font-size: 10px;
+  font-size: 11px;
 }
 .ar-clock > strong {
   font-size: 18px;
@@ -180,7 +180,7 @@
   transform-origin: left;
 }
 .ar-clock small {
-  font-size: 10px;
+  font-size: 11px;
 }
 .ar-list {
   overflow: auto;
@@ -276,7 +276,7 @@
 .ar-led,
 .ar-exit {
   text-align: center;
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   color: var(--ar-muted);
   white-space: nowrap;
   padding: 0;
@@ -587,7 +587,7 @@
     width: 100%;
   }
   .ar-compact span {
-    font: 10px var(--mono);
+    font: 11px var(--mono);
     color: #b6b9c2;
   }
   .ar-compact[aria-expanded='true'] svg:last-child {
@@ -760,7 +760,7 @@
 @media (max-width: 370px) {
   .ar-transport .s-secondary,
   .ar-record {
-    font-size: 10px;
+    font-size: 11px;
     padding: 0 5px;
   }
   .ar-transport .ar-clock {

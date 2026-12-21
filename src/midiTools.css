@@ -74,7 +74,7 @@
   text-overflow: ellipsis;
 }
 .mt-heading small {
-  font-size: 10px;
+  font-size: 11px;
   color: #a6aab3;
   white-space: nowrap;
 }
@@ -201,7 +201,7 @@
   display: flex;
   align-items: center;
   color: #9da1aa;
-  font-size: 9px;
+  font-size: 11px;
 }
 .mt-graph {
   flex: 1;
@@ -219,7 +219,7 @@
 .mt-bars small {
   position: absolute;
   top: 3px;
-  font-size: 9px;
+  font-size: 11px;
   color: #a6a9af;
   margin-left: 5px;
 }
@@ -286,7 +286,7 @@
 }
 .mt-hint {
   color: #c6c9cc;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .midi-tools .mt-empty {
   height: 100%;
@@ -317,7 +317,7 @@
     scrollbar-width: none;
   }
   .mt-tools button {
-    font-size: 10.5px;
+    font-size: 11px;
     gap: 5px;
     padding-inline: 7px;
     justify-content: center;
@@ -367,12 +367,12 @@
     gap: 4px 13px;
   }
   .mt-fields label {
-    font-size: 10px;
+    font-size: 11px;
     grid-template-columns: 54px 1fr 36px;
     gap: 3px;
   }
   .mt-select select {
-    font-size: 10px;
+    font-size: 11px;
     padding-left: 4px;
   }
   .mt-result {
@@ -382,7 +382,7 @@
   .mt-bottom button,
   .mt-audition button {
     padding-inline: 7px;
-    font-size: 10.5px;
+    font-size: 11px;
   }
 
   .mt-fields label,

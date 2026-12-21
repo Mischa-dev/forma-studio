@@ -16,6 +16,7 @@ import {
   type DrumKeys,
   reserved,
   defaults,
+  withLayout,
   type Preferences,
 } from './keymap'
 import type { S } from './ui'
@@ -153,11 +154,7 @@ export default function PreferencesPanel({ s }: S) {
                 aria-pressed={p.layout === l}
                 onClick={() => {
                   cancel()
-                  update({
-                    layout: l,
-                    typing: l === 'Forma',
-                    drumKeys: l === 'Logic Pro' ? 'logic' : 'right',
-                  })
+                  s.updatePrefs(withLayout(p, l))
                 }}
               >
                 {l}

@@ -74,7 +74,7 @@
 }
 .pic-info > span,
 .pic-cue small {
-  font: 10px var(--mono);
+  font: 11px var(--mono);
 }
 .pic-data input {
   width: 100%;
