@@ -29,7 +29,7 @@ import {
 import { type S, css } from '../ui'
 import { type Track, type Parameter, type AutomationPoint as Point, clamp, endBeat } from '../model'
 import { meter, timing } from '../conductor'
-import { laneNames, pointLabel, valueAt, initial } from '../automation'
+import { laneName, pointLabel, valueAt, initial } from '../automation'
 import { pitchWheel } from '../controller'
 import { Modal, IconButton, Help, Num, cx } from '../suite/widgets'
 import {
@@ -107,7 +107,7 @@ function Plot({ desk, c, t }: { c: Channel; t: Track } & Props) {
         viewBox="0 0 1000 50"
         preserveAspectRatio="none"
         role="img"
-        aria-label={t.name + ' ' + laneNames[c.key] + ' curve'}
+        aria-label={t.name + ' ' + laneName(c.key, t) + ' curve'}
       >
         {guides.map((x) => (
           <line x1={x} x2={x} y1="0" y2="50" key={x} />
@@ -159,7 +159,7 @@ function Lane({ desk, c, n }: { c: Channel; n: number } & Props) {
     pos = normalized(c.key, value),
     zero = normalized(c.key, base)
   const used = (k: Parameter) => lanes.some((q) => q !== c && q.track === t.id && q.key === k)
-  const name = t.name + ' ' + laneNames[c.key]
+  const name = t.name + ' ' + laneName(c.key, t)
   const label = 'Ride ' + name
   function start(e: PointerEvent<HTMLInputElement>) {
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -195,7 +195,7 @@ function Lane({ desk, c, n }: { c: Channel; n: number } & Props) {
           >
             {channelsFor(t).map((k) => (
               <option key={k} value={k} disabled={used(k)}>
-                {laneNames[k]}
+                {laneName(k, t)}
               </option>
             ))}
           </select>

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { targets, type Track, type Project } from '../model'
 import { initial, points, orderedPoints, curvePatch, valueAt, lanes, toValue } from '../automation'
 import { active } from '../orbit/schema'
+import { singing } from '../monk/schema'
 const track = z.int().positive().optional(),
   bus = z.int().min(1).max(16)
 const unit = z.number().min(0).max(1)
@@ -38,8 +39,8 @@ export const rideEdit = z.strictObject({
 type Ride = z.infer<typeof rideEdit>
 function segment(t: Track, a: Ride) {
   const k = a.ride
-  if ((k === 'macroX' || k === 'macroY') && !active(t))
-    throw Error('Choose an Orbit track to draw a macro ride.')
+  if ((k === 'macroX' || k === 'macroY') && !active(t) && !singing(t))
+    throw Error('Choose an Orbit or MonkSynth track to draw a macro ride.')
   if (k === 'bend' && (t.instrument === 'audio' || t.instrument === 'drums'))
     throw Error('Draw pitch bend on a melodic track.')
   const existing = points(t, k)

@@ -5,29 +5,53 @@ import { scheduleCurve } from '../automation'
 import { bendSignal } from '../bend'
 import { active, inputs, outputs, divisions, settings } from './schema'
 import { tables, waveSignature } from './tables'
-import type { Message, Program, Note } from './dsp'
+import type { Program, Note } from './dsp'
+import { singing, settings as voiceSettings } from '../monk/schema'
+import type { Program as VoiceProgram } from '../monk/dsp'
 
-const loaded = new WeakSet<BaseAudioContext>()
-const requests = new WeakMap<BaseAudioContext, Promise<void>>()
-export async function prepareOrbit(ctx: BaseAudioContext, p?: Pick<Project, 'tracks'>) {
-  if (loaded.has(ctx) || (p && !p.tracks.some(active))) return
+// Orbit and MonkSynth are both played by an audio worklet that owns a track's
+// notes, macro lanes and pitch bend. Only the processor and its patch differ.
+const engines = {
+  orbit: { name: 'Orbit', processor: 'forma-orbit', url: () => import('./orbit.worklet.ts?worker&url') },
+  monk: {
+    name: 'MonkSynth',
+    processor: 'forma-monk',
+    url: () => import('../monk/monk.worklet.ts?worker&url'),
+  },
+}
+type Engine = keyof typeof engines
+type Message = { configure: Program | VoiceProgram } | { note: Note } | { id: number; at: number } | null
+export const engineFor = (t: Track): Engine | undefined =>
+  singing(t) ? 'monk' : active(t) ? 'orbit' : undefined
+const loaded = new WeakMap<BaseAudioContext, Set<Engine>>()
+const requests = new WeakMap<BaseAudioContext, Map<Engine, Promise<void>>>()
+const ready = (ctx: BaseAudioContext, kind: Engine) => !!loaded.get(ctx)?.has(kind)
+async function prepareEngine(ctx: BaseAudioContext, kind: Engine) {
+  if (ready(ctx, kind)) return
+  const { name, url } = engines[kind]
   if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined')
-    throw Error('Orbit needs a browser with AudioWorklet on HTTPS or localhost.')
-  let result = requests.get(ctx)
+    throw Error(name + ' needs a browser with AudioWorklet on HTTPS or localhost.')
+  let pending = requests.get(ctx)
+  if (!pending) requests.set(ctx, (pending = new Map()))
+  let result = pending.get(kind)
   if (!result) {
-    result = import('./orbit.worklet.ts?worker&url')
+    result = url()
       .then((m) => ctx.audioWorklet.addModule(m.default))
       .then(() => {
-        loaded.add(ctx)
+        loaded.set(ctx, (loaded.get(ctx) ?? new Set()).add(kind))
       })
-    requests.set(ctx, result)
+    pending.set(kind, result)
   }
   try {
     await result
   } catch {
-    requests.delete(ctx)
-    throw Error('Orbit could not start. Reload Music and try again.')
+    pending.delete(kind)
+    throw Error(name + ' could not start. Reload Music and try again.')
   }
+}
+export async function prepareOrbit(ctx: BaseAudioContext, p: Pick<Project, 'tracks'>) {
+  const kinds = new Set(p.tracks.map(engineFor))
+  await Promise.all([...kinds].map((kind) => kind && prepareEngine(ctx, kind)))
 }
 export function program(t: Track, prior?: Track): Program {
   const p = t.orbit!
@@ -41,6 +65,7 @@ export function program(t: Track, prior?: Track): Program {
     b: prior?.orbit && waveSignature(prior.orbit.b) === waveSignature(p.b) ? undefined : tables(p.b),
   }
 }
+const configure = (t: Track, prior?: Track) => (singing(t) ? { config: voiceSettings(t) } : program(t, prior))
 const macros = ['macroX', 'macroY'] as const
 type Macro = (typeof macros)[number]
 type Params = Record<Macro | 'tempo' | 'bend', AudioParam>
@@ -81,19 +106,20 @@ class PatchOutput {
     this.notes = notes.sort((a, b) => a.at - b.at)
   }
   constructor(
+    readonly engine: Engine,
     private out: AudioNode,
     private t: Track,
     private bpm: number,
     private sequence: boolean,
   ) {}
   private start() {
-    if (this.node || this.disposed || !loaded.has(this.out.context)) return
+    if (this.node || this.disposed || !ready(this.out.context, this.engine)) return
     const context = this.out.context
-    const node = (this.node = new AudioWorkletNode(context, 'forma-orbit', {
+    const node = (this.node = new AudioWorkletNode(context, engines[this.engine].processor, {
       numberOfInputs: 0,
       numberOfOutputs: 1,
       outputChannelCount: [2],
-      processorOptions: { ...program(this.t), notes: this.notes },
+      processorOptions: { ...configure(this.t), notes: this.notes },
       parameterData: { tempo: this.bpm, macroX: this.t.macroX ?? 0, macroY: this.t.macroY ?? 0 },
     }))
     const p = (this.parameters = Object.fromEntries(node.parameters) as Params)
@@ -112,13 +138,14 @@ class PatchOutput {
     if (!this.node || !this.parameters) return
     if (
       t.orbit !== prev.orbit ||
+      t.monk !== prev.monk ||
       t.detune !== prev.detune ||
       t.attack !== prev.attack ||
       t.decay !== prev.decay ||
       t.sustain !== prev.sustain ||
       t.release !== prev.release
     )
-      this.send({ configure: program(t, prev) })
+      this.send({ configure: configure(t, prev) })
     const now = this.out.context.currentTime
     if (rate !== bpm && !this.automated) this.parameters.tempo.setTargetAtTime(bpm, now, 0.006)
     for (const key of macros)
@@ -188,9 +215,9 @@ class PatchOutput {
         },
       })
     }
-    if (loaded.has(ctx)) trigger()
+    if (ready(ctx, this.engine)) trigger()
     else
-      void prepareOrbit(ctx)
+      void prepareEngine(ctx, this.engine)
         .then(trigger)
         .catch(() => {})
     return () => {
@@ -216,13 +243,13 @@ class PatchOutput {
 const strips = new WeakMap<AudioNode, PatchOutput>()
 export const orbitOutput = (out: AudioNode) => strips.get(out)
 export function configureOrbit(out: AudioNode, t: Track, bpm: number, sequence: boolean) {
-  if (!active(t)) {
-    discardOrbit(out)
-    return
-  }
+  const kind = engineFor(t)
   const strip = strips.get(out)
-  if (strip) strip.set(t, bpm)
-  else strips.set(out, new PatchOutput(out, t, bpm, sequence))
+  if (strip && strip.engine === kind) strip.set(t, bpm)
+  else {
+    discardOrbit(out)
+    if (kind) strips.set(out, new PatchOutput(kind, out, t, bpm, sequence))
+  }
 }
 export function discardOrbit(out: AudioNode) {
   strips.get(out)?.dispose()
