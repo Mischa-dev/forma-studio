@@ -29,7 +29,7 @@ export async function getSounds(): Promise<Sound[]> {
 }
 async function loadSounds(): Promise<Sound[]> {
   const res = await fetch('/sounds/catalog.json')
-  if (!res.ok) throw new Error('Could not open the bundled sounds.')
+  if (!res.ok) throw new Error('The built-in sounds couldn’t be loaded. Check your connection, then try again.')
   return [...(await res.json()), ...percussion]
 }
 

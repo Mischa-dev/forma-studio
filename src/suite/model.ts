@@ -715,8 +715,6 @@ export const sizeText = (n: number) =>
       : n < 1073741824
         ? (n / 1048576).toFixed(1) + ' MB'
         : (n / 1073741824).toFixed(1) + ' GB'
-export function errorText(e: unknown) {
-  return e instanceof Error ? e.message : String(e)
-}
+export { errorText } from '../explain'
 export const projectURL = (kind: Workspace, id: string) =>
   location.origin + '/' + (kind === 'studio' ? '?studio#room=' : '?' + kind + '#' + kind + '=') + id

@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { useState, useEffect, useRef } from 'react'
 import { Modal } from './suite/widgets'
 import type { S } from './ui'
@@ -10,7 +11,7 @@ import { zoneSchema, midiFxSchema, validateProject, LOCAL_LIMIT } from './valida
 import { zoneFrom, zoneFor, processNote, neutral, printedPart, type Zone } from './performanceMap'
 import './performanceRack.css'
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : 'Could not use this instrument.')
+const msg = (e: unknown) => errorText(e, 'Could not use this instrument.')
 function Box({
   label,
   value,

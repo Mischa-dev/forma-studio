@@ -141,7 +141,7 @@ export async function attach(song: Project, rows: Map<string, StoredMedia | unde
   await Promise.all(
     [...rows].map(async ([id, row]) => {
       try {
-        if (!row) throw Error('Recording missing.')
+        if (!row) throw Error('A recording is missing from this song. Look in Version history for a copy that still has it.')
         const value = 'text' in row ? row.text : row.head + (await base64(row.data))
         remember(value, id)
         audio.set(id, value)

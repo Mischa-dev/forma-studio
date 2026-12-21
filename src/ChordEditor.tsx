@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Piano,
@@ -164,7 +165,7 @@ export default function Harmony({ s }: S) {
     try {
       fn()
     } catch (e) {
-      warn(e instanceof Error ? e.message : 'Could not edit that progression.')
+      warn(errorText(e, 'Could not edit that progression.'))
     }
   }
   function hear(list = draft, single = false) {

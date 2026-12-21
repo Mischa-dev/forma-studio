@@ -1,3 +1,4 @@
+import { readingTime } from '../explain'
 import { useSyncExternalStore } from 'react'
 import { Presence } from './Presence'
 import { home, localKey } from '../home'
@@ -125,7 +126,7 @@ export class Session {
   tell = (message: string) => {
     this.set({ message })
     clearTimeout(this.toast)
-    this.toast = window.setTimeout(() => this.set({ message: '' }), 3400)
+    this.toast = window.setTimeout(() => this.set({ message: '' }), readingTime(message))
   }
   setBusy = (busy: string) => this.set({ busy })
   async task<T>(label: string, fn: () => Promise<T>) {
@@ -259,7 +260,7 @@ export class Session {
   }
   flush = async () => {
     clearTimeout(this.timer)
-    if (this.closed || this.lost) throw Error('Project unavailable.')
+    if (this.closed || this.lost) throw Error('This project is no longer open here. Reload the page and try again.')
     if (!this.running) {
       this.running = (async () => {
         if (this.pull) await this.pull
@@ -298,7 +299,7 @@ export class Session {
       // All sources already belong to this saved project. A restore never
       // uploads unrelated bytes or requires an intermediate project edit.
       const result = await save(this.id, revision, next, this.folder, this.files.imports(next.sources))
-      if (this.closed || this.lost) throw Error('Project unavailable.')
+      if (this.closed || this.lost) throw Error('This project is no longer open here. Reload the page and try again.')
       if (result.conflict) {
         if (result.doc) this.rebase(result.doc, result.revision)
         throw changed()
@@ -331,7 +332,7 @@ export class Session {
       if (this.dirty || this.running) await this.flush()
       location.assign(url)
     } catch {
-      this.tell('Save or export your changes before leaving.')
+      this.tell('Your changes haven’t saved yet. Try Save, or use Download project before you leave.')
     }
   }
   private requestPull = () => {
@@ -385,7 +386,7 @@ export class Session {
           .then((saved) => {
             if (saved) checkpointed = revision
           })
-          .catch(() => this.tell('Automatic checkpoint failed. Check browser storage.'))
+          .catch(() => this.tell('An automatic version couldn’t be saved. This device may be low on space.'))
       }, 60000)
       return
     }

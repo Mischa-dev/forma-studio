@@ -1,6 +1,7 @@
 import { home } from '../home'
 import { names, kinds, type Workspace } from '../suite/model'
 import { soundDetails } from './sound'
+import { onFault } from '../explain'
 
 export type PartKind = 'voice' | 'sound' | 'picture'
 export type Parts = Partial<Record<PartKind, Blob>>
@@ -19,6 +20,7 @@ export function watchErrors() {
     errors.push(new Date().toLocaleTimeString() + ' ' + text)
     if (errors.length > 5) errors.shift()
   }
+  onFault(add)
   window.addEventListener('error', (e) => add(e.error ?? e.message))
   window.addEventListener('unhandledrejection', (e) => add(e.reason))
 }

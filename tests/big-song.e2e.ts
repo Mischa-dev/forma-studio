@@ -31,7 +31,7 @@ page.on('pageerror', (e) => errors.push(e.message))
 const button = (name: string) => page.getByRole('button', { name, exact: true }).first()
 const region = (name: string) => page.getByRole('button', { name, exact: true })
 async function save() {
-  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
   return readProject(await readFile(await file.path(), 'utf8'))
 }
 try {

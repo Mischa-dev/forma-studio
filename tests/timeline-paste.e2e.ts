@@ -75,7 +75,7 @@ try {
   const click = (name: string) => button(name).click()
   const region = (name: string) => page.getByRole('button', { name, exact: true })
   const save = async () => {
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')])
     return readProject(await readFile(await dl.path(), 'utf8'))
   }
   async function exportMix() {

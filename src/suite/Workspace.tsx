@@ -10,6 +10,10 @@ import {
 } from 'react'
 import {
   Bug,
+  AudioLines,
+  Component as Linked,
+  Frame,
+  PanelRight,
   Palette,
   Link2,
   ChevronDown,
@@ -47,12 +51,14 @@ import { describeProject, openReport } from '../report/report'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
 import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
-import { Files, receive } from './storage'
+import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
 import { type WorkProps, Workbench, type DialogName } from './workbench'
 import { Switcher, route } from './Workspaces'
 import {
   type Command,
+  fileMenu,
+  showKeys,
   Help,
   Popup,
   IconButton,
@@ -64,7 +70,7 @@ import {
 } from './widgets'
 import { Shelf } from './Shelf'
 import { Resize } from './ImageOutput'
-import { ProjectForm, Rename, Share, Versions, openArchive, saveArchive } from './Projects'
+import { ProjectForm, Rename, Share, Versions, saveArchive } from './Projects'
 import '@fontsource/anton/400.css'
 import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/bodoni-moda'
@@ -76,6 +82,7 @@ const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
 const WarpPanel = lazy(() => import('./WarpPanel'))
 const ReplacePanel = lazy(() => import('./ReplacePanel'))
 const Components = lazy(() => import('../photo/Components'))
+const Elsewhere = lazy(() => import('./Elsewhere'))
 const Artboards = lazy(() => import('../photo/Artboards'))
 const Silence = lazy(() => import('../video/Silence'))
 const Creative = lazy(() => import('./CreativePanel'))
@@ -233,8 +240,12 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       const data = await receive(id)
       if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
       let next = { ...s.doc, name: data.name.slice(0, 200) || s.doc.name, bpm: data.bpm || s.doc.bpm }
-      if (kind === 'photo' && data.files[0]) {
-        const img = await createImageBitmap(data.files[0])
+      // RAW, Photoshop and vector files set the size when they are placed.
+      const img =
+        kind === 'photo' && data.files[0]
+          ? await createImageBitmap(data.files[0]).catch(() => undefined)
+          : undefined
+      if (img) {
         const k = Math.min(
           1,
           16384 / Math.max(img.width, img.height),
@@ -255,8 +266,9 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       } finally {
         s.end()
       }
-      s.tell('Media added from the shelf')
+      s.tell(data.ids.length ? 'Media added from the shelf' : 'Added ' + data.name)
       await s.flush()
+      if (s.doc.items.length) await finishTransfer(id, data)
     })
   }, [])
   useEffect(() => {
@@ -272,11 +284,6 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       w.tools?.beforeLeave?.()
   }, [dialog])
   function handle(files: File[]) {
-    if (!files.length) return
-    if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
-      void openArchive(w, files[0])
-      return
-    }
     void w.bring(files)
   }
   useEffect(() => {
@@ -296,92 +303,113 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       await s.flush()
       s.tell('Saved ' + (home.hosted ? 'to your library' : 'on this device'))
     })
-  const file: Command[] = [
-    { name: 'Studio home', icon: House, run: () => go('/') },
-    { name: 'New ' + names[kind] + ' project', icon: Plus, run: () => go(route(kind, 'new')) },
-    { name: 'Open project…', icon: FolderOpen, run: () => w.pick('.zip,.forma.zip') },
-    { name: 'Import media…', icon: Upload, run: w.import, keys: '⌘ I' },
-    { name: 'Ask Forma', icon: Sparkles, run: () => show('assistant'), keys: '⌘ J' },
-    { name: 'Media shelf', icon: HardDrive, run: () => show('shelf') },
-    {
-      name: 'Project links',
-      icon: Link2,
-      run: () => show('links'),
-      keys: '⇧ ⌘ L',
-      hint: 'Place a render of a song, photo, video or board',
-    },
-    ...(kind === 'photo'
-      ? [
-          {
-            name: 'Artboards',
-            icon: Palette,
-            run: () => show('artboards'),
-            hint: 'Arrange independent layer stacks and export PNGs',
-          },
-          {
-            name: 'Linked components',
-            icon: Link2,
-            run: () => show('components'),
-            hint: 'Reuse editable layers and update chosen instances',
-          },
-        ]
-      : kind === 'video'
+  const download = () => void saveArchive(w)
+  // Music's File menu follows the same groups in the same order.
+  const file: Command[] = fileMenu({
+    Project: [
+      { name: 'Studio home', icon: House, run: () => go('/') },
+      { name: 'New project', icon: Plus, run: () => go(route(kind, 'new')) },
+      { name: 'Open project…', icon: FolderOpen, run: () => w.pick('.forma,.zip,.json'), keys: '⌘ O' },
+      {
+        name: 'Import files…',
+        icon: Upload,
+        run: w.import,
+        keys: '⌘ I',
+        hint: 'Any kind. You can also drop files in',
+      },
+    ],
+    Save: [
+      { name: 'Save', icon: Save, run: saveNow, keys: '⌘ S' },
+      {
+        name: 'Download project',
+        icon: FileDown,
+        run: download,
+        keys: '⇧ ⌘ S',
+        hint: 'One .forma file with everything in it',
+      },
+      { name: 'Version history', icon: History, run: () => show('versions') },
+      { name: 'Rename…', icon: FilePenLine, run: () => show('rename') },
+      ...(kind !== 'board'
+        ? [{ name: 'Project settings…', icon: Maximize2, run: () => show('resize'), hint: 'Size and format' }]
+        : []),
+    ],
+    Share: [
+      { name: 'Share…', icon: Users, run: () => show('share') },
+      { name: 'Project notes', icon: MessageSquare, keys: '⌘ ⌥ M', run: () => show('notes') },
+      { name: 'Send to workspace…', icon: ArrowRightLeft, run: () => show('send') },
+      { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
+    ],
+    Tools: [
+      { name: 'Media shelf', icon: HardDrive, run: () => show('shelf') },
+      ...(kind === 'photo'
         ? [
             {
-              name: 'Remove silence',
-              icon: History,
-              run: () => show('silence'),
-              hint: 'Review quiet sections and ripple cuts',
+              name: 'Artboards',
+              icon: Frame,
+              run: () => show('artboards'),
+              hint: 'Several designs in one project, exported together',
+            },
+            {
+              name: 'Linked components',
+              icon: Linked,
+              run: () => show('components'),
+              hint: 'Copies of a layer you can update together',
             },
           ]
-        : []),
-    {
-      name: 'Creative library',
-      icon: Palette,
-      run: () => show('creative'),
-      hint: 'Editable graphics, type, layouts and motion',
-    },
-    {
-      name: 'Style kits',
-      icon: Palette,
-      run: () => show('styles'),
-      hint: 'Reuse color palettes and fonts across workspaces',
-    },
-    {
-      name: 'Replace media…',
-      icon: ArrowRightLeft,
-      run: () => w.replace(w.record?.source),
-      disabled: !w.d.sources.length,
-      hint: 'Keep position, masks, motion and timing',
-    },
-    {
-      name: 'Panel layout',
-      icon: Palette,
-      run: dock.open,
-      hint: 'Resize and dock the inspector or follow your home accent',
-    },
-    { name: 'Rename…', icon: FilePenLine, run: () => show('rename') },
-    ...(kind !== 'board' ? [{ name: 'Project size…', icon: Maximize2, run: () => show('resize') }] : []),
-    { name: 'Save', icon: Save, run: saveNow, keys: '⌘ S' },
-    { name: 'Version history', icon: History, run: () => show('versions') },
-    {
-      name: 'Download project',
-      icon: FileDown,
-      run: () => saveArchive(w),
-      hint: 'Portable .forma.zip with source files',
-    },
-    { name: 'Share', icon: Users, run: () => show('share') },
-    { name: 'Project notes', icon: MessageSquare, keys: '⌘ ⌥ M', run: () => show('notes') },
-    { name: 'Send to workspace…', icon: ArrowRightLeft, run: () => show('send') },
-    { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
-    { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
-  ]
+        : kind === 'video'
+          ? [
+              {
+                name: 'Remove silence',
+                icon: AudioLines,
+                run: () => show('silence'),
+                hint: 'Find quiet parts and cut them out',
+              },
+            ]
+          : []),
+      { name: 'Ask Forma', icon: Sparkles, run: () => show('assistant'), keys: '⌘ J' },
+      {
+        name: 'Creative library',
+        icon: Palette,
+        run: () => show('creative'),
+        hint: 'Editable graphics, type, layouts and motion',
+      },
+      {
+        name: 'Style kits',
+        icon: Palette,
+        run: () => show('styles'),
+        hint: 'Reuse color palettes and fonts across workspaces',
+      },
+      {
+        name: 'Project links',
+        icon: Link2,
+        run: () => show('links'),
+        keys: '⇧ ⌘ L',
+        hint: 'Place a render of a song, photo, video or board',
+      },
+      {
+        name: 'Replace media…',
+        icon: ArrowRightLeft,
+        run: () => w.replace(w.record?.source),
+        disabled: !w.d.sources.length,
+        hint: 'Keep position, masks, motion and timing',
+      },
+    ],
+    'Settings and help': [
+      {
+        name: 'Panel layout',
+        icon: PanelRight,
+        run: dock.open,
+        hint: 'Resize and dock the inspector or follow your home accent',
+      },
+      { name: 'Find a command', icon: Search, run: () => show('find'), keys: '⌘ K' },
+      { name: 'Workspace guide', icon: BookOpen, run: () => show('help'), keys: '?' },
+      { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
+    ],
+  })
   const utility: Command[] = [
     ...dock.commands,
     { name: 'Undo ' + undo, icon: Undo2, disabled: !undo, run: s.undo, keys: '⌘ Z' },
     { name: 'Redo ' + redo, icon: Redo2, disabled: !redo, run: s.redo, keys: '⇧ ⌘ Z' },
-    { name: 'Find a command', icon: Search, run: () => show('find'), keys: '⌘ K' },
-    { name: 'Workspace guide', icon: BookOpen, run: () => show('help'), keys: '?' },
   ]
   const controls: Record<string, () => void> = {
     'mod+alt+m': () => show('notes'),
@@ -395,7 +423,8 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
     'mod+e': () => show('export'),
     'mod+i': w.import,
     'shift+?': () => show('help'),
-    'mod+o': () => w.pick('.zip'),
+    'mod+o': () => w.pick('.forma,.zip,.json'),
+    'mod+shift+s': download,
   }
   useHotkeys((k) => {
     if (controls[k]) {
@@ -409,6 +438,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
   const title = (
     {
       layout: 'Panel layout',
+      elsewhere: 'Open in another workspace',
       artboards: 'Artboards',
       components: 'Linked components',
       silence: 'Remove silence',
@@ -424,7 +454,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       shelf: 'Media shelf',
       versions: 'Version history',
       rename: 'Rename project',
-      resize: kind === 'video' ? 'Sequence settings' : 'Resize image',
+      resize: 'Project settings',
       notes: 'Project notes',
       help: 'Workspace guide',
       assistant: 'Ask Forma',
@@ -558,7 +588,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
         <SearchCommands
           close={dismiss}
           commands={[
-            ...file.map((c) => ({ ...c, group: 'File' })),
+            ...file,
             ...utility.map((c) => ({ ...c, group: 'Workspace' })),
             ...(w.tools?.commands || []),
           ]}
@@ -591,6 +621,19 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           {dialog === 'assistant' && (
             <Suspense fallback={<Help>Opening the assistant…</Help>}>
               <Ask w={w} />
+            </Suspense>
+          )}
+          {dialog === 'elsewhere' && (
+            <Suspense fallback={<Help>Opening…</Help>}>
+              <Elsewhere
+                app={kind}
+                files={w.away}
+                close={dismiss}
+                leave={async (url) => {
+                  w.tools?.beforeLeave?.()
+                  await s.leave(url)
+                }}
+              />
             </Suspense>
           )}
           {dialog === 'components' && (
@@ -706,10 +749,13 @@ function Guide({ w }: WorkProps) {
       </Help>
       <div className="s-shortcuts">
         {[
-          { name: 'Find any command', keys: 'Ctrl / ⌘ K' },
-          { name: 'Undo / Redo', keys: '⌘ Z / ⇧ ⌘ Z' },
+          { name: 'Find any command', keys: '⌘ K' },
+          { name: 'Undo', keys: '⌘ Z' },
+          { name: 'Redo', keys: '⇧ ⌘ Z' },
           { name: 'Save', keys: '⌘ S' },
-          { name: 'Import media', keys: '⌘ I' },
+          { name: 'Download project', keys: '⇧ ⌘ S' },
+          { name: 'Open project', keys: '⌘ O' },
+          { name: 'Import files', keys: '⌘ I' },
           { name: 'Export', keys: '⌘ E' },
           ...(w.tools?.commands || []),
         ]
@@ -717,7 +763,7 @@ function Guide({ w }: WorkProps) {
           .map((c) => (
             <div key={c.name}>
               {c.name}
-              <kbd>{c.keys}</kbd>
+              <kbd>{showKeys(c.keys!)}</kbd>
             </div>
           ))}
       </div>

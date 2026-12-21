@@ -15,9 +15,12 @@ import {
   enclose,
 } from './geometry'
 import type { Command } from './widgets'
+import { importProject, planFiles, prepareFile, sortFiles } from '../openFiles'
+import type { Sorted } from '../fileKinds'
 
 export type DialogName =
   | 'layout'
+  | 'elsewhere'
   | 'artboards'
   | 'components'
   | 'silence'
@@ -97,10 +100,30 @@ export class Workbench {
   }
   close = () => this.show('')
   import = () => this.pick(this.tools?.accept)
-  bring = async (files: File[], at?: Point, seconds?: number) => {
-    if (!this.tools || !files.length) return
-    const handler = this.tools.bring
-    await this.s.task('Reading media…', async () => handler(files, at, seconds))
+  /** Files that belong in another workspace, waiting for a choice. */
+  away: Sorted[] = []
+  // Every drop, paste and picker comes through here, whatever the file is.
+  bring = async (files: File[], at?: Point, seconds?: number, place = this.tools?.bring) => {
+    if (!place || !files.length) return
+    const { kind } = this.d
+    const plan = await this.s.task('Reading files…', async () => {
+      const plan = planFiles(kind, await sortFiles(files, this.s.setBusy))
+      const ready: File[] = []
+      for (const s of plan.use) ready.push(await prepareFile(kind, s))
+      if (ready.length) await place(ready, at, seconds)
+      return plan
+    })
+    if (!plan) return
+    if (plan.project) {
+      const url = await this.s.task('Opening project…', () => importProject(plan.project!, this.s.setBusy))
+      if (url) await this.s.leave(url)
+      return
+    }
+    if (plan.problems.length) this.s.tell(plan.problems.join(' '))
+    if (plan.away.length) {
+      this.away = plan.away
+      this.show('elsewhere')
+    }
   }
   add = (items: Item[], label = 'Add layer', patch: Partial<Doc> = {}) => {
     if (!items.length) return

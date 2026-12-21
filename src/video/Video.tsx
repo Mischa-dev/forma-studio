@@ -35,7 +35,7 @@ import {
 import { type Item, accents, clamp, timecode } from '../suite/model'
 import { type WorkProps, useTools } from '../suite/workbench'
 import { useDoc } from '../suite/session'
-import { videoAccept } from '../suite/media'
+import { anyFile } from '../fileKinds'
 import { type Command, IconButton, Popup, cx, useHotkeys, trackPointer } from '../suite/widgets'
 import { Stage, useViewport } from '../suite/Stage'
 import { replaceItems } from '../suite/geometry'
@@ -86,7 +86,7 @@ function Monitor({ desk }: DeskProps) {
       if (document.fullscreenElement) await document.exitFullscreen()
       else await video.current?.requestFullscreen()
     } catch {
-      s.tell('Fullscreen unavailable in this browser.')
+      s.tell('This browser didn’t allow full screen. Try clicking the button again.')
     }
   }
   const view = v.view
@@ -399,7 +399,7 @@ export default function Video({ w }: WorkProps) {
         p.seek(time, true)
       }
     },
-    accept: videoAccept,
+    accept: anyFile,
     commands: [
       ...commands.map((c) => ({ ...c, group: 'Editing' })),
       ...titleCommands(desk).map((c) => ({ ...c, group: 'Graphics' })),

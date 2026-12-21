@@ -320,6 +320,8 @@ export type Handoff = {
   sourceVideo?: import('../model').VideoRef
   story?: import('./shotPlan').ShotPlan
   files: string[]
+  /** Files the shelf cannot hold, such as MIDI or a Photoshop file. */
+  loose?: File[]
   name: string
   seconds?: number
   bpm?: number
@@ -333,16 +335,27 @@ export async function linkPicture(key: string, fileId: string) {
 }
 export const linkedPicture = (key: string) => read<string | undefined>('handoffs', 'picture:' + key)
 export type Transfer = Awaited<ReturnType<typeof receive>>
-export async function sendTo(app: Workspace, data: Handoff) {
+export async function transferURL(app: Workspace, data: Handoff) {
   const id = nano()
   await put('handoffs', id, data)
-  location.assign('/?' + app + '&transfer=' + id)
+  return '/?' + app + '&transfer=' + id
+}
+export async function sendTo(app: Workspace, data: Handoff) {
+  location.assign(await transferURL(app, data))
+}
+/** Loose files exist only in the handoff. Free them once they are in a project. */
+export async function finishTransfer(id: string, data: Pick<Handoff, 'loose'>) {
+  if (data.loose?.length)
+    await useDB<void>(['handoffs'], true, (tx, done) => {
+      tx.objectStore('handoffs').delete(id)
+      done()
+    }).catch(() => {})
 }
 export async function receive(id: string) {
-  if (!validID(id)) throw Error('This media transfer is unavailable.')
+  if (!validID(id)) throw Error('This link is incomplete. Send the file again from the other workspace.')
   const data = await read<Handoff>('handoffs', id)
-  if (!data) throw Error('This transfer is unavailable. Open the media shelf on the original device.')
-  return { ...data, ids: data.files, files: await Promise.all(data.files.map(shelfFile)) }
+  if (!data) throw Error('These files were already opened, or were sent on another device. Look for them in the media shelf or Studio home.')
+  return { ...data, ids: data.files, files: [...(await Promise.all(data.files.map(shelfFile))), ...(data.loose || [])] }
 }
 type Result = { revision: number; doc?: Doc; conflict?: boolean }
 export class AccessLost extends Error {}
@@ -355,7 +368,7 @@ async function api<T>(data: object): Promise<T> {
   if (r.status === 403 || r.status === 401) throw new AccessLost('Sign in again or request access.')
   if (!r.ok) {
     const info = await r.json().catch(() => ({}))
-    throw Error(info.error || 'Unable to reach the server. Retry or save a copy.')
+    throw Error(info.error || 'Forma couldn’t reach the server. Try again, or use Download project to keep a copy.')
   }
   return r.json()
 }
@@ -596,7 +609,7 @@ export class Files {
       return r.blob()
     }
     const blob = await read<Blob>('files', this.id + ':' + src.id)
-    if (!blob) throw Error('Media file missing. Open a portable project to recover it.')
+    if (!blob) throw Error('A media file is missing. Open a downloaded copy of this project to get it back.')
     return blob
   }
   async persist(sources: Source[], progress: (p: number) => void) {
@@ -637,23 +650,23 @@ export async function archive(doc: Doc, files: Pick<Files, 'blob'>) {
   return new Blob([zipSync(data, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
 }
 export async function unarchive(file: File, files: Pick<Files, 'add'>) {
-  if (file.size > 528 * 1024 * 1024) throw Error('Archive is too large.')
+  if (file.size > 528 * 1024 * 1024) throw Error('This project file is over 528 MB, which is more than Forma can open at once.')
   let bytes = 0
   const bundle = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (x) => {
       if (x.name !== 'project.json' && !/^media\/[0-9a-f]{32}$/.test(x.name)) return false
       bytes += x.originalSize
       if (bytes > 528 * 1024 * 1024 || (x.name === 'project.json' && x.originalSize > 12 * 1024 * 1024))
-        throw Error('Unpacked project exceeds size limit.')
+        throw Error('This project holds over 528 MB of media, which is more than Forma can open at once.')
       return true
     },
   })
-  if (!bundle['project.json']) throw Error('Not a Forma visual project.')
+  if (!bundle['project.json']) throw Error('This isn’t a Forma project. Choose a file you saved with Download project.')
   const doc = docSchema.parse(JSON.parse(strFromU8(bundle['project.json'])))
   const ids = new Map<string, string>()
   for (const src of doc.sources) {
     if (!validID(src.id) || !bundle['media/' + src.id] || bundle['media/' + src.id].length !== src.bytes)
-      throw Error('Missing media in archive.')
+      throw Error('Some media is missing from this project file. Try another copy, or download the project again.')
     const id = nano()
     ids.set(src.id, id)
     const blob = new Blob([bundle['media/' + src.id] as Uint8Array<ArrayBuffer>], { type: src.mime })

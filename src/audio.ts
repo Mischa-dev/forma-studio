@@ -536,7 +536,7 @@ export class AudioEngine {
     const project = unrolled(source)
     options?.signal?.throwIfAborted()
     const { length, end, rate } = renderGeometry(project, options)
-    if (length > 60 * 20 * rate) throw new Error('The mix exceeds the 20-minute browser export limit.')
+    if (length > 60 * 20 * rate) throw new Error('A mix can be up to 20 minutes long. Export it in parts: set the loop around each part, then choose Loop only.')
     // Studio mode sends every frame through the built-in compressor. Its
     // fixed 6 ms lookahead shifts the whole file later than MIDI and stems,
     // and cuts that much off a fixed-length loop. Render the extra frames

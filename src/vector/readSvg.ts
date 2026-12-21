@@ -38,7 +38,7 @@ function transform(s: string | null) {
   if (!s) return out
   for (const op of s.matchAll(/([a-z]+)\s*\(([^)]*)\)/gi)) {
     const n = numbers(op[2])
-    if (n.some((x) => !Number.isFinite(x))) throw Error('Invalid SVG transform.')
+    if (n.some((x) => !Number.isFinite(x))) throw Error('This SVG has a part Forma can’t read. Save it again as a plain SVG, then try that copy.')
     switch (op[1].toLowerCase()) {
       case 'matrix':
         if (n.length === 6) out.multiplySelf(new DOMMatrix(n))
@@ -194,7 +194,7 @@ export async function readSvg(file: File, resources: Resources) {
   if (/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(source)) throw Error('Export the SVG without external entities.')
   const xml = new DOMParser().parseFromString(source, 'image/svg+xml')
   const root = xml.documentElement
-  if (tag(root) !== 'svg' || xml.querySelector('parsererror')) throw Error('This file is not a readable SVG.')
+  if (tag(root) !== 'svg' || xml.querySelector('parsererror')) throw Error('This SVG couldn’t be read. Save it again as a plain SVG, then try that copy.')
   const elements = xml.querySelectorAll('*')
   if (elements.length > 30000) throw Error('This SVG contains too many elements.')
   const ids = new Map<string, Element>(),

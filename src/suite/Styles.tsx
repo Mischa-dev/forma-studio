@@ -58,7 +58,7 @@ export function StyleControls({
     try {
       if (id) {
         const { doc } = await load(id)
-        if (!doc) throw Error('Project unavailable.')
+        if (!doc) throw Error('That project can’t be opened. Choose another one.')
         set(chooseStyle(doc))
       } else if (sample) edit(await capture(sample))
     } catch (e) {

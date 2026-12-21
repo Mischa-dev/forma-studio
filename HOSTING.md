@@ -13,7 +13,7 @@ npm ci
 npm run build
 ```
 
-Start each session with `npm start`. Keep the terminal open and the host awake. Open [the studio](http://localhost:3000) in Chrome or Edge. Use **Project menu → Save a copy** to download a `.forma` file before sharing and again before you finish.
+Start each session with `npm start`. Keep the terminal open and the host awake. Open [the studio](http://localhost:3000) in Chrome or Edge. Use **File → Download project** to download a `.forma` file before sharing and again before you finish.
 
 ## On the same trusted Wi-Fi
 

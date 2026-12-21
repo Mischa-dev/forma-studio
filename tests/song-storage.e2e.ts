@@ -33,13 +33,13 @@ async function kill(context: BrowserContext) {
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).first()
 const saved = (p: Page) => p.locator('.saved[title^="Autosaved"]').waitFor({ state: 'attached' })
 async function rename(p: Page, name: string) {
-  await button(p, 'Project menu').click()
-  await button(p, 'Rename project').click()
+  await button(p, 'File menu').click()
+  await button(p, 'Rename…').click()
   await p.getByLabel('Name', { exact: true }).fill(name)
   await button(p, 'Rename').click()
 }
 async function exported(p: Page) {
-  const [file] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+s')])
+  const [file] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+Shift+s')])
   return readProject(await readFile(await file.path(), 'utf8'))
 }
 type Rows = { key: string; json: string; bytes: number }[]
@@ -218,8 +218,8 @@ try {
   }
   console.log('PASS · Six forced browser kills, five of them around a save, reopened the whole song.')
 
-  await button(page, 'Project menu').click()
-  await button(page, 'Project versions').click()
+  await button(page, 'File menu').click()
+  await button(page, 'Version history').click()
   const versions = page.locator('.versions > div')
   await versions.filter({ hasText: 'First take' }).waitFor()
   for (const title of ['One', 'Two']) {
@@ -241,14 +241,14 @@ try {
   await versions.first().waitFor({ state: 'detached' })
   await saved(page)
   assert.deepEqual(sounds(await exported(page)), sounds(song))
-  await button(page, 'Project menu').click()
-  await button(page, 'Project versions').click()
+  await button(page, 'File menu').click()
+  await button(page, 'Version history').click()
   await versions.filter({ hasText: 'First take' }).getByRole('button').first().click()
   await versions.first().waitFor({ state: 'detached' })
   await saved(page)
   assert.deepEqual(await exported(page), opened)
-  await button(page, 'Project menu').click()
-  await button(page, 'Project versions').click()
+  await button(page, 'File menu').click()
+  await button(page, 'Version history').click()
   await versions.first().waitFor()
   for (let left = await versions.count(); left; left--) {
     await versions.last().getByRole('button', { name: 'Delete version' }).click()
