@@ -4,6 +4,8 @@ import { chromium } from 'playwright-core'
 
 // Report dropouts on cue. Music must answer with lighter voices for the rest of
 // the pass, unplug finished ones, and start the next pass at full quality.
+// This covers playback through Web Audio nodes, for browsers where the voice
+// engine can't start.
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
 try {
   const page = await browser.newPage()
@@ -13,6 +15,7 @@ try {
   // tsx wraps named functions in a helper that the page doesn't have.
   await page.addInitScript('globalThis.__name ??= (fn) => fn')
   await page.addInitScript(() => {
+    Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { get: () => undefined })
     const probe = { underruns: 0, layers: 0, plugged: 0, oversample: [] as WaveShaperNode[] }
     Object.assign(window, { probe })
     Object.defineProperty(AudioContext.prototype, 'playbackStats', {

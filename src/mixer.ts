@@ -8,6 +8,11 @@ import type { Project, Track, Bus, Parameter, AutomationPoint } from './model'
 import { type Binding, initial, toValue, scheduleCurve } from './automation'
 import { room } from './synthesis'
 import { InsertChain } from './fxGraph'
+import { fxTail } from './fx'
+import { wideKit } from './drumVoice'
+import type { Piece } from './freeze'
+import { follow, type Activity } from './activity'
+import { closeVoices, openVoices } from './engine/output'
 
 function glide(param: AudioParam, value: number, time: number) {
   if (time === 0) param.value = value
@@ -60,14 +65,28 @@ function busChannel(ctx: BaseAudioContext, bus: Bus, master: AudioNode) {
   const pan = ctx.createStereoPanner(),
     volume = gain(ctx),
     monitor = meter(ctx)
-  let fresh = true
+  let fresh = true,
+    resting = false,
+    tail = 0
   eq.output.connect(inserts.input)
   inserts.output.connect(pan).connect(volume).connect(monitor.node).connect(master)
   return {
     input: eq.input,
     inserts,
     monitor,
+    /** Rest once every track has been quiet for longer than this bus rings. */
+    rest(quiet: number) {
+      if (resting || !inserts.still || quiet < tail) return
+      resting = true
+      inserts.output.disconnect(pan)
+    },
+    wake() {
+      if (!resting) return
+      resting = false
+      inserts.output.connect(pan)
+    },
     set(b: Bus, bpm: number) {
+      tail = 1 + 2 * fxTail(b.fx, bpm)
       const time = fresh ? 0 : ctx.currentTime
       eq.set(b.eqOff ? undefined : b.eq)
       inserts.set(b.fx, bpm)
@@ -93,6 +112,7 @@ function channel(
   master: AudioNode,
   roomSend: AudioNode,
   delaySend: AudioNode,
+  onWake = () => {},
 ) {
   const inserts = new InsertChain(ctx, id)
   const input = gain(ctx),
@@ -116,10 +136,45 @@ function channel(
     monitor = meter(ctx)
   let sequence = gain(ctx),
     fresh = true
+  const live = !('startRendering' in ctx)
+  // Once a strip's sound has died away, unplug it so its effects stop
+  // computing. The next note plugs it back in before it's due.
+  const activity: Activity = { until: 0 }
+  let resting = false,
+    tail = 0
+  activity.wake = () => {
+    if (!resting) return
+    resting = false
+    inserts.output.connect(pan)
+    onWake()
+  }
+  function open(node: GainNode) {
+    if (!live) return
+    follow(node, activity)
+    openVoices(node)
+  }
+  open(input)
+  open(sequence)
+  // A frozen track's recording joins after the effects it already contains.
+  let ice = gain(ctx),
+    iceUntil = 0
+  ice.connect(pan)
+  let wide = false
+  function widen(node: GainNode) {
+    node.channelCountMode = wide ? 'explicit' : 'max'
+  }
+  function melt() {
+    iceUntil = 0
+    discard(ice)
+    ice = gain(ctx)
+    widen(ice)
+    ice.connect(pan)
+  }
   const fading = new Map<GainNode, number>()
   function stopFades() {
     for (const old of fading.keys()) {
       discardOrbit(old)
+      closeVoices(old)
       releaseBend(old)
       discard(old)
     }
@@ -139,6 +194,7 @@ function channel(
         return
       }
       discardOrbit(old)
+      closeVoices(old)
       releaseBend(old)
       old.disconnect()
       fading.delete(old)
@@ -281,8 +337,48 @@ function channel(
   return {
     monitor,
     detector,
+    /** Rest after the last sound and everything the effects made of it. */
+    rest(now: number) {
+      if (!resting && live && inserts.still && now >= activity.until + tail) {
+        inserts.output.disconnect(pan)
+        resting = true
+      }
+      return resting && now >= iceUntil
+    },
+    /** Play the recording from `from` seconds into the song until `to`. */
+    playFrozen(pieces: Piece[], from: number, to: number, at: number) {
+      for (const { at: start, buffer } of pieces) {
+        const begin = Math.max(start, from),
+          end = Math.min(start + buffer.duration, to)
+        if (end - begin < 0.002) continue
+        const src = ctx.createBufferSource(),
+          level = ctx.createGain()
+        src.buffer = buffer
+        src.connect(level).connect(ice)
+        // Start on a whole sample. Between two, the browser has to interpolate,
+        // which audibly dulls the treble.
+        const rate = ctx.sampleRate
+        const on = Math.round((at + begin - from) * rate) / rate,
+          off = at + end - from
+        // A few milliseconds of fade wherever the recording is cut into.
+        if (begin > start) {
+          level.gain.setValueAtTime(0, on)
+          level.gain.linearRampToValueAtTime(1, on + 0.004)
+        }
+        if (end < start + buffer.duration) {
+          level.gain.setValueAtTime(1, Math.max(on + 0.004, off - 0.004))
+          level.gain.linearRampToValueAtTime(0, off)
+        }
+        src.start(on, Math.round((begin - start) * rate) / rate)
+        src.stop(off)
+        src.addEventListener('ended', () => level.disconnect(), { once: true })
+        iceUntil = Math.max(iceUntil, off)
+      }
+      onWake()
+    },
     tap: pan,
     postInsert: duck,
+    printed: inserts.output,
     prepareLive() {
       bendSignal(input)
     },
@@ -381,24 +477,31 @@ function channel(
       for (const [old, end] of fading) if (end > at) retire(old, at)
       retire(sequence, at)
       sequence = gain(ctx)
+      open(sequence)
       if (latest) configureOrbit(sequence, latest, lastTempo, true)
       sequence.connect(input)
     },
     reset() {
+      melt()
       stopFades()
       resetCurves()
       discardOrbit(sequence)
+      closeVoices(sequence)
       releaseBend(sequence)
       discard(sequence)
       sequence = gain(ctx)
+      open(sequence)
       if (latest) configureOrbit(sequence, latest, lastTempo, true)
       sequence.connect(input)
     },
     close() {
+      melt()
       stopFades()
       discardOrbit(sequence)
+      closeVoices(sequence)
       releaseBend(sequence)
       discardOrbit(input)
+      closeVoices(input)
       releaseBend(input)
       discard(input)
       setTimeout(() => {
@@ -422,6 +525,12 @@ function channel(
       glide(volume.gain, plan.dry ? track.volume : 0, t)
       latest = track
       lastTempo = bpm
+      if (wide !== wideKit(track)) {
+        wide = !wide
+        widen(inserts.output)
+        widen(ice)
+      }
+      tail = 1 + 2 * fxTail(track.fx, bpm)
       configureOrbit(input, track, bpm, false)
       configureOrbit(sequence, track, bpm, true)
       for (const { key, param, transform } of parameters) {
@@ -453,6 +562,11 @@ export class Mixer {
   private bpm = 120
   private fresh = true
   private light = false
+  private quietSince = 0
+  private readonly wake = () => {
+    this.quietSince = Infinity
+    for (const bus of this.buses.values()) bus.wake()
+  }
 
   constructor(readonly ctx: BaseAudioContext) {
     this.eq = new Equalizer(ctx)
@@ -509,7 +623,7 @@ export class Mixer {
   setTrack(track: Track, solo: boolean) {
     let strip = this.channels.get(track.id)
     if (!strip) {
-      strip = channel(this.ctx, track.id, this.bus, this.reverb, this.delay)
+      strip = channel(this.ctx, track.id, this.bus, this.reverb, this.delay, this.wake)
       this.channels.set(track.id, strip)
       if (this.light) strip.lighten(true)
     }
@@ -559,7 +673,7 @@ export class Mixer {
 
   // Offline only. Keep the detector and send graph intact while printing one
   // exact tap, before any master processing and without summing it twice.
-  capture(id: string, raw = false, preFader = false) {
+  capture(id: string, raw = false, preFader = false, print = false) {
     const target =
       id === '@ambience'
         ? this.ambience
@@ -567,7 +681,9 @@ export class Mixer {
           ? this.buses.get(id.slice(5))?.monitor.node
           : raw
             ? this.channels.get(id)?.input
-            : preFader
+            : print
+              ? this.channels.get(id)?.printed
+              : preFader
               ? this.channels.get(id)?.postInsert
               : this.channels.get(id)?.monitor.node
     if (!target) throw Error('This mixer channel is no longer available.')
@@ -579,6 +695,18 @@ export class Mixer {
   lighten(on: boolean) {
     this.light = on
     for (const strip of this.channels.values()) strip.lighten(on)
+  }
+  /** Rest every track and bus that has nothing left to play. */
+  rest() {
+    const now = this.ctx.currentTime
+    let quiet = true
+    for (const strip of this.channels.values()) if (!strip.rest(now)) quiet = false
+    if (!quiet) this.quietSince = Infinity
+    else {
+      this.quietSince = Math.min(this.quietSince, now)
+      for (const bus of this.buses.values()) bus.rest(now - this.quietSince)
+    }
+    return quiet
   }
   meterFor(id?: string) {
     if (!id || id === '@master') return this.monitor

@@ -104,20 +104,19 @@ test(
             }),
         ),
       )
-      const start = AudioBufferSourceNode.prototype.start,
-        heard: number[] = []
-      AudioBufferSourceNode.prototype.start = function (...args) {
-        if (this.buffer && Math.abs(this.buffer.duration - 1) < 0.01) {
-          const v = this.buffer.getChannelData(0)
-          let n = 0
-          for (let j = 1; j < v.length; j++) if (v[j] > 0 && v[j - 1] <= 0) n++
-          heard.push(n)
-        }
-        return start.apply(this, args)
-      }
       await engine.ready(p)
       engine.play(p, 0, false, false)
-      await new Promise((r) => setTimeout(r, 950))
+      const live = engine.spectrum(p.tracks[0].id)
+      live.fftSize = 8192
+      const heard: number[] = [],
+        pcm = new Float32Array(live.fftSize)
+      for (const at of [0.35, 0.85]) {
+        while (engine.elapsed() < at) await new Promise((r) => setTimeout(r, 5))
+        live.getFloatTimeDomainData(pcm)
+        let n = 0
+        for (let j = 1; j < pcm.length; j++) if (pcm[j] > 0 && pcm[j - 1] <= 0) n++
+        heard.push((n * live.context.sampleRate) / pcm.length)
+      }
       engine.stop()
       return { wav, zip, heard }
     }, instrument())
@@ -136,8 +135,8 @@ test(
       assert.ok(Math.abs(pitches[0] - 220) <= 4 && Math.abs(pitches[1] - 440) <= 4, 'Rendered ' + pitches)
     }
     assert.ok(
-      result.heard.some((x) => Math.abs(x - 220) <= 2) && result.heard.some((x) => Math.abs(x - 440) <= 2),
-      'Live sources ' + result.heard,
+      Math.abs(result.heard[0] - 220) <= 7 && Math.abs(result.heard[1] - 440) <= 7,
+      'Live pitches ' + result.heard,
     )
   },
 )

@@ -1,10 +1,14 @@
 import { orbitVoice, engineFor } from './orbit/output'
-import { padVoice, unplugPad } from './drumVoice'
+import { padHit, padVoice, unplugPad } from './drumVoice'
+import { biquad, Recorder, voicesFor, waveId, type PadShape, type Ramp } from './engine/output'
+import type { Part } from './engine/dsp'
+import { strings as partials } from './engine/waves'
+import { sounding } from './activity'
 import { linkBend } from './bend'
 import { clamp } from './model'
 import type { Track, Wave } from './model'
 import { instrumentVoice } from './instruments'
-import { sampleVoice } from './samplerVoice'
+import { sampleReady, sampleVoice } from './samplerVoice'
 import { processNote } from './performanceMap'
 
 type Shape = Wave | PeriodicWave
@@ -43,8 +47,8 @@ function stringTimbre(ctx: BaseAudioContext, kind: 'piano' | 'guitar') {
     const harmonics = (values: number[]) =>
       ctx.createPeriodicWave(new Float32Array(values.length), new Float32Array(values))
     waves = {
-      guitar: harmonics([0, 1, 0.63, 0.21, -0.15, -0.28, -0.1, 0.033, 0.091, 0.042, 0.005, -0.03, -0.014]),
-      piano: harmonics([0, 1, 0.44, 0.21, 0.061, 0.12, 0.034, 0.016, 0.011, 0.004, 0.002]),
+      guitar: harmonics(partials.guitar),
+      piano: harmonics(partials.piano),
     }
     strings.set(ctx, waves)
   }
@@ -68,13 +72,25 @@ export function voice(
   pitch = struck.pitch
   velocity = struck.velocity * regionGain
   if (engineFor(track)) return orbitVoice(out, track, pitch, velocity, at, gate, elapsed)
+  // The voice engine plays the same recipes on the audio thread. Otherwise
+  // build the note from Web Audio nodes.
+  let pool = voicesFor(out)
+  let pad: PadShape | undefined
   if (track.instrument === 'drums' && track.pads?.length && !track.sampler) {
-    const hit = padVoice(out, track, pitch, at, struck.velocity)
-    if (!hit) return () => {}
-    out = hit.out
-    track = hit.track
+    let hit = pool && padHit(out, track, pitch, at, struck.velocity)
+    if (hit?.track.sampler && !sampleReady(pool!, hit.track)) hit = pool = undefined
+    if (pool) {
+      if (!hit) return () => {}
+      pad = hit.shape
+      track = hit.track
+    } else {
+      const wired = padVoice(out, track, pitch, at, struck.velocity)
+      if (!wired) return () => {}
+      out = wired.out
+      track = wired.track
+    }
   }
-  if (track.sampler) return sampleVoice(out, track, pitch, velocity, at, gate, elapsed, struck.velocity)
+  if (track.sampler) return sampleVoice(out, track, pitch, velocity, at, gate, elapsed, struck.velocity, pad)
   if (track.program !== undefined) return instrumentVoice(out, track, pitch, velocity, at, gate, elapsed)
   const ctx = out.context
   const kind = track.instrument
@@ -86,14 +102,16 @@ export function voice(
   const faded = new Map<AudioScheduledSourceNode, number>()
   const lean = kind !== 'drums' && strained.has(ctx)
   let main = 0
-  const env = ctx.createGain()
-  env.connect(out)
+  const parts: Part[] = []
+  const rate = ctx.sampleRate
+  const env = pool ? undefined : ctx.createGain()
+  env?.connect(out)
   // Chromium keeps mixing a finished voice's nodes into the track until they
   // are garbage collected, so unplug each voice when its last layer ends.
   let playing = 0
   const ended = () => {
     if (--playing) return
-    env.disconnect()
+    env?.disconnect()
     unplugPad(out)
   }
   const start = (node: AudioScheduledSourceNode) => {
@@ -105,6 +123,22 @@ export function voice(
   const layer = (freq: number, shape: Shape, gain: number, pan = 0, decay = 0, glide = 0, vibrato = 0) => {
     main ||= gain
     if (lean && gain < main * 0.3) return
+    if (pool) {
+      const fade = decay ? Math.max(0.01, decay * 11.5 - elapsed) : Infinity
+      parts.push({
+        kind: 'tone',
+        wave: waveId(typeof shape === 'string' ? (shape as Wave) : (kind as 'piano' | 'guitar')),
+        freq: Math.min(freq * drumRate, rate * 0.48),
+        glide,
+        glideFrames: 0.051 * rate,
+        gain: gain * (decay ? Math.exp(-elapsed / decay) : 1),
+        decay: decay * rate,
+        pan,
+        vibrato: lean ? 0 : vibrato,
+        frames: Math.round(fade * rate),
+      })
+      return
+    }
     const osc = ctx.createOscillator(),
       amp = ctx.createGain()
     // Following vibrato and bend per block instead of per sample costs a sixth
@@ -114,6 +148,9 @@ export function voice(
     else osc.setPeriodicWave(shape)
     if (kind !== 'drums') linkBend(out, osc)
     freq = Math.min(freq * drumRate, ctx.sampleRate * 0.48)
+    // Chromium reads the first few samples of a note from before its start time,
+    // so give those the right pitch too. Otherwise every hit begins differently.
+    osc.frequency.value = freq * (1 + glide)
     osc.frequency.setValueAtTime(freq * (1 + glide), at)
     if (glide) osc.frequency.exponentialRampToValueAtTime(freq, at + 0.051)
     if (vibrato && !lean) {
@@ -134,29 +171,45 @@ export function voice(
     if (pan) {
       const stereo = ctx.createStereoPanner()
       stereo.pan.value = pan
-      amp.connect(stereo).connect(env)
-    } else amp.connect(env)
+      amp.connect(stereo).connect(env!)
+    } else amp.connect(env!)
     start(osc)
   }
   const burst = (
     level: number,
     center: number,
-    type: BiquadFilterType,
+    type: 'highpass' | 'bandpass',
     falloff: number,
     delay = 0,
     q = 0.7,
   ) => {
+    const hiss = noiseBuffer(ctx)
+    const cutoff = Math.min(center * drumRate, ctx.sampleRate * 0.46)
+    if (pool) {
+      parts.push({
+        kind: 'burst',
+        buffer: pool.desk.buffer(hiss)!,
+        offset: ((pitch % 7) * 0.026 + delay) * rate,
+        speed: drumRate,
+        gain: level,
+        decay: falloff * rate,
+        delay: Math.round(delay * rate),
+        frames: Math.round((delay + Math.min(1, falloff * 8)) * rate),
+        filter: biquad(type, cutoff, q, rate),
+      })
+      return
+    }
     const src = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter(),
       amp = ctx.createGain()
-    src.buffer = noiseBuffer(ctx)
+    src.buffer = hiss
     src.playbackRate.value = drumRate
     filter.type = type
-    filter.frequency.value = Math.min(center * drumRate, ctx.sampleRate * 0.46)
+    filter.frequency.value = cutoff
     filter.Q.value = q
     amp.gain.setValueAtTime(level, at + delay)
     amp.gain.setTargetAtTime(0, at + delay, falloff)
-    src.connect(filter).connect(amp).connect(env)
+    src.connect(filter).connect(amp).connect(env!)
     playing++
     src.addEventListener('ended', ended, { once: true })
     src.start(at + delay, (pitch % 7) * 0.026 + delay)
@@ -251,7 +304,8 @@ export function voice(
   const s = track.sustain
   const r = Math.max(0.009, track.release)
   const valueAt = (t: number) => vel * (t < a ? t / a : t < a + d ? 1 + ((s - 1) * (t - a)) / d : s)
-  const g = env.gain
+  const recorder = new Recorder()
+  const g: Ramp = env?.gain ?? recorder
   const schedule = (seconds: number) => {
     // At note-off, truncate any outstanding attack or decay ramps exactly
     // where the gate closed. This also works on WebKit without cancelAndHold.
@@ -267,11 +321,18 @@ export function voice(
     g.setTargetAtTime(0, at + seconds, r / 4.8)
     g.setValueAtTime(0, at + seconds + r + 0.002)
     const end = at + seconds + r + 0.004
+    sounding(out, end)
+    if (pool) return end
     sources.forEach((src) => src.stop(Math.min(end, faded.get(src) ?? end)))
+    return end
   }
-  schedule(gate ?? 90)
+  const end = schedule(gate ?? 90)
+  const release = pool?.play({ at, end, bend: kind !== 'drums', parts, env: recorder, pad })
   if (kind === 'drums') return () => {}
-  return () => schedule(Math.max(0.005, ctx.currentTime - at))
+  return () => {
+    const end = schedule(Math.max(0.005, ctx.currentTime - at))
+    release?.(end)
+  }
 }
 
 export function click(out: AudioNode, at: number, downbeat: boolean) {
