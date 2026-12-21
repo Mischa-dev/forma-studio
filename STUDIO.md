@@ -19,6 +19,26 @@ The offline browser contains **2,828 sounds**. It includes 2,108 individual samp
 - **Sync** adapts MIDI phrases to the project key and meter. It stretches audio with known tempo and shifts pitched sounds to the project root when tagged. It cannot change individual chord tones inside recorded audio.
 - **Files** adds personal audio to this browser visit. Only inserted material travels with the project. An optional online search uses CC0 previews through the host. See [audio collections, terms and setup](SOUNDS.md), [MIDI packs](PACKS.md) and [sampled instruments](INSTRUMENTS.md).
 
+## Play with session players
+
+Choose **Session players** under the track list, or **+ → Session players**. Pick a style, choose who plays, and click **Add the band**. In an empty song, **Full song** also lays out an intro, verses, choruses, a bridge and an outro.
+
+The players follow the chord track, key, tempo, time signature and markers. Change a chord and everyone changes with it. A marker named Chorus or Drop lifts the band. Intro, Breakdown and Outro thin it out. The bass locks to the kick drum and shares the drummer’s swing. Keys and guitar make room for a track named Vocal or Lead.
+
+Double-click a player’s region to open **Player**.
+
+| Control | What it does |
+| --- | --- |
+| Pad | Up is louder, right is busier. Arrow keys work too. |
+| Groove | Four versions of each style |
+| Fills, Swing, Feel, Human, Chords | How they play. Chords adds sevenths and ninths that fit the key. |
+| Bars | Select one or more bars, then **Redo** them or **Keep as is** |
+| New take | Same style, played again |
+| Edit notes | Opens the piano roll. A bar you change by hand is marked with a hand and stays yours, while the player keeps following the song around it. |
+| Turn into notes | Stops following and leaves an ordinary region |
+
+Drag a region’s right edge to have the player keep going. Double-click an empty spot on their track for another region.
+
 ## Compare a take or a sound
 
 Use the instrument icon in the track header to open the instrument, pads, sampler or audio editor. Click **FX** to audition [insert effects](FX.md) from the same header.

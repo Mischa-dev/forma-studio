@@ -1,4 +1,5 @@
 import { clamp, uid, type Clip, type Note, type Project, type Track } from './model'
+import { shiftEdits } from './players/model'
 import { songLimits } from './songLimits'
 import { sliceClip } from './utils'
 
@@ -35,6 +36,9 @@ function withFades(pieces: Clip[], c: Clip, before = 0, after = 0) {
   if (fadeOut) pieces[pieces.length - 1] = { ...pieces.at(-1)!, fadeOut }
   return pieces
 }
+// A session player only writes the first pass. Later passes repeat those notes,
+// so on their own they stay as notes instead of becoming a new performance.
+const repeated = (c: Clip): Clip => (c.player ? { ...c, player: undefined } : c)
 const plain = (c: Clip): Clip => ({
   ...loopCore(c),
   head: undefined,
@@ -55,7 +59,7 @@ export function unroll(c: Clip, bpm: number): Clip[] {
       left = c.duration - at
     if (left <= epsilon) break
     const piece = left < c.loop - epsilon ? sliceClip(base, 0, left, bpm) : base
-    clips.push({ ...piece, id: i ? c.id + '~' + i : c.id, start: c.start + at })
+    clips.push({ ...(i ? repeated(piece) : piece), id: i ? c.id + '~' + i : c.id, start: c.start + at })
   }
   if (c.head) clips[0] = { ...clips[0], head: c.head }
   withFades(clips, c)
@@ -98,11 +102,12 @@ export function slices(c: Clip, offset: number, duration: number, bpm: number): 
   if (offset - pass * c.loop > epsilon) {
     const from = offset - pass * c.loop
     const length = Math.min(c.loop - from, duration)
-    pieces.push({ ...sliceClip(base, from, length, bpm), start: c.start + at })
+    const piece = sliceClip(base, from, length, bpm)
+    pieces.push({ ...(pass ? repeated(piece) : piece), start: c.start + at })
     at += length
   }
   if (end - at > epsilon) {
-    const rest = { ...base, start: c.start + at }
+    const rest = { ...(at > epsilon ? repeated(base) : base), start: c.start + at }
     const left = end - at
     pieces.push({
       ...(left > c.loop + epsilon
@@ -233,6 +238,7 @@ export function moveStart(c: Clip, by: number, bpm: number, grown?: Partial<Clip
     ...c,
     ...(c.audio ? (by > 0 ? sliceClip(plain(c), by, pass - by, bpm) : grown) : { notes }),
     head: !c.audio && head.length ? head : undefined,
+    ...(c.player?.edits ? { player: shiftEdits(c.player, by) } : {}),
     start: Math.max(0, c.start + by),
     duration: c.duration - by,
     loop: c.loop && c.loop - by,
