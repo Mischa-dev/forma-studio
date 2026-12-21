@@ -1,7 +1,11 @@
 import { type Doc, type Item, clamp, timecode } from '../suite/model'
 import { type Spectrum } from '../suite/analysis'
 import { type Painter, type Ctx, type Image } from '../suite/render'
-import { local, stack, tween, ease } from './timeline'
+import { revealing } from '../suite/reveal'
+import { local, stack, tween } from './timeline'
+import { transition } from './transitions'
+import { composer } from './effects'
+export { transition }
 const tau = 2 * Math.PI
 function signal(ctx: Ctx, i: Item, d: Doc, t: number, a: Spectrum | undefined) {
   const { w, h } = i,
@@ -105,51 +109,10 @@ function signal(ctx: Ctx, i: Item, d: Doc, t: number, a: Spectrum | undefined) {
     }
   }
 }
-export function transition(ctx: Ctx, d: Doc, i: Item, t: number) {
-  const pos = local(i, t)
-  for (const side of ['in', 'out'] as const) {
-    const input = side === 'in'
-    const name = input ? i.transitionIn : i.transitionOut
-    const length = input ? i.fadeIn : i.fadeOut
-    if (!name || name === 'none' || !length) continue
-    const amount = ease((input ? pos : i.duration - pos) / length, 'smooth')
-    if (amount >= 1) continue
-    const dir = input ? 1 : -1
-    if (name === 'fade') ctx.globalAlpha *= amount
-    if (name === 'slide') ctx.translate(dir * (amount - 1) * d.width, 0)
-    if (name === 'rise') {
-      ctx.translate(0, dir * (1 - amount) * i.h * 0.67)
-      ctx.globalAlpha *= amount
-    }
-    if (name === 'zoom') {
-      const scale = 0.6 + 0.4 * amount
-      ctx.globalAlpha *= amount
-      ctx.translate(i.x, i.y)
-      ctx.scale(scale, scale)
-      ctx.translate(-i.x, -i.y)
-    }
-    if (name === 'blur') {
-      ctx.globalAlpha *= amount
-      ctx.filter = 'blur(' + (1 - amount) * 18 + 'px)'
-    }
-    if (name === 'doors' || name === 'blinds') {
-      ctx.beginPath()
-      if (name === 'doors') ctx.rect((d.width * (1 - amount)) / 2, 0, d.width * amount, d.height)
-      else
-        for (let row = 0; row < 12; row++)
-          ctx.rect(0, (row * d.height) / 12, d.width, (d.height * amount) / 12)
-      ctx.clip()
-    }
-    if (name === 'wipe' || name === 'iris') {
-      ctx.beginPath()
-      if (name === 'wipe') ctx.rect(input ? 0 : (1 - amount) * d.width, 0, d.width * amount, d.height)
-      else ctx.arc(d.width / 2, d.height / 2, (Math.hypot(d.width, d.height) * amount) / 2, 0, tau)
-      ctx.clip()
-    }
-  }
-}
 export function reveal(i: Item, t: number) {
   if (i.type !== 'text' || !i.text || !i.titleReveal) return i
+  // A new object each frame, so a moving title is never taken from the cache.
+  if (i.titleReveal !== 'Letters' && i.titleReveal !== 'Words') return revealing(i, t) ? { ...i } : i
   const part = clamp(local(i, t) / (i.duration * 0.8), 0, 1)
   if (part >= 1) return i
   const units =
@@ -180,6 +143,7 @@ export function movieFrame(
     height: target.height,
     preview,
     transform: (ctx, i) => transition(ctx, d, i, t),
+    compose: composer(d, t),
     special: (ctx, i) => {
       if (i.type === 'motion') signal(ctx, i, d, t, a)
     },

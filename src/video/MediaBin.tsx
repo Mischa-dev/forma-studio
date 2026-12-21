@@ -141,6 +141,8 @@ function Preview({ src, desk, close }: { src: Source; close: () => void } & Desk
     </Modal>
   )
 }
+import { TitleGallery } from './Titles'
+import { titleLooks } from './titles'
 export function titleCommands(desk: Desk): Command[] {
   return [
     { name: 'Text', icon: Type, run: () => desk.newGraphic('text') },
@@ -429,6 +431,9 @@ export default function MediaBin({ desk }: DeskProps) {
         </>
       ) : (
         <div className="s-scroll">
+          <Group title="Animated titles" always>
+            <TitleGallery desk={desk} />
+          </Group>
           <Group title="Titles & shapes" always>
             {titleCommands(desk)
               .slice(0, 3)

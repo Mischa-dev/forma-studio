@@ -19,6 +19,7 @@ import { type Image, Painter } from '../suite/render'
 import { spectrumAt } from '../suite/analysis'
 import { audioInRange, mix, mixRate } from './mix'
 import { movieFrame } from './composite'
+import { type Framing, innerSize, putInFrame } from './framing'
 import { openDestination, type SaveTo } from './exportFile'
 import { sourceTime, stack, active, end, monitorTime } from './timeline'
 
@@ -31,6 +32,8 @@ export type OutputConfig = {
   audio: boolean
   from: number
   to: number
+  /** How to fit the movie into a frame of another shape. */
+  frame?: Framing
 }
 type FrameIterator = AsyncGenerator<WrappedCanvas | null, void, unknown>
 let aac: Promise<void> | undefined
@@ -47,7 +50,7 @@ async function audioEncoder(codec: 'aac' | 'opus') {
     )
   return new AudioBufferSource({ codec, bitrate: options.bitrate })
 }
-class Frames {
+export class Frames {
   private inputs = new Map<string, Input>()
   private readers = new Map<string, FrameIterator>()
   constructor(
@@ -203,6 +206,8 @@ export async function encodeMovie(
   const motion = sound && d.items.some((i) => i.type === 'motion' && !i.hidden)
   const target = canvas(width, height),
     paint = new Painter(r)
+  const size = cfg.frame && innerSize(d, width, height, cfg.frame.fit),
+    inner = size ? canvas(size.w, size.h) : target
   const destination = await openDestination(estimate, save)
   const output = new Output({
     format: mp4
@@ -233,7 +238,8 @@ export async function encodeMovie(
           const media = await frames.read(n),
             t = from + n / fps
           const data = motion && samples ? spectrumAt(samples, n / fps - offset) : undefined
-          movieFrame(paint, d, t, media, target, data)
+          movieFrame(paint, d, t, media, inner, data)
+          if (cfg.frame) putInFrame(target, inner, cfg.frame)
           if (n === Math.min(Math.round(0.75 * fps), count - 1)) thumb = mini(target, width, height)
           await video.add(n / fps, 1 / fps)
           if (performance.now() - last > 100 || n === count - 1) {

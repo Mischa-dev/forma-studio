@@ -52,7 +52,14 @@ function pieces(ramp: readonly RampPoint[]) {
   // Footage outside the points keeps the speed of the nearest one.
   const first = points[0],
     last = points.at(-1)!
-  list.unshift({ s0: first.at - 1, s1: first.at, v0: first.speed, v1: first.speed, t0: -1 / first.speed, t1: 0 })
+  list.unshift({
+    s0: first.at - 1,
+    s1: first.at,
+    v0: first.speed,
+    v1: first.speed,
+    t0: -1 / first.speed,
+    t1: 0,
+  })
   list.push({ s0: last.at, s1: last.at + 1, v0: last.speed, v1: last.speed, t0: t, t1: t + 1 / last.speed })
   cache.set(ramp, list)
   return list
@@ -193,7 +200,9 @@ export function speedLine(i: Item) {
 export function follow(items: Item[], before: Item, after: Item, movable: (i: Item) => boolean) {
   const shift = after.duration - before.duration,
     stop = before.start + before.duration
-  const later = items.filter((q) => q.id !== before.id && q.lane === before.lane && q.start > before.start + 1e-6)
+  const later = items.filter(
+    (q) => q.id !== before.id && q.lane === before.lane && q.start > before.start + 1e-6,
+  )
   // Only clips joined to this one follow it. A gap was left there on purpose.
   const joined = Math.abs(shift) > 1e-7 && later.some((q) => q.start <= stop + 0.001)
   const moves = new Set(joined ? later.filter(movable) : [])

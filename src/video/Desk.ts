@@ -16,6 +16,7 @@ import { editRange, insertTime, freeze, type RangeEdit } from './edits'
 import { sourceItem, encode } from '../suite/media'
 import { copyItems, replaceItems } from '../suite/geometry'
 import { Player } from './Player'
+import { makeTitle } from './titles'
 import {
   hasAudio,
   active,
@@ -34,6 +35,7 @@ import {
   setKey,
   modify,
   tween,
+  stack,
   changeSpeed,
 } from './timeline'
 
@@ -63,6 +65,8 @@ export type State = {
   source: string
   follow: boolean
   expanded: boolean
+  /** Changes each time someone asks to see the transitions of a clip. */
+  transitions?: number
   showBin: boolean
   showDetails: boolean
 }
@@ -578,6 +582,27 @@ export class Desk {
       this.player.clear()
       this.player.seek(at)
     })
+  }
+  transitions = (clip = this.i || stack(this.d, this.time).findLast((i) => unlocked(this.d, i))) => {
+    if (!clip || clip.type === 'audio') return this.s.tell('Select a picture or title first.')
+    this.select(clip)
+    this.set({
+      panel: 'Clip',
+      transitions: (this.state.transitions || 0) + 1,
+      showDetails: true,
+      showBin: false,
+    })
+  }
+  addTitle = (name: string) => {
+    const chosen = this.d.lanes.find((l) => l.id === this.state.target && l.type === 'title' && !l.locked)
+    const { d, track } = ensureLane(this.d, 'title', chosen?.id)
+    const items = makeTitle(d, name, Math.max(0, frame(this.time, d.fps)), track.id)
+    if (d.items.length + items.length > 3000) return this.s.tell('A sequence can contain up to 3,000 clips.')
+    this.s.edit({ ...d, items: [...d.items, ...items] }, 'Add title · ' + name)
+    this.select(items.find((i) => i.type === 'text'))
+    this.set({ panel: 'Clip', showBin: false, showDetails: true })
+    // Titles start empty as they animate in, so move to where the words can be read.
+    if (!this.player.running) this.player.seek(items[0].start + Math.min(1.5, items[0].duration / 2))
   }
   setSpeed = (speed: number) => {
     if (this.i) this.prop(changeSpeed(this.i, speed), 'Speed', 'speed')

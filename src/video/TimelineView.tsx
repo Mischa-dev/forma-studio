@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
+  Blend,
   AudioLines,
   Film,
   Type,
@@ -48,6 +49,8 @@ import {
 import { type Item, type Lane, getTime, nano, timecode, clamp, round } from '../suite/model'
 import { type Desk } from './Desk'
 import { usePlayer } from './Player'
+import { cuts } from './joins'
+import { transitionName } from './transitions'
 import { roll, rollPair } from './edits'
 import { speedLine } from './speed'
 import { frame, sourceTime, sorted, end, trim, slip, available, snapTime, unlocked } from './timeline'
@@ -576,6 +579,10 @@ export default function Timeline({ desk }: { desk: Desk }) {
     () => d.lanes.map((l) => layerRows(d.items.filter((i) => i.lane === l.id))),
     [d.lanes, d.items],
   )
+  const joints = useMemo(
+    () => d.lanes.map((l) => (l.type === 'audio' || l.locked ? [] : cuts(d, l.id))),
+    [d.lanes, d.items, d.fps],
+  )
   const grid = state.beat ? 60 / d.bpm : rulerStep(scale, d.fps)
   const { tool } = state
   const [drop, over] = useState<{ id: string; t: number }>()
@@ -884,6 +891,25 @@ export default function Timeline({ desk }: { desk: Desk }) {
                       scroll={ref.current}
                     />
                   ))}
+                  {tool === 'select' &&
+                    joints[j].map(([a, b]) =>
+                      Math.min(a.duration, b.duration) * scale < 44 ? null : (
+                        <button
+                          key={a.id + b.id}
+                          className={cx(
+                            'vt-join',
+                            b.transitionIn && b.transitionIn !== 'none' && !!b.fadeIn && 'on',
+                          )}
+                          style={{ left: ((b.start + Math.max(b.start, end(a))) / 2) * scale }}
+                          title={transitionName(b.transitionIn) + ' · Choose a transition'}
+                          aria-label={'Transition from ' + a.name + ' to ' + b.name}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => desk.transitions(b)}
+                        >
+                          <Blend size={10} />
+                        </button>
+                      ),
+                    )}
                   {drop?.id === l.id && <div className="vt-drop" style={{ left: drop.t * scale }} />}
                 </div>
               </div>

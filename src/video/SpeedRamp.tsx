@@ -204,7 +204,8 @@ export function SpeedRamp({ desk, i }: { i: Item } & DeskProps) {
                 onFocus={() => choose(q.id)}
                 onKeyDown={(e) => {
                   const up = { ArrowUp: 1, ArrowDown: -1 }[e.key]
-                  if (up) change(q.id, { speed: round(clamp(q.speed * 1.1 ** up, slowest, fastest), 2) }, 'key')
+                  if (up)
+                    change(q.id, { speed: round(clamp(q.speed * 1.1 ** up, slowest, fastest), 2) }, 'key')
                   else if (e.key === 'Delete' || e.key === 'Backspace') remove(q)
                   else return
                   e.preventDefault()
@@ -260,7 +261,9 @@ export function SpeedRamp({ desk, i }: { i: Item } & DeskProps) {
           <Help>
             Drag a dot up to speed up or down to slow down. Double-click the graph to add one. The slow part
             stays on the same moment when you trim. Sound changes pitch with the speed.
-            {i.type === 'video' && !i.flow && ' Turn on Optical flow below for smoother slow motion in exports.'}
+            {i.type === 'video' &&
+              !i.flow &&
+              ' Turn on Optical flow below for smoother slow motion in exports.'}
           </Help>
         </>
       ) : (

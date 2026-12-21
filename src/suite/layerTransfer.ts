@@ -165,6 +165,7 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
       next.offset = 0
       next.speed = 1
       next.ramp = undefined
+      next.effects = undefined
     }
     return next
   })

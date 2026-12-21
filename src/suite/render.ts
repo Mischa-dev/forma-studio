@@ -6,6 +6,7 @@ import { canvas, draw, fontFor, Resources } from './media'
 import { applyWindows, visibleWindows } from './windows'
 import { distort } from './warp'
 import { radians } from './geometry'
+import { revealParts } from './reveal'
 import { applyGrade, hasGrade } from './grade'
 import { graphicsCard } from './gpu'
 import {
@@ -43,6 +44,8 @@ export type RenderOptions = {
   media?: Map<string, Image>
   special?: (ctx: Ctx, item: Item) => void
   transform?: (ctx: Ctx, item: Item) => void
+  /** Take over drawing an item. `paint` draws it as usual on any context. */
+  compose?: (ctx: Ctx, item: Item, paint: (ctx: Ctx, item?: Item) => void) => boolean
 }
 const TAU = Math.PI * 2
 export function place(ctx: Ctx, i: Item) {
@@ -181,16 +184,20 @@ export function textLayer(ctx: Ctx, i: Item, time = i.start) {
   ctx.lineJoin = 'round'
   ctx.strokeStyle = i.strokeColor || '#000000'
   ctx.lineWidth = i.outline || 1
+  const parts = i.type === 'text' ? revealParts(ctx, i, time, lines) : undefined
   for (let j = 0; j < lines.length; j++) {
     const y = (i.h - (lines.length - 1) * spacing) / 2 + j * spacing + center
     if (y < 0 || y > i.h + size) continue
     const l = lines[j]
-    if (!lyrics || i.lyrics?.mode !== 'Reveal') {
+    if (parts) {
+      const w = ctx.measureText(l).width
+      parts(l, i.align === 'left' ? x : i.align === 'right' ? x - w : x - w / 2, y)
+    } else if (!lyrics || i.lyrics?.mode !== 'Reveal') {
       if (i.outline) ctx.strokeText(l, x, y)
       ctx.fillText(l, x, y)
     }
     lyrics?.(l, j, x, y)
-    if (i.underline) {
+    if (i.underline && !parts) {
       const w = ctx.measureText(l).width
       ctx.fillRect(
         i.align === 'left' ? x : i.align === 'right' ? x - w : x - w / 2,
@@ -665,6 +672,15 @@ export class Painter {
     let base: Item | undefined
     for (const i of items) {
       if (!i.clipBelow) base = i
+      if (
+        options.compose &&
+        !i.hidden &&
+        !i.clipBelow &&
+        options.compose(ctx, i, (to, q = i) => {
+          if (q.type !== 'adjust' || hasGrade(q.grade)) this.single(to, q, options)
+        })
+      )
+        continue
       if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
       if (i.clipBelow && base && base.type !== 'adjust') {
         const mask = apart()

@@ -3,7 +3,9 @@ import { BeatPanel } from './BeatPanel'
 import { editCommands, RangePanel, FreezePanel } from './EditPanel'
 import { arrangeMusic } from './transfer'
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { titleLooks } from './titles'
 import {
+  Blend,
   Spline,
   PanelRight,
   PanelLeft,
@@ -48,6 +50,7 @@ import MediaBin, { titleCommands, Voiceover } from './MediaBin'
 import VideoOutput from './VideoOutput'
 import { SlidersHorizontal, ScanLine, MonitorPlay } from 'lucide-react'
 import './video.css'
+import './looks.css'
 
 const SequencePanel = lazy(() => import('./SequencePanel'))
 const MotionGraph = lazy(() => import('./animation/Editor'))
@@ -236,6 +239,9 @@ function Header({ desk }: DeskProps) {
           <span>Graphics</span>
           <ChevronDown size={12} />
         </Popup>
+        <IconButton icon={Blend} label="Transitions  Shift T" run={() => desk.transitions()}>
+          <span className="vt-long">Transitions</span>
+        </IconButton>
         <IconButton icon={Captions} label="Lyrics & captions" run={desk.captions}>
           <span className="vt-long">Lyrics & captions</span>
         </IconButton>
@@ -362,6 +368,13 @@ export default function Video({ w }: WorkProps) {
     { name: 'Previous frame', icon: StepBack, keys: '←', run: () => p.step(-1) },
     { name: 'Next frame', icon: StepForward, keys: '→', run: () => p.step(1) },
     ...editCommands(desk),
+    {
+      name: 'Transitions',
+      icon: Blend,
+      keys: 'Shift T',
+      hint: 'Choose how one clip leads into the next',
+      run: () => desk.transitions(),
+    },
     { name: 'Loop', keys: 'L', run: p.loopRange },
     { name: 'Add marker', icon: Flag, keys: 'M', run: () => desk.mark() },
     {
@@ -403,6 +416,12 @@ export default function Video({ w }: WorkProps) {
     commands: [
       ...commands.map((c) => ({ ...c, group: 'Editing' })),
       ...titleCommands(desk).map((c) => ({ ...c, group: 'Graphics' })),
+      ...Object.keys(titleLooks).map((name) => ({
+        name: 'Title · ' + name,
+        icon: Type,
+        run: () => desk.addTitle(name),
+        group: 'Animated titles',
+      })),
       ...trackCommands(desk).map((c) => ({ ...c, group: 'Tracks' })),
     ],
     bring: async (files, at, seconds) => desk.addSources(files, at, seconds),
@@ -447,6 +466,9 @@ export default function Video({ w }: WorkProps) {
         break
       case 'shift+m':
         desk.windows()
+        break
+      case 'shift+t':
+        desk.transitions()
         break
       case 'shift+x':
         desk.set({ sheet: 'mixer' })
