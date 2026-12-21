@@ -86,7 +86,17 @@ export async function openDestination(bytes: number, to?: SaveTo): Promise<Desti
       )
     const name = Date.now() + '-' + crypto.randomUUID()
     handle = await dir.getFileHandle(name, { create: true })
-    remove = () => dir.removeEntry(name).catch(() => {})
+    remove = async () => {
+      // The browser can hold on to a file for a moment after its last write.
+      for (let n = 0; n < 10; n++) {
+        const gone = await dir.removeEntry(name).then(
+          () => true,
+          (e) => e instanceof DOMException && e.name === 'NotFoundError',
+        )
+        if (gone) return
+        await new Promise((done) => setTimeout(done, 100))
+      }
+    }
   }
   const file = await handle.createWritable()
   let open = true

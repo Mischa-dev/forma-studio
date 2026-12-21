@@ -1,6 +1,7 @@
 import { type Doc, type Item } from './model'
 import { type Box } from './geometry'
-import { type Ctx, type Image, type Painter, applyStrokes, place, raw } from './render'
+import { type Ctx, type Image, type Painter, place, raw } from './render'
+import { applyStrokes } from './strokes'
 import { canvas, draw } from './media'
 import { applyGrade, hasGrade } from './grade'
 import { applyWindows, visibleWindows } from './windows'

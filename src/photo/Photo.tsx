@@ -237,11 +237,14 @@ export default function Photo({ w }: WorkProps) {
   function render(ctx: Ctx, view: View) {
     const key = [d, preview, success, compare, pictured]
     if (!key.every((v, k) => cache.current[k] === v)) {
+      // Only the document changed, so the picture on screen can be built upon.
+      const partial = !compare && [1, 2, 3].every((k) => cache.current[k] === key[k])
       cache.current = key
       const c = w.paint.render(d, {
         ...preview,
         target: current.current,
         preview: true,
+        partial,
         ...(before ? { items: before, plain: true } : {}),
       })
       current.current = c
