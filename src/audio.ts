@@ -12,7 +12,7 @@ import { loadClips, lookup, previewSource, type AudioPool } from './audioBuffers
 import { prepareOrbit, orbitOutput } from './orbit/output'
 import { prepareSidechain } from './sidechain'
 import { Mixer } from './mixer'
-import { click, voice } from './synthesis'
+import { click, strain, voice } from './synthesis'
 
 export type RenderOptions = MasterOptions & {
   rate?: 44100 | 48000
@@ -58,6 +58,11 @@ export function renderGeometry(project: Project, options?: RenderOptions) {
 }
 
 const epsilon = 1e-6
+
+// Chromium counts the output buffers its audio thread failed to fill in time.
+type PlaybackStats = { readonly underrunEvents: number }
+const dropouts = (ctx: AudioContext) =>
+  (ctx as AudioContext & { playbackStats?: PlaybackStats }).playbackStats?.underrunEvents ?? 0
 
 // Warp only the selected region while retaining the original fade envelope.
 export function auditionClip(c: Clip, from: number, to: number, project: TimeBase) {
@@ -125,6 +130,7 @@ function sample(
   amp.gain.linearRampToValueAtTime(0, at + duration)
   src.start(at, offset)
   src.stop(at + duration)
+  src.addEventListener('ended', () => amp.disconnect(), { once: true })
 }
 
 // Half-open windows ensure every note and sample is scheduled exactly once.
@@ -192,6 +198,8 @@ export class AudioEngine {
   private next = 0
   private loop = false
   private metro = false
+  private missed = 0
+  private strained = false
   private switches = new Map<string, number>()
   private readonly wake = () => this.tick()
 
@@ -274,6 +282,7 @@ export class AudioEngine {
     for (let i = 0; i < preRoll; i++) click(this.mixer.metro, cue + i * tick, i % sig.beats === 0)
     this.start = this.next = cue + preRoll * tick
     this.mixer.syncEffects(this.anchor, this.start)
+    this.relieve(false)
     this.timer = window.setInterval(this.wake, 32)
     document.addEventListener('visibilitychange', this.wake)
     this.tick()
@@ -433,8 +442,18 @@ export class AudioEngine {
     }
   }
 
+  // Each pass starts with full voices. If the audio thread falls behind, play
+  // the rest of it with lighter ones and hold fewer of them in the queue.
+  private relieve(on: boolean) {
+    this.strained = on
+    this.missed = dropouts(this.context!)
+    strain(this.context!, on)
+    this.mixer!.lighten(on)
+  }
+
   private tick() {
     if (!this.timer) return
+    if (!this.strained && dropouts(this.context!) > this.missed + 1) this.relieve(true)
     const now = this.context!.currentTime
     // Keep a second of music plus scheduling margin queued on the audio clock
     // through UI stalls. Build the reserve over several ticks so Play and seek
@@ -443,7 +462,7 @@ export class AudioEngine {
     let at = Math.max(now, this.next)
     const until = document.hidden
       ? now + 2.1
-      : Math.min(now + (gridLane(this.project!.tracks[0]) ? 0.22 : 1.25), at + 0.22)
+      : Math.min(now + (gridLane(this.project!.tracks[0]) ? 0.22 : this.strained ? 0.5 : 1.25), at + 0.22)
     if (this.next >= until) return
     let chase = this.next === this.start || now > this.next
     while (this.switches.size) {

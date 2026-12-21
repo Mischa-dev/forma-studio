@@ -14,13 +14,13 @@ try {
   const page = await browser.newPage()
   await page.goto(server.resolvedUrls.local[0] + 'src/music.ts')
   const { json, audio } = await page.evaluate(async () => {
-    const { createMusic, execute, drumPrograms } = await import('/src/sdk/index.ts')
+    const { createMusic, execute, basicKits } = await import('/src/sdk/index.ts')
     const { engine } = await import('/src/audio.ts')
     const { writeProject } = await import('/src/media.ts')
     const song = { ...createMusic(), name: 'Seven Rooms', bpm: 114, loopEnd: 60 }
     const actions = []
     const markers = []
-    for (const [i, kit] of drumPrograms.entries()) {
+    for (const [i, kit] of basicKits.entries()) {
       const notes = []
       const hit = (pitch, step, v) => notes.push([pitch, step / 4, 0.16, v])
       for (const step of [0, 6, 10, 15, 16, 22, 25]) hit(36, step, 0.92)

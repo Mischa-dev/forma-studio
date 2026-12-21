@@ -169,3 +169,34 @@ test(
     assert.ok(Math.abs(result[0][0].hz - 440) < 4 && Math.abs(result[1][1].hz - 220) < 4, reason)
   },
 )
+import { bundledKit, chooseHit, hitVariants, layeredKits, standardKit } from '../src/percussion'
+import { kitGroups } from '../src/kits'
+import { drums } from '../src/rhythm'
+test('layered kits ship every take, answer to velocity and stay small in a project', () => {
+  assert.equal(makeTrack('drums').instrument, 'drums')
+  assert.equal(standardKit, layeredKits[0])
+  for (const name of layeredKits) {
+    const { pads } = bundledKit(name)
+    assert.deepEqual(new Set(pads.map((p) => p.id)), new Set(Object.keys(drums)), name)
+    const track = { ...makeTrack('drums'), pads, kitName: name }
+    assert.doesNotThrow(() => validateProject({ ...blank(), tracks: [track] }))
+    assert.ok(JSON.stringify(pads).length < 16000, name)
+    for (const { sample, level } of pads) {
+      assert.ok(level >= 0.12 && level <= 1.25)
+      assert.ok(sample.peaks.length === 48 && Math.max(...sample.peaks) > 0.4, name)
+      for (const take of hitVariants(sample.audio)?.flat() || [sample]) {
+        assert.ok(existsSync('public' + take.audio), take.audio)
+        assert.ok(take.length > 0 && take.length < 4)
+      }
+    }
+  }
+  const kick = bundledKit('Big Studio').pads.find((p) => p.id === '36')!.sample.audio
+  const pick = (velocity: number, turn: number) => chooseHit(kick, velocity, turn)!.audio
+  assert.equal(new Set([0.2, 0.6, 1].map((v) => pick(v, 0))).size, 3)
+  assert.notEqual(pick(1, 0), pick(1, 1))
+  assert.equal(pick(1, 0), pick(1, 2))
+  assert.equal(pick(1, 0), kick)
+  assert.equal(chooseHit('/sounds/unknown.mp3', 1, 0), undefined)
+  const listed = kitGroups.flatMap((g) => [...g.kits])
+  assert.deepEqual([...listed].sort(), [...presets].sort())
+})
