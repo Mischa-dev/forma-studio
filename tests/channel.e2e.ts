@@ -54,8 +54,8 @@ try {
     await click('Play pad ' + name)
     assert.ok((await page.locator('.dm-sample').innerText()).includes(sample))
   }
-  await click('Project menu')
-  await click('Project versions')
+  await click('File menu')
+  await click('Version history')
   await page.getByPlaceholder('Version name').fill('Drum comparison')
   await click('Save version')
   await click('Recover part')

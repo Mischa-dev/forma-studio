@@ -43,7 +43,7 @@
   justify-content: center;
 }
 .welcome-swatches button,
-.menu .welcome-swatches button {
+:is(.menu, .s-menu) .welcome-swatches button {
   width: 19px;
   height: 19px;
   padding: 0;
@@ -55,7 +55,7 @@
 .welcome-swatches button:hover {
   outline: 1px solid #ffffff75;
 }
-.menu .welcome-swatches button svg {
+:is(.menu, .s-menu) .welcome-swatches button svg {
   color: #121315;
   width: 13px;
 }

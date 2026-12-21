@@ -87,8 +87,8 @@ try {
     }
     return put
   })
-  await btn('Project menu').click()
-  await btn('Rename project').click()
+  await btn('File menu').click()
+  await btn('Rename…').click()
   await p.getByLabel('Name', { exact: true }).fill(name)
   await btn('Rename').click()
   const warning = p.getByRole('alert').filter({ hasText: 'Autosave failed' })
@@ -103,7 +103,7 @@ try {
   assert.equal(p.isClosed(), false)
 
   // A project switch in the app should not silently drop the draft either.
-  await btn('Project menu').click()
+  await btn('File menu').click()
   await btn('New project').click()
   await p.getByLabel('Name', { exact: true }).fill('Replacement')
   const next = p.waitForEvent('dialog')

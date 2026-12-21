@@ -1,3 +1,4 @@
+import { errorText } from '../explain'
 import { type Project, type Track, type Parameter, type AutomationPoint as Point, endBeat } from '../model'
 import { AudioEngine } from '../audio'
 import { type Mapping, type ControlMessage, pitchWheel, moveControl, type Travel } from '../controller'
@@ -49,7 +50,7 @@ type Snapshot = {
   version: number
   edits: number
 }
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const message = (e: unknown) => errorText(e)
 const match = (a: Manual, b: Manual) => a.channel === b.channel && a.device === b.device && a.cc === b.cc
 export type Transport = Pick<
   AudioEngine,

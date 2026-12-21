@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   AudioLines,
@@ -105,7 +106,7 @@ function usePreview(s: S['s']) {
     } catch (error) {
       if (op === current.current) {
         stop()
-        s.tell(error instanceof Error ? error.message : 'Could not preview this take.')
+        s.tell(errorText(error, 'Could not preview this take.'))
       }
     }
   }
@@ -115,7 +116,7 @@ function usePreview(s: S['s']) {
 function AudioButtons({ s }: S) {
   return (
     <>
-      <button onClick={() => s.fileInput.current?.click()} disabled={s.recording}>
+      <button onClick={() => s.pickFile()} disabled={s.recording}>
         <Upload size={14} /> Import audio
       </button>
       <button onClick={() => s.record(true)} disabled={s.recording}>
@@ -229,7 +230,7 @@ function TakeSession({ s, takes, base }: { takes: Take[]; base: Take } & S) {
       s.openPanel('Audio')
       s.tell(mute ? 'Comp created. Source takes muted.' : 'Comp created. Source takes kept audible.')
     } catch (error) {
-      s.tell(error instanceof Error ? error.message : 'Could not create comp.')
+      s.tell(errorText(error, 'Could not create comp.'))
     }
   }
   function audition(lane?: Lane) {
@@ -239,7 +240,7 @@ function TakeSession({ s, takes, base }: { takes: Take[]; base: Take } & S) {
       if (lane) track.clips = [{ ...lane.clip, start: lane.start }]
       void preview.listen(lane?.key || 'comp', track, from, end, position)
     } catch (error) {
-      s.tell(error instanceof Error ? error.message : 'Could not preview comp.')
+      s.tell(errorText(error, 'Could not preview comp.'))
     }
   }
   const previewIcon = (id: string) =>

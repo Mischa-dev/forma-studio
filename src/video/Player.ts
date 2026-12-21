@@ -379,7 +379,7 @@ export class Player {
       entry.failed = true
       if (!this.closed && !this.missing.has(src.id)) {
         this.missing.add(src.id)
-        this.w.s.tell('Playback unavailable · ' + src.name)
+        this.w.s.tell('“' + src.name + '” can’t be played in this browser. Convert it to an H.264 MP4, then use File → Replace media.')
       }
     }
   }

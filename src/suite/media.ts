@@ -69,7 +69,7 @@ export async function loadImage(url: string) {
     throw Error('Could not read the image. Try a PNG, JPEG or WebP.')
   }
   if (!img.naturalWidth || img.naturalWidth * img.naturalHeight > 100e6)
-    throw Error('Image exceeds 100 megapixels.')
+    throw Error('This picture is over 100 megapixels. Save a smaller copy, then try again.')
   return img
 }
 export function when(media: HTMLMediaElement, name: string, timeout = 20000) {
@@ -78,7 +78,7 @@ export function when(media: HTMLMediaElement, name: string, timeout = 20000) {
       clearTimeout(timer)
       media.removeEventListener(name, finish)
       media.removeEventListener('error', fail)
-      ok ? resolve() : reject(Error('Could not load this media. Try H.264 MP4, WebM, WAV or MP3.'))
+      ok ? resolve() : reject(Error('This browser can’t play this file. Try an H.264 MP4 for video, or a WAV or MP3 for sound.'))
     }
     const finish = () => end(true),
       fail = () => end(false),
@@ -128,7 +128,6 @@ export function mimeOf(file: File) {
 export const pictureAccept = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp'
 export const boardAccept = pictureAccept + ',audio/*,video/*,.mov,.m4v'
 export const videoAccept = boardAccept + ',.srt,.vtt,.lrc'
-export const photoAccept = pictureAccept + ',.psd,.svg,image/svg+xml'
 export function sourceItem(src: Source, doc: Doc, props: Partial<Item> = {}) {
   const type = src.mime.split('/')[0] as 'video' | 'image' | 'audio'
   const size = fit(src.width || doc.width, src.height || doc.height, doc.width, doc.height)
@@ -182,7 +181,7 @@ export class Resources {
   }
   async add(file: File) {
     const mime = mimeOf(file)
-    if (!mime) throw Error('Unsupported media · ' + file.name)
+    if (!mime) throw Error('Forma can’t use “' + file.name + '” here. Try a picture, sound or video.')
     if (!file.size || file.size > 2 ** 31) throw Error('Choose a nonempty media file under 2 GB.')
     const src: Source = {
       id: nano(),
@@ -211,7 +210,7 @@ export class Resources {
         if (video && media instanceof HTMLVideoElement) {
           src.width = media.videoWidth
           src.height = media.videoHeight
-          if (!src.width) throw Error('Unsupported video. Try H.264 MP4 or WebM.')
+          if (!src.width) throw Error('This browser can’t play this kind of video. Convert it to an H.264 MP4, then try again.')
           if (media.readyState < 2) await when(media, 'loadeddata')
           this.thumbs.set(src.id, mini(media, src.width, src.height))
         }
@@ -263,7 +262,7 @@ export class Resources {
   async image(src: Source) {
     if (!this.images.has(src.id)) await this.load(src)
     const img = this.images.get(src.id)
-    if (!img) throw Error('Image unavailable · ' + src.name)
+    if (!img) throw Error('“' + src.name + '” couldn’t be opened. Use File → Replace media to choose it again.')
     return img
   }
   private async fetchImage(src: Source) {

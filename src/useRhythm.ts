@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { useEffect, useState } from 'react'
 import { sourceBuffer } from './audioBuffers'
 import type { Clip } from './model'
@@ -44,7 +45,7 @@ export function useRhythm(clip: Clip, seconds: number) {
         )
       })
       .catch((e) => {
-        if (!closed) setError(e instanceof Error ? e.message : 'Could not analyze this audio.')
+        if (!closed) setError(errorText(e, 'Could not analyze this audio.'))
       })
     return () => {
       closed = true

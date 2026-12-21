@@ -87,7 +87,7 @@ export function MissingAudio({ s }: S) {
         {count === 1
           ? "1 recording couldn't be read and is silent."
           : count + " recordings couldn't be read and are silent."}{' '}
-        The rest of the song is here. Reload to try again, or look in Project versions.
+        The rest of the song is here. Reload to try again, or look in Version history.
       </span>
     </div>
   )

@@ -18,7 +18,7 @@ export async function prepareSidechain(ctx: BaseAudioContext, p: Project) {
     await pending
   } catch (e) {
     modules.delete(ctx)
-    throw Error('Unable to prepare the sidechain processor. Reload the page and try again.')
+    throw Error('The sidechain effect couldn’t start. Reload the page and try again.')
   }
 }
 export class Detector {

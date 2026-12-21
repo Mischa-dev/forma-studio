@@ -10,7 +10,7 @@ page.setDefaultTimeout(10000)
 const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
 async function menu(name: string) {
   await click('File menu')
-  await click(name)
+  await page.getByRole('group', { name: 'File menu' }).getByRole('button', { name, exact: true }).click()
 }
 async function zip(name: string) {
   const [file] = await Promise.all([page.waitForEvent('download'), click(name)])
