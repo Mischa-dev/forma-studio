@@ -61,7 +61,7 @@ export function voice(
   velocity = struck.velocity * regionGain
   if (active(track)) return orbitVoice(out, track, pitch, velocity, at, gate, elapsed)
   if (track.instrument === 'drums' && track.pads?.length && !track.sampler) {
-    const hit = padVoice(out, track, pitch, at)
+    const hit = padVoice(out, track, pitch, at, struck.velocity)
     if (!hit) return () => {}
     out = hit.out
     track = hit.track

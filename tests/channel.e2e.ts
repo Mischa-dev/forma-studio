@@ -44,7 +44,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 820 })
   await click('Add track')
   await page.locator('.options button').filter({ hasText: 'Drum Kit' }).click()
-  await page.locator('.dm-bank').filter({ hasText: 'Fluid Standard' }).waitFor()
+  await page.locator('.dm-bank').filter({ hasText: 'Big Studio' }).waitFor()
   for (const [name, sample] of [
     ['Open hat', 'Open hi-hat'],
     ['Closed hat', 'Closed hi-hat'],

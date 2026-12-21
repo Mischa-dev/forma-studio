@@ -21,9 +21,28 @@ These are compact renders of the FluidR3 GM soundfont. They do not include every
 
 ## Drum kits
 
-**Add track → Drum Kit** opens Fluid Standard. Open Pads to try Fluid Room, Power, Electronic, TR-808, Jazz or Brush, or select the synthesized kit. Each sampled kit maps 22 MIDI pitches to named sounds. Closed, pedal and open hats use MIDI 42, 44 and 46 in one choke group. A closing hit cuts the previous open hat short. Compare ride on 51 and ride bell on 53.
+**Add track → Drum Kit** opens Big Studio. Open Pads to choose another kit:
 
-The kits share 101 distinct MP3 files, including additional percussion available as one-shots. They are renders of bank 128 in FluidR3 at a single velocity. Several kits share articulations. These are sample-based instruments with velocity control, without multiple microphone positions or round-robin takes. Built-in pads store stable local paths, so a shared session transfers the settings and relies on the host's bundled sounds. Personal samples still travel with the song.
+| Group | Kits |
+| --- | --- |
+| Recorded drums | Big Studio, Jazz Club, Indie Garage, Soft Brushes, Dusty Tape |
+| Drum machines | Studio 808, Club 909, Trap Night, Hyperpop, House Core, Synth kit |
+| Sound packs | Fugue State, Studio Hits, Rust & Wood, Chamber Drums and others built from the sound library |
+| Basic General MIDI | Seven FluidR3 kits, kept for existing songs |
+
+Every kit maps 22 MIDI pitches to named sounds. Closed, pedal and open hats use MIDI 42, 44 and 46 in one choke group, so a closing hit cuts the open hat short. Compare ride on 51 and ride bell on 53.
+
+The recorded kits have two or three recordings per pad, from soft to hard, chosen by note velocity. Kicks, snares and closed hats in most of them also alternate between two takes, so repeated notes do not sound copied. Claps are single-level with three takes. The drum machine kits use one sound per pad, like the originals.
+
+A song stores only the path of each pad's main sample. The softer layers and extra takes load with it, and a shared session relies on the host's bundled sounds. Personal samples still travel with the song.
+
+### Playing pads from the computer keyboard
+
+Each pad shows its key. The keyboard button beside the pad banks changes the layout, as does **Studio settings → Drum pads**.
+
+- **Pad grid · right hand** uses `7890`, `UIOP`, `JKL;` and `M,./` in the same four rows as the pads. Kick is M and snare is the comma. R still records.
+- **Pad grid · left hand** uses `1234`, `QWER`, `ASDF` and `ZXCV`. Hold Shift for a shortcut on a covered key, such as Shift + R to record.
+- **Logic Musical Typing** plays General MIDI upward from the kick on A: S is snare, E is clap, T is closed hat, U is open hat. Choosing the Logic Pro key preset selects it.
 
 ## Credits and redistribution
 
@@ -31,7 +50,27 @@ Fluid (R3) SoundFont is copyright 2000–2002, 2008 Frank Wen and copyright 2008
 
 The copyright notice and full MIT license accompany the sounds in [the instrument license](/instruments/LICENSE.txt) when served by Forma. Keep that file with the sounds when redistributing the library. In the source tree it is at `public/instruments/LICENSE.txt`, and the packaged app includes `dist/instruments/LICENSE.txt`.
 
-## Rebuilding the bank from source
+The layered kits come from these collections, all dedicated to the public domain under CC0 1.0:
+
+- [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/tree/f07ce00df34a46b6b08375be56fe116cf15782bc) and [Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums/tree/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5) by Karoryfer Samples
+- [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc) by Versilian Studios, performed by Austin McMahon
+- [TR-808 Sound Sample Set](https://github.com/tidalcycles/sounds-tr808-fischer/tree/85fbecf1bec32553395625ea659e2a56dfd7c0e1) by Michael Fischer
+- Hand claps from the Versilian Community Sample Library
+
+Club 909, Trap Night and Hyperpop are synthesized by `scripts/render-kits.py`. They contain no samples of commercial machines.
+
+## Rebuilding the layered kits
+
+Clone the four linked repositories at those commits into one folder, keeping their names and naming the last one `t808`. With Python 3, NumPy, SciPy and FFmpeg:
+
+```sh
+python3 scripts/render-kits.py /path/to/sources --list
+python3 scripts/render-kits.py /path/to/sources
+```
+
+The first command lists the recordings needed, which helps with a partial clone. The second writes the MP3 files, `src/kitBank.json` and `src/kitPeaks.json`.
+
+## Rebuilding the FluidR3 bank from source
 
 This optional step concerns developers changing the library. The release includes all rendered files. If using the source ZIP, follow RESTORE-PUBLIC.txt to restore them from the release before building. On Debian or Linux with compatible libraries, the generator uses Python 3, NumPy, SciPy, libfluidsynth 2.4 and FFmpeg with libmp3lame.
 

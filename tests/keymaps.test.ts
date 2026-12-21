@@ -136,3 +136,25 @@ test('Invalid Music batches point to the operation and missing field', () => {
     /Invalid action 1.*bar in score.addClip/,
   )
 })
+import { drumKey, drumLayouts, drumPitch } from '../src/keymap'
+import { primary } from '../src/kits'
+test('Drum keys follow the pads on screen and leave Record free on the default layout', () => {
+  for (const [layout, keys] of [
+    ['right', '7890uiopjkl;m,./'],
+    ['left', '1234qwerasdfzxcv'],
+  ] as const)
+    assert.deepEqual(
+      [...keys].map((k) => drumPitch(layout, k)),
+      primary,
+    )
+  for (const key of ['R', 'B', 'Q', 'Z', 'Space']) assert.equal(drumPitch('right', key), undefined)
+  // Logic's Musical Typing plays C1 upward: kick, side stick, snare, clap, then the closed hat on T.
+  assert.deepEqual(
+    [...'awset'].map((k) => drumPitch('logic', k)),
+    [36, 37, 38, 39, 42],
+  )
+  assert.equal(drumKey('right', 36), 'M')
+  assert.equal(profile({ ...defaults, layout: 'Logic Pro', drumKeys: undefined }).drumKeys, 'logic')
+  assert.throws(() => profile({ ...defaults, drumKeys: 'upside down' }))
+  assert.equal(drumLayouts.length, 3)
+})

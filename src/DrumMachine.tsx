@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type DragEvent } from 'react'
 import {
   ChevronDown,
   ChevronLeft,
@@ -16,16 +16,18 @@ import {
   Grid2x2,
   SlidersHorizontal,
   Play,
+  Keyboard,
 } from 'lucide-react'
 import { type S, css, Btn, Menu } from './ui'
 import { clamp, noteName, type DrumPad, type Track, type SampleSource } from './model'
 import { validateProject, LOCAL_LIMIT } from './validate'
-import { drums, kitRow, home } from './rhythm'
+import { drums, kitRow } from './rhythm'
+import { drumKey, drumLayouts, drumLayoutNames } from './keymap'
 import {
   primary,
   secondary,
   categories,
-  presets,
+  kitGroups,
   kitProject,
   importedKit,
   padSample,
@@ -33,7 +35,6 @@ import {
   droppedSample,
 } from './kits'
 import { readPad, patchPad, defaultPad } from './drumVoice'
-import { keyboardNotes } from './studio'
 import { getSounds, type Sound } from './soundSources'
 import { draggedEntry, setDrag } from './soundDrag'
 import { download, drag } from './utils'
@@ -298,14 +299,19 @@ export default function DrumMachine({ s }: S) {
               </>
             }
           >
-            {presets.map((p) => (
-              <button
-                key={p}
-                className={name === p ? 'picked' : ''}
-                onClick={() => void load(p, () => buildKit(p))}
-              >
-                {p}
-              </button>
+            {kitGroups.map((g) => (
+              <Fragment key={g.title}>
+                <small className="dm-group">{g.title}</small>
+                {g.kits.map((p) => (
+                  <button
+                    key={p}
+                    className={name === p ? 'picked' : ''}
+                    onClick={() => void load(p, () => buildKit(p))}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </Fragment>
             ))}
             <hr />
             <button onClick={() => kitFile.current?.click()}>
@@ -360,6 +366,24 @@ export default function DrumMachine({ s }: S) {
               if (el) el.scrollTop = el.scrollHeight
             }}
           />
+          <Menu cls="dm-keys" label="Drum pad keys" align="right" button={<Keyboard size={14} />}>
+            <small className="dm-group">Play pads with</small>
+            {drumLayouts.map((k) => (
+              <button
+                key={k}
+                className={s.prefs.typing && s.prefs.drumKeys === k ? 'picked' : ''}
+                onClick={() => s.updatePrefs({ ...s.prefs, typing: true, drumKeys: k })}
+              >
+                {drumLayoutNames[k]}
+              </button>
+            ))}
+            <button
+              className={s.prefs.typing ? '' : 'picked'}
+              onClick={() => s.updatePrefs({ ...s.prefs, typing: false })}
+            >
+              Off · keys run commands
+            </button>
+          </Menu>
           <div className="dm-page">
             {['A', 'B'].map((x, i) => (
               <button
@@ -376,7 +400,7 @@ export default function DrumMachine({ s }: S) {
         <div className="dm-grid" data-fewer={second}>
           {active.map((n) => {
             const voice = readPad(t, n)
-            const key = home.indexOf(n)
+            const key = s.prefs.typing ? drumKey(s.prefs.drumKeys, n) : undefined
             const silent = voice.mute || (!voice.solo && t.pads?.some((a) => a.solo))
             const held = s.held.some((p) => kitRow(p) === n)
             return (
@@ -425,8 +449,8 @@ export default function DrumMachine({ s }: S) {
                   {voice.mute && <b>M</b>}
                 </span>
                 <small>
-                  {key >= 0 && s.octave === 4 && <kbd>{keyboardNotes[key].toUpperCase()}</kbd>}
-                  <span>{voice.sample?.name || noteName(n)}</span>
+                  {key && <kbd>{key}</kbd>}
+                  <span>{voice.sample?.name.split(' · ').at(-1) || noteName(n)}</span>
                 </small>
               </button>
             )

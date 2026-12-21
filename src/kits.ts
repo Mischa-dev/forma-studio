@@ -8,6 +8,7 @@ import { sourceMap } from './tempoEdits'
 import type { Entry } from './browse'
 
 import {
+  basicKits,
   bundledKit,
   bundledSource,
   isBundledHit,
@@ -20,7 +21,6 @@ export { categories }
 export const presets = [
   'Synth kit',
   ...drumPrograms,
-  'Studio 808',
   'House Core',
   'Fugue State',
   'Studio Hits',
@@ -31,11 +31,28 @@ export const presets = [
   'Neon glitch',
   'Found objects',
 ] as const
+export const kitGroups = [
+  {
+    title: 'Recorded drums',
+    kits: ['Big Studio', 'Jazz Club', 'Indie Garage', 'Soft Brushes', 'Dusty Tape'],
+  },
+  {
+    title: 'Drum machines',
+    kits: ['Studio 808', 'Club 909', 'Trap Night', 'Hyperpop', 'House Core', 'Synth kit'],
+  },
+  {
+    title: 'Sound packs',
+    kits: presets.filter((p) => !drumPrograms.includes(p) && p !== 'House Core' && p !== 'Synth kit'),
+  },
+  { title: 'Basic General MIDI', kits: basicKits },
+]
 export const primary = [49, 51, 53, 56, 41, 43, 45, 48, 37, 39, 40, 44, 36, 38, 42, 46]
 export const secondary = kit.filter((n) => !primary.includes(n))
 
 export function soundList(bank: Sound[], name: string) {
-  const standard = mappedKit(name)
+  // Fill gaps in a pack with a kit of the same character.
+  const machine = ['House Core', 'Fugue State', 'Sonic Pi', 'Neon glitch'].includes(name)
+  const standard = mappedKit(machine ? 'Club 909' : name)
   if (drumPrograms.includes(name)) return standard
   const used = new Set<string>()
   const choices = [...primary]

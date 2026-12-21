@@ -216,10 +216,20 @@
   color: inherit;
 }
 .dm-pad kbd {
-  font: inherit;
-  border-radius: 3px;
+  font: 600 10px var(--mono);
+  min-width: 16px;
+  padding: 2px 3px;
+  flex: none;
+  border-radius: 4px;
   color: var(--ink);
+  background: #17181b;
   text-align: center;
+}
+.menu .dm-group {
+  display: block;
+  padding: 9px 10px 4px;
+  color: #a0a3a9;
+  font: 10.5px var(--mono);
 }
 .dm-actions .dm-preview {
   background: none;

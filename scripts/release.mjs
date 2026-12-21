@@ -51,7 +51,7 @@ Start with an arrangement
 Open the project menu next to Forma, then New project. Under Start with,
 choose Candy Circuit for hyperpop or Front Porch for acoustic. STUDIO.md
 has a walkthrough. Examples contains both songs as editable .forma files
-and WAVs. Seven Rooms compares the seven Fluid drum kits. Press B to browse 2,828 sounds or open Assistant to try an edit.
+and WAVs. Seven Rooms compares the seven Fluid drum kits. Press B to browse 3,035 sounds or open Assistant to try an edit.
 
 Try a duet
 ----------
