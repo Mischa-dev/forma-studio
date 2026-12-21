@@ -1,3 +1,4 @@
+import { unrolled } from './regionLoops'
 import { sliceClip } from './utils'
 import { gridLane, switchBeat } from './scenes'
 import { timing, meter, transportBeat, type TimeBase } from './conductor'
@@ -207,7 +208,8 @@ export class AudioEngine {
     await this.load(project)
   }
 
-  async load(project: Project) {
+  async load(source: Project) {
+    const project = unrolled(source)
     const id = ++this.loadId
     // Coalesce pitch-slider updates before copying a long recording into the
     // stretch worker. Existing buffers can be reused immediately on edits.
@@ -254,7 +256,8 @@ export class AudioEngine {
     }
   }
 
-  play(project: Project, beat: number, loop: boolean, metro: boolean, preRoll = 0) {
+  play(source: Project, beat: number, loop: boolean, metro: boolean, preRoll = 0) {
+    const project = unrolled(source)
     if (!this.context || !this.mixer) throw new Error('Audio is not ready')
     this.stop()
     this.project = project
@@ -273,7 +276,8 @@ export class AudioEngine {
     this.tick()
   }
 
-  update(project: Project, loop: boolean, metro: boolean) {
+  update(source: Project, loop: boolean, metro: boolean) {
+    const project = unrolled(source)
     const previous = this.project
     if (!previous || !this.timer) {
       this.project = project
@@ -505,7 +509,8 @@ export class AudioEngine {
     return -(this.mixer?.compressor.reduction || 0)
   }
 
-  async render(project: Project, options?: RenderOptions) {
+  async render(source: Project, options?: RenderOptions) {
+    const project = unrolled(source)
     options?.signal?.throwIfAborted()
     const { length, end, rate } = renderGeometry(project, options)
     if (length > 60 * 20 * rate) throw new Error('The mix exceeds the 20-minute browser export limit.')

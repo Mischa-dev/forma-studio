@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { noteTools, transformNotes, type NoteTool } from './noteTransforms'
 import { chord } from './keymap'
 import {
@@ -881,7 +882,8 @@ export default function PianoRoll({ s }: S) {
       </div>
     )
   }
-  const { track, clip } = s
+  const { track } = s
+  const clip = loopCore(s.clip)
   const isDrum = track.instrument === 'drums'
   const toolbar = (
     <>

@@ -9,6 +9,7 @@ import { parseMidi, writeMidi } from 'midi-file'
 import { orderedPoints } from './automation'
 import { clamp, uid, type Clip, type Instrument, type Project, type Track } from './model'
 import { makeTrack } from './music'
+import { unroll } from './regionLoops'
 import { LOCAL_LIMIT, validateProject } from './validate'
 
 // The browser build exposes ESM named exports, Node's entry point is CommonJS.
@@ -71,7 +72,7 @@ export function readProject(json: string): Project {
 }
 
 // Use the peak of either channel so even a hard-panned recording is visible.
-function getPeaks(buffer: AudioBuffer) {
+export function getPeaks(buffer: AudioBuffer) {
   const bins = Math.min(buffer.length, 65536, Math.max(256, Math.ceil(buffer.duration * 128)))
   const step = buffer.length / bins
   let max = 0
@@ -503,7 +504,7 @@ export function exportMidi(project: Project): Blob {
         value: Math.round(clamp(point.value, 0, 1) * 127) / 127,
       })
     }
-    for (const clip of track.clips) {
+    for (const clip of track.clips.flatMap((c) => unroll(c, project.bpm))) {
       if (clip.muted || clip.audio) continue
       for (const n of clip.notes) {
         const velocity = n.velocity * (clip.gain ?? 1)

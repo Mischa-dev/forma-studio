@@ -1,3 +1,4 @@
+import { passLength } from './regionLoops'
 import { kit, drums } from './rhythm'
 import { type DrumPad, type SampleSource, type Clip, type Track } from './model'
 import { defaultPad } from './drumVoice'
@@ -76,7 +77,7 @@ export function soundList(bank: Sound[], name: string) {
 }
 export function padSource(c: Clip, bpm: number): SampleSource {
   if (!c.audio) throw Error('Choose an audio file or sample.')
-  const length = sourceMap(c, bpm).seconds(c.duration)
+  const length = sourceMap(c, bpm).seconds(passLength(c))
   if (length > 30.00001) throw Error('Trim the hit to 30 seconds or less first.')
   return {
     name: c.name,

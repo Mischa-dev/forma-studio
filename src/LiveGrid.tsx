@@ -1,3 +1,4 @@
+import { passLength } from './regionLoops'
 import { useState, useMemo, memo, lazy, Suspense, type DragEvent } from 'react'
 import {
   Play,
@@ -104,7 +105,7 @@ const Mini = memo(({ c }: { c: Clip }) =>
   c.audio ? (
     <Waveform peaks={c.peaks || []} reverse={c.reverse} />
   ) : (
-    <Pattern notes={c.notes} duration={c.duration} />
+    <Pattern notes={c.notes} duration={passLength(c)} />
   ),
 )
 type Edit = (scene: Scene, track?: Track) => void

@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { blank, makeTrack } from '../src/music'
+import type { Clip } from '../src/model'
+import {
+  loopCore,
+  loopTo,
+  maxPasses,
+  resizePass,
+  separateLoops,
+  slices,
+  trimStart,
+  unroll,
+  unrolled,
+} from '../src/regionLoops'
+import { cutAt, quantize, regions } from '../src/regions'
+import { editRange, loopProject } from '../src/range'
+import { validateProject } from '../src/validate'
+import { trackNotes, beat } from '../src/notation/events'
+import { extentOf } from '../src/sourceExtent'
+
+const riff = (extra: Partial<Clip> = {}): Clip => ({
+  id: 'riff',
+  name: 'Riff',
+  start: 2,
+  duration: 4,
+  notes: [
+    { id: 'a', start: 0, duration: 1, pitch: 60, velocity: 0.9 },
+    { id: 'b', start: 3, duration: 2, pitch: 64, velocity: 0.9 },
+  ],
+  ...extra,
+})
+const sample = (extra: Partial<Clip> = {}): Clip => ({
+  id: 'audio',
+  name: 'Sample',
+  start: 0,
+  duration: 4,
+  notes: [],
+  audio: '/loops/drums.wav',
+  sourceBpm: 60,
+  offset: 1,
+  peaks: Array.from({ length: 400 }, (_, i) => i / 400),
+  ...extra,
+})
+function song(...clips: Clip[]) {
+  const p = blank(),
+    t = makeTrack(clips[0].audio ? 'audio' : 'piano')
+  t.clips = clips
+  return { ...p, bpm: 60, tracks: [t] }
+}
+const shape = (clips: Clip[]) => clips.map((c) => [c.start, c.duration, c.loop])
+
+test('Dragging the top corner loops a region and pulling back stops it', () => {
+  const c = loopTo(riff(), 10)
+  assert.deepEqual([c.duration, c.loop], [10, 4])
+  assert.deepEqual(shape(unroll(c, 60)), [
+    [2, 4, undefined],
+    [6, 4, undefined],
+    [10, 2, undefined],
+  ])
+  // The last pass is cut short, so its second note is gone.
+  assert.deepEqual(
+    unroll(c, 60).map((x) => x.notes.length),
+    [2, 2, 1],
+  )
+  assert.deepEqual([loopTo(c, 4).duration, loopTo(c, 1).loop], [4, undefined])
+  assert.equal(loopTo(riff({ duration: 0.01 }), 32768).duration, 0.01 * maxPasses)
+  assert.equal(loopCore(c), loopCore(c))
+  assert.equal(loopCore(c).duration, 4)
+})
+
+test('Fades cover the looped region once', () => {
+  const rows = unroll(loopTo(sample({ fadeIn: 1, fadeOut: 0.5 }), 12), 60)
+  assert.deepEqual(
+    rows.map((c) => [c.fadeIn, c.fadeOut]),
+    [
+      [1, undefined],
+      [undefined, undefined],
+      [undefined, 0.5],
+    ],
+  )
+})
+
+test('Length and start edits change every pass and keep the end', () => {
+  const c = loopTo(riff(), 12)
+  const longer = resizePass(c, 6, 60)
+  assert.deepEqual([longer.loop, longer.duration], [6, 12])
+  const past = resizePass(c, 13, 60)
+  assert.deepEqual([past.loop, past.duration], [undefined, 13])
+  // A shorter MIDI pass hides notes and a longer one brings them back.
+  assert.equal(resizePass(resizePass(riff(), 2, 60), 4, 60).notes.length, 2)
+  const cut = trimStart(c, 1, 60)
+  assert.deepEqual([cut.start, cut.loop, cut.duration], [3, 3, 11])
+  assert.equal(cut.start + cut.duration, c.start + c.duration)
+  const audio = resizePass(loopTo(sample(), 8), 2, 60)
+  assert.deepEqual([audio.loop, audio.duration, audio.offset, audio.peaks!.length], [2, 8, 1, 200])
+})
+
+test('Splitting inside a pass keeps every sound in place', () => {
+  const p = song(loopTo(riff(), 12))
+  const heard = (x: typeof p) =>
+    trackNotes(x.tracks[0]).map((n) => [beat(n.start), beat(n.end), n.note.pitch])
+  const cut = cutAt(p, regions(p), 7)
+  assert.deepEqual(shape(cut.tracks[0].clips), [
+    [2, 5, 4],
+    [7, 3, undefined],
+    [10, 4, undefined],
+  ])
+  assert.deepEqual(heard(cut), heard(p))
+  assert.equal(new Set(cut.tracks[0].clips.map((c) => c.id)).size, 3)
+  const even = cutAt(p, regions(p), 6)
+  assert.deepEqual(shape(even.tracks[0].clips), [
+    [2, 4, undefined],
+    [6, 8, 4],
+  ])
+  assert.deepEqual(heard(even), heard(p))
+  assert.equal(slices(p.tracks[0].clips[0], 7, 1, 60)[0].notes[0].id, 'b')
+})
+
+test('Range edits and separated loops sound the same', () => {
+  const p = { ...song(loopTo(riff(), 12)), loopStart: 3, loopEnd: 9 }
+  const cropped = loopProject(p)
+  assert.deepEqual(shape(cropped.tracks[0].clips), [
+    [0, 3, undefined],
+    [3, 3, undefined],
+  ])
+  const inserted = editRange(p, 'insert').tracks[0].clips
+  assert.equal(Math.max(...inserted.map((c) => c.start + c.duration)), 20)
+  const loose = separateLoops(p.tracks[0].clips[0], 60)
+  assert.equal(new Set(loose.map((c) => c.id)).size, 3)
+  assert.ok(loose.every((c) => !c.loop))
+})
+
+test('Quantize moves only onsets inside one pass', () => {
+  const p = song(
+    loopTo(riff({ notes: [{ id: 'x', start: 3.9, duration: 0.1, pitch: 60, velocity: 1 }] }), 12),
+  )
+  assert.equal(quantize(p, regions(p), 1).tracks[0].clips[0].notes[0].start, 3)
+})
+
+test('Playback sees stable plain regions and files keep the loop', () => {
+  const p = song(loopTo(riff(), 12))
+  assert.equal(unrolled(p), unrolled(p))
+  assert.equal(unrolled({ ...p, name: 'Renamed' }).tracks[0].clips, unrolled(p).tracks[0].clips)
+  const plain = song(riff())
+  assert.equal(unrolled(plain), plain)
+  const saved = validateProject(JSON.parse(JSON.stringify(p)))
+  assert.equal(saved.tracks[0].clips[0].loop, 4)
+  assert.throws(() => validateProject(song(riff({ loop: 0.001, duration: 4000 }))))
+})
+
+test('Hidden sound can be pulled back out of a trimmed recording', () => {
+  const buffer = {
+    duration: 8,
+    length: 8000,
+    numberOfChannels: 1,
+    getChannelData: () => new Float32Array(8000).fill(0.5),
+  } as unknown as AudioBuffer
+  const p = song(sample())
+  const forward = extentOf(p, sample(), buffer)
+  assert.equal(forward.room, 3)
+  assert.equal(forward.grow(6).offset, 1)
+  const back = extentOf(p, sample({ reverse: true }), buffer)
+  assert.equal(back.room, 1)
+  assert.equal(back.grow(5).offset, 0)
+  assert.equal(extentOf(p, sample({ offset: 4 }), buffer).room, 0)
+})

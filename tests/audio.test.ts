@@ -193,6 +193,20 @@ test(
         for (let i = 8820; i < 97020; i += 2) if (stretched[i - 2] <= 0 && stretched[i] > 0) cycles++
         counts.push(cycles)
       }
+      // A looped region must sound exactly like the copies it stands for.
+      clip.pitch = 0
+      vocal.clips = [{ ...clip, loop: 2, duration: 5, reverse: true, fadeOut: 0.5 }]
+      const looped = new Int16Array(await (await engine.render(slower)).arrayBuffer(), 44)
+      vocal.clips = [
+        { ...clip, reverse: true },
+        { ...clip, reverse: true, id: 'v2', start: 2 },
+        // The last pass stops halfway: in reverse, that is the later half of the file.
+        { ...clip, reverse: true, id: 'v3', start: 4, duration: 1, offset: 0.5, fadeOut: 0.5 },
+      ]
+      const copied = new Int16Array(await (await engine.render(slower)).arrayBuffer(), 44)
+      if (looped.length !== copied.length || looped.some((v, i) => Math.abs(v - copied[i]) > 2))
+        throw Error('A looped region must match separate copies')
+      if (!looped.slice(88200 * 2).some((v) => Math.abs(v) > 500)) throw Error('Later loops are silent')
       track.mute = false
       project.loopEnd = 2
       await engine.ready(project)

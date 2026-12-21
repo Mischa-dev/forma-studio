@@ -1,5 +1,5 @@
 import { trimSource } from './tempoEdits'
-import { clamp, uid, type Clip, type Track, type Project } from './model'
+import { clamp, type Clip } from './model'
 
 export function download(file: Blob, name: string) {
   const a = document.createElement('a')
@@ -34,7 +34,16 @@ export function formatBeat(value: number, beats: number) {
     .join('.')
 }
 export const vol = (v: number) => (v ? (20 * Math.log10(v)).toFixed(1) + ' dB' : '−∞ dB')
-export function sliceClip(c: Clip, offset: number, duration: number, bpm: number) {
+export function sliceClip(c: Clip, offset: number, duration: number, bpm: number): Clip {
+  if (c.loop) {
+    // A cut after the start can need two regions. See slices in regionLoops.
+    if (offset > 1e-6) throw Error('Separate the loops before cutting this region.')
+    const fadeOut = Math.min(duration, Math.max(0, (c.fadeOut || 0) - (c.duration - duration))) || undefined
+    const kept = duration > c.loop + 1e-6
+    return kept
+      ? { ...c, duration, fadeOut }
+      : { ...sliceClip({ ...c, duration: c.loop, loop: undefined }, 0, duration, bpm), fadeOut }
+  }
   const notes = c.notes
     .filter((n) => n.start < offset + duration && n.start + n.duration > offset)
     .map((n) => {
@@ -58,12 +67,6 @@ export function sliceClip(c: Clip, offset: number, duration: number, bpm: number
       : {}),
     ...(c.audio ? trimSource(c, source, duration, bpm) : {}),
   }
-}
-export function splitClip(t: Track, c: Clip, beat: number, p: Project): Track {
-  if (beat <= c.start || beat >= c.start + c.duration) return t
-  const a = sliceClip(c, 0, beat - c.start, p.bpm)
-  const b = { ...sliceClip(c, beat - c.start, c.duration - beat + c.start, p.bpm), id: uid() }
-  return { ...t, clips: t.clips.flatMap((clip) => (clip.id === c.id ? [a, b] : clip)) }
 }
 export function beatAt(e: { clientX: number }, el: Element, total: number, snap: number) {
   const r = el.getBoundingClientRect()

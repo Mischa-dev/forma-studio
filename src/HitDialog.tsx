@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { useRef, useState, useMemo, useLayoutEffect } from 'react'
 import { Play, Square } from 'lucide-react'
 import { Modal } from './suite/widgets'
@@ -11,7 +12,7 @@ import type { Clip } from './model'
 import './octave.css'
 
 export default function HitDialog({ s }: S) {
-  const [clip] = useState(s.clip)
+  const [clip] = useState(s.clip && loopCore(s.clip))
   return (
     <Modal
       title="Hits to MIDI"

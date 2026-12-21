@@ -56,7 +56,9 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, 101 MIT-license
 | Set loop range | Shift-drag the top ruler |
 | Change tempo, key or meter | Click the project display |
 | Move or copy | Drag a clip or hold Alt while dragging |
-| Trim a clip | Drag its edge inward |
+| Make a clip longer or shorter | Drag the bottom corner at its right end. Audio stops at the end of the recording |
+| Loop a clip | Drag the top corner at its right end. Edits to the clip change every loop |
+| Trim the start of a clip | Drag its left edge inward |
 | Split at the playhead | Ctrl or Cmd + B |
 | Duplicate | Ctrl or Cmd + D |
 | Cut, copy and paste a clip | Ctrl or Cmd + X, C and V |
