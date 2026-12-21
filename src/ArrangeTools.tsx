@@ -324,13 +324,18 @@ export function Automation({ s, t, total }: S & { t: Track; total: number }) {
               ),
             )
           }}
-          style={{ left: (100 * p.beat) / total + '%', bottom: (100 * p.value) / unit + '%' }}
+          style={{
+            left: (100 * p.beat) / total + '%',
+            bottom: (100 * p.value) / unit + '%',
+          }}
         />
       ))}
       {hint && (
         <span
           className="automation-value"
-          style={{ left: 'clamp(5px, ' + (100 * hint.beat) / total + '%, calc(100% - 132px))' }}
+          style={{
+            left: 'clamp(5px, ' + (100 * hint.beat) / total + '%, calc(100% - 132px))',
+          }}
         >
           {meter(s.project).position(hint.beat)} {pointLabel(key, hint.value)}
         </span>
@@ -340,8 +345,12 @@ export function Automation({ s, t, total }: S & { t: Track; total: number }) {
 }
 
 /** Compact overlapping regions into sub-lanes. The tracks themselves stay on the grid. */
+const placed = new WeakMap<Clip[], Map<Clip, { row: number; rows: number }>>()
 export function placements(clips: Clip[]) {
+  const saved = placed.get(clips)
+  if (saved) return saved
   const levels = new Map<Clip, { row: number; rows: number }>()
+  placed.set(clips, levels)
   let group: Clip[] = [],
     end = -1,
     stops: number[] = []
@@ -376,8 +385,22 @@ export function marquee(e: PointerEvent<HTMLDivElement>, s: S['s'], t: Track, to
   const retained = new Set(extend ? s.selected.map(regionKey) : [])
   let frame: HTMLDivElement | undefined
   let rows: Region[] = []
-  const all = regions(s.project)
-  const elements = Array.from(box.querySelectorAll<HTMLElement>('[data-region]'))
+  const song = s.project
+  const all = regions(song)
+  // Regions far from the visible part have no element, so test the song itself.
+  const inside = (lane: Element, track: Track, a: number, b: number, c: number, d: number) => {
+    const r = lane.getBoundingClientRect()
+    if (r.bottom < c || r.top > d) return []
+    const levels = placements(track.clips)
+    return track.clips.filter((clip) => {
+      const { row, rows } = levels.get(clip)!
+      const left = r.left + (clip.start * r.width) / total,
+        right = r.left + (lastBeat(clip) * r.width) / total
+      const top = r.top + (row * r.height) / rows,
+        bottom = r.top + ((row + 1) * r.height) / rows
+      return Math.max(right, left + 4) >= a && left <= b && bottom - 3 >= c && top + 3 <= d
+    })
+  }
   drag(
     e,
     (dx, dy, ev) => {
@@ -401,13 +424,18 @@ export function marquee(e: PointerEvent<HTMLDivElement>, s: S['s'], t: Track, to
         b = Math.max(x1, x0),
         c = Math.min(y0, y1),
         d = Math.max(y0, y1)
-      for (const el of elements) {
-        const q = el.getBoundingClientRect()
-        const hit =
-          q.right - rect.x >= a && q.left - rect.x <= b && q.bottom - rect.y >= c && q.top - rect.y <= d
-        if (hit) selected.add(el.dataset.region!)
-        el.classList.toggle('highlight', hit)
-      }
+      const hits = new Set(
+        song.tracks.flatMap((track, i) =>
+          lanes[i]
+            ? inside(lanes[i], track, a + rect.x, b + rect.x, c + rect.y, d + rect.y).map((clip) =>
+                regionKey({ track, clip }),
+              )
+            : [],
+        ),
+      )
+      for (const key of hits) selected.add(key)
+      for (const el of box.querySelectorAll<HTMLElement>('[data-region]'))
+        el.classList.toggle('highlight', hits.has(el.dataset.region!))
       rows = all.filter((row) => selected.has(regionKey(row)))
     },
     () => {
@@ -416,7 +444,7 @@ export function marquee(e: PointerEvent<HTMLDivElement>, s: S['s'], t: Track, to
         s.seek(start)
       } else {
         frame.remove()
-        for (const el of elements) el.classList.remove('highlight')
+        for (const el of box.querySelectorAll('.region.highlight')) el.classList.remove('highlight')
         s.markRegions(rows)
       }
     },
@@ -436,6 +464,7 @@ export function moveSelection(
     height = lane.parentElement!.getBoundingClientRect().height
   const box = lane.closest<HTMLElement>('.lines')!,
     scroller = box.parentElement!
+  const song = s.project
   const ids = selected ? s.selected : [{ track: t, clip: c }]
   const picked = new Set(ids.map(regionKey))
   const range = bounds(ids),
@@ -477,7 +506,7 @@ export function moveSelection(
       lanes =
         next &&
         ids.every((row) => {
-          const target = s.project.tracks[s.project.tracks.indexOf(row.track) + next]
+          const target = song.tracks[song.tracks.indexOf(row.track) + next]
           return target && available(row.clip, target)
         })
           ? next
@@ -495,7 +524,7 @@ export function moveSelection(
       if (!beat && !lanes) return
       try {
         const p = s.current.current
-        const latest = p === s.project ? ids : regions(p).filter((r) => picked.has(regionKey(r)))
+        const latest = p === song ? ids : regions(p).filter((r) => picked.has(regionKey(r)))
         if (latest.length !== ids.length)
           return s.tell('The selection changed remotely. Try moving it again.')
         s.applyRegions(placeRegions(p, latest, beat, lanes, copy))

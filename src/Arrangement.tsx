@@ -50,6 +50,8 @@ import { Undo } from './Header'
 import { drag, beatAt, vol } from './utils'
 import { loopCore, loopTo, passLength, passLimit, resizePass, moveStart } from './regionLoops'
 import { sourceExtent, type Extent } from './sourceExtent'
+import { live } from './view'
+import { nearby, nearbyRows, overlaps, useDrawn } from './visible'
 
 const tools: [Tool, LucideIcon][] = [
   ['Select', MousePointer2],
@@ -262,7 +264,7 @@ const Passes = memo(({ c }: { c: Clip }) => {
       .filter((n) => n.start < pass)
       .map((n) => {
         const width = Math.max(4, (Math.min(n.duration, pass - n.start) / pass) * 1000)
-        const top = 90 - ((n.pitch - min) / range) * 88
+        const top = 95 - ((n.pitch - min) / range) * 88
         return 'M' + ((n.start / pass) * 1000).toFixed(1) + ' ' + top.toFixed(1) + 'h' + width.toFixed(1)
       })
       .join('')
@@ -293,7 +295,33 @@ const Passes = memo(({ c }: { c: Clip }) => {
     </div>
   )
 })
-export function Pattern({ notes, duration }: { notes: Note[]; duration: number }) {
+// One shape for all notes. A song can show tens of thousands of them, and an
+// element for each made every repaint of the timeline slow.
+export const Pattern = memo(({ notes, duration }: { notes: Note[]; duration: number }) => {
+  const [bars, starts] = useMemo(() => {
+    const low = notes.reduce((n, x) => Math.min(n, x.pitch), 127)
+    const range = Math.max(6, notes.reduce((n, x) => Math.max(n, x.pitch), 0) - low)
+    let bars = '',
+      starts = ''
+    for (const n of notes.slice(0, 1000)) {
+      const y = 95 - ((n.pitch - low) / range) * 88
+      const at = 'M' + ((n.start / duration) * 1000).toFixed(1) + ' ' + y.toFixed(1) + 'h'
+      bars += at + ((n.duration / duration) * 1000).toFixed(1)
+      starts += at + '0'
+    }
+    return [bars, starts]
+  }, [notes, duration])
+  return (
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="pattern">
+      <path d={bars} />
+      {/* Keeps short notes visible however far the song is zoomed out. */}
+      <path d={starts} strokeLinecap="square" />
+    </svg>
+  )
+})
+
+// A take is short and grows one released note at a time.
+function TakeNotes({ notes, duration }: { notes: Note[]; duration: number }) {
   const min = Math.min(...notes.map((n) => n.pitch)),
     range = Math.max(6, Math.max(...notes.map((n) => n.pitch)) - min)
   return (
@@ -333,7 +361,12 @@ export function TrackSwitches({ s, t }: { t: Track } & S) {
   )
 }
 const QuickStrip = lazy(() => import('./FxRack').then((m) => ({ default: m.QuickStrip })))
-export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
+export function TrackHeader({
+  s,
+  t,
+  i,
+  count = s.project.tracks.length,
+}: S & { t: Track; i: number; count?: number }) {
   const Icon = instrumentIcon(t)
   const [inspecting, inspect] = useState(false)
   function focus() {
@@ -415,7 +448,7 @@ export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
               <ArrowUp />
               Move up
             </button>
-            <button disabled={i === s.project.tracks.length - 1} onClick={() => s.moveTrack(t, 1)}>
+            <button disabled={i === count - 1} onClick={() => s.moveTrack(t, 1)}>
               <ArrowDown />
               Move down
             </button>
@@ -452,15 +485,15 @@ export function TrackHeader({ s, t, i }: S & { t: Track; i: number }) {
     </div>
   )
 }
-function Region({
-  s,
-  t,
-  c,
-  total,
-  level,
-}: S & { t: Track; c: Clip; total: number; level: { row: number; rows: number } }) {
+type RegionProps = S & {
+  t: Track
+  c: Clip
+  total: number
+  level: { row: number; rows: number }
+  selected: boolean
+}
+const Region = live(function Region({ s, t, c, total, level, selected }: RegionProps) {
   const key = keyOf(t.id, c.id)
-  const selected = s.selectedKeys.has(key)
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button) return
     e.stopPropagation()
@@ -638,7 +671,7 @@ function Region({
       </div>
     </div>
   )
-}
+})
 
 // Only the background follows the clock. Notes use a fixed beat scale.
 function TakeBackground({ from, span }: { from: number; span: number }) {
@@ -658,14 +691,142 @@ function Playhead({ s, total }: S & { total: number }) {
       parent.scrollLeft += x - edge.x - parent.clientWidth / 2
   }, [pos, s.playing, s.zoom])
   return (
+    // Moving a full-width holder keeps the timeline below from being repainted.
     <div
-      ref={el}
-      className={'playhead ' + (s.recording ? 'is-rec' : '')}
-      style={{ left: Math.min(100, (pos / total) * 100) + '%' }}
-    />
+      className="playhead-holder"
+      style={{
+        transform: 'translateX(' + Math.min(100, (pos / total) * 100) + '%)',
+      }}
+    >
+      <div ref={el} className={'playhead ' + (s.recording ? 'is-rec' : '')} />
+    </div>
   )
 }
-export default function Arrangement({ s }: S) {
+type Grid = ReturnType<typeof meter>
+const BarNumbers = memo(
+  ({ bars, total, grid, zoom }: { bars: number; total: number; grid: Grid; zoom: number }) => {
+    const stride = Math.ceil(bars / 2048)
+    return Array.from({ length: Math.ceil(bars / stride) }, (_, k) => {
+      const i = k * stride,
+        a = grid.start(i),
+        b = grid.start(Math.min(i + stride, bars))
+      return (
+        <div
+          key={i}
+          style={css({
+            flex: '0 0 ' + (100 * (b - a)) / total + '%',
+            '--beats': (b - a) / grid.at(a).tick,
+          })}
+        >
+          {bars / zoom <= 20 || k % Math.ceil(bars / stride / zoom / 16) === 0 ? i + 1 : ''}
+        </div>
+      )
+    })
+  },
+)
+
+type RowProps = S & {
+  t: Track
+  i: number
+  count: number
+  total: number
+  current: boolean
+  quiet: boolean
+  /** Near the visible part of the song. Other lanes keep their size and stay empty. */
+  near: boolean
+  from: number
+  to: number
+}
+const TrackRow = live(function TrackRow({ s, t, i, count, total, current, quiet, near, from, to }: RowProps) {
+  const preview = s.midiPreview
+  const take = preview?.notes.get(t.id)
+  const levels = placements(t.clips)
+  const selected = s.selectedKeys
+  const clips = near ? t.clips.filter((c) => overlaps(c.start, c.duration, from * total, to * total)) : []
+  return (
+    <div
+      className={'track ' + (current ? 'current ' : '') + (quiet ? 'quiet' : '')}
+      style={css({ '--color': t.color })}
+    >
+      <TrackHeader s={s} t={t} i={i} count={count} />
+      <div
+        className="lane"
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('application/x-forma')) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+          const pos = beatAt(e, e.currentTarget, total, s.snap)
+          e.currentTarget.style.setProperty('--drop', (pos / total) * 100 + '%')
+          e.currentTarget.classList.add('drop-zone')
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node))
+            e.currentTarget.classList.remove('drop-zone')
+        }}
+        onDrop={(e) => {
+          e.currentTarget.classList.remove('drop-zone')
+          if (!e.dataTransfer.types.includes('application/x-forma')) return
+          e.preventDefault()
+          e.stopPropagation()
+          dropSound(s, t, beatAt(e, e.currentTarget, total, s.snap))
+        }}
+        onPointerDown={(e) => {
+          if (e.button) return
+          if (s.tool === 'Select') {
+            marquee(e, s, t, total)
+            return
+          }
+          const beat = beatAt(e, e.currentTarget, total, s.snap)
+          if (s.tool === 'Paint') {
+            s.paintRegion(t, beat)
+            return
+          }
+          if (s.tool === 'Play') {
+            s.playAt(beat)
+            return
+          }
+          s.choose(t)
+          if (s.tool === 'Draw') s.addClip(t, beat)
+          else s.seek(beat)
+        }}
+        onDoubleClick={(e) => {
+          if (e.target === e.currentTarget && s.tool === 'Select')
+            s.addClip(t, beatAt(e, e.currentTarget, total, s.snap))
+        }}
+      >
+        {take && preview && total > preview.from && (
+          <div
+            className="midi-take"
+            role="img"
+            aria-label="Recording MIDI take"
+            style={{ left: (preview.from / total) * 100 + '%' }}
+          >
+            <TakeBackground from={preview.from} span={total - preview.from} />
+            <TakeNotes notes={take} duration={total - preview.from} />
+          </div>
+        )}
+        {!take && !t.clips.length && s.tool === 'Select' && (
+          <span className="empty-lane">
+            {t.instrument === 'audio' ? 'Double-click to import audio' : 'Double-click to add a MIDI clip'}
+          </span>
+        )}
+        {clips.map((c) => (
+          <Region
+            key={c.id}
+            s={s}
+            t={t}
+            c={c}
+            total={total}
+            level={levels.get(c)!}
+            selected={selected.has(keyOf(t.id, c.id))}
+          />
+        ))}
+        {near && s.tool === 'Automate' && <Automation s={s} t={t} total={total} />}
+      </div>
+    </div>
+  )
+})
+function Arrangement({ s }: S) {
   const p = s.project,
     scroll = useRef<HTMLDivElement>(null)
   const grid = meter(p)
@@ -687,13 +848,23 @@ export default function Arrangement({ s }: S) {
     Math.ceil(grid.barsAt(endBeat(p)) - 1e-8),
     ...[...(p.markers || []), ...(p.tempos || []), ...(p.meters || [])].map((m) => grid.bar(m.beat) + 1),
   )
-  const preview = s.midiPreview
-  const extent = useRecordingExtent(!!preview, grid.start(songBars))
+  const extent = useRecordingExtent(!!s.midiPreview, grid.start(songBars))
   const bars = extent ? Math.ceil(grid.barsAt(extent)) : songBars
   const total = grid.start(bars)
-  const stride = Math.ceil(bars / 2048)
   const solo = p.tracks.some((t) => t.solo)
-  const levels = useMemo(() => p.tracks.map((t) => placements(t.clips)), [p.tracks])
+  const drawn = useDrawn(
+    scroll,
+    (el) => {
+      const row = el.querySelector<HTMLElement>('.track'),
+        lane = row?.querySelector<HTMLElement>('.lane')
+      if (!row || !lane) return
+      const side = row.clientWidth - lane.clientWidth
+      const [from, to] = nearby(el.scrollLeft, el.clientWidth - side, lane.clientWidth)
+      const [first, last] = nearbyRows(el.scrollTop - row.offsetTop, el.clientHeight, row.offsetHeight)
+      return { from, to, first, last, width: lane.clientWidth }
+    },
+    [s.zoom, s.grid, p.tracks.length, hasMap, harmony, !!p.markers?.length],
+  )
   function rulerDown(e: PointerEvent) {
     const el = e.currentTarget,
       snap = s.snap
@@ -753,22 +924,7 @@ export default function Arrangement({ s }: S) {
                 onPointerDown={rulerDown}
                 title="Click to seek · Shift-drag for loop range"
               >
-                {Array.from({ length: Math.ceil(bars / stride) }, (_, k) => {
-                  const i = k * stride,
-                    a = grid.start(i),
-                    b = grid.start(Math.min(i + stride, bars))
-                  return (
-                    <div
-                      key={i}
-                      style={css({
-                        flex: '0 0 ' + (100 * (b - a)) / total + '%',
-                        '--beats': (b - a) / grid.at(a).tick,
-                      })}
-                    >
-                      {bars / s.zoom <= 20 || k % Math.ceil(bars / stride / s.zoom / 16) === 0 ? i + 1 : ''}
-                    </div>
-                  )
-                })}
+                <BarNumbers bars={bars} total={total} grid={grid} zoom={s.zoom} />
                 {s.loop && (
                   <span
                     className="loop-line"
@@ -781,83 +937,19 @@ export default function Arrangement({ s }: S) {
               </div>
             </div>
             {p.tracks.map((t, i) => (
-              <div
+              <TrackRow
                 key={t.id}
-                className={
-                  'track ' + (s.track === t ? 'current ' : '') + (t.mute || (solo && !t.solo) ? 'quiet' : '')
-                }
-                style={css({ '--color': t.color })}
-              >
-                <TrackHeader s={s} t={t} i={i} />
-                <div
-                  className="lane"
-                  onDragOver={(e) => {
-                    if (!e.dataTransfer.types.includes('application/x-forma')) return
-                    e.preventDefault()
-                    e.dataTransfer.dropEffect = 'copy'
-                    const pos = beatAt(e, e.currentTarget, total, s.snap)
-                    e.currentTarget.style.setProperty('--drop', (pos / total) * 100 + '%')
-                    e.currentTarget.classList.add('drop-zone')
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node))
-                      e.currentTarget.classList.remove('drop-zone')
-                  }}
-                  onDrop={(e) => {
-                    e.currentTarget.classList.remove('drop-zone')
-                    if (!e.dataTransfer.types.includes('application/x-forma')) return
-                    e.preventDefault()
-                    e.stopPropagation()
-                    dropSound(s, t, beatAt(e, e.currentTarget, total, s.snap))
-                  }}
-                  onPointerDown={(e) => {
-                    if (e.button) return
-                    if (s.tool === 'Select') {
-                      marquee(e, s, t, total)
-                      return
-                    }
-                    const beat = beatAt(e, e.currentTarget, total, s.snap)
-                    if (s.tool === 'Paint') {
-                      s.paintRegion(t, beat)
-                      return
-                    }
-                    if (s.tool === 'Play') {
-                      s.playAt(beat)
-                      return
-                    }
-                    s.choose(t)
-                    if (s.tool === 'Draw') s.addClip(t, beat)
-                    else s.seek(beat)
-                  }}
-                  onDoubleClick={(e) => {
-                    if (e.target === e.currentTarget && s.tool === 'Select')
-                      s.addClip(t, beatAt(e, e.currentTarget, total, s.snap))
-                  }}
-                >
-                  {preview?.notes.has(t.id) && total > preview.from && (
-                    <div
-                      className="midi-take"
-                      role="img"
-                      aria-label="Recording MIDI take"
-                      style={{ left: (preview.from / total) * 100 + '%' }}
-                    >
-                      <TakeBackground from={preview.from} span={total - preview.from} />
-                      <Pattern notes={preview.notes.get(t.id)!} duration={total - preview.from} />
-                    </div>
-                  )}
-                  {!preview?.notes.has(t.id) && !t.clips.length && s.tool === 'Select' && (
-                    <span className="empty-lane">
-                      {t.instrument === 'audio'
-                        ? 'Double-click to import audio'
-                        : 'Double-click to add a MIDI clip'}
-                    </span>
-                  )}
-                  {t.clips.map((c) => (
-                    <Region key={c.id} s={s} t={t} c={c} total={total} level={levels[i].get(c)!} />
-                  ))}
-                  {s.tool === 'Automate' && <Automation s={s} t={t} total={total} />}
-                </div>
-              </div>
+                s={s}
+                t={t}
+                i={i}
+                count={p.tracks.length}
+                total={total}
+                current={s.track === t}
+                quiet={t.mute || (solo && !t.solo)}
+                near={i >= drawn.first && i < drawn.last}
+                from={drawn.from}
+                to={drawn.to}
+              />
             ))}
             {p.tracks.length < 6 && (
               <div className="filler">
@@ -878,3 +970,4 @@ export default function Arrangement({ s }: S) {
     </section>
   )
 }
+export default live(Arrangement)

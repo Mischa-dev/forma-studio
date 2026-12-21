@@ -2,7 +2,9 @@ import { loopCore } from './regionLoops'
 import { noteTools, transformNotes, type NoteTool } from './noteTransforms'
 import { chord } from './keymap'
 import {
+  memo,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -34,6 +36,7 @@ import VelocityDialog from './VelocityDialog'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
 import { drag } from './utils'
+import { nearby, nearbyRows, overlaps, useDrawn, type Drawn } from './visible'
 import { DrumGrid, DrumMode, drumName } from './DrumGrid'
 import './piano.css'
 
@@ -51,12 +54,25 @@ const keyboard = 60,
   ruler = 19
 type Edit = Partial<Note>
 type Changes = Map<string, Edit>
-type SelectionBox = { left: number; top: number; width: number; height: number }
+type SelectionBox = {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 
 function Cursor({ clip }: { clip: Clip }) {
   const offset = useBeat() - clip.start
   return offset < 0 || offset > clip.duration ? null : (
-    <div className="pr-cursor" style={{ left: (100 * offset) / clip.duration + '%' }} />
+    // Moving a full-width holder keeps the notes below from being repainted.
+    <div
+      className="pr-cursor-holder"
+      style={{
+        transform: 'translateX(' + (100 * offset) / clip.duration + '%)',
+      }}
+    >
+      <div className="pr-cursor" />
+    </div>
   )
 }
 
@@ -71,6 +87,107 @@ const pianoActions: Record<string, NoteTool> = {
   'Shift+D': 'Grid lengths',
   'Alt+A': 'Arpeggiate',
 }
+const labelled = (pitch: number, drums: boolean) => (drums ? drumName(pitch) : noteName(pitch))
+type NoteActions = {
+  edit: (e: PointerEvent, n: Note) => void
+  level: (e: PointerEvent, n: Note) => void
+  remove: (id: string) => void
+}
+type NoteProps = {
+  n: Note
+  chosen: boolean
+  label: boolean
+  span: number
+  row: number
+  drums: boolean
+  actions: NoteActions
+}
+const RollNote = memo(({ n, chosen, label, span, row, drums, actions }: NoteProps) => {
+  const name = labelled(n.pitch, drums)
+  return (
+    <div
+      role="button"
+      aria-label={name + ' note'}
+      aria-pressed={chosen}
+      title={
+        name +
+        ' · Velocity ' +
+        Math.round(127 * n.velocity) +
+        ' · Drag to move, Shift to select, right-click to delete'
+      }
+      className={'pr-note ' + (chosen ? 'pr-selected' : '')}
+      style={{
+        left: (n.start / span) * 100 + '%',
+        top: (127 - n.pitch) * row,
+        width: (Math.min(span - n.start, n.duration) / span) * 100 + '%',
+      }}
+      onPointerDown={(e) => actions.edit(e, n)}
+      onDoubleClick={() => actions.remove(n.id)}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        actions.remove(n.id)
+      }}
+    >
+      {label && <span>{name}</span>}
+      <b style={{ width: n.velocity * 100 + '%' }} />
+      <div data-edge="end" />
+    </div>
+  )
+})
+type LayerProps = Omit<NoteProps, 'n' | 'chosen' | 'label'> & {
+  notes: Note[]
+  chosen: Set<string>
+  drawn: Drawn
+}
+/** The notes near the visible part of the roll. */
+const RollNotes = memo(({ notes, chosen, drawn, ...rest }: LayerProps) =>
+  notes
+    .filter(
+      (n) =>
+        127 - n.pitch >= drawn.first &&
+        127 - n.pitch < drawn.last &&
+        overlaps(n.start, n.duration, drawn.from * rest.span, drawn.to * rest.span),
+    )
+    .map((n) => (
+      <RollNote
+        key={n.id}
+        n={n}
+        chosen={chosen.has(n.id)}
+        label={rest.row > 11 && (n.duration / rest.span) * drawn.width > 30}
+        {...rest}
+      />
+    )),
+)
+const RollLevels = memo(({ notes, chosen, drawn, span, drums, actions }: Omit<LayerProps, 'row'>) =>
+  notes
+    .filter((n) => overlaps(n.start, 0, drawn.from * span, drawn.to * span))
+    .map((n) => (
+      <button
+        key={n.id}
+        className={chosen.has(n.id) ? 'pr-chosen' : ''}
+        tabIndex={-1}
+        title={labelled(n.pitch, drums) + ' · Velocity ' + Math.round(n.velocity * 127)}
+        style={{
+          left: (n.start / span) * 100 + '%',
+          height: n.velocity * 100 + '%',
+        }}
+        onPointerDown={(e) => actions.level(e, n)}
+      />
+    )),
+)
+const RollRows = memo(({ held }: { held: number[] }) =>
+  keys.map((p) => (
+    <div
+      key={p}
+      className={
+        'pr-row ' +
+        (noteName(p).includes('#') ? 'pr-sharp ' : '') +
+        (p % 12 ? '' : 'pr-octave') +
+        (held.includes(p) ? ' pr-audition' : '')
+      }
+    />
+  )),
+)
 function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const { track, project } = s
   const editor = useRef<HTMLDivElement>(null)
@@ -91,9 +208,12 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const [following, setFollowing] = useState(false)
   const [shaping, setShaping] = useState(false)
   const fitOnce = useRef<Note[] | undefined>(undefined)
-  const chosen = new Set(selected)
-  const notes = (preview ? apply(clip.notes, preview) : clip.notes).filter((n) => n.start < clip.duration)
-  const group = notes.filter((n) => chosen.has(n.id))
+  const chosen = useMemo(() => new Set(selected), [selected])
+  const notes = useMemo(
+    () => (preview ? apply(clip.notes, preview) : clip.notes).filter((n) => n.start < clip.duration),
+    [clip.notes, clip.duration, preview],
+  )
+  const group = useMemo(() => notes.filter((n) => chosen.has(n.id)), [notes, chosen])
   // Undo, a trim or a peer edit can remove the selected IDs. Keep in-progress
   // copies while dragging, but never let stale IDs outlive the visible selection.
   useLayoutEffect(() => {
@@ -115,7 +235,18 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const rollHeight = 128 * row
   const isDrum = track.instrument === 'drums'
   const keyWidth = isDrum ? 92 : keyboard
-  const keyName = (pitch: number) => (isDrum ? drumName(pitch) : noteName(pitch))
+  const keyName = (pitch: number) => labelled(pitch, isDrum)
+  const drawn = useDrawn(
+    viewport,
+    (view) => {
+      const width = grid.current!.clientWidth
+      const [from, to] = nearby(view.scrollLeft, view.clientWidth - keyWidth, width)
+      // An octave to spare, so a doubled phrase is there before it is scrolled to.
+      const [first, last] = nearbyRows(view.scrollTop, view.clientHeight - ruler - laneHeight, row, 12)
+      return { from, to, first, last, width }
+    },
+    [zoom, row, keyWidth, laneHeight],
+  )
   const measure = meter(project)
   useLayoutEffect(() => {
     s.previewOctave.current = (request) => {
@@ -131,7 +262,12 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         return 'Finish the current edit or recording before previewing a layer.'
       const options = layerOptions(request, project, clip, step)
       if (typeof options === 'string') return options
-      setLayering({ clip, selected: group, options, onBeat: request.timing === 'beat' })
+      setLayering({
+        clip,
+        selected: group,
+        options,
+        onBeat: request.timing === 'beat',
+      })
       return (
         'Opened an octave preview for ' +
         group.length +
@@ -358,7 +494,12 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         const delta = snap(dx / beatPx())
         if (resize) {
           edits = new Map(
-            ns.map((a) => [a.id, { duration: Math.min(clip.duration - a.start, cap(a.duration + delta)) }]),
+            ns.map((a) => [
+              a.id,
+              {
+                duration: Math.min(clip.duration - a.start, cap(a.duration + delta)),
+              },
+            ]),
           )
         } else {
           edits = shift(ns, delta, -Math.round(dy / row), copies)
@@ -374,6 +515,18 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       },
     )
   }
+  // Unchanged notes are not drawn again, so they always call the latest editor.
+  const act = useRef<NoteActions>(null!)
+  act.current = {
+    edit,
+    level: levelHandle,
+    remove: (id) => remove(new Set([id])),
+  }
+  const [actions] = useState<NoteActions>(() => ({
+    edit: (e, n) => act.current.edit(e, n),
+    level: (e, n) => act.current.level(e, n),
+    remove: (id) => act.current.remove(id),
+  }))
   function duplicate() {
     const start = Math.min(...group.map((n) => n.start))
     const end = Math.max(...group.map((n) => n.start + n.duration))
@@ -466,7 +619,11 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         )
           s.tell('Move the playhead earlier or make room in this region.')
         else {
-          const pasted = copies.map((n) => ({ ...n, id: uid(), start: delta + n.start }))
+          const pasted = copies.map((n) => ({
+            ...n,
+            id: uid(),
+            start: delta + n.start,
+          }))
           if (s.modClip(track, clip, { notes: [...notes, ...pasted] })) select(pasted.map((n) => n.id))
         }
       }
@@ -670,7 +827,9 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       >
         <div
           className="pr-scroll"
-          style={{ width: 'calc(var(--pr-keys) + (100% - var(--pr-keys)) * ' + zoom + ')' }}
+          style={{
+            width: 'calc(var(--pr-keys) + (100% - var(--pr-keys)) * ' + zoom + ')',
+          }}
         >
           <div className="pr-head">
             <div className="pr-corner">
@@ -702,7 +861,9 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
               {Array.from({ length: Math.ceil(count / unit) }, (_, i) => (
                 <span
                   key={i}
-                  style={{ left: rel(Math.max(0, measure.start(firstBar + i * unit) - clip.start)) }}
+                  style={{
+                    left: rel(Math.max(0, measure.start(firstBar + i * unit) - clip.start)),
+                  }}
                 >
                   {firstBar + 1 + i * unit}
                 </span>
@@ -751,52 +912,25 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
               }}
               onContextMenu={(e) => e.preventDefault()}
             >
-              {keys.map((p) => (
-                <div
-                  key={p}
-                  className={
-                    'pr-row ' +
-                    (noteName(p).includes('#') ? 'pr-sharp ' : '') +
-                    (p % 12 ? '' : 'pr-octave') +
-                    (s.held.includes(p) ? ' pr-audition' : '')
-                  }
-                />
-              ))}
+              <RollRows held={s.held} />
               <div className="pr-lines">{bars}</div>
-              {notes.map((n) => (
-                <div
-                  role="button"
-                  aria-label={keyName(n.pitch) + ' note'}
-                  aria-pressed={chosen.has(n.id)}
-                  key={n.id}
-                  title={
-                    keyName(n.pitch) +
-                    ' · Velocity ' +
-                    Math.round(127 * n.velocity) +
-                    ' · Drag to move, Shift to select, right-click to delete'
-                  }
-                  className={'pr-note ' + (chosen.has(n.id) ? 'pr-selected' : '')}
-                  style={{
-                    left: rel(n.start),
-                    top: (127 - n.pitch) * row,
-                    width: rel(Math.min(clip.duration - n.start, n.duration)),
-                  }}
-                  onPointerDown={(e) => edit(e, n)}
-                  onDoubleClick={() => remove(new Set([n.id]))}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    remove(new Set([n.id]))
-                  }}
-                >
-                  {row > 11 && <span>{keyName(n.pitch)}</span>}
-                  <b style={{ width: n.velocity * 100 + '%' }} />
-                  <div data-edge="end" />
-                </div>
-              ))}
+              <RollNotes
+                notes={notes}
+                chosen={chosen}
+                drawn={drawn}
+                span={clip.duration}
+                row={row}
+                drums={isDrum}
+                actions={actions}
+              />
               {ghost && (
                 <div
                   className="pr-ghost"
-                  style={{ left: rel(ghost.start), top: (127 - ghost.pitch) * row, width: rel(noteLength) }}
+                  style={{
+                    left: rel(ghost.start),
+                    top: (127 - ghost.pitch) * row,
+                    width: rel(noteLength),
+                  }}
                 />
               )}
               {box && <div className="pr-box" style={box} />}
@@ -819,16 +953,14 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
               </button>
               <div className="pr-levels">
                 {bars}
-                {notes.map((n) => (
-                  <button
-                    key={n.id}
-                    className={chosen.has(n.id) ? 'pr-chosen' : ''}
-                    tabIndex={-1}
-                    title={keyName(n.pitch) + ' · Velocity ' + Math.round(n.velocity * 127)}
-                    style={{ left: rel(n.start), height: n.velocity * 100 + '%' }}
-                    onPointerDown={(e) => levelHandle(e, n)}
-                  />
-                ))}
+                <RollLevels
+                  notes={notes}
+                  chosen={chosen}
+                  drawn={drawn}
+                  span={clip.duration}
+                  drums={isDrum}
+                  actions={actions}
+                />
                 <Cursor clip={clip} />
               </div>
             </div>
@@ -863,7 +995,7 @@ export default function PianoRoll({ s }: S) {
   if (!s.clip || s.clip.audio) {
     const audio = s.track.instrument === 'audio'
     const clips = s.track.clips.filter((c) => !c.audio)
-    const start = Math.max(meter(s.project).floor(s.beat()), ...clips.map((c) => c.start + c.duration))
+    const start = () => Math.max(meter(s.project).floor(s.beat()), ...clips.map((c) => c.start + c.duration))
     return (
       <div className="pr-empty">
         {audio ? (
@@ -873,10 +1005,10 @@ export default function PianoRoll({ s }: S) {
             {clips.length > 0 && (
               <button onClick={() => s.choose(s.track, clips[0])}>Edit {clips[0].name}</button>
             )}
-            <button onClick={() => s.addClip(s.track, start)}>
+            <button onClick={() => s.addClip(s.track, start())}>
               <Plus size={15} /> New MIDI clip
             </button>
-            <button onClick={() => s.addClip(s.track, start, true)}>Generate pattern</button>
+            <button onClick={() => s.addClip(s.track, start(), true)}>Generate pattern</button>
           </>
         )}
       </div>
