@@ -54,16 +54,16 @@ export function startSong(pack: string, name = ''): Project {
         result,
         bundledKit(
           acoustic
-            ? 'Fluid Brush'
+            ? 'Soft Brushes'
             : guitar
-              ? 'Fluid Power'
+              ? 'Big Studio'
               : pop
-                ? 'Fluid TR-808'
+                ? 'Studio 808'
                 : loFi
-                  ? 'Fluid Jazz'
+                  ? 'Dusty Tape'
                   : calm
-                    ? 'Fluid Room'
-                    : 'Fluid Standard',
+                    ? 'Jazz Club'
+                    : 'Big Studio',
         ),
       )
     if (program !== undefined)

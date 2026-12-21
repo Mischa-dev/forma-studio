@@ -7,6 +7,7 @@ import { applyWindows, visibleWindows } from './windows'
 import { distort } from './warp'
 import { radians } from './geometry'
 import { applyGrade, hasGrade } from './grade'
+import { graphicsCard } from './gpu'
 import {
   type Raster,
   type Rect,
@@ -221,7 +222,7 @@ export function drawSource(ctx: Ctx, i: Item, src: Image) {
     dh = !i.fit || i.fit === 'stretch' ? i.h : m * b
   ctx.drawImage(src, x, y, a, b, (i.w - dw) / 2, (i.h - dh) / 2, dw, dh)
 }
-function raw(ctx: Ctx, i: Item, src?: Image, special?: RenderOptions['special'], time?: number) {
+export function raw(ctx: Ctx, i: Item, src?: Image, special?: RenderOptions['special'], time?: number) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, 0, i.w, i.h)
@@ -294,8 +295,8 @@ function repainted(a: Item, b: Item, placed = false) {
 }
 /** Pixels of context a grade needs around an area, if it can work on one. */
 function gradeMargin(g: Item['grade'], z: number) {
-  // These read their position in the whole picture, or blur across it.
-  if (g?.grain || g?.vignette || g?.blur || g?.pixelate) return
+  // These mix pixels from far apart.
+  if (g?.blur || g?.pixelate) return
   return Math.max(g?.sharpen ? 1 : 0, Math.ceil((g?.split || 0) * z) + (g?.split ? 1 : 0))
 }
 /** The layer being painted, kept so the next brush move only adds to it. */
@@ -362,7 +363,8 @@ export class Painter {
   /** A layer's own pixels, before strokes, color and masks. */
   private content(i: Item, w: number, h: number, source?: Image, options: RenderOptions = {}) {
     const c = canvas(w, h),
-      ctx = draw(c, hasGrade(i.grade) || !!i.warp)
+      // Keep the layer on the graphics card when the effects run there too.
+      ctx = draw(c, (hasGrade(i.grade) || !!i.warp) && !graphicsCard())
     ctx.save()
     ctx.scale(w / i.w, h / i.h)
     ctx.imageSmoothingQuality = options.preview ? 'low' : 'high'
@@ -499,8 +501,8 @@ export class Painter {
       if (area) {
         const box = within(grow(area, gradeMargin(grade, z) ?? 0), w, h)!
         const c = canvas(box.w, box.h)
-        draw(c, true).drawImage(paint, -box.x, -box.y)
-        applyGrade(c, grade, z)
+        draw(c, !graphicsCard()).drawImage(paint, -box.x, -box.y)
+        applyGrade(c, grade, z, { x: box.x, y: box.y, width: w, height: h })
         const ctx = draw(b.graded)
         ctx.clearRect(area.x, area.y, area.w, area.h)
         const x = area.x - box.x,
@@ -574,8 +576,8 @@ export class Painter {
     const { width: w, height: h } = ctx.canvas,
       z = this.size(i, w / i.w, true).scale
     const c = canvas(r.w, r.h)
-    draw(c, true).drawImage(ctx.canvas, -r.x, -r.y)
-    applyGrade(c, i.grade!, z)
+    draw(c, !graphicsCard()).drawImage(ctx.canvas, -r.x, -r.y)
+    applyGrade(c, i.grade!, z, { x: r.x, y: r.y, width: w, height: h })
     if (masked(i, split(i.strokes).mask)) applyMask(c, this.adjustMask(i, w, h, z), i, z, r)
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)

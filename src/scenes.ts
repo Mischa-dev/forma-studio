@@ -313,7 +313,10 @@ export function appendScene(p: Project, cells: Cells, bars: number, title?: Cue[
   const tracks = p.tracks.map((t) => {
     const c = cells[t.id]
     if (!c?.clip) return t
-    const clips = playRow(p, t, [{ ...c, at: start }], stop, true)
+    const clips = playRow(p, t, [{ ...c, at: start }], stop, true).map((clip) => ({
+      ...clip,
+      player: undefined,
+    }))
     added += clips.length
     return clips.length ? { ...t, clips: [...t.clips, ...clips] } : t
   })
@@ -372,7 +375,12 @@ export function captureSet(
       const end = c.start + c.duration
       if (end <= from + eps) return []
       const parts = c.start < from ? slices(c, from - c.start, end - from, p.bpm) : [c]
-      return parts.map((part) => ({ ...part, start: start + Math.max(0, part.start - from) }))
+      // Keep what was heard. A player would vary its part in the new bars.
+      return parts.map((part) => ({
+        ...part,
+        player: undefined,
+        start: start + Math.max(0, part.start - from),
+      }))
     })
     added += clips.length
     return clips.length ? { ...neutral(t, start, stop), clips: [...t.clips, ...clips] } : t

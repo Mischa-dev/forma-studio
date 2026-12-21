@@ -1,6 +1,8 @@
 import { type Grade, clamp, cubeSize, hueFamilies, toneBands } from './model'
 import { sampleRGB, unpackLUT } from './lut'
 import { draw, rgb, canvas } from './media'
+import { graphicsCard, type Card } from './gpu'
+import { gradeShader } from './shaders'
 
 export const looks: Record<string, Grade> = {
   Original: {},
@@ -135,35 +137,21 @@ export function hasGrade(g?: Grade) {
     )
   )
 }
-export function processPixels(data: Uint8ClampedArray, width: number, height: number, g: Grade, scale = 1) {
+// A crop of a larger layer. Vignette and grain depend on the position in the
+// whole layer, so a partial redraw has to match the pixels around it.
+export type Area = { x: number; y: number; width: number; height: number }
+// Every constant and table used by a grade. The processor and the graphics
+// card read the same numbers, so both give the same picture.
+export function gradeSetup(g: Grade, scale = 1) {
   const exposure = 2 ** ((g.exposure || 0) * 0.55),
     brightness = (g.brightness || 0) * 1.5,
     contrast = 2 ** ((g.contrast || 0) / 55)
-  const warm = (g.warmth || 0) * 0.48,
-    tint = (g.tint || 0) * 0.4,
-    sepia = (g.sepia || 0) / 100
-  const sat = 1 + (g.saturation || 0) / 100,
-    vib = (g.vibrance || 0) / 100,
-    mono = (g.mono || 0) / 100
-  const hue = ((g.hue || 0) * Math.PI) / 180,
-    cs = Math.cos(hue),
-    sn = Math.sin(hue)
+  const hue = ((g.hue || 0) * Math.PI) / 180
   const tone = curveTable(g.curve),
-    rr = curveTable(g.redCurve),
-    gg = curveTable(g.greenCurve),
-    bb = curveTable(g.blueCurve)
-  const applyCurve = !!(g.curve || g.redCurve || g.greenCurve || g.blueCurve)
-  const fade = (g.fade || 0) / 100,
-    grain = (g.grain || 0) * 0.8,
-    inv = (g.invert || 0) / 100
-  const solarize = (g.solarize || 0) / 100,
-    steps = g.posterize && g.posterize >= 2 ? 255 / (g.posterize - 1) : 0
-  const [kr, kg, kb] = rgb(g.key || '#00ff00')
-  const keyed = !!g.tolerance,
-    tolerance = (g.tolerance || 0) * 4.42,
-    softness = (g.softness ?? 20) * 1.6,
-    spill = (g.spill ?? 40) / 100
-  const vignette = (g.vignette || 0) * 0.012
+    curves = [g.redCurve, g.greenCurve, g.blueCurve].map((points) => {
+      const channel = curveTable(points)
+      return Uint8ClampedArray.from(tone, (v) => channel[v])
+    })
   const base = new Float32Array(256),
     light = new Float32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -175,19 +163,61 @@ export function processPixels(data: Uint8ClampedArray, width: number, height: nu
       (g.blacks || 0) * 0.9 * (1 - smooth(f / 0.36)) +
       (g.whites || 0) * 0.9 * smooth((f - 0.64) / 0.36)
   }
-  const sharp = (g.sharpen || 0) * 0.008,
-    split = Math.round((g.split || 0) * scale)
-  const balance = balanceTable(g),
-    mix = secondaryTable(g)
   const lutMix = (g.lutMix ?? 100) / 100
-  const lut = g.lut && lutMix ? unpackLUT(g.lut) : undefined,
-    output = new Float32Array(3),
+  return {
+    warm: (g.warmth || 0) * 0.48,
+    tint: (g.tint || 0) * 0.4,
+    sepia: (g.sepia || 0) / 100,
+    sat: 1 + (g.saturation || 0) / 100,
+    vib: (g.vibrance || 0) / 100,
+    mono: (g.mono || 0) / 100,
+    hue,
+    cs: Math.cos(hue),
+    sn: Math.sin(hue),
+    applyCurve: !!(g.curve || g.redCurve || g.greenCurve || g.blueCurve),
+    curves,
+    fade: (g.fade || 0) / 100,
+    grain: (g.grain || 0) * 0.8,
+    inv: (g.invert || 0) / 100,
+    solarize: (g.solarize || 0) / 100,
+    steps: g.posterize && g.posterize >= 2 ? 255 / (g.posterize - 1) : 0,
+    key: rgb(g.key || '#00ff00'),
+    keyed: !!g.tolerance,
+    tolerance: (g.tolerance || 0) * 4.42,
+    softness: (g.softness ?? 20) * 1.6,
+    spill: (g.spill ?? 40) / 100,
+    vignette: (g.vignette || 0) * 0.012,
+    sharp: (g.sharpen || 0) * 0.008,
+    split: Math.round((g.split || 0) * scale),
+    base,
+    light,
+    balance: balanceTable(g),
+    mix: secondaryTable(g),
+    lutMix,
+    lut: g.lut && lutMix ? unpackLUT(g.lut) : undefined,
+  }
+}
+export type GradeSetup = ReturnType<typeof gradeSetup>
+export function processPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  g: Grade,
+  scale = 1,
+  area: Area = { x: 0, y: 0, width, height },
+) {
+  const setup = gradeSetup(g, scale)
+  const { warm, tint, sepia, sat, vib, mono, hue, cs, sn, applyCurve, key, curves } = setup
+  const { fade, grain, inv, solarize, steps, keyed, tolerance, softness, spill, vignette } = setup
+  const { base, light, sharp, split, balance, mix, lut, lutMix } = setup
+  const [kr, kg, kb] = key,
+    [rr, gg, bb] = curves
+  const output = new Float32Array(3),
     step = (cubeSize - 1) / 255
   const original = sharp || split ? new Uint8ClampedArray(data) : data
-  let seed = 112358
   const stride = width * 4
   for (let y = 0, j = 0; y < height; y++) {
-    const v = ((2 * y) / height - 1) ** 2
+    const v = ((2 * (y + area.y)) / area.height - 1) ** 2
     for (let x = 0; x < width; x++, j += 4) {
       if (!data[j + 3]) continue
       let r = original[j],
@@ -282,9 +312,9 @@ export function processPixels(data: Uint8ClampedArray, width: number, height: nu
         b = blend(b, luminance * 0.87, sepia)
       }
       if (applyCurve) {
-        r = rr[tone[byte(r)]]
-        green = gg[tone[byte(green)]]
-        b = bb[tone[byte(b)]]
+        r = rr[byte(r)]
+        green = gg[byte(green)]
+        b = bb[byte(b)]
       }
       if (fade) {
         r = blend(r, 124, fade * 0.8)
@@ -320,16 +350,17 @@ export function processPixels(data: Uint8ClampedArray, width: number, height: nu
         b = blend(b, output[2], lutMix)
       }
       if (vignette) {
-        const k = 1 - vignette * smooth((((2 * x) / width - 1) ** 2 + v - 0.12) * 0.58)
+        const k = 1 - vignette * smooth((((2 * (x + area.x)) / area.width - 1) ** 2 + v - 0.12) * 0.58)
         r *= k
         green *= k
         b *= k
       }
       if (grain) {
-        seed ^= seed << 13
-        seed ^= seed >>> 17
-        seed ^= seed << 5
-        const d = grain * (seed / 4294967296)
+        // Noise from the position alone, so any part can be redrawn by itself.
+        let n = Math.imul(x + area.x + 1, 374761393) ^ Math.imul(y + area.y + 1, 668265263)
+        n = Math.imul(n ^ (n >>> 13), 1274126177)
+        n = Math.imul(n ^ (n >>> 16), 1540483477)
+        const d = grain * ((n ^ (n >>> 15)) / 4294967296)
         r += d
         green += d
         b += d
@@ -340,7 +371,58 @@ export function processPixels(data: Uint8ClampedArray, width: number, height: nu
     }
   }
 }
-export function applyGrade(c: HTMLCanvasElement, g: Grade, scale = 1) {
+// Grades are replaced, never changed in place, so each one is prepared once.
+const setups = new WeakMap<Grade, { scale: number; setup: GradeSetup }>()
+function gradeOnCard(card: Card, c: HTMLCanvasElement, g: Grade, scale: number, area?: Area) {
+  let entry = setups.get(g)
+  if (entry?.scale !== scale) setups.set(g, (entry = { scale, setup: gradeSetup(g, scale) }))
+  return card.run(gradeShader, c, entry.setup, area)
+}
+// Drivers differ. Grade a few known pixels both ways before trusting the card.
+const tested = new WeakMap<Card, boolean>()
+function trusted(card: Card) {
+  let ok = tested.get(card)
+  if (ok !== undefined) return ok
+  const n = 16,
+    pixels = new ImageData(n, n)
+  for (let j = 0; j < n * n; j++)
+    pixels.data.set([(j * 37) % 256, (j * 91 + 20) % 256, (j * 53 + 90) % 256, j % 7 ? 255 : 150], j * 4)
+  const g: Grade = {
+    exposure: 0.3,
+    contrast: 12,
+    warmth: 14,
+    saturation: 20,
+    hue: 25,
+    shadows: 20,
+    vignette: 30,
+    grain: 10,
+    sharpen: 10,
+    curve: [
+      [0, 0.05],
+      [1, 0.95],
+    ],
+    midTone: [10, -8, 4],
+    hues: { red: [20, 10, 5] },
+  }
+  const c = canvas(n, n),
+    ctx = draw(c, true)
+  ctx.putImageData(pixels, 0, 0)
+  const expected = ctx.getImageData(0, 0, n, n)
+  processPixels(expected.data, n, n, g)
+  ok = gradeOnCard(card, c, g, 1)
+  if (ok) {
+    const actual = ctx.getImageData(0, 0, n, n).data
+    ok = expected.data.every((v, j) => Math.abs(v - actual[j]) <= 5)
+  }
+  tested.set(card, ok)
+  return ok
+}
+// Compiling the shaders takes a moment. Do it before the first slider moves.
+export function warmGrade() {
+  const card = graphicsCard()
+  return !!card && trusted(card)
+}
+export function applyGrade(c: HTMLCanvasElement, g: Grade, scale = 1, area?: Area) {
   const ctx = draw(c),
     w = c.width,
     h = c.height
@@ -356,8 +438,10 @@ export function applyGrade(c: HTMLCanvasElement, g: Grade, scale = 1) {
     ctx.restore()
   }
   if (!hasGrade({ ...g, blur: 0, pixelate: 0 })) return
+  const card = graphicsCard()
+  if (card && trusted(card) && gradeOnCard(card, c, g, scale, area)) return
   const a = ctx.getImageData(0, 0, w, h)
-  processPixels(a.data, w, h, g, scale)
+  processPixels(a.data, w, h, g, scale, area)
   ctx.putImageData(a, 0, 0)
 }
 

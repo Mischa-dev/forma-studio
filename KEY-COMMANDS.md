@@ -6,11 +6,15 @@ Mod means Command on Mac and Control elsewhere. Ctrl means Control on Mac. On ot
 
 ## Scope
 
-The three presets share 152 commands. Forma binds 37, Logic Pro binds 108, FL Studio binds 85. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
+The three presets share 153 commands. Forma binds 38, Logic Pro binds 108, FL Studio binds 85. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
 
 ### Focused Piano Roll
 
 Focus the grid to target notes. Copy, cut, paste at playhead, select, delete, duplicate, nudge, quantize and transpose target notes. In Logic, Mod+J glues. In FL, Mod+L applies Legato, Mod+G glues, Mod+U or Alt+U chops, Alt+S strums, Alt+F adds flams, Alt+X opens velocity shaping, Alt+Y flips time, Shift+D sets grid lengths, Alt+A arpeggiates, Mod+Up/Down shifts octaves and Shift+Enter toggles the lane. These scoped shortcuts take priority and are currently fixed. The note menu also has pitch flip and velocity scaling.
+
+### Drum pads
+
+On a drum track with typing on, pads take their keys before other commands. Pad grid · right hand uses 7890, UIOP, JKL; and M,./ in the same rows as the pads on screen. Pad grid · left hand uses 1234, QWER, ASDF and ZXCV. Logic Musical Typing plays General MIDI upward from the kick on A. Hold Shift to reach a command whose key a pad covers. Choose the layout from the keyboard button in Pads or in Studio settings.
 
 ### Desktop command families still to cover
 
@@ -89,7 +93,7 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 | Piano roll | — | P | F7 |
 | Score | — | N | — |
 | Audio editor | — | W | — |
-| Drum pads | — | — | F6 |
+| Drum pads | Shift+D | — | F6 |
 | Instrument controls | — | Y | — |
 | Effects rack | — | V | F8 |
 | Track inspector | — | I | — |
@@ -166,6 +170,7 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 | Copy | Mod+C | Mod+C | Mod+C |
 | Cut | Mod+X | Mod+X | Mod+X |
 | Paste | Mod+V | Mod+V | Mod+V |
+| Paste with audio overlap | — | — | — |
 | Delete selection | Delete | Delete | Delete |
 | Delete with backspace | Backspace | Backspace | — |
 | Duplicate regions | Mod+D | Mod+R | Mod+B |

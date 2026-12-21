@@ -1,4 +1,6 @@
 import { clamp, warpSize as N, type Warp } from './model'
+import { graphicsCard, type Card } from './gpu'
+import { warpShader } from './shaders'
 export type Quad = NonNullable<Warp['corners']>
 export type UV = Quad[number]
 export type Brush = 'Push' | 'Bloat' | 'Pinch' | 'Twirl' | 'Restore'
@@ -225,9 +227,58 @@ export function warpRows(src: Pixels, dst: Pixels, top: number, settings: Warp, 
     }
   }
 }
+export type WarpSetup = { matrix: number[]; lens: number; zoom: number; mesh?: Float32Array }
+const setupWarp = (settings: Warp, mesh?: Float32Array): WarpSetup => ({
+  matrix: matrix(settings),
+  lens: settings.lens || 0,
+  zoom: 1 / (settings.zoom || 1),
+  mesh,
+})
+// Bend a small pattern both ways before trusting the card with a picture.
+const tested = new WeakMap<Card, boolean>()
+function trusted(card: Card) {
+  let ok = tested.get(card)
+  if (ok !== undefined) return ok
+  const n = 24,
+    c = document.createElement('canvas')
+  c.width = c.height = n
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  const pixels = ctx.createImageData(n, n)
+  for (let j = 0; j < n * n; j++)
+    pixels.data.set([(j % n) * 10, Math.floor(j / n) * 10, 90, 255], j * 4)
+  ctx.putImageData(pixels, 0, 0)
+  const settings: Warp = {
+    lens: 0.1,
+    zoom: 1.1,
+    corners: [
+      [0.1, 0.05],
+      [0.95, 0],
+      [0.9, 1],
+      [0, 0.9],
+    ],
+  }
+  const field = new Float32Array(fieldSize).map((_, j) => Math.sin(j / 700) * 0.02)
+  const expected = ctx.createImageData(n, n)
+  warpRows(pixels, expected, 0, settings, field)
+  ok = card.run(warpShader, c, setupWarp(settings, field))
+  if (ok) {
+    const actual = ctx.getImageData(0, 0, n, n).data
+    ok = expected.data.every((v, j) => expected.data[j | 3] < 250 || Math.abs(v - actual[j]) <= 5)
+  }
+  tested.set(card, ok)
+  return ok
+}
+// Video repeats the same warp on every frame. Unpack its mesh once.
+const fields = new WeakMap<Warp, Float32Array>()
 export function distort(c: HTMLCanvasElement, settings: Warp, mesh?: Float32Array) {
   if (emptyWarp(settings) && !mesh) return c
-  const field = mesh || (settings.field ? unpackField(settings.field) : undefined)
+  let field = mesh
+  if (!field && settings.field) {
+    field = fields.get(settings)
+    if (!field) fields.set(settings, (field = unpackField(settings.field)))
+  }
+  const card = graphicsCard()
+  if (card && trusted(card) && card.run(warpShader, c, setupWarp(settings, field))) return c
   const ctx = c.getContext('2d')!,
     w = c.width,
     h = c.height

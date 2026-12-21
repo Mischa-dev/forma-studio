@@ -16,6 +16,7 @@ import {
   packField,
   emptyWarp,
 } from './warp'
+import { graphicsCard } from './gpu'
 import { draw } from './media'
 import { Help, Slider, Tabs, Select, Num, IconButton, trackPointer, cx } from './widgets'
 import './warp.css'
@@ -187,7 +188,7 @@ function Edit({ w, i }: WorkProps & { i: Item }) {
         const paint = (el: HTMLCanvasElement) => {
           if (el.width !== surface.width) el.width = surface.width
           if (el.height !== surface.height) el.height = surface.height
-          const g = draw(el, true)
+          const g = draw(el, !graphicsCard())
           g.clearRect(0, 0, el.width, el.height)
           g.drawImage(surface, 0, 0)
         }

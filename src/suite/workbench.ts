@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect } from 'react'
 import { type Session } from './session'
 import { Resources } from './media'
 import { Painter } from './render'
+import { warmGrade } from './grade'
 import { type Item, type Doc, type Point, nano } from './model'
 import {
   alignItems,
@@ -76,6 +77,8 @@ export class Workbench {
   constructor(readonly s: Session) {
     this.media = new Resources(s.files)
     this.paint = new Painter(this.media)
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => warmGrade())
+    else setTimeout(warmGrade, 500)
   }
   get d() {
     return this.s.doc

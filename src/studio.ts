@@ -1,6 +1,15 @@
 import { separateLoops as separate } from './regionLoops'
 import { routeSelection } from './routing'
-import { readPrefs, keyIndex, chord, assigned, displayKey, noteKeys, type Preferences } from './keymap'
+import {
+  readPrefs,
+  keyIndex,
+  chord,
+  assigned,
+  displayKey,
+  drumPitch,
+  noteKeys,
+  type Preferences,
+} from './keymap'
 import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
@@ -74,6 +83,8 @@ import {
   type Clip,
   type Selection,
 } from './model'
+import { nearestPlayer } from './players/band'
+import { refreshPlayers } from './players/refresh'
 import { demo, blank, makeTrack, makePattern } from './music'
 import { applyDelta, projectDelta } from './delta'
 import { checkpoint, saveVersion } from './library'
@@ -127,6 +138,7 @@ export type Panel =
   | 'MIDI FX'
   | 'Sampler'
   | 'Pads'
+  | 'Player'
   | 'Takes'
 export type LibraryPage = 'All' | 'Loops' | 'Samples' | 'Instruments'
 export type Dialog =
@@ -150,6 +162,7 @@ export type Dialog =
   | 'share'
   | 'help'
   | 'add'
+  | 'players'
   | 'export'
   | 'record'
   | 'midi'
@@ -168,6 +181,9 @@ export type Tool = 'Select' | 'Draw' | 'Split' | 'Erase' | 'Automate' | 'Paint' 
 const keys = noteKeys
 const initRoom = new URLSearchParams(location.hash.slice(1)).get('room') || ''
 export const keyboardNotes = keys
+/** Tracks whose notes pick drum sounds. Samplers and synths on a drum track stay melodic. */
+export const playsKit = (t: Track) =>
+  t.instrument === 'drums' && !t.sampler && t.program === undefined && !isOrbit(t)
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function useStudio() {
   const prefsKey = 'forma:preferences:v1:' + localKey()
@@ -493,7 +509,7 @@ export function useStudio() {
     setSel({ trackId: t.id, clipId: c?.id })
     if (c?.audio || (!c && t.instrument === 'audio'))
       setPanel((p) =>
-        ['Instrument', 'Piano Roll', 'Score', 'MIDI FX', 'Sampler', 'Pads'].includes(p) ? 'Audio' : p,
+        ['Instrument', 'Piano Roll', 'Score', 'MIDI FX', 'Sampler', 'Pads', 'Player'].includes(p) ? 'Audio' : p,
       )
     else
       setPanel((p) =>
@@ -501,6 +517,7 @@ export function useStudio() {
         p === 'Pitch' ||
         p === 'Takes' ||
         p === 'Flex' ||
+        (p === 'Player' && !c?.player) ||
         (p === 'Sampler' && !t.sampler) ||
         (p === 'Pads' && t.instrument !== 'drums')
           ? t.sampler
@@ -524,7 +541,7 @@ export function useStudio() {
   function openPanel(p: Panel) {
     if ((p === 'Mixer' || p === 'EQ' || p === 'Pads' || p === 'Score') && !height)
       setHeight(Math.max(301, Math.min(410, window.innerHeight * 0.42)))
-    else if (['Pitch', 'Effects', 'Sampler', 'Takes', 'MIDI FX', 'Flex'].includes(p) && !height)
+    else if (['Player', 'Pitch', 'Effects', 'Sampler', 'Takes', 'MIDI FX', 'Flex'].includes(p) && !height)
       setHeight(Math.max(315, Math.min(355, window.innerHeight * 0.34)))
     setPanel(p)
     setFolded(false)
@@ -560,6 +577,7 @@ export function useStudio() {
   function edit(p: Project, group?: string) {
     if (current.current === p) return true
     const previous = current.current
+    p = refreshPlayers(p, previous)
     const reason = editSizeError(previous.tracks, p.tracks)
     if (reason) {
       tell(reason)
@@ -767,10 +785,10 @@ export function useStudio() {
       )
     const c = pattern
       ? makePattern(t, project, start, bars)
-      : { id: uid(), name: t.name, start, duration, notes: [] }
+      : { id: uid(), name: t.name, start, duration, notes: [], player: nearestPlayer(t, start) }
     if (!modTrack(t, { clips: [...t.clips, c] })) return
     choose(t, c)
-    openPanel('Piano Roll')
+    openPanel(c.player ? 'Player' : 'Piano Roll')
   }
   const selected = useMemo(() => resolve(project, sel), [project, sel])
   const selectedKeys = useMemo(() => new Set(selected.map(regionKey)), [selected])
@@ -2204,15 +2222,28 @@ export function useStudio() {
       if (!e.repeat) launchScene(+e.code.slice(5) - 1)
       return
     }
-    if (prefs.typing && key.length === 1 && keys.includes(key.toLowerCase())) {
+    const kit = playsKit(recordingRef.current?.take.lane.track || now.current.track)
+    const step = keys.indexOf(key.toLowerCase())
+    const typed =
+      !prefs.typing || key.length !== 1
+        ? undefined
+        : kit
+          ? drumPitch(prefs.drumKeys, key)
+          : step < 0
+            ? undefined
+            : (octave + 1) * 12 + step
+    if (typed !== undefined) {
       e.preventDefault()
       if (e.repeat || keyNotes.current.has(e.code)) return
-      const pitch = (octave + 1) * 12 + keys.indexOf(key.toLowerCase())
+      const pitch = typed
       keyNotes.current.set(e.code, pitch)
       note(pitch, prefs.velocity)
       return
     }
-    const id = commandKeys.get(key)
+    // A pad key still reaches its own command with Shift held.
+    const plain = /^Shift\+(.)$/.exec(key)?.[1]
+    const covered = prefs.typing && kit && plain && drumPitch(prefs.drumKeys, plain) !== undefined
+    const id = commandKeys.get(key) ?? (covered ? commandKeys.get(plain) : undefined)
     if (!id) return
     if ((id === 'copy' || id === 'cut') && (!selected.length || window.getSelection()?.toString())) return
     if ((id === 'paste' || id === 'pasteOverlap') && !clipboard.current.length) return

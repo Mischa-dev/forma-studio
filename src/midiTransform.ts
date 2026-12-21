@@ -327,5 +327,12 @@ export function writeDraft(track: Track, clip: Clip, draft: Note[], copy: boolea
     start = Math.max(start, region.start + region.duration)
   }
   if (start + clip.duration > 32768) throw new Error('No space to add a copy after this clip.')
-  return { ...clip, id: uid(), name: (clip.name + ' · ' + label).slice(0, 256), notes, start }
+  return {
+    ...clip,
+    id: uid(),
+    name: (clip.name + ' · ' + label).slice(0, 256),
+    notes,
+    start,
+    player: undefined,
+  }
 }

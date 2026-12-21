@@ -27,6 +27,8 @@ In the packaged studio, read `Licenses/sounds/CREDITS.txt` and `Licenses/sounds/
 
 ## More sources
 
+Nine [layered drum kits](INSTRUMENTS.md#drum-kits) add CC0 studio recordings and Forma's own synthesized machines. Search for a kit name, such as `Big Studio`, to use its hits as one-shots.
+
 The 101 [FluidR3 drum samples](INSTRUMENTS.md) carry the MIT license. Find them with a search like `Fluid Standard open`. Keep the accompanying instrument license with redistributed samples.
 
 The **Media shelf → Discover** browser is available across the suite. Audition sounds, search by pack and add files to your device or the selected account folder. **Commons** uses an external Wikimedia search only when you submit it. It imports an image preview, generally up to 1280 pixels wide. **Source** opens the original. Save the credit file, check the source terms and include any required attribution and change notices with your work. CC BY-SA adaptations may require the same license. Freesound appears when configured below.

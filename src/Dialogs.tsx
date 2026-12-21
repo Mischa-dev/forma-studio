@@ -21,6 +21,7 @@ import {
   Trash2,
   Check,
   Users,
+  UsersRound,
   Link,
   VolumeX,
   X,
@@ -497,6 +498,7 @@ function Versions({ s }: S) {
   )
 }
 const titles: Record<Dialog, string> = {
+  players: 'Session players',
   preferences: 'Studio settings',
   tools: 'Tools',
   position: 'Go to bar',
@@ -765,6 +767,9 @@ export default function Dialogs({ s }: S) {
           <button className="primary" type="button" onClick={() => s.openSounds('Instruments')}>
             <KeyboardMusic size={17} />
             Browse instrument library
+          </button>
+          <button className="secondary" type="button" onClick={() => s.show('players')}>
+            <UsersRound size={16} /> Session players
           </button>
           <button className="secondary" type="button" onClick={() => s.orbit(true, pattern)}>
             <Orbit size={16} /> Orbit wavetable synth
@@ -1183,7 +1188,8 @@ export default function Dialogs({ s }: S) {
             <b>Start with sound</b>
             <p>
               Press Space to play or pause. Select an instrument and use A through K for white keys, W E T Y U
-              for sharps, and Z or X to change octave. Use MIDI to connect a controller.
+              for sharps, and Z or X to change octave. On a drum track, each pad shows its own key. Use MIDI
+              to connect a controller.
             </p>
             <b>Shape a part</b>
             <p>

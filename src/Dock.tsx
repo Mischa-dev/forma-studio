@@ -5,6 +5,7 @@ import { preview as wavePreview } from './orbit/tables'
 import { useState, lazy, Suspense } from 'react'
 import {
   Music2,
+  UserRound,
   Drum,
   Grid2x2,
   Orbit,
@@ -32,7 +33,8 @@ import {
   ChartNoAxesCombined,
 } from 'lucide-react'
 import { type S, Btn, Menu, css, instruments } from './ui'
-import { type Panel, keyboardNotes } from './studio'
+import { type Panel, keyboardNotes, playsKit } from './studio'
+import { drumKey } from './keymap'
 import { clamp, noteName, type Track, type Instrument, type Wave } from './model'
 import { drag, vol } from './utils'
 import { Waveform } from './Arrangement'
@@ -43,6 +45,7 @@ const Score = lazy(() => import('./notation/Score'))
 const DrumMachine = lazy(() => import('./DrumMachine'))
 const Console = lazy(() => import('./Console'))
 const Equalizer = lazy(() => import('./EqualizerPanel'))
+const PlayerPanel = lazy(() => import('./players/Panel'))
 const Flex = lazy(() => import('./Flex'))
 const MidiTools = lazy(() => import('./MidiTools'))
 const Takes = lazy(() => import('./Takes'))
@@ -359,7 +362,8 @@ function Oscillator({ s }: S) {
 }
 
 function Keyboard({ s }: S) {
-  const start = (s.octave + 1) * 12
+  const kit = playsKit(s.track)
+  const start = kit ? 36 : (s.octave + 1) * 12
   const first = clamp(start - 12, 0, 84)
   const white = [0, 2, 4, 5, 7, 9, 11]
   const notes = Array.from({ length: Math.min(48, 128 - first) }, (_, i) => first + i)
@@ -372,7 +376,7 @@ function Keyboard({ s }: S) {
             label="Octave down (Z)"
             icon={Minus}
             size={13}
-            disabled={s.octave <= 1}
+            disabled={kit || s.octave <= 1}
             onClick={() => s.setOct(s.octave - 1)}
           />
           {s.octave}
@@ -380,7 +384,7 @@ function Keyboard({ s }: S) {
             label="Octave up (X)"
             icon={Plus}
             size={13}
-            disabled={s.octave >= 6}
+            disabled={kit || s.octave >= 6}
             onClick={() => s.setOct(s.octave + 1)}
           />
         </div>
@@ -389,7 +393,7 @@ function Keyboard({ s }: S) {
         {notes.map((p) => {
           const sharp = !white.includes(p % 12)
           const index = notes.filter((n) => n < p && white.includes(n % 12)).length
-          const k = keyboardNotes[p - start]
+          const k = kit ? drumKey(s.prefs.drumKeys, p) : keyboardNotes[p - start]
           return (
             <button
               className={(sharp ? 'black ' : 'white ') + (s.held.includes(p) ? 'pressed' : '')}
@@ -552,6 +556,7 @@ export default function Dock({ s }: S) {
         ['Effects', Activity],
       ]
     : [
+        ...(s.clip?.player ? [['Player', UserRound] as [Panel, typeof Piano]] : []),
         ...(s.track.instrument === 'drums' ? [['Pads', Grid2x2] as [Panel, typeof Piano]] : []),
         ...(s.track.sampler ? [['Sampler', Piano] as [Panel, typeof Piano]] : []),
         ['Instrument', SlidersHorizontal],
@@ -633,7 +638,9 @@ export default function Dock({ s }: S) {
       </div>
       <Suspense fallback={<div className="empty">Opening editor…</div>}>
         {!s.folded &&
-          (panel === 'Score' ? (
+          (panel === 'Player' ? (
+            <PlayerPanel key={s.track.id + s.clip?.id} s={s} />
+          ) : panel === 'Score' ? (
             <Score s={s} />
           ) : panel === 'Pads' ? (
             <DrumMachine key={s.track.id} s={s} />

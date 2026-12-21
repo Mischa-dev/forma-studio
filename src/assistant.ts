@@ -40,7 +40,8 @@ const trackRole = (track: Track) =>
   track.instrument === 'audio' ? role(normalize(track.name)) || 'audio' : track.instrument
 const selectionOf = (t: Track, c?: Clip) => (c ? { trackId: t.id, clipId: c.id } : { trackId: t.id })
 const selectClip = (t: Track, s: Selection) => t.clips.find((c) => c.id === s.clipId)
-const cloneClip = (c: Clip): Clip => ({ ...c, id: uid(), ...freshNotes(c) })
+// A copy keeps the notes that were heard. A session player would write new ones for its new place.
+const cloneClip = (c: Clip): Clip => ({ ...c, id: uid(), ...freshNotes(c), player: undefined })
 const round = (n: number) => Number(n.toFixed(2))
 const pitchNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const pitchClass = (n: number) => ((n % 12) + 12) % 12
