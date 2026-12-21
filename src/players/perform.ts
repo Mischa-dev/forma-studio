@@ -20,6 +20,12 @@ function playBar(song: Song, player: Player, index: number, take: number, before
   else playGuitar(s)
   return s.hits
 }
+/** Of the notes hidden by a trimmed start, only those edited by hand need saving.
+ * The player writes the rest again when the start is dragged back out. */
+export function keptHead({ head, player }: Part) {
+  const kept = head?.filter((n) => isKept(editAt(player, early - n.start)))
+  return kept?.length === head?.length ? head : kept!.length ? kept : undefined
+}
 /** Write the notes for one region, or for one pass of it when it loops. Bars edited by hand are passed through untouched. */
 export function perform(song: Song, region: Part): Note[] {
   const clip = loopCore(region) as Part

@@ -315,6 +315,7 @@ export class AudioEngine {
         old.instrument !== t.instrument ||
         old.wave !== t.wave ||
         !!old.orbit !== !!t.orbit ||
+        !!old.monk !== !!t.monk ||
         old.program !== t.program ||
         old.sampler !== t.sampler ||
         old.zones !== t.zones ||

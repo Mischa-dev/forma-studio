@@ -1,4 +1,5 @@
-import { clamp, uid, type Clip, type Project, type Track } from './model'
+import { clamp, uid, type Clip, type Note, type Project, type Track } from './model'
+import { shiftEdits } from './players/model'
 import { songLimits } from './songLimits'
 import { sliceClip } from './utils'
 
@@ -38,7 +39,12 @@ function withFades(pieces: Clip[], c: Clip, before = 0, after = 0) {
 // A session player only writes the first pass. Later passes repeat those notes,
 // so on their own they stay as notes instead of becoming a new performance.
 const repeated = (c: Clip): Clip => (c.player ? { ...c, player: undefined } : c)
-const plain = (c: Clip): Clip => ({ ...loopCore(c), fadeIn: undefined, fadeOut: undefined })
+const plain = (c: Clip): Clip => ({
+  ...loopCore(c),
+  head: undefined,
+  fadeIn: undefined,
+  fadeOut: undefined,
+})
 
 const passes = new WeakMap<Clip, { bpm: number; clips: Clip[] }>()
 /** Every pass as an ordinary region. Regions that do not loop are returned as they are. */
@@ -55,6 +61,7 @@ export function unroll(c: Clip, bpm: number): Clip[] {
     const piece = left < c.loop - epsilon ? sliceClip(base, 0, left, bpm) : base
     clips.push({ ...(i ? repeated(piece) : piece), id: i ? c.id + '~' + i : c.id, start: c.start + at })
   }
+  if (c.head) clips[0] = { ...clips[0], head: c.head }
   withFades(clips, c)
   if (c.audio) for (const piece of clips) fadeRegion.set(piece, c)
   passes.set(c, { bpm, clips })
@@ -111,6 +118,7 @@ export function slices(c: Clip, offset: number, duration: number, bpm: number): 
       id: pieces.length ? uid() : c.id,
     })
   }
+  if (c.head && offset <= epsilon) pieces[0] = { ...pieces[0], head: c.head }
   return withFades(pieces, c, offset, c.duration - end)
 }
 
@@ -128,29 +136,113 @@ export function resizePass(c: Clip, length: number, bpm: number): Clip {
   const core = loopCore(c)
   // MIDI keeps the notes past the edge, so a longer drag can bring them back.
   const next = c.audio && length < core.duration ? sliceClip(core, 0, length, bpm) : core
-  if (!c.loop) return { ...next, duration: length }
-  const looped = c.duration > length + epsilon
+  const looped = !!c.loop && c.duration > length + epsilon
   return {
     ...next,
+    // A fade belongs to the edge, so it moves with it.
     fadeIn: c.fadeIn,
     fadeOut: c.fadeOut,
     duration: looped ? c.duration : length,
     loop: looped ? length : undefined,
   }
 }
-/** Move the start later. Each pass then starts at the new point. */
-export function trimStart(c: Clip, offset: number, bpm: number): Clip {
-  if (!c.loop) return sliceClip(c, offset, c.duration - offset, bpm)
-  // A shorter pass repeats more often. Stay within the pass limit.
-  const most = passLimit(c)
-  if (most > 1) offset = Math.min(offset, (c.loop * most - c.duration) / (most - 1))
-  offset = clamp(offset, 0, c.loop)
-  const piece = sliceClip(plain(c), offset, c.loop - offset, bpm)
+
+/** Notes and their hidden head share ids, so a note cut by the edge can be
+ * joined again. Keep that link when copying. */
+export function freshNotes(c: Clip): Pick<Clip, 'notes' | 'head'> {
+  const ids = new Map<string, string>()
+  const copy = (n: Note) => {
+    if (!ids.has(n.id)) ids.set(n.id, uid())
+    return { ...n, id: ids.get(n.id)! }
+  }
+  return { notes: c.notes.map(copy), ...(c.head ? { head: c.head.map(copy) } : {}) }
+}
+export function mapPitches(c: Clip, fn: (pitch: number) => number): Pick<Clip, 'notes' | 'head'> {
+  const change = (n: Note) => ({ ...n, pitch: fn(n.pitch) })
+  return { notes: c.notes.map(change), ...(c.head ? { head: c.head.map(change) } : {}) }
+}
+
+/** Two parts of one note can only be joined while they still sound the same. */
+const sameSound = (a: Note, b: Note) => a.id === b.id && a.pitch === b.pitch && a.velocity === b.velocity
+
+/** Hide the notes before a later start. A note under the new edge is cut in two. */
+function hideNotes(c: Clip, by: number) {
+  const notes: Note[] = [],
+    head = (c.head || []).map((n) => ({ ...n, start: n.start + by }))
+  for (const n of c.notes) {
+    if (n.start >= by - epsilon) {
+      notes.push({ ...n, start: Math.max(0, n.start - by) })
+      continue
+    }
+    const lead = by - n.start,
+      rest = n.duration - lead
+    // A piece that an earlier trim already cut: grow the hidden part instead.
+    const earlier = head.find((h) => h.id === n.id)
+    const joined = n.start < epsilon && earlier && sameSound(earlier, n)
+    // An edited piece is a note of its own now, so it needs its own id.
+    const id = earlier && !joined ? uid() : n.id
+    if (joined) earlier.duration += Math.min(lead, n.duration)
+    else head.push({ ...n, id, start: lead, duration: Math.min(lead, n.duration) })
+    if (rest > epsilon) notes.push({ ...n, id, start: 0, duration: rest })
+  }
+  return { notes, head }
+}
+/** Bring hidden notes back in front of an earlier start. */
+function showNotes(c: Clip, by: number) {
+  const notes = c.notes.map((n) => ({ ...n, start: n.start + by })),
+    head: Note[] = []
+  const known = new Map(notes.map((n) => [n.id, n]))
+  for (const h of c.head || []) {
+    const hidden = h.start - by
+    if (hidden >= h.duration - epsilon) {
+      head.push({ ...h, start: hidden })
+      continue
+    }
+    const start = Math.max(0, -hidden),
+      duration = h.duration - Math.max(0, hidden)
+    const rest = known.get(h.id)
+    const cut = hidden > epsilon
+    // Join the two parts if the visible one was not edited since the cut.
+    if (
+      rest &&
+      sameSound(rest, h) &&
+      Math.abs(rest.start - by) < epsilon &&
+      Math.abs(start + duration - by) < epsilon
+    ) {
+      rest.start = start
+      rest.duration += duration
+      if (cut) head.push({ ...h, start: hidden, duration: hidden })
+    } else {
+      const id = rest ? uid() : h.id
+      notes.push({ ...h, id, start, duration })
+      if (cut) head.push({ ...h, id, start: hidden, duration: hidden })
+    }
+  }
+  return { notes: notes.sort((a, b) => a.start - b.start), head }
+}
+
+/** Move the start and leave the end where it is. A negative distance makes the
+ * region longer again; for audio, `grown` then says which sound to show. Each
+ * pass of a looped region starts at the new point. */
+export function moveStart(c: Clip, by: number, bpm: number, grown?: Partial<Clip>): Clip {
+  const pass = passLength(c)
+  if (by > 0) {
+    // A shorter pass repeats more often. Stay within the pass limit.
+    const most = passLimit(c)
+    if (c.loop && most > 1) by = Math.min(by, Math.max(0, (c.loop * most - c.duration) / (most - 1)))
+    by = clamp(by, 0, pass)
+  } else by = Math.max(by, -c.start)
+  if (!by) return c
+  const { notes, head } = by > 0 ? hideNotes(c, by) : showNotes(c, -by)
   return {
-    ...piece,
-    loop: piece.duration,
-    duration: c.duration - offset,
-    fadeIn: c.fadeIn && Math.max(0, c.fadeIn - offset),
+    ...c,
+    ...(c.audio ? (by > 0 ? sliceClip(plain(c), by, pass - by, bpm) : grown) : { notes }),
+    head: !c.audio && head.length ? head : undefined,
+    ...(c.player?.edits ? { player: shiftEdits(c.player, by) } : {}),
+    start: Math.max(0, c.start + by),
+    duration: c.duration - by,
+    loop: c.loop && c.loop - by,
+    fadeIn: c.fadeIn,
     fadeOut: c.fadeOut,
   }
 }

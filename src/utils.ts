@@ -63,6 +63,8 @@ export function sliceClip(c: Clip, offset: number, duration: number, bpm: number
     peaks,
     notes,
     ...(c.player?.edits ? { player: sliceEdits(c.player, offset, duration) } : {}),
+    // Notes hidden before the start belong to the piece that keeps that edge.
+    ...(c.head && offset > 1e-6 ? { head: undefined } : {}),
     ...(c.fadeIn ? { fadeIn: Math.min(duration, Math.max(0, c.fadeIn - offset)) } : {}),
     ...(c.fadeOut
       ? { fadeOut: Math.min(duration, Math.max(0, c.fadeOut - (c.duration - offset - duration))) }

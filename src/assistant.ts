@@ -1,4 +1,4 @@
-import { passLength } from './regionLoops'
+import { freshNotes, mapPitches, passLength } from './regionLoops'
 import { bundledKit } from './percussion'
 import { forceModel, normalize, splitCommands } from './assistantSyntax'
 import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
@@ -41,12 +41,7 @@ const trackRole = (track: Track) =>
 const selectionOf = (t: Track, c?: Clip) => (c ? { trackId: t.id, clipId: c.id } : { trackId: t.id })
 const selectClip = (t: Track, s: Selection) => t.clips.find((c) => c.id === s.clipId)
 // A copy keeps the notes that were heard. A session player would write new ones for its new place.
-const cloneClip = (c: Clip): Clip => ({
-  ...c,
-  id: uid(),
-  notes: c.notes.map((n) => ({ ...n, id: uid() })),
-  player: undefined,
-})
+const cloneClip = (c: Clip): Clip => ({ ...c, id: uid(), ...freshNotes(c), player: undefined })
 const round = (n: number) => Number(n.toFixed(2))
 const pitchNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const pitchClass = (n: number) => ((n % 12) + 12) % 12
@@ -634,6 +629,7 @@ export function loadSound(
     ...track,
     ...sound,
     orbit: 'orbit' in sound ? sound.orbit : undefined,
+    monk: 'monk' in sound ? sound.monk : undefined,
     macroX: 'macroX' in sound ? sound.macroX : undefined,
     macroY: 'macroY' in sound ? sound.macroY : undefined,
     id: track.id,
@@ -786,6 +782,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       /\b(selected|playing|active|using|current|this|on (the |my )?track)\b/.test(s)
     ) {
       const source =
+        t.monk?.name ||
         t.orbit?.name ||
         t.sampler?.name ||
         (t.program !== undefined ? catalog[t.program]?.name : t.instrument)
@@ -1123,10 +1120,13 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       return reply('MIDI drum pitches select different kit sounds. Choose a melodic part to transpose.')
     for (const clip of targets) {
       if (clip.audio) clip.pitch = clamp((clip.pitch || 0) + delta, -12, 12)
-      for (const note of clip.notes) {
-        const pitch = next ? shiftDegree(note.pitch, current, 0, next.minor) : note.pitch
-        note.pitch = clamp(pitch + delta, 0, 127)
-      }
+      Object.assign(
+        clip,
+        mapPitches(clip, (value) => {
+          const pitch = next ? shiftDegree(value, current, 0, next.minor) : value
+          return clamp(pitch + delta, 0, 127)
+        }),
+      )
     }
     if (all && p.chords) p.chords = p.chords.map((c) => shiftChord(c, delta))
     if (all)
@@ -1328,7 +1328,10 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       clips: clips.map(cloneClip),
     }
     for (const clip of layer.clips)
-      for (const n of clip.notes) n.pitch = clamp(shiftDegree(n.pitch, k, steps), 0, 127)
+      Object.assign(
+        clip,
+        mapPitches(clip, (pitch) => clamp(shiftDegree(pitch, k, steps), 0, 127)),
+      )
     p.tracks.push(layer)
     return done(
       'Layered ' +

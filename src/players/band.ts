@@ -52,7 +52,7 @@ export function soundFor(player: Pick<Player, 'role' | 'style'>): Partial<Track>
 export function soundChange(t: Track, from: Player, to: Player): Partial<Track> {
   const old = soundFor(from),
     next = soundFor(to)
-  if (t.sampler || t.orbit) return {}
+  if (t.sampler || t.orbit || t.monk) return {}
   if (from.role === 'drums') return t.kitName === old.kitName && next.kitName !== old.kitName ? next : {}
   return t.program === old.program && next.program !== old.program
     ? { program: next.program, instrument: next.instrument }

@@ -1,6 +1,7 @@
 import { maxPasses } from './regionLoops'
 import { isBundledHit } from './percussion'
 import { orbitSchema } from './orbit/schema'
+import { monkSchema } from './monk/schema'
 import { kit } from './rhythm'
 import { fxSchema } from './fxSchema'
 import { repairs } from './repair/model'
@@ -145,6 +146,7 @@ const clip = z.object({
   fadeIn: beat.optional(),
   fadeOut: beat.optional(),
   loop: beat.positive().optional(),
+  head: z.array(note).max(songLimits.notesPerClip).refine(uniqueIds).optional(),
 })
 const boundedLoop = (c: { loop?: number; duration: number }) =>
   !c.loop || c.duration <= c.loop * maxPasses * 1.000001
@@ -180,6 +182,7 @@ const bus = z.object({
 })
 const track = z.object({
   orbit: orbitSchema.optional(),
+  monk: monkSchema.optional(),
   macroX: unit.optional(),
   macroY: unit.optional(),
   eq,
@@ -358,7 +361,7 @@ export function validateProject(
       ...(track.pads || []).map((p) => p.sample),
     ]) {
       if (!clip) continue
-      if ('notes' in clip) notes += clip.notes.length
+      if ('notes' in clip) notes += clip.notes.length + (clip.head?.length ?? 0)
       if (clip.audio !== undefined && !included.has(clip.audio)) {
         audioBytes += clip.audio.length
         if (audioBytes > maxAudioBytes) throw new Error('Embedded audio exceeds the project size limit')

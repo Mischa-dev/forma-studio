@@ -4,7 +4,7 @@ import { blank, makeTrack } from '../src/music'
 import { parseChord, progression, qualities, tones } from '../src/chords'
 import type { Clip, Project } from '../src/model'
 import { cutAt, mergeMidi } from '../src/regions'
-import { loopTo, separateLoops, slices } from '../src/regionLoops'
+import { loopTo, moveStart, separateLoops, slices } from '../src/regionLoops'
 import { kitRow } from '../src/rhythm'
 import { validateProject } from '../src/validate'
 import { applyDelta, projectDelta } from '../src/delta'
@@ -387,4 +387,27 @@ test('an edit inside a looped part is kept', () => {
   const next = refreshPlayers(put(looped, 'drums', { notes: c.notes.slice(1) }), looped)
   assert.deepEqual(clipOf(next, 'drums').player!.edits, [{ at: 0, length: 4 }])
   assert.equal(clipOf(next, 'drums').notes.length, c.notes.length - 1)
+})
+test('trimming the start and dragging it back loses nothing', () => {
+  const p = band({ drums: 'pop' })
+  const c = clipOf(p, 'drums')
+  const edited = refreshPlayers(
+    put(p, 'drums', { notes: c.notes.map((n) => (n.start > 5 && n.start < 7 ? { ...n, pitch: 39 } : n)) }),
+    p,
+  )
+  const whole = clipOf(edited, 'drums')
+  assert.deepEqual(whole.player!.edits, [{ at: 4, length: 4 }])
+  const move = (song: Project, by: number) =>
+    refreshPlayers(put(song, 'drums', moveStart(clipOf(song, 'drums'), by, song.bpm)), song)
+  const trimmed = move(edited, 12)
+  assert.deepEqual(clipOf(trimmed, 'drums').player!.edits, [{ at: -8, length: 4 }])
+  validateProject(trimmed)
+  const heard = (clip: Clip) =>
+    clip.notes
+      .map((n) => [n.pitch, +n.start.toFixed(4), n.velocity])
+      .sort((a, b) => a[1] - b[1] || a[0] - b[0])
+  const back = clipOf(move(trimmed, -12), 'drums')
+  assert.deepEqual(heard(back), heard(whole))
+  assert.equal(back.head, undefined)
+  assert.deepEqual(back.player, whole.player)
 })

@@ -53,11 +53,16 @@ export function setEdit(player: Player, at: number, length: number, edit?: Pick<
   }
 }
 
+/** Move the start of a region under its bar edits. Edits before the new start
+ * stay, counted backwards, so they return when the start is dragged out again. */
+export const shiftEdits = (player: Player, by: number): Player =>
+  player.edits ? { ...player, edits: player.edits.map((e) => ({ ...e, at: e.at - by })) } : player
+
 /** Keep bar edits on their bars when a region is cut. */
 export function sliceEdits(player: Player, offset: number, duration: number): Player {
   if (!player.edits) return player
   const edits = player.edits.flatMap((e) => {
-    const a = Math.max(0, e.at - offset),
+    const a = offset > eps ? Math.max(0, e.at - offset) : e.at,
       b = Math.min(duration, e.at + e.length - offset)
     return b - a > eps ? [{ ...e, at: a, length: b - a }] : []
   })

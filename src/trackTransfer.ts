@@ -214,6 +214,7 @@ export function copyTracks(input: Project, dest: Project, options: TrackCopy) {
       ...c,
       player: undefined, // The other song has its own chords. Bring the notes as played.
       id: uid(),
+      head: undefined,
       start,
       duration,
       fadeIn: c.fadeIn ? beat(c.start + Math.min(c.duration, c.fadeIn)) - start : undefined,

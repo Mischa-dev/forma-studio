@@ -19,7 +19,7 @@ export const playerSchema = z.object({
   edits: z
     .array(
       z.object({
-        at: z.number().min(0).max(32768),
+        at: z.number().min(-32768).max(32768),
         length: z.number().positive().max(32768),
         take: z.int().min(0).max(1e6).optional(),
       }),

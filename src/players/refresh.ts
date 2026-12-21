@@ -3,7 +3,7 @@ import { meter } from '../conductor'
 import { passLength } from '../regionLoops'
 import { roles, setEdit, isKept, editAt } from './model'
 import { Song, type Part } from './song'
-import { hasPlayers, isPart, perform } from './perform'
+import { hasPlayers, isPart, keptHead, perform } from './perform'
 
 const same = (a: Note, b: Note) =>
   a.pitch === b.pitch && a.start === b.start && a.duration === b.duration && a.velocity === b.velocity
@@ -74,7 +74,8 @@ export function refreshPlayers(p: Project, before?: Project): Project {
       const clips = t.clips.map((c) => {
         if (!isPart(c) || c.player.role !== role) return c
         const notes = perform(song, c)
-        return sameNotes(notes, c.notes) ? c : { ...c, notes }
+        const head = keptHead(c)
+        return sameNotes(notes, c.notes) && head === c.head ? c : { ...c, notes, head }
       })
       return clips.some((c, i) => c !== t.clips[i]) ? { ...t, clips } : t
     })
