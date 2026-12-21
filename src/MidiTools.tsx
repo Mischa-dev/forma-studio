@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { meter, clipPages, type MeterMap } from './conductor'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
@@ -506,7 +507,7 @@ function Edit({ s, clip }: S & { clip: Clip }) {
 }
 
 export default function MidiTools({ s }: S) {
-  const clip = s.clip
+  const clip = s.clip && loopCore(s.clip)
   const usable = s.track.clips.find((c) => !c.audio && c.notes.length)
   return (
     <div className="midi-tools">
