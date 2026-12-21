@@ -205,6 +205,9 @@ try {
         ],
         adjusted: [layer({}), Forma.item('adjust', 'Color', { x: w / 2, y: h / 2, w, h, opacity: 0.8,
           grade: { contrast: 30, vignette: 70 }, strokes: [line('hide', 450, 0.2)] })],
+        softened: [layer({}), Forma.item('adjust', 'Soft', { x: w / 2, y: h / 2, w, h, grade: { blur: 8 } })],
+        fringed: [layer({}), Forma.item('adjust', 'Fringe', { x: w / 2, y: h / 2, w, h,
+          grade: { split: 12, sharpen: 80 } })],
       }
       const out: Record<string, number> = {}
       for (const [name, items] of Object.entries(scenes)) {
@@ -221,7 +224,7 @@ try {
       return out
     })
     console.log('Close-up', views)
-    for (const [name, off] of Object.entries(views)) assert.ok(off < 0.01, name + ' close-up differs · ' + off)
+    for (const [name, off] of Object.entries(views)) assert.ok(off < 0.003, name + ' close-up differs · ' + off)
   }
   // A picture larger than one tile has no seams or flipped tiles.
   const seams = await page.evaluate(() => {
@@ -240,6 +243,25 @@ try {
     return spots.map(([x, y], j) => g.getImageData(x, y, 1, 1).data[0] + before[j])
   })
   assert.ok(seams.every((v) => Math.abs(v - 255) <= 1), 'Tiles line up · ' + seams)
+  // Losing it between two tiles must not apply the effect twice to the first.
+  const twice = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 4200
+    c.height = 50
+    const g = c.getContext('2d', { willReadFrequently: true })!
+    g.fillStyle = '#204060'
+    g.fillRect(0, 0, 4200, 50)
+    const { gl } = Forma.graphicsCard()!,
+      drawArrays = gl.drawArrays.bind(gl)
+    let calls = 0
+    gl.drawArrays = (...args) => {
+      if (++calls === 2) gl.getExtension('WEBGL_lose_context')!.loseContext()
+      drawArrays(...args)
+    }
+    Forma.applyGrade(c, { invert: 100 })
+    return [calls, ...[10, 4190].flatMap((x) => Array.from(g.getImageData(x, 20, 1, 1).data))]
+  })
+  assert.deepEqual(twice, [2, 223, 191, 159, 255, 223, 191, 159, 255])
   // Losing the card in the middle of the work must not lose the picture.
   const survived = await page.evaluate(() => {
     const c = document.createElement('canvas')

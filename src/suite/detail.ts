@@ -191,6 +191,8 @@ export function detailBox(d: Doc, visible: Box, scale: number): Box | undefined 
   if (right <= x || bottom <= y || (right - x) * (bottom - y) > maxPixels) return
   return { x: x / scale, y: y / scale, w: (right - x) / scale, h: (bottom - y) / scale }
 }
+// Adjustment layers read the picture below them, so it has to reach past the
+// screen as far as their effects do. The extra border is cut off at the end.
 export function renderDetail(
   painter: Painter,
   d: Doc,
@@ -198,6 +200,25 @@ export function renderDetail(
   scale: number,
   options: Options,
 ): Detail | undefined {
+  let reach = 0
+  if (!options.plain)
+    for (const { type, hidden, grade: g, maskFeather } of options.items || d.items)
+      if (type === 'adjust' && !hidden && hasGrade(g))
+        reach += (g?.blur || 0) * 3 + (g?.split || 0) + (maskFeather || 0) * 3 + (g?.sharpen ? 1 / scale : 0)
+  if (!reach) return renderBox(painter, d, box, scale, options)
+  reach = Math.ceil(reach * scale + 1) / scale
+  const wide = detailBox(
+    d,
+    { x: box.x - reach, y: box.y - reach, w: box.w + 2 * reach, h: box.h + 2 * reach },
+    scale,
+  )
+  const full = wide && renderBox(painter, d, wide, scale, options)
+  if (!full) return
+  const c = canvas(box.w * scale, box.h * scale)
+  draw(c).drawImage(full.canvas, Math.round((wide.x - box.x) * scale), Math.round((wide.y - box.y) * scale))
+  return { canvas: c, box }
+}
+function renderBox(painter: Painter, d: Doc, box: Box, scale: number, options: Options): Detail | undefined {
   const w = Math.round(box.w * scale),
     h = Math.round(box.h * scale)
   const layer = () => {
