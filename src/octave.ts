@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { uid, type Clip, type Note, type Project } from './model'
 import { quantizedStart } from './regions'
 
@@ -8,7 +9,10 @@ export type LayerOptions = {
   strength: 0 | 0.5 | 1
 }
 
-export function samePhrase(a: Clip, b: Clip) {
+export function samePhrase(first: Clip, second: Clip) {
+  // An editor holds one pass of a looped region.
+  const a = loopCore(first),
+    b = loopCore(second)
   return (
     a === b ||
     (a.id === b.id &&

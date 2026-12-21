@@ -126,11 +126,18 @@ function commands(s: S['s']): Command[] {
     action('Import audio, MIDI or MusicXML', () => s.fileInput.current?.click(), undefined, 'Studio'),
     action(s.grid ? 'Show arrangement' : 'Live grid', () => s.setGrid(!s.grid), undefined, 'Studio'),
     action('Add Orbit wavetable synth track', () => s.orbit(true), undefined, 'Studio'),
+    action('Add MonkSynth singing voice track', () => s.monk(true), undefined, 'Studio'),
     ...(!audio && s.track.instrument !== 'drums'
       ? [
           action(
             s.track.orbit ? 'Open Orbit synthesizer' : 'Switch instrument to Orbit',
             () => s.orbit(),
+            undefined,
+            'Editor',
+          ),
+          action(
+            s.track.monk ? 'Open MonkSynth' : 'Switch instrument to MonkSynth',
+            () => s.monk(),
             undefined,
             'Editor',
           ),

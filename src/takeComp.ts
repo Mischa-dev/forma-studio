@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { clamp, uid, type Clip, type Project, type Track } from './model'
 import { sliceClip } from './utils'
 
@@ -8,7 +9,13 @@ export type Section = { lane: Lane; start: number; end: number }
 
 export function projectTakes(project: Project): Take[] {
   return project.tracks.flatMap((track) =>
-    track.clips.filter((clip) => clip.audio).map((clip) => ({ key: track.id + '/' + clip.id, track, clip })),
+    track.clips
+      .filter((clip) => clip.audio)
+      .map((clip) => ({
+        key: track.id + '/' + clip.id,
+        track,
+        clip: loopCore(clip),
+      })),
   )
 }
 
