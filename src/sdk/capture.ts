@@ -1,3 +1,4 @@
+import { unroll } from '../regionLoops'
 import type { Workbench } from '../suite/workbench'
 import { type Doc, getTime } from '../suite/model'
 import type { Project } from '../model'
@@ -39,6 +40,7 @@ export async function excerpt(song: Project, beat: number, trackId?: string) {
     ...t,
     ...(trackId ? { mute: t.id !== trackId, solo: t.id === trackId } : {}),
     clips: t.clips
+      .flatMap((c) => unroll(c, song.bpm))
       .filter((c) => c.start < end && c.start + c.duration > beat)
       .map((c) => auditionClip(c, beat, end, song)),
   }))

@@ -1,3 +1,4 @@
+import { unroll } from '../regionLoops'
 import { useLayoutEffect, useRef, useState, useEffect, type PointerEvent } from 'react'
 import { Minus, Plus, Maximize, Play, LoaderCircle, Repeat } from 'lucide-react'
 import { type S } from '../ui'
@@ -91,7 +92,7 @@ function Passage({
       g.restore()
       g.fillStyle = '#2c3034'
       g.fillRect(labels, y, w, 1)
-      for (const clip of track.clips) {
+      for (const [clip, region] of track.clips.flatMap((r) => unroll(r, p.bpm).map((x) => [x, r]))) {
         const left = x(clip.start),
           width = Math.max(2, x(clip.start + clip.duration) - left - 1)
         const top = y + 3,
@@ -101,7 +102,7 @@ function Passage({
         g.roundRect(left, top, width, height, Math.min(4, width / 2))
         g.clip()
         g.fillStyle = track.color
-        g.globalAlpha = clip.muted || track.mute ? 0.32 : clip === c ? 1 : 0.72
+        g.globalAlpha = clip.muted || track.mute ? 0.32 : region === c ? 1 : 0.72
         g.fillRect(left, top, width, height)
         g.globalAlpha = 0.76
         g.fillStyle = '#191d21'

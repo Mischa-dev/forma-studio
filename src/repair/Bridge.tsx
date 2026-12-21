@@ -1,3 +1,4 @@
+import { loopCore } from '../regionLoops'
 import { useState } from 'react'
 import { type DeskProps } from '../video/TimelineView'
 import { unlocked } from '../video/timeline'
@@ -8,7 +9,7 @@ import { Modal } from '../suite/widgets'
 import Lab from './Lab'
 
 export function MusicRepair({ s }: S) {
-  const [initial] = useState(() => ({ clip: s.clip, track: s.track }))
+  const [initial] = useState(() => ({ clip: s.clip && loopCore(s.clip), track: s.track }))
   const c = initial.clip,
     t = initial.track
   const close = () => s.show('')
