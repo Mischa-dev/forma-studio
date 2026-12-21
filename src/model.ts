@@ -43,7 +43,9 @@ export interface Clip {
   name: string
   start: number
   duration: number
+  loop?: number // beats in one pass, when the region repeats it up to its duration
   notes: Note[]
+  head?: Note[] // notes trimmed off the start. Their `start` counts back from the region's edge
   audio?: string // local /loops/..wav or data URL
   offset?: number // seconds into audio
   repair?: import('./repair/model').Repair[]
@@ -133,6 +135,7 @@ export interface DrumPad {
 }
 export interface Track {
   orbit?: import('./orbit/schema').Patch
+  monk?: import('./monk/schema').Monk
   macroX?: number
   macroY?: number
   pads?: DrumPad[]

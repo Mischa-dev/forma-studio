@@ -15,7 +15,7 @@ function totals(tracks: Track[]) {
     notes = 0
   for (const t of tracks) {
     clips += t.clips.length
-    for (const c of t.clips) notes += c.notes.length
+    for (const c of t.clips) notes += c.notes.length + (c.head?.length ?? 0)
   }
   return { clips, notes }
 }
@@ -46,7 +46,7 @@ export function editSizeError(before: Track[], after: Track[]): string | undefin
     if (t.clips.length > songLimits.clipsPerTrack && t.clips.length > (oldTrack()?.clips.length ?? 0))
       return 'This track would exceed 2,048 clips. Use a different track.'
     for (const c of t.clips) {
-      notes += c.notes.length
+      notes += c.notes.length + (c.head?.length ?? 0)
       if (
         c.notes.length > songLimits.notesPerClip &&
         c.notes.length > (oldTrack()?.clips.find((part) => part.id === c.id)?.notes.length ?? 0)

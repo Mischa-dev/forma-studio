@@ -1,5 +1,6 @@
 import { timing } from './conductor'
 import { processNote } from './performanceMap'
+import { unroll } from './regionLoops'
 import { asGuide } from './groove'
 import { noteName, type Project } from './model'
 import { drums, kitRow } from './rhythm'
@@ -16,7 +17,7 @@ export function midiMarkers(project: Project, trackId: string, filter: string, l
   const rows = new Set<number>()
   const beats: number[] = []
   const key = (pitch: number) => (kit ? 'pad:' : 'note:') + pitch
-  for (const c of track.clips) {
+  for (const c of track.clips.flatMap((c) => unroll(c, project.bpm))) {
     const stop = Math.min(end, c.start + c.duration)
     if (c.audio || c.muted || c.start >= end || stop <= first) continue
     for (const raw of asGuide(track, c).notes) {

@@ -44,6 +44,17 @@ Each pad shows its key. The keyboard button beside the pad banks changes the lay
 - **Pad grid · left hand** uses `1234`, `QWER`, `ASDF` and `ZXCV`. Hold Shift for a shortcut on a covered key, such as Shift + R to record.
 - **Logic Musical Typing** plays General MIDI upward from the kick on A: S is snare, E is clap, T is closed hat, U is open hat. Choosing the Logic Pro key preset selects it.
 
+## MonkSynth: a voice that sings
+
+**Add track → MonkSynth singing voice** opens a singer that slides between notes and vowels. Drag across the pad to change the note, and up or down to move from "oo" to "ee". **In key** keeps the pad to the song's key. The keyboard, MIDI and piano roll play it too.
+
+- It sings one note at a time. Notes that touch slide into each other, at the speed set by **Slide**. Leave a gap for a fresh start. In a chord, the highest note is sung.
+- Record a take while you play the pad to keep its notes and vowels. To shape words over notes you already have, turn on **Draw vowels**, press Play and drag. **Vowel** and **Vibrato** are automation lanes, so you can also draw them in the arrangement or map them to a MIDI knob.
+- **Singers** adds up to ten voices. **Detune**, **Variety** and **Width** keep them from sounding like copies.
+- With **Octave** at 0 it sounds an octave below the written note, like the original plugin.
+
+The six MonkSynth originals are the factory settings from [MonkSynth](https://github.com/JonET/monksynth) by Jonathan Taylor. Its sound engine is ported to run inside Forma, so nothing needs to be installed. A test compares the port with output from the original C code. Forma adds velocity, stereo width, joined phrases and its own voices and design. The [MIT license](third-party/monksynth/LICENSE) applies to the engine. The plugin's artwork is not included.
+
 ## Credits and redistribution
 
 Fluid (R3) SoundFont is copyright 2000–2002, 2008 Frank Wen and copyright 2008 Toby Smithe, distributed under the MIT license. The original author describes custom recordings, contributions and edited public-domain samples in the upstream README. Forma renders bank 0 with FluidSynth, normalizes the isolated notes, adds sustain loops and compresses them with FFmpeg. No runtime synthesizer download or third-party sample service is needed.

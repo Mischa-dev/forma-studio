@@ -1,5 +1,4 @@
-import { orbitVoice } from './orbit/output'
-import { active } from './orbit/schema'
+import { orbitVoice, engineFor } from './orbit/output'
 import { padVoice } from './drumVoice'
 import { linkBend } from './bend'
 import { clamp } from './model'
@@ -59,7 +58,7 @@ export function voice(
   if (!struck || struck.velocity <= 0 || regionGain <= 0) return () => {}
   pitch = struck.pitch
   velocity = struck.velocity * regionGain
-  if (active(track)) return orbitVoice(out, track, pitch, velocity, at, gate, elapsed)
+  if (engineFor(track)) return orbitVoice(out, track, pitch, velocity, at, gate, elapsed)
   if (track.instrument === 'drums' && track.pads?.length && !track.sampler) {
     const hit = padVoice(out, track, pitch, at, struck.velocity)
     if (!hit) return () => {}

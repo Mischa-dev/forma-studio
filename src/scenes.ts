@@ -2,6 +2,7 @@ import { uid, type Project, type Track, type Clip, type Scene, type Slot } from 
 import { meter, timing, type MeterMap } from './conductor'
 import { joinMeter, joinTempo } from './tempoEdits'
 import { lanes, initial, points, orderedPoints, curvePatch, valueAt } from './automation'
+import { slices, unroll } from './regionLoops'
 import { sliceClip } from './utils'
 
 export type Cell = {
@@ -224,7 +225,9 @@ function playRow(p: Project, t: Track, lane: Cell[], end: number, permanent = fa
     const step = c.duration < 0.5 ? meter(p).at(at).size : c.duration
     for (let pos = at; pos < stop - eps; pos += step) {
       const part = c.duration > stop - pos + eps ? sliceClip(c, 0, stop - pos, p.bpm) : c
-      result.push({ ...part, id: permanent ? uid() : c.id + '_' + pos, start: pos, muted: false })
+      const row = { ...part, id: permanent ? uid() : c.id + '_' + pos, start: pos, muted: false }
+      if (permanent) result.push(row)
+      else for (const piece of unroll(row, p.bpm)) result.push(piece)
       if (once) break
     }
   }
@@ -368,8 +371,8 @@ export function captureSet(
     const clips = playRow(p, t, row, to, true).flatMap((c) => {
       const end = c.start + c.duration
       if (end <= from + eps) return []
-      const part = c.start < from ? sliceClip(c, from - c.start, end - from, p.bpm) : c
-      return [{ ...part, start: start + Math.max(0, c.start - from) }]
+      const parts = c.start < from ? slices(c, from - c.start, end - from, p.bpm) : [c]
+      return parts.map((part) => ({ ...part, start: start + Math.max(0, part.start - from) }))
     })
     added += clips.length
     return clips.length ? { ...neutral(t, start, stop), clips: [...t.clips, ...clips] } : t

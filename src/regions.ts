@@ -1,5 +1,6 @@
 import { clamp, uid, type Project, type Track, type Clip, type Note, type Selection } from './model'
 import { sliceClip } from './utils'
+import { freshNotes, mapPitches, passLength, slices, unroll } from './regionLoops'
 import { songLimits } from './songLimits'
 import { timing } from './conductor'
 
@@ -59,8 +60,8 @@ export function cutAt(p: Project, rows: Region[], beat: number) {
   return updateRegions(p, rows, (c) => {
     if (beat <= c.start + 0.000001 || beat >= lastBeat(c) - 0.000001) return c
     const left = sliceClip(c, 0, beat - c.start, p.bpm)
-    const right = sliceClip(c, beat - c.start, lastBeat(c) - beat, p.bpm)
-    return [left, { ...right, id: uid() }]
+    const right = slices(c, beat - c.start, lastBeat(c) - beat, p.bpm)
+    return [left, ...right.map((r) => ({ ...r, id: uid() }))]
   })
 }
 export function transpose(p: Project, rows: Region[], amount: number) {
@@ -70,7 +71,7 @@ export function transpose(p: Project, rows: Region[], amount: number) {
       ? c
       : c.audio
         ? { ...c, pitch: clamp((c.pitch || 0) + amount, -48, 48) }
-        : { ...c, notes: c.notes.map((n) => ({ ...n, pitch: clamp(n.pitch + amount, 0, 127) })) },
+        : { ...c, ...mapPitches(c, (pitch) => clamp(pitch + amount, 0, 127)) },
   )
 }
 // Trimming can hide a note or part of its tail. Only move visible onsets;
@@ -86,34 +87,44 @@ export function quantize(p: Project, rows: Region[], snap: number, strength = 1)
   return updateRegions(p, rows, (c) => {
     if (c.audio) return c
     const notes = c.notes.map((n) => {
-      const start = quantizedStart(n.start, c.duration, snap, strength)
+      const start = quantizedStart(n.start, passLength(c), snap, strength)
       return start === n.start ? n : { ...n, start }
     })
     return notes.some((n, i) => n !== c.notes[i]) ? { ...c, notes } : c
   })
 }
-export function mergeMidi(p: Project, rows: Region[]): Edits {
-  if (rows.length < 2 || rows.some((x) => x.track.id !== rows[0].track.id || x.clip.audio))
+export function mergeMidi(p: Project, input: Region[]): Edits {
+  const rows = input.flatMap(({ track, clip }) => unroll(clip, p.bpm).map((c) => ({ track, clip: c })))
+  if (input.length < 2 || rows.some((x) => x.track.id !== rows[0].track.id || x.clip.audio))
     throw Error('Choose two or more MIDI regions on one track.')
   const { track, clip } = rows[0],
     { start, end } = bounds(rows)
   if (rows.some((r) => !!r.clip.muted !== !!clip.muted || (r.clip.gain ?? 1) !== (clip.gain ?? 1)))
     throw Error('Match the region gains and mute switches before joining.')
-  const notes: Note[] = []
-  for (const { clip: c } of rows)
-    for (const note of c.notes) {
+  const notes: Note[] = [],
+    head: Note[] = []
+  for (const { clip: c } of rows) {
+    const fresh = freshNotes(c)
+    if (c.start === start) head.push(...(fresh.head || []))
+    for (const note of fresh.notes) {
       if (note.start >= c.duration) continue
       notes.push({
         ...note,
-        id: uid(),
         start: note.start + c.start - start,
         duration: Math.min(note.duration, c.duration - note.start),
       })
     }
-  if (notes.length > 32768) throw Error('The joined region would be too large.')
+  }
+  if (notes.length > 32768 || head.length > 32768) throw Error('The joined region would be too large.')
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
-  const joined = { ...clip, start, duration: end - start, notes }
-  const project = updateRegions(p, rows, (c) => (c.id === clip.id ? joined : null))
+  const joined = {
+    ...clip,
+    head: head.length ? head : undefined,
+    start,
+    duration: end - start,
+    notes,
+  }
+  const project = updateRegions(p, input, (c) => (c.id === clip.id ? joined : null))
   return { project, selection: [{ trackId: track.id, clipId: clip.id }] }
 }
 

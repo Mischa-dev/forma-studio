@@ -1,3 +1,4 @@
+import { freshNotes, mapPitches, passLength } from './regionLoops'
 import { bundledKit } from './percussion'
 import { forceModel, normalize, splitCommands } from './assistantSyntax'
 import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
@@ -39,7 +40,7 @@ const trackRole = (track: Track) =>
   track.instrument === 'audio' ? role(normalize(track.name)) || 'audio' : track.instrument
 const selectionOf = (t: Track, c?: Clip) => (c ? { trackId: t.id, clipId: c.id } : { trackId: t.id })
 const selectClip = (t: Track, s: Selection) => t.clips.find((c) => c.id === s.clipId)
-const cloneClip = (c: Clip): Clip => ({ ...c, id: uid(), notes: c.notes.map((n) => ({ ...n, id: uid() })) })
+const cloneClip = (c: Clip): Clip => ({ ...c, id: uid(), ...freshNotes(c) })
 const round = (n: number) => Number(n.toFixed(2))
 const pitchNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const pitchClass = (n: number) => ((n % 12) + 12) % 12
@@ -627,6 +628,7 @@ export function loadSound(
     ...track,
     ...sound,
     orbit: 'orbit' in sound ? sound.orbit : undefined,
+    monk: 'monk' in sound ? sound.monk : undefined,
     macroX: 'macroX' in sound ? sound.macroX : undefined,
     macroY: 'macroY' in sound ? sound.macroY : undefined,
     id: track.id,
@@ -747,7 +749,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       ? undefined
       : selectClip(t, selection)
   const clips = c ? [c] : t.clips
-  const visibleMidi = (clip: Clip) => clip.notes.some((n) => n.start < clip.duration)
+  const visibleMidi = (clip: Clip) => clip.notes.some((n) => n.start < passLength(clip))
   const label = c?.name || t.name
   const done = (message: string, next: Selection = selectionOf(t, c)) => ({
     message,
@@ -779,6 +781,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       /\b(selected|playing|active|using|current|this|on (the |my )?track)\b/.test(s)
     ) {
       const source =
+        t.monk?.name ||
         t.orbit?.name ||
         t.sampler?.name ||
         (t.program !== undefined ? catalog[t.program]?.name : t.instrument)
@@ -1116,10 +1119,13 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       return reply('MIDI drum pitches select different kit sounds. Choose a melodic part to transpose.')
     for (const clip of targets) {
       if (clip.audio) clip.pitch = clamp((clip.pitch || 0) + delta, -12, 12)
-      for (const note of clip.notes) {
-        const pitch = next ? shiftDegree(note.pitch, current, 0, next.minor) : note.pitch
-        note.pitch = clamp(pitch + delta, 0, 127)
-      }
+      Object.assign(
+        clip,
+        mapPitches(clip, (value) => {
+          const pitch = next ? shiftDegree(value, current, 0, next.minor) : value
+          return clamp(pitch + delta, 0, 127)
+        }),
+      )
     }
     if (all && p.chords) p.chords = p.chords.map((c) => shiftChord(c, delta))
     if (all)
@@ -1224,7 +1230,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     for (const clip of clips) {
       if (
         !clip.audio &&
-        clip.notes.some((n) => n.start < clip.duration && n.start + n.duration > clip.duration + 1e-8)
+        clip.notes.some((n) => n.start < passLength(clip) && n.start + n.duration > passLength(clip) + 1e-8)
       )
         return reply(
           'A note extends past the clip end. Extend the clip or shorten the note before reversing.',
@@ -1234,7 +1240,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       if (clip.audio) clip.reverse = !clip.reverse
       else {
         for (const n of clip.notes) {
-          if (n.start < clip.duration) n.start = Math.max(0, clip.duration - n.start - n.duration)
+          if (n.start < passLength(clip)) n.start = Math.max(0, passLength(clip) - n.start - n.duration)
         }
       }
     }
@@ -1321,7 +1327,10 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       clips: clips.map(cloneClip),
     }
     for (const clip of layer.clips)
-      for (const n of clip.notes) n.pitch = clamp(shiftDegree(n.pitch, k, steps), 0, 127)
+      Object.assign(
+        clip,
+        mapPitches(clip, (pitch) => clamp(shiftDegree(pitch, k, steps), 0, 127)),
+      )
     p.tracks.push(layer)
     return done(
       'Layered ' +
@@ -1347,15 +1356,15 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     const swing = /swing|groove/.test(s)
     for (const clip of clips)
       for (const n of clip.notes) {
-        if (n.start >= clip.duration) continue
+        if (n.start >= passLength(clip)) continue
         if (human) {
           const at = n.start + (Math.random() - 0.5) * 0.05
-          if (at < clip.duration) n.start = Math.max(0, at)
+          if (at < passLength(clip)) n.start = Math.max(0, at)
           n.velocity = clamp(n.velocity + (Math.random() - 0.5) * 0.14, 0.06, 1)
         } else {
-          const at = quantizedStart(n.start, clip.duration, grid)
+          const at = quantizedStart(n.start, passLength(clip), grid)
           const offbeat = swing && Math.round(at / grid) % 2 === 1
-          n.start = offbeat && at + grid * 0.28 < clip.duration ? at + grid * 0.28 : at
+          n.start = offbeat && at + grid * 0.28 < passLength(clip) ? at + grid * 0.28 : at
         }
       }
     return done(

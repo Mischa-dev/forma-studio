@@ -1,3 +1,4 @@
+import { unroll } from '../regionLoops'
 import { type Track, type Clip, type Project, type Note, clamp } from '../model'
 import { meter, type MeterMap } from '../conductor'
 import { spell, rootOf } from '../chords'
@@ -127,8 +128,11 @@ export function notesFor(clips: Clip[], step = 0, grid?: MeterMap) {
   }
   return list.sort((a, b) => a.start - b.start || b.end - a.end || a.note.pitch - b.note.pitch)
 }
+/** Notation spells out every pass of a looped region. */
+export const writtenClips = (t: Track) =>
+  t.clips.filter((c) => !c.muted && !c.audio).flatMap((c) => unroll(c, 120))
 export function trackNotes(t: Track) {
-  return notesFor(t.clips.filter((c) => !c.muted && !c.audio))
+  return notesFor(writtenClips(t))
 }
 export type Timed = { at: number; length: number; notes: NoteTime[] }
 export type Bar = {
