@@ -97,9 +97,14 @@ If you extracted the source ZIP, run `node restore-public.mjs` inside Forma-sour
 | `npm start` | Serve the production build |
 | `npm test` | Test the engine, assistant, formats, collaboration and MCP |
 | `npm run test:studio` | Build and run the Chromium suite, including temporary hosted servers and two-user workflows |
+| `npm run test:speed` | Build and time a big song, a heavily painted picture, color changes and a half-hour film |
 | `npm run release` | Build the portable ZIP including source and licenses |
 
 The browser tests use Chromium, FFmpeg and ffprobe. For a subset after building, run `node scripts/studio-tests.mjs motion planner`. To include real local transcription, run `npm run speech -- base` **after** building, then `FORMA_TEST_SPEECH=1 node scripts/studio-tests.mjs` with an FFmpeg build that includes Flite. Vite clears dist on each rebuild.
+
+GitHub runs all of these on every pull request and every change to main, from `.github/workflows/tests.yml`. The browser workflows are split across six computers there with `--shard=1/6`. When one fails, its screenshots are attached to the run.
+
+Speed depends on the computer, so the speed tests compare two copies of Forma instead of using fixed limits. To check a change, build another checkout and run `npm run test:speed -- --base ../before`. It fails if this copy is at least half again as slow. Add names such as `song`, `paint`, `color` or `video` to run fewer.
 
 Package from a reviewed Git checkout or the extracted Forma source distribution. The ZIP uses indexed source and public paths, an explicit guide list, and generated browser chunks. It skips private handoff notes and fails on unexpected public assets. The inventory selects paths, not the state of your edits: review the actual checkout, keep recordings and host notes outside it, and never put private material in `public` or imported code. Use `node verify-release.mjs` in the unpacked folder to detect missing or changed files. This compares to the included inventory, not a publisher signature.
 

@@ -537,6 +537,9 @@
   }
 }
 @media (max-width: 540px) {
+  .creative .front nav {
+    gap: 5px;
+  }
   .front nav .s-my-projects {
     display: none;
   }

@@ -249,6 +249,12 @@ export async function flood(
     erase ? 'Remove color' : 'Flood fill',
   )
 }
+/** A Photoshop file says so in its first bytes, even if its name was lost on the way. */
+export async function isPsd(file?: File) {
+  if (!file) return false
+  if (/\.psd$/i.test(file.name)) return true
+  return file.size >= 26 && (await file.slice(0, 4).text()) === '8BPS'
+}
 export async function addPictures(w: Workbench, files: File[], at?: Point, flatten = false) {
   const sources: Source[] = [],
     layers: Item[] = []
@@ -257,7 +263,7 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
     if (files.length !== 1) throw Error('Place one SVG at a time.')
     return (await import('../vector/readSvg')).placeSvg(w, files[0], at)
   }
-  if (files.length === 1 && /\.psd$/i.test(files[0].name)) {
+  if (files.length === 1 && (await isPsd(files[0]))) {
     const { readLayers } = await import('./psd')
     const { doc, skipped, type, masks } = await readLayers(files[0], w.media, flatten)
     if (w.d !== d) throw Error('The canvas changed during import. Try again.')
