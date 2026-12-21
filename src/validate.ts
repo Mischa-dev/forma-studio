@@ -143,6 +143,7 @@ const clip = z.object({
   fadeIn: beat.optional(),
   fadeOut: beat.optional(),
   loop: beat.positive().optional(),
+  head: z.array(note).max(songLimits.notesPerClip).refine(uniqueIds).optional(),
 })
 const boundedLoop = (c: { loop?: number; duration: number }) =>
   !c.loop || c.duration <= c.loop * maxPasses * 1.000001
@@ -356,7 +357,7 @@ export function validateProject(
       ...(track.pads || []).map((p) => p.sample),
     ]) {
       if (!clip) continue
-      if ('notes' in clip) notes += clip.notes.length
+      if ('notes' in clip) notes += clip.notes.length + (clip.head?.length ?? 0)
       if (clip.audio !== undefined && !included.has(clip.audio)) {
         audioBytes += clip.audio.length
         if (audioBytes > maxAudioBytes) throw new Error('Embedded audio exceeds the project size limit')

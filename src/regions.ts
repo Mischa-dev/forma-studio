@@ -1,6 +1,6 @@
 import { clamp, uid, type Project, type Track, type Clip, type Note, type Selection } from './model'
 import { sliceClip } from './utils'
-import { passLength, slices, unroll } from './regionLoops'
+import { mapPitches, passLength, slices, unroll } from './regionLoops'
 import { songLimits } from './songLimits'
 import { timing } from './conductor'
 
@@ -71,7 +71,7 @@ export function transpose(p: Project, rows: Region[], amount: number) {
       ? c
       : c.audio
         ? { ...c, pitch: clamp((c.pitch || 0) + amount, -48, 48) }
-        : { ...c, notes: c.notes.map((n) => ({ ...n, pitch: clamp(n.pitch + amount, 0, 127) })) },
+        : { ...c, ...mapPitches(c, (pitch) => clamp(pitch + amount, 0, 127)) },
   )
 }
 // Trimming can hide a note or part of its tail. Only move visible onsets;
@@ -114,7 +114,13 @@ export function mergeMidi(p: Project, input: Region[]): Edits {
     }
   if (notes.length > 32768) throw Error('The joined region would be too large.')
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
-  const joined = { ...clip, start, duration: end - start, notes }
+  const joined = {
+    ...clip,
+    head: rows.find((r) => r.clip.start === start)?.clip.head,
+    start,
+    duration: end - start,
+    notes,
+  }
   const project = updateRegions(p, input, (c) => (c.id === clip.id ? joined : null))
   return { project, selection: [{ trackId: track.id, clipId: clip.id }] }
 }
