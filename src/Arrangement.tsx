@@ -25,6 +25,8 @@ import {
   Trash2,
   Settings2,
   VolumeX,
+  UserRound,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import { clamp, uid, endBeat, type Track, type Clip, type Note } from './model'
@@ -574,7 +576,7 @@ function Region({
           if (e.shiftKey || s.multi) s.toggleRegion(t, c)
           else {
             s.choose(t, c)
-            s.openPanel(c.audio ? 'Audio' : 'Piano Roll')
+            s.openPanel(c.audio ? 'Audio' : c.player ? 'Player' : 'Piano Roll')
           }
         }
       }}
@@ -603,12 +605,13 @@ function Region({
       }}
       onDoubleClick={() => {
         s.choose(t, c)
-        s.openPanel(c.audio ? 'Audio' : 'Piano Roll')
+        s.openPanel(c.audio ? 'Audio' : c.player ? 'Player' : 'Piano Roll')
       }}
     >
       <div className="region-inner">
         <div className="region-name">
           {c.muted && <VolumeX size={11} />}
+          {c.player && <UserRound size={11} aria-label="Session player" />}
           {c.name}
         </div>
         <div
@@ -858,6 +861,9 @@ export default function Arrangement({ s }: S) {
             ))}
             {p.tracks.length < 6 && (
               <div className="filler">
+                <button onClick={() => s.show('players')}>
+                  <UsersRound size={15} /> Session players
+                </button>
                 <button onClick={() => s.show('add')}>
                   <Plus size={15} /> Add track
                 </button>

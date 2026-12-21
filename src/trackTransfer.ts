@@ -212,6 +212,7 @@ export function copyTracks(input: Project, dest: Project, options: TrackCopy) {
     const transpose = t.instrument === 'drums' ? 0 : pitch
     const copy: Clip = {
       ...c,
+      player: undefined, // The other song has its own chords. Bring the notes as played.
       id: uid(),
       head: undefined,
       start,

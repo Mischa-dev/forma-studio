@@ -256,6 +256,7 @@ export function execute(
           id: uid(),
           start: clip.start + (k + 1) * (clip.duration + (a.gap ?? 0)),
           ...mapPitches({ ...clip, ...freshNotes(clip) }, (pitch) => pitch + (a.transpose ?? 0)),
+          player: undefined,
         }))
         patch.clips = [...t.clips, ...copies]
         s.clipId = copies.at(-1)!.id
