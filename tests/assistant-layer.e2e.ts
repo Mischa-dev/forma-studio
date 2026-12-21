@@ -24,7 +24,16 @@ try {
   await modal.waitFor()
   assert.equal(await one.getByLabel('Phrase timing').inputValue(), '0')
   assert.equal(await one.getByLabel('Octave direction').inputValue(), '-12')
-  await button(one, 'Cancel').click()
+  // Someone may start typing the moment the window closes. The piano roll must not take that away.
+  const kept = await button(one, 'Cancel').evaluate(async (cancel: HTMLElement) => {
+    cancel.click()
+    await new Promise((done) => setTimeout(done))
+    const input = document.querySelector<HTMLElement>('[aria-label="Ask assistant"]')!
+    input.focus()
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+    return document.activeElement === input
+  })
+  assert.ok(kept, 'Closing the octave window must not take focus from the assistant')
 
   // Explicit model routing remains opt-in. Substitute a local stub for the
   // host's Ollama endpoint and assert the prefixed request reaches it once.

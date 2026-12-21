@@ -252,7 +252,6 @@ export function LocalProjects() {
         )}
       </div>
       <SpaceNotice />
-      <OfflineInstall/>
       {schedule && (
         <Suspense fallback={null}>
           <Agenda index={list} close={() => openPlan(false)} />
@@ -321,6 +320,7 @@ export function LocalProjects() {
           )
         })}
       </div>
+      <OfflineInstall />
       <SpaceStatus />
       <p>
         These projects are stored in this browser. Download a project file to keep a backup or open it on

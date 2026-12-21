@@ -10,6 +10,7 @@
     "test": "tsx --test tests/*.test.ts",
     "mcp": "tsx server/mcp.ts",
     "test:studio": "npm run build && node scripts/studio-tests.mjs",
+    "test:speed": "npm run build && tsx scripts/speed-tests.ts",
     "speech": "tsx scripts/speech-cache.ts",
     "template-art": "tsx scripts/template-art.ts",
     "release": "npm run build && node scripts/release.mjs"

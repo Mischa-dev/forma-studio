@@ -1,0 +1,20 @@
+name: Prepare Forma
+description: Install what the tests need and build the app
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+    - shell: bash
+      run: npm ci
+    # Playwright's own Chromium, so a browser update never changes results without a commit.
+    - shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ffmpeg fonts-liberation
+        npx playwright-core install --with-deps chromium
+        echo "CHROMIUM_PATH=$(node -p "require('playwright-core').chromium.executablePath()")" >> "$GITHUB_ENV"
+    - shell: bash
+      run: npm run build
