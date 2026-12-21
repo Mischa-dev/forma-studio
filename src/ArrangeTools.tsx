@@ -28,7 +28,7 @@ import { type Region, bounds, regions, regionKey, lastBeat, placeRegions, availa
 import {
   lanes,
   points,
-  laneNames,
+  laneName,
   curvePatch,
   pointLabel,
   initial,
@@ -155,7 +155,7 @@ function Curves({ s }: S) {
         >
           {lanes.map((key) => (
             <option value={key} key={key}>
-              {laneNames[key]}
+              {laneName(key, t)}
               {points(t, key).length ? ' •' : ''}
             </option>
           ))}
@@ -173,7 +173,7 @@ function Curves({ s }: S) {
         }
       >
         <label>
-          {laneNames[lane]} · {t.name}
+          {laneName(lane, t)} · {t.name}
         </label>
         <button onClick={() => draw('rise')}>Rise</button>
         <button onClick={() => draw('fall')}>Fall</button>
@@ -295,7 +295,7 @@ export function Automation({ s, t, total }: S & { t: Track; total: number }) {
       className={'automation' + (pts.length ? ' drawn' : '')}
       onPointerDown={(e) => down(e)}
       title={
-        laneNames[key] + ' automation · Click to add · Alt for fine control · Right-click a point to remove'
+        laneName(key, t) + ' automation · Click to add · Alt for fine control · Right-click a point to remove'
       }
     >
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">

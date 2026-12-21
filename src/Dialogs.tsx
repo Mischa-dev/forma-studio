@@ -11,6 +11,7 @@ import { useState, useMemo, useEffect, useRef, type FormEvent, type ReactNode } 
 import {
   AudioLines,
   Orbit,
+  MicVocal,
   Mic,
   KeyboardMusic,
   Download,
@@ -500,6 +501,7 @@ const titles: Record<Dialog, string> = {
   tools: 'Tools',
   position: 'Go to bar',
   orbit: 'Orbit',
+  monk: 'MonkSynth',
   rides: 'Write automation',
   '': '',
   review: 'Project notes',
@@ -766,6 +768,9 @@ export default function Dialogs({ s }: S) {
           </button>
           <button className="secondary" type="button" onClick={() => s.orbit(true, pattern)}>
             <Orbit size={16} /> Orbit wavetable synth
+          </button>
+          <button className="secondary" type="button" onClick={() => s.monk(true, pattern)}>
+            <MicVocal size={16} /> MonkSynth singing voice
           </button>
           <div className="options">
             {Object.entries(instruments).map(([v, [label, icon, info]]) => (

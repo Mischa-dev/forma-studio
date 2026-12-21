@@ -137,7 +137,12 @@ export type Route = Patch['mods'][number]
 export type Envelope = Patch['env']
 export type Config = { orbit: Patch; detune: number } & Envelope
 export const active = (t: Track) =>
-  t.orbit && t.instrument !== 'audio' && t.instrument !== 'drums' && !t.sampler && t.program === undefined
+  t.orbit &&
+  !t.monk &&
+  t.instrument !== 'audio' &&
+  t.instrument !== 'drums' &&
+  !t.sampler &&
+  t.program === undefined
     ? t.orbit
     : undefined
 export function settings(t: Track): Config {
@@ -165,6 +170,7 @@ export function synthPatch(t: Track, p: Preset): Partial<Track> {
     instrument: ['bass', 'lead', 'pad', 'pluck'].includes(t.instrument) ? t.instrument : 'lead',
     ...(!active(t) ? { cutoff: 19000, resonance: 0.02 } : {}),
     ...presetPatch(p),
+    monk: undefined,
     program: undefined,
     sampler: undefined,
     zones: undefined,

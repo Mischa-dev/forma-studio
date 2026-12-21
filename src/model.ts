@@ -134,6 +134,7 @@ export interface DrumPad {
 }
 export interface Track {
   orbit?: import('./orbit/schema').Patch
+  monk?: import('./monk/schema').Monk
   macroX?: number
   macroY?: number
   pads?: DrumPad[]
