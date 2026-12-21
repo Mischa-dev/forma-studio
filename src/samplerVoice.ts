@@ -1,3 +1,4 @@
+import { unplugPad } from './drumVoice'
 import { zoneFor } from './performanceMap'
 import { texture } from './grains'
 import { cutCurve } from './automation'
@@ -233,6 +234,11 @@ export function sampleVoice(
       src.stop(end + 0.002)
     }
     src.connect(env).connect(out)
+    const ended = () => {
+      env.disconnect()
+      unplugPad(out)
+    }
+    src.addEventListener('ended', ended, { once: true })
     src.start(start, offset)
     if (!one && gate !== undefined && gate < dur - 0.004) finish(gate, track.release)
     else if (!loop) finish(Math.max(0.0001, dur - 0.004), 0.004)
