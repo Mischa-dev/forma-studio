@@ -778,6 +778,12 @@ input[type='range']:hover::-webkit-slider-thumb {
   min-height: 2.4px;
   max-height: 5px;
 }
+.pattern path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6px;
+  vector-effect: non-scaling-stroke;
+}
 .region .waveform {
   inset: auto 1px 4%;
   width: calc(100% - 2px);
@@ -892,12 +898,17 @@ input[type='range']:hover::-webkit-slider-thumb {
   z-index: 7;
   overflow: clip;
 }
+.playhead-holder {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
 .playhead {
   position: absolute;
   height: 100%;
   width: 1.5px;
   background: #d0fd82;
-  filter: drop-shadow(0 1px 2px #0005);
+  box-shadow: 0 1px 2px #0005;
 }
 .playhead:before {
   content: '';

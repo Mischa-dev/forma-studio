@@ -1,5 +1,5 @@
 import { Pan, Fader } from './suite/Fader'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import {
   Waypoints,
   Plus,
@@ -33,6 +33,8 @@ import {
 } from './routing'
 import { fxCatalog } from './fx'
 import { vol } from './utils'
+import { live } from './view'
+import { onScreen } from './visible'
 import './console.css'
 
 export const mixLabel = (n: number) => (n > 1e-5 ? (20 * Math.log10(n)).toFixed(1) : '−∞')
@@ -50,13 +52,11 @@ function Peak({ id }: { id: string }) {
     const bars = [...parent.querySelectorAll<HTMLElement>('.cs-live')]
     const cap = parent.querySelector<HTMLElement>('i')!
     const data = new Float32Array(2048)
-    let handle = 0,
-      at = 0,
+    let at = 0,
       peak = 0,
       level = [0, 0],
       hold = 0
     function draw(t: number) {
-      handle = requestAnimationFrame(draw)
       if (t - at < 30) return
       at = t
       const master = id === '@master' ? engine.stereoScope() : undefined
@@ -78,8 +78,7 @@ function Peak({ id }: { id: string }) {
       cap.style.backgroundColor = peak >= 0.98 ? '#ff7768' : 'var(--color)'
       bars.forEach((el, i) => (el.style.transform = 'scaleY(' + scale(level[i]) + ')'))
     }
-    handle = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(handle)
+    return onScreen(parent, draw)
   }, [id])
   return (
     <div className="cs-meter" ref={ref}>
@@ -95,7 +94,7 @@ function Peak({ id }: { id: string }) {
     </div>
   )
 }
-function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S & Pick<Focus, 'open'>) {
+const Strip = live(function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S & Pick<Focus, 'open'>) {
   const target = t || b
   const id = t?.id || (b ? busKey(b.id) : '@master')
   const name = target?.name || 'Master'
@@ -262,7 +261,7 @@ function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S & Pick<Focus, 'open
       </button>
     </div>
   )
-}
+})
 
 function DuckView({ s }: S) {
   const t = s.track,
@@ -314,7 +313,9 @@ function DuckView({ s }: S) {
           value={duck?.source || ''}
           onChange={(e) => {
             const source = e.target.value
-            s.modTrack(t, { duck: source ? { ...duckSettings(source), ...duck, source } : undefined })
+            s.modTrack(t, {
+              duck: source ? { ...duckSettings(source), ...duck, source } : undefined,
+            })
           }}
         >
           <option value="">Off</option>
@@ -615,7 +616,7 @@ export default function Console({ s }: S) {
   const [view, show] = useState<Intent | undefined>()
   const p = s.project,
     buses = p.buses || []
-  const open = (intent: Intent = 'Routing') => show(intent)
+  const open = useCallback((intent: Intent = 'Routing') => show(intent), [])
   const track = !s.masterTarget && !s.mixBus
   const chosen = view ? (track ? (view === 'Channel' ? 'Routing' : view) : 'Channel') : undefined
   const grid = useRef<HTMLDivElement>(null)
