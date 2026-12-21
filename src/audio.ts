@@ -1,3 +1,4 @@
+import { shareSound } from './report/sound'
 import { sliceClip } from './utils'
 import { gridLane, switchBeat } from './scenes'
 import { timing, meter, transportBeat, type TimeBase } from './conductor'
@@ -197,6 +198,7 @@ export class AudioEngine {
     const resumed = ctx.resume()
     if (!this.mixer) {
       this.mixer = new Mixer(ctx)
+      shareSound(ctx, this.mixer.monitor.node)
       if (this.project) this.mixer.set(this.project)
     }
     return resumed

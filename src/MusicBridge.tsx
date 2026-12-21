@@ -43,6 +43,7 @@ import SaveRecovery from './SaveRecovery'
 import { Shelf } from './suite/Shelf'
 import './suite/workspace.css'
 import './musicBridge.css'
+import { openReport } from './report/report'
 
 async function movieLength(file: File) {
   const src = URL.createObjectURL(file)
@@ -81,6 +82,7 @@ function commands(s: S['s']): Command[] {
     dialog('Share project', 'share'),
     dialog('Save or open a version', 'versions'),
     dialog('Media shelf', 'shelf'),
+    action('Report a problem', openReport, undefined, 'Project'),
     action(
       'Release kit',
       () => {
