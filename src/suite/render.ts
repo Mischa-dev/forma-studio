@@ -297,7 +297,7 @@ function repainted(a: Item, b: Item, placed = false) {
 function gradeMargin(g: Item['grade'], z: number) {
   // These mix pixels from far apart.
   if (g?.blur || g?.pixelate) return
-  return Math.max(g?.sharpen ? 1 : 0, Math.ceil((g?.split || 0) * z) + (g?.split ? 1 : 0))
+  return Math.max(g?.sharpen ? 1 : 0, Math.ceil(Math.abs(g?.split || 0) * z) + (g?.split ? 1 : 0))
 }
 /** The layer being painted, kept so the next brush move only adds to it. */
 type Brushwork = {

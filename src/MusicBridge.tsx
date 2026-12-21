@@ -217,6 +217,7 @@ function commands(s: S['s']): Command[] {
       )
       .map((c) => action(c.label, () => s.keyAction(c.id), s.keyFor(c.id), 'Arrange')),
     action('Bounce track to audio', () => void s.bounce(s.track), undefined, 'Arrange'),
+    action('Freeze or unfreeze track', () => s.freeze(s.track), undefined, 'Arrange'),
     action('Studio guide', () => s.show('help'), s.keyFor('guide'), 'Help'),
   ]
 }

@@ -27,6 +27,7 @@ import {
   Trash2,
   Settings2,
   VolumeX,
+  Snowflake,
   UserRound,
   UsersRound,
   type LucideIcon,
@@ -495,6 +496,21 @@ export function TrackHeader({
               {t.name}
             </strong>
           )}
+          {t.frozen && (
+            <button
+              className="track-frozen"
+              data-busy={s.freezing === t.id}
+              aria-label={'Unfreeze ' + t.name}
+              title={
+                s.freezing === t.id
+                  ? 'Freezing. The track plays live until its recording is ready.'
+                  : 'Frozen. Plays from a recording to save power. Click to unfreeze.'
+              }
+              onClick={() => s.freeze(t)}
+            >
+              <Snowflake size={13} />
+            </button>
+          )}
           <button
             className="strip-trigger"
             data-used={!!t.fx?.length}
@@ -533,6 +549,9 @@ export function TrackHeader({
             </button>
             <button disabled={!t.clips.length} onClick={() => s.bounce(t)}>
               <AudioLines /> Bounce to audio
+            </button>
+            <button disabled={!t.clips.length && !t.frozen} onClick={() => s.freeze(t)}>
+              <Snowflake /> {t.frozen ? 'Unfreeze track' : 'Freeze track'}
             </button>
             <button onClick={() => s.duplicateTrack(t)}>
               <Copy />

@@ -47,9 +47,11 @@ export function editSizeError(before: Track[], after: Track[]): string | undefin
       return 'This track would exceed 2,048 clips. Use a different track.'
     for (const c of t.clips) {
       notes += c.notes.length + (c.head?.length ?? 0)
+      const oldClip = () => oldTrack()?.clips.find((part) => part.id === c.id)
+      const hidden = c.head?.length ?? 0
       if (
-        c.notes.length > songLimits.notesPerClip &&
-        c.notes.length > (oldTrack()?.clips.find((part) => part.id === c.id)?.notes.length ?? 0)
+        (c.notes.length > songLimits.notesPerClip && c.notes.length > (oldClip()?.notes.length ?? 0)) ||
+        (hidden > songLimits.notesPerClip && hidden > (oldClip()?.head?.length ?? 0))
       )
         return 'This clip would exceed 32,768 notes, including trimmed notes. Use a new clip or remove some notes.'
     }
