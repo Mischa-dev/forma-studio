@@ -43,6 +43,7 @@ export interface Clip {
   name: string
   start: number
   duration: number
+  loop?: number // beats in one pass, when the region repeats it up to its duration
   notes: Note[]
   audio?: string // local /loops/..wav or data URL
   offset?: number // seconds into audio

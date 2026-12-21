@@ -1,3 +1,4 @@
+import { passLength } from './regionLoops'
 import { routeSelection } from './routing'
 import { mixerEdit, rideSummary } from './sdk/rides'
 import { bundledKit, bundledSource, percussion, categories } from './percussion'
@@ -76,7 +77,7 @@ export function summary(
     firstClip,
     firstNote,
     noteCount: c?.notes.length,
-    duration: c?.duration,
+    duration: c && passLength(c),
     notes: c?.notes
       .slice(firstNote - 1, firstNote + 179)
       .map((n) => [n.pitch, +n.start.toFixed(3), +n.duration.toFixed(3), +n.velocity.toFixed(2)]),
@@ -246,7 +247,7 @@ export function execute(
           const { remove, ...props } = edit
           return remove ? [] : [{ ...n, ...props }]
         })
-        if (notes.some((n) => n.start >= clip.duration)) return fail()
+        if (notes.some((n) => n.start >= passLength(clip))) return fail()
         patch.clips = t.clips.map((c) => (c === clip ? { ...c, notes } : c))
       } else if (a.repeat) {
         if (clip.notes.length * a.repeat > 32768) return fail()
@@ -275,7 +276,7 @@ export function execute(
       if (!notes.length) return fail()
       if (a.replaceNotes) {
         const clip = t?.clips.find((c) => c.id === s.clipId)
-        if (!clip || clip.audio || notes.some((n: { start: number }) => n.start >= clip.duration))
+        if (!clip || clip.audio || notes.some((n: { start: number }) => n.start >= passLength(clip)))
           return fail()
         patch.clips = t!.clips.map((c) => (c === clip ? { ...clip, notes } : c))
       } else {

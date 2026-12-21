@@ -1,3 +1,4 @@
+import { maxPasses } from './regionLoops'
 import { isBundledHit } from './percussion'
 import { orbitSchema } from './orbit/schema'
 import { monkSchema } from './monk/schema'
@@ -142,7 +143,10 @@ const clip = z.object({
   reverse: z.boolean().optional(),
   fadeIn: beat.optional(),
   fadeOut: beat.optional(),
+  loop: beat.positive().optional(),
 })
+const boundedLoop = (c: { loop?: number; duration: number }) =>
+  !c.loop || c.duration <= c.loop * maxPasses * 1.000001
 
 const eqGain = z.number().min(-12).max(12).optional()
 const pan = z.number().min(-1).max(1)
@@ -201,7 +205,10 @@ const track = z.object({
   name,
   instrument: z.enum(['lead', 'bass', 'pad', 'pluck', 'drums', 'piano', 'guitar', 'audio']),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  clips: z.array(clip).max(songLimits.clipsPerTrack).refine(uniqueIds),
+  clips: z
+    .array(clip.refine(boundedLoop, 'Too many loops in one region'))
+    .max(songLimits.clipsPerTrack)
+    .refine(uniqueIds),
   volume: unit,
   pan: z.number().min(-1).max(1),
   mute: z.boolean(),
