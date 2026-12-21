@@ -1,5 +1,5 @@
 import { describeHistory, layerChoices } from '../historyMerge'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Copy, Download, History, Plus } from 'lucide-react'
 import { type Doc, type Kind, blank, errorText, projectURL, nano, docSchema } from './model'
 import { type WorkProps } from './workbench'
@@ -34,16 +34,24 @@ export async function openArchive(w: WorkProps['w'], file: File) {
   })
   if (url) await s.leave(url)
 }
+/** On a narrow screen the name sits below the templates. Focusing it would scroll past them. */
+export const roomy = () => matchMedia('(min-width: 821px)').matches
 export function ProjectForm({
   kind,
+  template,
   create,
   cancel,
+  children,
 }: {
   kind: Kind
+  /** A design to start from. It brings its own size and background. */
+  template?: Doc
+  children?: ReactNode
   create: (doc: Doc, folder: number) => Promise<void>
   cancel: () => void
 }) {
   const [d, set] = useState(() => blank(kind))
+  const [typed, type] = useState<string>()
   const [err, warn] = useState(''),
     [pending, busy] = useState(false)
   return (
@@ -55,7 +63,7 @@ export function ProjectForm({
         busy(true)
         warn('')
         const fd = new FormData(e.currentTarget)
-        const next = { ...d, name: String(fd.get('name')).trim() }
+        const next = { ...(template || d), name: String(fd.get('name')).trim() }
         try {
           if (!next.name) throw Error('Give your project a name.')
           if (!docSchema.safeParse(next).success)
@@ -72,14 +80,21 @@ export function ProjectForm({
         <input
           name="name"
           aria-label="Project name"
-          autoFocus
+          autoFocus={roomy()}
           onFocus={(e) => e.target.select()}
-          defaultValue={d.name}
+          value={typed ?? (template || d).name}
+          onChange={(e) => type(e.target.value)}
           maxLength={160}
           required
         />
       </label>
-      {kind !== 'board' && (
+      {template && kind !== 'board' && (
+        <Help>
+          {template.width} × {template.height} pixels{kind === 'video' && ', ' + template.fps + ' frames a second'}. You
+          can change this later.
+        </Help>
+      )}
+      {!template && kind !== 'board' && (
         <Dimensions
           width={d.width}
           height={d.height}
@@ -90,13 +105,13 @@ export function ProjectForm({
       {kind === 'board' && (
         <Help>The board expands as you work. Use frames to define the parts you want to export.</Help>
       )}
-      {kind === 'video' && (
+      {!template && kind === 'video' && (
         <div className="s-grid2">
           <Num min={1} max={120} label="FPS" value={d.fps} set={(v) => set({ ...d, fps: Math.round(v) })} />
           <Num label="BPM" min={20} max={400} value={d.bpm} set={(bpm) => set({ ...d, bpm })} />
         </div>
       )}
-      <div className="s-strip">
+      {!template && <div className="s-strip">
         <Color
           label="Background"
           value={d.background === 'transparent' ? '#ffffff' : d.background}
@@ -114,12 +129,13 @@ export function ProjectForm({
             Transparent
           </button>
         )}
-      </div>
+      </div>}
       {home.hosted ? (
         <Destination />
       ) : (
         <Help>Autosaves to this device. Use Download project to back up the source files and edits.</Help>
       )}
+      {children}
       {err && <p role="alert">{err}</p>}
       <div className="s-strip">
         <button type="button" className="s-secondary" disabled={pending} onClick={cancel}>

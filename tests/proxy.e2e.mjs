@@ -5,7 +5,7 @@ import { runHosted } from './hostedHarness.mjs'
 await runHosted(36641, async ({ client, btn, click, label, text, post, shot, saved }) => {
   const a = await client('cut'),
     b = await client('color')
-  await click(a, 'New Video project')
+  await click(a, 'Open Video')
   await label(a, 'Project name').fill('Shared film')
   await click(a, 'Create project')
   await saved(a)

@@ -4,6 +4,7 @@ import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
 import { live, useSteady } from './view'
+import { useTour } from './start/tour'
 import HeaderView from './Header'
 import SpaceNotice from './SpaceNotice'
 import SaveRecovery, { MissingAudio, TakeRecovery } from './SaveRecovery'
@@ -30,10 +31,12 @@ const Harmony = lazy(() => import('./ChordEditor'))
 const AddPlayers = lazy(() => import('./players/AddPlayers'))
 const TempoEditor = lazy(() => import('./TempoEditor'))
 const Picture = live(lazy(() => import('./Picture')))
+const MusicTour = lazy(() => import('./start/MusicTour'))
 const Dialogs = lazy(() => import('./Dialogs'))
 const SoundBrowser = live(lazy(() => import('./SoundBrowser')))
 export default function Music() {
   const s = useSteady(useStudio())
+  const touring = useTour() === 'studio'
   useEffect(
     () =>
       describeProject(() => ({
@@ -103,6 +106,11 @@ export default function Music() {
       {s.dialog !== 'transfer' && <SaveRecovery s={s} />}
       <MissingAudio s={s} />
       <SpaceNotice />
+      {touring && (
+        <Suspense fallback={null}>
+          <MusicTour s={s} />
+        </Suspense>
+      )}
       <main>
         <div className="workspace">
           <Arrangement s={s} />

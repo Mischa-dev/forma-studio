@@ -190,23 +190,6 @@
 .s-launch:hover .s-tile-arrow {
   color: var(--tile);
 }
-.s-landing-tile button.s-tile-add {
-  position: absolute;
-  left: clamp(14px, 1.4vw, 22px);
-  top: clamp(48px, 4vw, 60px);
-  background: #ffffff09;
-  color: #c4c6cb;
-  border: 1px solid #ffffff16;
-  border-radius: 50%;
-  width: 29px;
-  height: 29px;
-  min-height: 0;
-  min-width: 0;
-}
-.s-landing-tile button.s-tile-add:is(:hover, :focus-visible) {
-  background: var(--tile);
-  color: #131518;
-}
 .s-devices {
   min-width: 0;
   scroll-margin-block: 18px;
@@ -273,14 +256,6 @@
 }
 .library .s-launch .s-tile-name {
   font-size: 12px;
-}
-.library .s-landing-tile button.s-tile-add {
-  top: 43px;
-  left: 15px;
-  min-width: 0;
-  min-height: 0;
-  width: 27px;
-  height: 27px;
 }
 .library .lib-hero.lib-continue {
   padding: 22px 25px;
@@ -503,12 +478,6 @@
     height: 157px;
     padding: 14px;
   }
-  .s-landing-tile button.s-tile-add {
-    top: 45px;
-    left: 13px;
-    width: 27px;
-    height: 27px;
-  }
   .s-launch img {
     right: 4%;
     height: 67%;
@@ -590,10 +559,6 @@
   }
   .s-launchers .s-tile-arrow {
     display: none;
-  }
-  .s-launchers .s-landing-tile button.s-tile-add {
-    left: 11px;
-    top: 40px;
   }
   .library nav.lib-kinds button {
     padding: 4px 6px;
@@ -855,4 +820,61 @@
 .library .s-credits > a svg {
   width: 13px;
   height: 13px;
+}
+.s-welcome {
+  padding: clamp(34px, 6vh, 68px) 0 clamp(24px, 3.6vh, 38px);
+}
+.creative .s-welcome h1 {
+  margin: 0 0 14px;
+  font-size: clamp(38px, 5.2vw, 72px);
+  font-weight: 610;
+  line-height: 1;
+  letter-spacing: -0.068em;
+}
+.creative .s-welcome p {
+  max-width: 60ch;
+}
+.s-welcome + .s-hub .s-landing-tile button.s-launch {
+  height: clamp(210px, 21vw, 290px);
+}
+.s-welcome + .s-hub .s-tile-name strong {
+  font-size: clamp(23px, 2.3vw, 32px);
+}
+.s-kit {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.s-play {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 480px);
+  align-items: center;
+  gap: 40px;
+  margin-top: clamp(40px, 7vh, 80px);
+  padding-top: clamp(30px, 5vh, 54px);
+  padding-bottom: 40px;
+  border-top: 1px solid #ffffff16;
+}
+.s-play h2 {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 2.4vw, 32px);
+  font-weight: 590;
+  letter-spacing: -0.055em;
+}
+@media (max-width: 800px) {
+  .s-welcome + .s-hub .s-landing-tile button.s-launch {
+    height: 180px;
+  }
+  .s-play {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+}
+@media (max-width: 540px) {
+  .s-welcome {
+    padding: 28px 0 22px;
+  }
+  .s-welcome + .s-hub .s-landing-tile button.s-launch {
+    height: 158px;
+  }
 }

@@ -13,6 +13,7 @@ await runHosted(
     }
     const id = (p) => p.url().split('=').pop()
     await click(a, 'Open Photo')
+    await click(a, 'Explore an example')
     await click(a, 'Noir')
     await saved(a)
     const source = id(a)
@@ -23,7 +24,7 @@ await runHosted(
     const board = photo.sources.find((s) => s.name === 'board.png'),
       unused = photo.sources.find((s) => s.name === 'photo.png')
     const media = (id, s) => url + '/api/files/' + id + '/' + s.id
-    await click(b, 'New Video project')
+    await click(b, 'Open Video')
     await label(b, 'Project name').fill('Motion copy')
     await click(b, 'Create project')
     await saved(b)
@@ -83,7 +84,7 @@ await runHosted(
     assert.equal((await b.request.get(media(source, board))).status(), 403)
     assert.equal((await b.request.get(media(video, board))).status(), 200)
     await home(b)
-    await click(b, 'New Boards project')
+    await click(b, 'Open Boards')
     await label(b, 'Project name').fill('Artboard')
     await click(b, 'Create project')
     await saved(b)

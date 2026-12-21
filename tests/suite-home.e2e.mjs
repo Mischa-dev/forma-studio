@@ -118,6 +118,7 @@ try {
   const owner = await client('north'),
     other = await client('south')
   await click(owner, 'Open Photo')
+  await click(owner, 'Explore an example')
   await click(owner, 'Noir')
   await saved(owner)
   const original = owner.url(),
@@ -278,7 +279,7 @@ try {
   await click(owner,'Confirm folder access')
   await waitText(owner, 'Shared with south')
   await click(owner, 'Close')
-  await click(owner, 'New Video project')
+  await click(owner, 'Open Video')
   await label(owner, 'Project name').fill('Release edit')
   await label(owner, 'Save to')
     .getByText(/Release kit/)
@@ -317,7 +318,7 @@ try {
   await shot(other, 'shared-video')
   await click(other, 'Forma home')
   await selectFolder(other)
-  await click(other, 'New Boards project')
+  await click(other, 'Open Boards')
   await label(other, 'Project name').fill('Release plan')
   await label(other, 'Save to')
     .getByText(/Release kit/)

@@ -34,7 +34,8 @@ async function exportFile(name: string) {
 try {
   if (server && !server.stdout.readableLength) await once(server.stdout, 'data')
   await page.goto(url)
-  await page.getByRole('button', { name: 'Open studio' }).click()
+  await page.getByRole('button', { name: 'Open Music' }).click()
+  await page.getByRole('button', { name: 'Explore an example' }).click()
   await click('Play (Space)')
   await page.waitForTimeout(430)
   await click('Pause (Space)')

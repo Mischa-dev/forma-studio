@@ -50,7 +50,7 @@ await runHosted(
     }
     await save(0)
     await click(a, 'Open Music')
-    await click(a, 'Open demo')
+    await click(a, 'Explore an example')
     await text(a, '1 live').waitFor()
     const song = (await library(a)).songs.find((q) => q.kind === 'studio')
     const music = a.url()

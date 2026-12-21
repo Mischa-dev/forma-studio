@@ -70,6 +70,7 @@ async function exportPicture(format) {
 async function testPhoto() {
   await page.goto(url)
   await click('Open Photo')
+  await click('Explore an example')
   await canvas().waitFor()
   await page.locator('.s-hist').waitFor()
   assert.equal(await page.locator('.s-layer').count(), 10)

@@ -45,6 +45,7 @@ try {
   assert.ok(signup.ok(), await signup.text())
   await p.goto(url)
   await click('Open Photo')
+  await click('Explore an example')
   await click('Noir')
   await saved()
   const id = p.url().split('=').at(-1)

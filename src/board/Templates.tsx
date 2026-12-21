@@ -31,7 +31,7 @@ const ideas: Record<string, Step[]> = {
     ['Title', 3, 'Full', 'Static', 'Finish on the song title.'],
   ],
 }
-function build(d: Doc, which: string, ratio: string, refs: Item[], title: string) {
+export function build(d: Doc, which: string, ratio: string, refs: Item[], title: string) {
   const visible = d.items.filter((i) => !i.from && !i.hidden)
   const all = visible.length ? enclose(visible.map(bounds)) : { x: 0, y: -115, w: 0, h: 0 }
   const first = 1 + Math.max(0, ...story(d).map((i) => i.order || 0))

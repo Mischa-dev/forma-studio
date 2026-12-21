@@ -26,7 +26,8 @@ const snap = (q: string) => page.screenshot({ path: '/tmp/forma-' + q + '.png' }
 const wait = (ms: number) => page.waitForTimeout(ms)
 try {
   await page.goto(process.env.STUDIO_URL || 'http://localhost:3001')
-  await page.getByRole('button', { name: 'Open studio' }).click()
+  await page.getByRole('button', { name: 'Open Music' }).click()
+  await page.getByRole('button', { name: 'Explore an example' }).click()
   await page.locator('input[placeholder*="3,"]').waitFor()
   await click('Stop and rewind')
   await click('Add marker (M)')
