@@ -54,7 +54,12 @@ export function Fader({
         aria-label={label}
         aria-valuetext={display}
         value={position}
-        title={display + ' · Double-click for unity'}
+        title={display + ' · Double-click or Alt-click for unity'}
+        onPointerDown={(e) => {
+          if (!e.altKey) return
+          e.preventDefault()
+          set(1, true)
+        }}
         onDoubleClick={() => set(1, true)}
         onChange={(e) => set(+e.target.value ? 10 ** ((+e.target.value * (60 + maxDb) - 60) / 20) : 0)}
       />

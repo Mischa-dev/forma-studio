@@ -26,7 +26,7 @@
   max-width: none;
 }
 .tm-graph text {
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   fill: var(--hint);
 }
 .tm-point {
@@ -121,7 +121,7 @@
   .tm-steps > select {
     width: 100%;
     padding: 3px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .tm-actions,
   .tm-tools,
@@ -140,7 +140,7 @@
   }
   .tm-tools .s-tabs button {
     padding: 4px;
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .tm-tools i,
   .tm-tools .grow,
@@ -157,7 +157,7 @@
     font-size: 11px;
   }
   .tm-status {
-    font-size: 10px;
+    font-size: 11px;
     gap: 6px;
   }
   .tm-detail {

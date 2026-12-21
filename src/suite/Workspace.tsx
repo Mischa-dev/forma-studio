@@ -65,6 +65,8 @@ import {
 } from './widgets'
 import { startTour, useTour } from '../start/tour'
 import { Shelf } from './Shelf'
+import { holdsFonts } from './fonts'
+import { MissingFonts } from './FontPicker'
 import { Resize } from './ImageOutput'
 import { Rename, Share, Versions, openArchive, saveArchive } from './Projects'
 import '@fontsource/anton/400.css'
@@ -274,7 +276,10 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
   function handle(files: File[]) {
     if (!files.length) return
     if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
-      void openArchive(w, files[0])
+      const [file] = files
+      void holdsFonts(file).then(async (fonts) => {
+        await (fonts ? w.addFonts([file]) : openArchive(w, file))
+      })
       return
     }
     void w.bring(files)
@@ -533,6 +538,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           <VisualTour w={w} />
         </Suspense>
       )}
+      <MissingFonts w={w} />
       <DockContext.Provider value={dock}>
         <Component w={w} />
       </DockContext.Provider>

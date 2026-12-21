@@ -221,6 +221,7 @@ try {
   assert.equal(restored.tracks[1].clips[0].notes[0].pitch, 60)
   // A late expression-only event must still be inside the editable canvas.
   await startProject('Expression')
+  await click('More track tools')
   await click('Live grid')
   const expression = new Midi()
   expression.addTrack().addCC({ number: 11, ticks: 72 * expression.header.ppq, value: 0.25 })

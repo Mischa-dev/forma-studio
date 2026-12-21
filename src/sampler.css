@@ -68,7 +68,7 @@
 }
 .sm-right > div:first-child {
   color: var(--color);
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
 }
 .sm-right small {
   color: var(--muted);
@@ -133,7 +133,7 @@
 }
 .sm-pads button {
   flex: 1 0 auto;
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
   touch-action: none;
 }
 .sm-controls {

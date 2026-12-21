@@ -8,7 +8,7 @@ import { open, rename, unlink, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { WebSocket } from 'ws'
-import { mediaMimes, docSchema, validID, type Doc } from '../src/suite/model'
+import { mediaMimes, fontMimes, fontLimit, filesOf, docSchema, validID, type Doc } from '../src/suite/model'
 
 type DB = DatabaseSync
 type Access = (id: string, user: string) => boolean
@@ -68,7 +68,7 @@ function commit(
     const linked = db.prepare('SELECT 1 FROM attachments WHERE doc=? AND source=?')
     const asset = db.prepare('SELECT bytes,mime,uploader FROM media WHERE id=?')
     const attach = db.prepare('INSERT OR IGNORE INTO attachments(doc,source) VALUES(?,?)')
-    for (const src of doc.sources) {
+    for (const src of filesOf(doc)) {
       if (src.builtin) continue
       const file = asset.get(src.id)
       // Reuse immutable media in a new document without a network round-trip.
@@ -186,7 +186,7 @@ export async function documents(
     if (input.imports) {
       const links = db.prepare('SELECT 1 FROM attachments WHERE doc=? AND source=?')
       const checked = new Set<string>()
-      for (const src of parsed.data.sources) {
+      for (const src of filesOf(parsed.data)) {
         const from = input.imports[src.id]
         if (!from || src.builtin) continue
         if (!validID(from) || (!checked.has(from) && !can(from, user)) || !links.get(from, src.id))
@@ -259,7 +259,7 @@ export async function media(
       offset = Number(req.headers['x-file-offset']),
       mime = String(req.headers['x-file-mime'])
     if (
-      !mediaMimes.has(mime) ||
+      !(mediaMimes.has(mime) || (fontMimes.has(mime) && total <= fontLimit)) ||
       !Number.isSafeInteger(total) ||
       total < 1 ||
       total > 2147483648 ||

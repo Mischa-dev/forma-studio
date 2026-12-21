@@ -3,7 +3,8 @@ import { type Doc, type Item, type Source, type Point, nano, lane, clamp, docSch
 import { enclose, bounds, middle, copySections } from './geometry'
 import { tween, frame } from '../video/timeline'
 import type { Workbench } from './workbench'
-import { load } from './storage'
+import { adoptFonts } from './fonts'
+import { Files, load } from './storage'
 
 export type Placement = 'Fit canvas' | 'Center selection' | 'Original size'
 export type TransferOptions = {
@@ -200,6 +201,7 @@ export async function copyLayers(
   const before = w.d
   const plan = layerPlan(before, source, ids, options)
   await w.s.files.borrow(plan.sources, id, signal)
+  if (source.fonts) await adoptFonts(source, new Files(id))
   signal.throwIfAborted()
   if (w.d !== before) throw Error('The destination changed. Try copying the selection again.')
   w.s.edit(plan.doc, 'Copy layers')

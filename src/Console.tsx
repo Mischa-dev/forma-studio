@@ -35,6 +35,7 @@ import { fxCatalog } from './fx'
 import { vol } from './utils'
 import { live } from './view'
 import { onScreen } from './visible'
+import { soloAlone, swipeSwitches } from './gestures'
 import './console.css'
 
 export const mixLabel = (n: number) => (n > 1e-5 ? (20 * Math.log10(n)).toFixed(1) : '−∞')
@@ -135,13 +136,27 @@ const Strip = live(function Strip({ s, t, b, open }: { t?: Track; b?: Bus } & S 
         <i />
         <strong>{name}</strong>
       </button>
-      <div className="cs-row cs-toggles">
+      <div
+        className="cs-row cs-toggles"
+        data-switches={t?.id}
+        onPointerDown={(e) => t && swipeSwitches(e, s, t)}
+      >
         {target ? (
           <>
-            <Btn label={'Mute ' + name} active={target.mute} onClick={() => set({ mute: !target.mute })}>
+            <Btn
+              label={'Mute ' + name}
+              active={target.mute}
+              toggles="mute"
+              onClick={() => set({ mute: !target.mute })}
+            >
               M
             </Btn>
-            <Btn label={'Solo ' + name} active={target.solo} onClick={() => set({ solo: !target.solo })}>
+            <Btn
+              label={'Solo ' + name}
+              active={target.solo}
+              toggles="solo"
+              onClick={(e) => (e.altKey && t ? soloAlone(s, t) : set({ solo: !target.solo }))}
+            >
               S
             </Btn>
             {t ? (

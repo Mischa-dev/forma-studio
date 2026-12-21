@@ -6,7 +6,7 @@
 .cs-pan,
 .cs-io {
   height: 17px;
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   color: #a4a7b2;
   position: relative;
   flex: none;
@@ -39,7 +39,7 @@
 }
 .cs-pan > span {
   min-width: 26px;
-  font-size: 9px;
+  font-size: 11px;
 }
 .cs-pan input {
   opacity: 0;
@@ -69,7 +69,7 @@
 }
 .cs-marks {
   width: 17px;
-  font: 9px var(--mono);
+  font: 11px var(--mono);
   color: #878a91;
 }
 .cs-marks > span {

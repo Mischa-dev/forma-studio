@@ -98,7 +98,7 @@
 .region.stacked .region-name {
   line-height: 1.15;
   padding-top: 2px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .region:focus-visible .region-inner {
   outline: 2px solid var(--lime);
@@ -143,7 +143,7 @@
   z-index: 10;
   background: #181a1e;
   color: var(--lime);
-  font: 10px var(--mono);
+  font: 11px var(--mono);
   border: 1px solid #484c51;
   padding: 3px 6px;
   white-space: pre;
@@ -222,12 +222,12 @@
 }
 @media (max-width: 650px) {
   .chord-strip .marker {
-    font-size: 9px;
+    font-size: 11px;
     padding: 0 1px;
   }
   .chord-strip .marker-title {
     padding: 0 5px;
-    font-size: 9px;
+    font-size: 11px;
   }
 }
 .lines.with-map .track {
@@ -318,7 +318,7 @@
 @media (max-width: 580px) {
   .map-strip .marker-title {
     letter-spacing: 0;
-    font-size: 9px;
+    font-size: 11px;
   }
   .map-strip .marker-title span {
     display: none;

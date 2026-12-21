@@ -1,7 +1,7 @@
 import { describeHistory, layerChoices } from '../historyMerge'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Copy, Download, History, Plus } from 'lucide-react'
-import { type Doc, type Kind, blank, errorText, projectURL, nano, docSchema } from './model'
+import { type Doc, type Kind, blank, filesOf, errorText, projectURL, nano, docSchema } from './model'
 import { type WorkProps } from './workbench'
 import { PeerTools } from './Presence'
 import { useDoc } from './session'
@@ -24,7 +24,7 @@ export async function openArchive(w: WorkProps['w'], file: File) {
     const target = new Files(nano())
     try {
       const d = await unarchive(file, target)
-      await target.persist(d.sources, (n) => s.setBusy('Saving sources ' + Math.round(n * 100) + '%'))
+      await target.persist(filesOf(d), (n) => s.setBusy('Saving sources ' + Math.round(n * 100) + '%'))
       const result = await save(target.id, 0, d, 0)
       if (result.conflict) throw Error('Project could not be saved. Please try again.')
       return projectURL(d.kind, target.id)

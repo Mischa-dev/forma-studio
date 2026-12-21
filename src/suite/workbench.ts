@@ -1,6 +1,8 @@
 import { type ReactNode, useLayoutEffect } from 'react'
 import { type Session } from './session'
 import { Resources } from './media'
+import { fontMessage, installFonts } from './fonts'
+import { isFontFile } from './fontFiles'
 import { Painter } from './render'
 import { warmGrade } from './grade'
 import { type Item, type Doc, type Point, nano } from './model'
@@ -98,9 +100,18 @@ export class Workbench {
   close = () => this.show('')
   import = () => this.pick(this.tools?.accept)
   bring = async (files: File[], at?: Point, seconds?: number) => {
-    if (!this.tools || !files.length) return
+    const fonts = files.filter(isFontFile)
+    if (fonts.length) await this.addFonts(fonts)
+    const media = files.filter((f) => !fonts.includes(f))
+    if (!this.tools || !media.length) return
     const handler = this.tools.bring
-    await this.s.task('Reading media…', async () => handler(files, at, seconds))
+    await this.s.task('Reading media…', async () => handler(media, at, seconds))
+  }
+  /** Save fonts on this device. Resolves with the families that can now be used. */
+  addFonts = async (files: File[]) => {
+    const result = await this.s.task('Adding fonts…', () => installFonts(files))
+    if (result) this.s.tell(fontMessage(result))
+    return result?.families ?? []
   }
   add = (items: Item[], label = 'Add layer', patch: Partial<Doc> = {}) => {
     if (!items.length) return

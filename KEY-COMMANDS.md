@@ -6,7 +6,7 @@ Mod means Command on Mac and Control elsewhere. Ctrl means Control on Mac. On ot
 
 ## Scope
 
-The three presets share 153 commands. Forma binds 38, Logic Pro binds 108, FL Studio binds 85. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
+The three presets share 157 commands. Forma binds 38, Logic Pro binds 112, FL Studio binds 85. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
 
 ### Focused Piano Roll
 
@@ -69,7 +69,7 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 |---|---|---|---|
 | Studio settings | Mod+, | Mod+, | Mod+, |
 | Key commands | — | Alt+K | — |
-| Command palette | Mod+K | Mod+K | Mod+K |
+| Command palette | Mod+K | Mod+Shift+K | Mod+K |
 | Project notes | Mod+Alt+M | Mod+Alt+M | Mod+Alt+M |
 | Studio guide | Shift+/ | Shift+/ | F1 |
 | Save a copy | Mod+S | Mod+S | Mod+S |
@@ -88,13 +88,14 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 
 | Action | Forma | Logic Pro | FL Studio |
 |---|---|---|---|
-| Sound browser | B | B | Alt+F8 |
+| Sound browser | B | O | Alt+F8 |
+| Instrument library | — | Y | — |
 | Mixer | — | X | F9 |
 | Piano roll | — | P | F7 |
 | Score | — | N | — |
 | Audio editor | — | W | — |
 | Drum pads | Shift+D | — | F6 |
-| Instrument controls | — | Y | — |
+| Instrument controls | — | B | — |
 | Effects rack | — | V | F8 |
 | Track inspector | — | I | — |
 | MIDI devices | — | — | F10 |
@@ -108,7 +109,7 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 | Zoom to selection or fit all | — | Z | 5 |
 | Fit whole song | — | — | Shift+4 |
 | Open assistant | — | — | — |
-| Typing keyboard to piano | Mod+Shift+K | Mod+Shift+K | Mod+T |
+| Typing keyboard to piano | Mod+Shift+K | Mod+K | Mod+T |
 | Typing octave down | Z | — | — |
 | Typing octave up | X | — | — |
 
@@ -123,12 +124,14 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 | Add track | — | Mod+Alt+N | — |
 | New audio track | — | Mod+Alt+A | — |
 | New software instrument | — | Mod+Alt+S | — |
+| Add session players | — | Mod+Alt+U | — |
 | Previous track | — | ArrowUp | ArrowUp |
 | Next track | — | ArrowDown | ArrowDown |
 | Move track up | — | — | Alt+ArrowUp |
 | Move track down | — | — | Alt+ArrowDown |
 | Mute track | — | M | — |
 | Solo track | — | S | S |
+| Record-enable track | — | Ctrl+R | — |
 | Unmute all tracks | — | Ctrl+Shift+M | — |
 | Clear all solos | — | — | — |
 | Duplicate track and contents | — | Mod+Alt+Shift+D | Alt+C |
@@ -174,6 +177,7 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 | Delete selection | Delete | Delete | Delete |
 | Delete with backspace | Backspace | Backspace | — |
 | Duplicate regions | Mod+D | Mod+R | Mod+B |
+| Loop region on or off | — | L | — |
 | Split at playhead | Mod+B | Mod+T | — |
 | Split at loop edges | — | Mod+Alt+T | — |
 | Join MIDI regions | Mod+J | Mod+J | Mod+G |
