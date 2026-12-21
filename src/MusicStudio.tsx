@@ -5,7 +5,8 @@ import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
 import { live, useSteady } from './view'
 import HeaderView from './Header'
-import SaveRecovery, { TakeRecovery } from './SaveRecovery'
+import SpaceNotice from './SpaceNotice'
+import SaveRecovery, { MissingAudio, TakeRecovery } from './SaveRecovery'
 import Arrangement from './Arrangement'
 import DockView from './Dock'
 import AssistantView from './AssistantPanel'
@@ -100,6 +101,8 @@ export default function Music() {
     >
       <Header s={s} />
       {s.dialog !== 'transfer' && <SaveRecovery s={s} />}
+      <MissingAudio s={s} />
+      <SpaceNotice />
       <main>
         <div className="workspace">
           <Arrangement s={s} />

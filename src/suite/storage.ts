@@ -1,6 +1,8 @@
 import { attachCredit, creditOf, creditsFile, type Credit } from './credit'
 import type { Project } from '../model'
 import { home } from '../home'
+import { attach, readMedia, unreadable, writeSong, type StoredMedia } from '../songMedia'
+import { outOfSpace, savedToDevice, spaceError } from '../space'
 import { docSchema, validID, nano, type Doc, type Source, type Workspace, builtins } from './model'
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
 
@@ -35,20 +37,45 @@ function database() {
     r.onsuccess = () => resolve(r.result)
   }))
 }
-async function useDB<T>(
-  stores: Store[],
-  write: boolean,
-  fn: (tx: IDBTransaction, done: (value: T) => void) => void,
-) {
+type Work<T> = (tx: IDBTransaction, done: (value: T) => void) => void
+async function transact<T>(stores: Store[], write: boolean, fn: Work<T>) {
   const db = await database()
   return new Promise<T>((resolve, reject) => {
-    const tx = db.transaction(stores, write ? 'readwrite' : 'readonly')
+    // A project counts as saved only once it has reached the disk, not a
+    // buffer that a power cut would lose. Other rows can take the fast path.
+    const tx = db.transaction(stores, write ? 'readwrite' : 'readonly', {
+      durability: write && stores.includes('docs') ? 'strict' : 'default',
+    })
     let result: T
     tx.oncomplete = () => resolve(result)
-    tx.onabort = () => reject(tx.error || new Error('Storage unavailable. Check your browser space.'))
+    tx.onabort = () => reject(tx.error)
     fn(tx, (value) => (result = value))
   })
 }
+async function useDB<T>(stores: Store[], write: boolean, fn: Work<T>) {
+  try {
+    const result = await transact(stores, write, fn).catch(async (e) => {
+      // A full disk should cost a playback cache, never an edit.
+      if (!write || !outOfSpace(e) || !(await dropPreviews())) throw e
+      return transact(stores, write, fn)
+    })
+    if (write) savedToDevice()
+    return result
+  } catch (e) {
+    throw spaceError(e as DOMException | null)
+  }
+}
+// Smooth-playback copies of video, rebuilt on request from the original media.
+const dropPreviews = () =>
+  transact<number>(['files'], true, (tx, done) => {
+    const store = tx.objectStore('files')
+    const request = store.getAllKeys()
+    request.onsuccess = () => {
+      const previews = (request.result as string[]).filter((key) => key.includes(':proxy:'))
+      previews.forEach((key) => store.delete(key))
+      done(previews.length)
+    }
+  }).catch(() => 0)
 function read<T>(store: Store, key?: string) {
   return useDB<T>([store], false, (tx, done) => {
     const obj = tx.objectStore(store),
@@ -68,7 +95,12 @@ export function previewFile(id: string, source: string) {
   const key = id + ':proxy:' + source
   return {
     get: () => read<import('../video/proxyData').PreviewVideo | undefined>('files', key),
-    set: (value: import('../video/proxyData').PreviewVideo) => put('files', key, value),
+    // Without useDB's retry, which would drop every other preview to fit this one.
+    set: (value: import('../video/proxyData').PreviewVideo) =>
+      transact<void>(['files'], true, (tx, done) => {
+        tx.objectStore('files').put(value, key)
+        done()
+      }),
     remove: () =>
       useDB<void>(['files'], true, (tx, done) => {
         tx.objectStore('files').delete(key)
@@ -90,7 +122,22 @@ export async function localList() {
   await migrateDraft()
   return (await read<LocalEntry[]>('index')).sort((a, b) => b.updated - a.updated)
 }
-type SongRecord = { music: Project; revision: number }
+// Songs saved before recordings had their own rows hold everything in `music`.
+// They open as they are and convert on their next save. The new field name
+// makes an older build report the song missing, not open it without its audio.
+type SongRecord = { music?: Project; song?: Project; revision: number }
+async function readSong(id: string) {
+  type Row = { row?: SongRecord; media?: Map<string, StoredMedia | undefined> }
+  const { row, media } = await useDB<Row>(['docs', 'files'], false, (tx, done) => {
+    const request = tx.objectStore('docs').get(id)
+    request.onsuccess = () => {
+      const row = request.result as SongRecord | undefined
+      done({ row, media: row?.song && readMedia(tx.objectStore('files'), id, row.song) })
+    }
+  })
+  const music = row?.song ? await attach(row.song, media!) : row?.music
+  return music && { music, revision: row!.revision }
+}
 export async function songSource(id: string) {
   if (!validID(id)) throw Error('Choose an available song.')
   if (home.hosted) {
@@ -103,8 +150,10 @@ export async function songSource(id: string) {
     const { decodePacket } = await import('../syncPacket')
     return decodePacket(await response.text()) as { updated: number; music: Project }
   }
-  const [entry, row] = await Promise.all([read<LocalEntry>('index', id), read<SongRecord>('docs', id)])
-  if (!row?.music || entry?.kind !== 'studio') throw Error('Song not found on this device.')
+  const [entry, row] = await Promise.all([read<LocalEntry>('index', id), readSong(id)])
+  if (!row || entry?.kind !== 'studio') throw Error('Song not found on this device.')
+  if (unreadable(row.music))
+    throw Error('Some recordings in this song are unreadable. Open the song to check it.')
   return { updated: entry.updated, music: row.music }
 }
 export const deviceURL = (id: string) => '/?studio#song=' + id
@@ -143,8 +192,8 @@ export class DeviceSong {
     if (!id) id = (await localList()).find((a) => a.kind === 'studio')?.id
     if (!id) return
     if (!validID(id)) throw Error('The local song link is incomplete.')
-    const row = await read<SongRecord>('docs', id)
-    if (!row?.music) throw Error('Song missing. Open the song on the device where you saved it.')
+    const row = await readSong(id)
+    if (!row) throw Error('Song missing. Open the song on the device where you saved it.')
     this.id = id
     this.revision = row.revision
     this.stored = row.music
@@ -153,23 +202,27 @@ export class DeviceSong {
   save(music: Project) {
     const result = this.queue.then(async () => {
       if (home.hosted || this.stored === music) return
-      const saved = await useDB<{ id: string; revision: number }>(['docs', 'index'], true, (tx, done) => {
-        const docs = tx.objectStore('docs')
-        const check = docs.get(this.id)
-        check.onsuccess = () => {
-          const same = ((check.result as SongRecord)?.revision || 0) === this.revision
-          // Another tab edited or deleted this song. Keep its work and save this
-          // editor's competing changes as a separate project.
-          const id = same ? this.id : nano()
-          const revision = same ? this.revision + 1 : 1
-          docs.put({ music, revision }, id)
-          tx.objectStore('index').put(
-            { id, name: music.name, kind: 'studio', updated: Date.now(), stamp: nano() },
-            id,
-          )
-          done({ revision, id })
-        }
-      })
+      const saved = await writeSong(music, (song, _, storeMedia) =>
+        useDB<{ id: string; revision: number }>(['docs', 'index', 'files'], true, (tx, done) => {
+          const docs = tx.objectStore('docs')
+          const check = docs.get(this.id)
+          check.onsuccess = () => {
+            const same = ((check.result as SongRecord)?.revision || 0) === this.revision
+            // Another tab edited or deleted this song. Keep its work and save this
+            // editor's competing changes as a separate project.
+            const id = same ? this.id : nano()
+            const revision = same ? this.revision + 1 : 1
+            storeMedia(tx.objectStore('files'), id, new Set(), () => {
+              docs.put({ song, revision } satisfies SongRecord, id)
+              tx.objectStore('index').put(
+                { id, name: music.name, kind: 'studio', updated: Date.now(), stamp: nano() },
+                id,
+              )
+              done({ revision, id })
+            })
+          }
+        }),
+      )
       this.forked ||= this.id !== saved.id
       this.id = saved.id
       this.revision = saved.revision
