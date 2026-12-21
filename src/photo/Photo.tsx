@@ -3,6 +3,7 @@ import { lazy, Suspense, useState, useRef, useEffect, useMemo, useReducer } from
 import { useVector } from '../vector/Edit'
 import { isVector, fitCurves } from '../vector/shapes'
 import { usePixels } from './Selection'
+import { useDetail } from './useDetail'
 import {
   Camera,
   MousePointer,
@@ -228,6 +229,11 @@ export default function Photo({ w }: WorkProps) {
     return { width: Math.max(1, Math.round(d.width * z)), height: Math.max(1, Math.round(d.height * z)) }
   }, [v.view.zoom, d.width, d.height])
   const cache = useRef<unknown[]>([])
+  const before =
+    compare && pictured
+      ? [{ ...pictured, hidden: false, opacity: 1, blend: 'source-over' } as Item]
+      : undefined
+  const sharp = useDetail({ w, v, preview: preview.width / d.width, stamp: success, original: before })
   function render(ctx: Ctx, view: View) {
     const key = [d, preview, success, compare, pictured]
     if (!key.every((v, k) => cache.current[k] === v)) {
@@ -236,9 +242,7 @@ export default function Photo({ w }: WorkProps) {
         ...preview,
         target: current.current,
         preview: true,
-        ...(compare && pictured
-          ? { items: [{ ...pictured, hidden: false, opacity: 1, blend: 'source-over' } as Item], plain: true }
-          : {}),
+        ...(before ? { items: before, plain: true } : {}),
       })
       current.current = c
     }
@@ -257,7 +261,7 @@ export default function Photo({ w }: WorkProps) {
       ctx.fillRect(0, 0, d.width, d.height)
     }
     ctx.imageSmoothingEnabled = view.zoom < 2
-    ctx.drawImage(current.current, 0, 0, d.width, d.height)
+    sharp.paint(ctx, () => ctx.drawImage(current.current, 0, 0, d.width, d.height))
     ctx.restore()
   }
   function select(t: Tool) {

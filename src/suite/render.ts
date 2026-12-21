@@ -7,6 +7,7 @@ import { applyWindows, visibleWindows } from './windows'
 import { distort } from './warp'
 import { radians } from './geometry'
 import { applyGrade, hasGrade } from './grade'
+import { graphicsCard } from './gpu'
 
 export type Ctx = CanvasRenderingContext2D
 export type Image =
@@ -295,7 +296,7 @@ export function drawSource(ctx: Ctx, i: Item, src: Image) {
     dh = !i.fit || i.fit === 'stretch' ? i.h : m * b
   ctx.drawImage(src, x, y, a, b, (i.w - dw) / 2, (i.h - dh) / 2, dw, dh)
 }
-function raw(ctx: Ctx, i: Item, src?: Image, special?: RenderOptions['special'], time?: number) {
+export function raw(ctx: Ctx, i: Item, src?: Image, special?: RenderOptions['special'], time?: number) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, 0, i.w, i.h)
@@ -385,7 +386,8 @@ export class Painter {
     if (cached && cached.w === w && cached.h === h && cached.source === source && unchanged(cached.item, i))
       return cached.canvas
     const c = canvas(w, h),
-      ctx = draw(c, hasGrade(i.grade) || !!i.warp)
+      // Keep the layer on the graphics card when the effects run there too.
+      ctx = draw(c, (hasGrade(i.grade) || !!i.warp) && !graphicsCard())
     ctx.save()
     ctx.scale(w / i.w, h / i.h)
     ctx.imageSmoothingQuality = options.preview ? 'low' : 'high'
