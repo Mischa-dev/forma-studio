@@ -15,6 +15,7 @@ import {
 import type { Track, Instrument } from './model'
 import type { Studio } from './studio'
 import { engine } from './audio'
+import { onScreen } from './visible'
 import { useButtonPanel } from './suite/useButtonPanel'
 export type S = { s: Studio }
 export const instruments: Record<Instrument, [string, LucideIcon, string]> = {
@@ -112,8 +113,12 @@ export function Menu({
             }}
             style={{
               ...(align === 'right'
-                ? { right: Math.max(6, Math.min(window.innerWidth - rect.right, window.innerWidth - 226)) }
-                : { left: Math.max(5, Math.min(rect.left, window.innerWidth - 226)) }),
+                ? {
+                    right: Math.max(6, Math.min(window.innerWidth - rect.right, window.innerWidth - 226)),
+                  }
+                : {
+                    left: Math.max(5, Math.min(rect.left, window.innerWidth - 226)),
+                  }),
               maxHeight: Math.max(80, Math.max(rect.top, window.innerHeight - rect.bottom) - 14),
               ...(rect.top > window.innerHeight - rect.bottom
                 ? { bottom: window.innerHeight - rect.y + 6 }
@@ -128,20 +133,19 @@ export function Menu({
   )
 }
 export function Meter({ id }: { id?: string }) {
-  const meter = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    let frame = 0
-    const draw = () => {
-      const n = engine.level(id)
-      if (meter.current) meter.current.style.transform = 'scaleY(' + Math.max(0, Math.min(1, n)) + ')'
-      frame = requestAnimationFrame(draw)
-    }
-    draw()
-    return () => cancelAnimationFrame(frame)
+    const bar = box.current!.firstElementChild as HTMLElement
+    let shown = -1
+    return onScreen(box.current!, () => {
+      const n = Math.max(0, Math.min(1, engine.level(id)))
+      if (n !== shown) bar.style.transform = 'scaleY(' + n + ')'
+      shown = n
+    })
   }, [id])
   return (
-    <div className="meter" title="Level">
-      <div ref={meter} />
+    <div className="meter" title="Level" ref={box}>
+      <div />
     </div>
   )
 }

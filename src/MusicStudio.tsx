@@ -3,14 +3,18 @@ import { describeProject } from './report/report'
 import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
-import Header from './Header'
+import { live, useSteady } from './view'
+import HeaderView from './Header'
 import SaveRecovery, { TakeRecovery } from './SaveRecovery'
 import Arrangement from './Arrangement'
-import Dock from './Dock'
-import Assistant from './AssistantPanel'
+import DockView from './Dock'
+import AssistantView from './AssistantPanel'
 import './dock.css'
 import './compact.css'
 import './musicBridge.css'
+const Header = live(HeaderView)
+const Dock = live(DockView)
+const Assistant = live(AssistantView)
 const Rides = lazy(() => import('./rides/Panel'))
 const Orbit = lazy(() => import('./orbit/Editor'))
 const Monk = lazy(() => import('./monk/Editor'))
@@ -23,11 +27,11 @@ const MusicBridge = lazy(() => import('./MusicBridge'))
 const MidiPanel = lazy(() => import('./MidiPanel'))
 const Harmony = lazy(() => import('./ChordEditor'))
 const TempoEditor = lazy(() => import('./TempoEditor'))
-const Picture = lazy(() => import('./Picture'))
+const Picture = live(lazy(() => import('./Picture')))
 const Dialogs = lazy(() => import('./Dialogs'))
-const SoundBrowser = lazy(() => import('./SoundBrowser'))
+const SoundBrowser = live(lazy(() => import('./SoundBrowser')))
 export default function Music() {
-  const s = useStudio()
+  const s = useSteady(useStudio())
   useEffect(
     () =>
       describeProject(() => ({
