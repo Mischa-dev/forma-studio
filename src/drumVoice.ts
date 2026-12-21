@@ -64,6 +64,11 @@ export function silentPad(track: Track, pitch: number) {
   return pad?.mute || pad?.level === 0 || (!pad?.solo && track.pads?.some((p) => p.solo))
 }
 
+// The last node of each pad hit, by the node its voice plays into.
+const tails = new WeakMap<AudioNode, AudioNode>()
+/** Unplug a finished hit's own level, pan and choke gate from the track. */
+export const unplugPad = (level: AudioNode) => tails.get(level)?.disconnect()
+
 /** A single hit gets its own pan, amplitude envelope and optional choke gate.
  * It uses the same track signal path for pads, MIDI, sequenced notes and stems. */
 export function padVoice(out: AudioNode, track: Track, pitch: number, at: number, velocity = 1) {
@@ -86,7 +91,11 @@ export function padVoice(out: AudioNode, track: Track, pitch: number, at: number
     const gate = ctx.createGain()
     choke(out, pad.choke, at, gate.gain)
     pan.connect(gate).connect(out)
-  } else pan.connect(out)
+    tails.set(level, gate)
+  } else {
+    pan.connect(out)
+    tails.set(level, pan)
+  }
   const next: Track = { ...track, detune: track.detune + pad.tune * 100 }
   if (pad.sample) {
     const hit = chooseHit(pad.sample.audio, velocity, nextTurn(out, row)) ?? pad.sample

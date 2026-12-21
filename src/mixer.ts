@@ -148,10 +148,27 @@ function channel(
   // Sequence gets its own gate so seeking doesn't cut off live MIDI playing.
   sequence.connect(input)
   input.connect(filter)
-  filter.connect(clean).connect(low)
-  filter.connect(drive).connect(saturated).connect(low)
+  filter.connect(clean)
   const eq = new Equalizer(ctx)
-  low.connect(mid).connect(high).connect(eq.input)
+  clean.connect(eq.input)
+  // Oversampled drive and the three EQ bands are the most expensive part of an
+  // ordinary strip. Patch each in the first time it's needed. A flat band is an
+  // exact pass-through and drive fades up from silence, so neither can click.
+  let toned = false,
+    driven = false
+  function engage(key: Parameter) {
+    if (key === 'drive' && !driven) {
+      driven = true
+      filter.connect(drive).connect(saturated).connect(toned ? low : eq.input)
+    } else if (key.startsWith('eq') && key !== 'eqFreq' && !toned) {
+      toned = true
+      for (const node of driven ? [clean, saturated] : [clean]) {
+        node.disconnect()
+        node.connect(low)
+      }
+      low.connect(mid).connect(high).connect(eq.input)
+    }
+  }
   eq.output.connect(inserts.input)
   inserts.output.connect(pan)
   const duck = gain(ctx),
@@ -218,6 +235,7 @@ function channel(
   ) {
     const fresh = typeof rides.get(key) !== 'number'
     rides.set(key, next)
+    engage(key)
     function bind(param: AudioParam | undefined, transform?: (v: number) => number, reset = false) {
       if (!param) return
       if (reset) automated.add(param)
@@ -305,6 +323,7 @@ function channel(
               automated.delete(b.param)
               writing.add(b.param)
             }
+            engage(param)
             const v = toValue(param, value)
             glide(b.param, b.transform ? b.transform(v) : v, now)
           }
@@ -331,6 +350,7 @@ function channel(
         const curve = track.curves[key]
         if (!curve?.length || writing.has(param) || rides.has(key)) continue
         automated.add(param)
+        engage(key)
         scheduleCurve(
           param,
           curve,
@@ -351,6 +371,9 @@ function channel(
     inserts,
     get sequence() {
       return sequence
+    },
+    lighten(on: boolean) {
+      drive.oversample = on ? 'none' : '2x'
     },
     // Grid channels are free of automation. Swap their gate at a future
     // audio-clock time without cutting tails from sends or a held MIDI key.
@@ -404,6 +427,7 @@ function channel(
       for (const { key, param, transform } of parameters) {
         if (automated.has(param) || writing.has(param)) continue
         const v = toValue(key, initial(track, key))
+        if (v) engage(key)
         glide(param, transform ? transform(v) : v, t)
       }
     },
@@ -428,6 +452,7 @@ export class Mixer {
   private inserts: InsertChain
   private bpm = 120
   private fresh = true
+  private light = false
 
   constructor(readonly ctx: BaseAudioContext) {
     this.eq = new Equalizer(ctx)
@@ -486,6 +511,7 @@ export class Mixer {
     if (!strip) {
       strip = channel(this.ctx, track.id, this.bus, this.reverb, this.delay)
       this.channels.set(track.id, strip)
+      if (this.light) strip.lighten(true)
     }
     strip.set(
       track,
@@ -547,6 +573,12 @@ export class Mixer {
     if (!target) throw Error('This mixer channel is no longer available.')
     this.monitor.node.disconnect(this.ctx.destination)
     target.connect(this.ctx.destination)
+  }
+  // Oversampling is the dearest part of the drive stage. Give it up while the
+  // audio thread is behind; the added aliasing is far quieter than a dropout.
+  lighten(on: boolean) {
+    this.light = on
+    for (const strip of this.channels.values()) strip.lighten(on)
   }
   meterFor(id?: string) {
     if (!id || id === '@master') return this.monitor

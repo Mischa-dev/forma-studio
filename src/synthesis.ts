@@ -1,5 +1,5 @@
 import { orbitVoice, engineFor } from './orbit/output'
-import { padVoice } from './drumVoice'
+import { padVoice, unplugPad } from './drumVoice'
 import { linkBend } from './bend'
 import { clamp } from './model'
 import type { Track, Wave } from './model'
@@ -11,6 +11,15 @@ type Shape = Wave | PeriodicWave
 const strings = new WeakMap<BaseAudioContext, Record<'piano' | 'guitar', PeriodicWave>>()
 const noise = new WeakMap<BaseAudioContext, AudioBuffer>()
 const tau = Math.PI * 2
+
+// Live contexts whose audio thread has started missing deadlines. New notes
+// leave out their faintest layers there, because a dropout damages every sound
+// at once. Exports use their own context and always render every layer.
+const strained = new WeakSet<BaseAudioContext>()
+export function strain(ctx: BaseAudioContext, on: boolean) {
+  if (on) strained.add(ctx)
+  else strained.delete(ctx)
+}
 
 // One reproducible white-noise source per context keeps drums consistent on bounce.
 function noiseBuffer(ctx: BaseAudioContext) {
@@ -72,22 +81,42 @@ export function voice(
   const drumRate = kind === 'drums' ? 2 ** (track.detune / 1200) : 1
   const f = 440 * 2 ** ((pitch - 69 + track.detune / 100) / 12)
   const sources: AudioScheduledSourceNode[] = []
+  // When each decaying partial has faded past -100 dB, so held notes don't
+  // keep computing sound nobody can hear.
+  const faded = new Map<AudioScheduledSourceNode, number>()
+  const lean = kind !== 'drums' && strained.has(ctx)
+  let main = 0
   const env = ctx.createGain()
   env.connect(out)
+  // Chromium keeps mixing a finished voice's nodes into the track until they
+  // are garbage collected, so unplug each voice when its last layer ends.
+  let playing = 0
+  const ended = () => {
+    if (--playing) return
+    env.disconnect()
+    unplugPad(out)
+  }
   const start = (node: AudioScheduledSourceNode) => {
     sources.push(node)
+    playing++
+    node.addEventListener('ended', ended, { once: true })
     node.start(at)
   }
   const layer = (freq: number, shape: Shape, gain: number, pan = 0, decay = 0, glide = 0, vibrato = 0) => {
+    main ||= gain
+    if (lean && gain < main * 0.3) return
     const osc = ctx.createOscillator(),
       amp = ctx.createGain()
+    // Following vibrato and bend per block instead of per sample costs a sixth
+    // as much. Steps under 3 ms apart are inaudible on a phase-continuous pitch.
+    osc.detune.automationRate = 'k-rate'
     if (typeof shape === 'string') osc.type = shape as Wave
     else osc.setPeriodicWave(shape)
     if (kind !== 'drums') linkBend(out, osc)
     freq = Math.min(freq * drumRate, ctx.sampleRate * 0.48)
     osc.frequency.setValueAtTime(freq * (1 + glide), at)
     if (glide) osc.frequency.exponentialRampToValueAtTime(freq, at + 0.051)
-    if (vibrato) {
+    if (vibrato && !lean) {
       const lfo = ctx.createOscillator(),
         depth = ctx.createGain()
       lfo.frequency.value = vibrato
@@ -100,6 +129,7 @@ export function voice(
       amp.gain.setValueAtTime(gain * Math.exp(-elapsed / decay), at)
       amp.gain.setTargetAtTime(0, at, decay)
     }
+    if (decay) faded.set(osc, at + Math.max(0.01, decay * 11.5 - elapsed))
     osc.connect(amp)
     if (pan) {
       const stereo = ctx.createStereoPanner()
@@ -127,6 +157,8 @@ export function voice(
     amp.gain.setValueAtTime(level, at + delay)
     amp.gain.setTargetAtTime(0, at + delay, falloff)
     src.connect(filter).connect(amp).connect(env)
+    playing++
+    src.addEventListener('ended', ended, { once: true })
     src.start(at + delay, (pitch % 7) * 0.026 + delay)
     src.stop(at + delay + Math.min(1, falloff * 8))
   }
@@ -234,7 +266,8 @@ export function voice(
     g.linearRampToValueAtTime(valueAt(seconds + elapsed), at + seconds)
     g.setTargetAtTime(0, at + seconds, r / 4.8)
     g.setValueAtTime(0, at + seconds + r + 0.002)
-    sources.forEach((src) => src.stop(at + seconds + r + 0.004))
+    const end = at + seconds + r + 0.004
+    sources.forEach((src) => src.stop(Math.min(end, faded.get(src) ?? end)))
   }
   schedule(gate ?? 90)
   if (kind === 'drums') return () => {}
