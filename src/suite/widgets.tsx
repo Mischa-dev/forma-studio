@@ -533,7 +533,7 @@ export function Modal({
 const modifiers: Record<string, number> = { '⌘': 0, Mod: 0, '⌥': 1, Alt: 1, '⇧': 2, Shift: 2 }
 /** Write a shortcut the way this computer does: ⇧⌘S on a Mac, Ctrl+Shift+S elsewhere. */
 export function showKeys(keys: string, mac = isMac) {
-  if (keys.includes('/')) return keys
+  if (keys.includes(' / ')) return keys
   const used = [false, false, false]
   let control = false
   const rest = keys.split(/ \+ |\s+|\+(?=.)/).filter((k) => {
