@@ -72,39 +72,39 @@ export function ArrangeMenu({ s }: S) {
         Tap to select several {s.multi && <Check />}
       </button>
       <button onClick={() => s.selectRegions('all')}>
-        All regions <kbd>⌘ A</kbd>
+        All regions <kbd>{s.keyFor('all')}</kbd>
       </button>
       <button onClick={() => s.selectRegions('track')}>
-        Track regions <kbd>⇧ ⌘ A</kbd>
+        Track regions <kbd>{s.keyFor('lane')}</kbd>
       </button>
       <button onClick={() => s.selectRegions('loop')}>Touching loop</button>
       <hr />
       <label>Selection · {s.selected.length}</label>
       <button disabled={!s.selected.length} onClick={() => s.cycleSelection()}>
         <Repeat2 />
-        Loop selection <kbd>⌘ L</kbd>
+        Loop selection <kbd>{s.keyFor('cycle')}</kbd>
       </button>
       <button disabled={!s.selected.length} onClick={() => s.duplicate()}>
         <Copy />
-        Duplicate <kbd>⌘ D</kbd>
+        Duplicate <kbd>{s.keyFor('duplicate')}</kbd>
       </button>
       <button disabled={!s.selected.length} onClick={() => s.copySelection()}>
-        Copy <kbd>⌘ C</kbd>
+        Copy <kbd>{s.keyFor('copy')}</kbd>
       </button>
       <button onClick={() => s.paste()}>
-        Paste at playhead <kbd>⌘ V</kbd>
+        Paste at playhead <kbd>{s.keyFor('paste')}</kbd>
       </button>
       <button onClick={() => s.paste('overlap')}>Paste with audio overlap</button>
       <button disabled={!s.selected.length} onClick={() => s.split()}>
         <Scissors />
-        Split <kbd>⌘ B</kbd>
+        Split <kbd>{s.keyFor('split')}</kbd>
       </button>
       <button disabled={!s.selected.length} onClick={s.muteRegions}>
         <VolumeX />
         {s.selected.every((x) => x.clip.muted) ? 'Unmute' : 'Mute'} regions
       </button>
       <button disabled={!s.selected.some((r) => !r.clip.audio)} onClick={() => s.quantizeRegions()}>
-        Quantize MIDI <kbd>Q</kbd>
+        Quantize MIDI <kbd>{s.keyFor('quantize')}</kbd>
       </button>
       <button disabled={!s.selected.length} onClick={() => s.remove()}>
         <Trash2 />

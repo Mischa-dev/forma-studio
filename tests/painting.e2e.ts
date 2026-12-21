@@ -96,6 +96,11 @@ try {
         at: 0,
         modes: [...P, ...M],
       },
+      'colors split the other way': {
+        items: [photo({ grade: { split: -12 } })],
+        at: 0,
+        modes: [...P, ...M],
+      },
       'grain, vignette and blur': {
         items: [photo({ grade: { grain: 20, vignette: 30, blur: 2 } })],
         at: 0,

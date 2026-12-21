@@ -1,3 +1,4 @@
+import { layouts } from './keymap'
 import { describeHistory, trackChoices } from './historyMerge'
 import type { Project } from './model'
 import PreferencesPanel, { ToolChooser } from './Preferences'
@@ -1182,29 +1183,43 @@ export default function Dialogs({ s }: S) {
       body = (
         <>
           <div className="guide">
-            <button type="button" className="secondary" onClick={() => s.show('preferences')}>
-              Key commands · {s.prefs.layout}
-            </button>
+            <div className="guide-keys">
+              {layouts.map((l) => (
+                <button
+                  type="button"
+                  className="secondary"
+                  key={l}
+                  aria-pressed={s.prefs.layout === l}
+                  onClick={() => s.pickLayout(l)}
+                >
+                  {l} shortcuts
+                </button>
+              ))}
+              <button type="button" className="inline" onClick={() => s.show('preferences')}>
+                See or change every key
+              </button>
+            </div>
             <b>Start with sound</b>
             <p>
-              Press Space to play or pause. Select an instrument and use A through K for white keys, W E T Y U
-              for sharps, and Z or X to change octave. On a drum track, each pad shows its own key. Use MIDI
+              Press Space to play or pause. Select an instrument and use A through K for white keys and W E T Y U
+              for sharps. {s.keyFor('typing')} turns typing notes on or off. On a drum track, each pad shows its own key. Use MIDI
               to connect a controller.
             </p>
             <b>Shape a part</b>
             <p>
               Double-click an empty lane to write notes. Double-click a clip to edit it. At its right end,
               drag the bottom corner to change the length or the top corner to loop it. Alt-drag to copy.
-              Right-click for clip actions. Shift-drag the ruler to set the loop.
+              Right-click for clip actions. Drag along the top edge of the ruler to choose a part to repeat,
+              and click it to turn repeating on or off. Pinch, or hold Alt and scroll, to zoom.
             </p>
             <b>Find sounds</b>
             <p>
-              Press B for the library. Preview loops, drag to an empty space or use + for a new track. Pick a
+              Press {s.keyFor('sounds')} for the library. Preview loops, drag to an empty space or use + for a new track. Pick a
               sample name and Play as instrument to map it to your keys.
             </p>
             <b>Arrange and mix</b>
             <p>
-              Press M for a marker. Use the grid beside Tracks to launch cells on the next bar. Append scene
+              Press {s.keyFor('marker')} for a marker. Use the grid beside Tracks to launch cells on the next bar. Append scene
               writes your picks to the song. In Effects, stack inserts on a track or the master.
             </p>
             <b>Record a vocal</b>
@@ -1227,11 +1242,12 @@ export default function Dialogs({ s }: S) {
             </button>
             {advanced && (
               <p>
-                R starts recording setup. Home rewinds. Use Ctrl or ⌘ with Z to undo, Shift Z to redo, B to
-                split, C to copy, X to cut, V to paste, D to duplicate or S to save a copy. Choose the
-                automation tool to draw volume, pan, filter, EQ and send changes. Right-click a point to
+                {s.keyFor('record')} starts recording setup and {s.keyFor('rewind')} rewinds.{' '}
+                {s.keyFor('undo')} undoes, {s.keyFor('redo')} redoes, {s.keyFor('split')} splits and{' '}
+                {s.keyFor('duplicate')} duplicates. Choose Automation to draw volume, pan, filter, EQ and send changes. Right-click a point to
                 remove it. Shift-click regions or drag an empty lane for group edits. Open Arrange to edit
-                whole sections across tracks. Use ⌘ or Ctrl + K to search controls.
+                whole sections across tracks. Use {s.keyFor('find')} to
+                search for any command.
               </p>
             )}
           </div>
