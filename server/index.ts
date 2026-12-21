@@ -118,6 +118,7 @@ server.on('request', (req, res) => {
       '/auth/oidc/start',
       '/auth/oidc/callback',
       '/api/library',
+      '/api/reports',
       '/api/notes',
       '/api/review',
       '/api/home',

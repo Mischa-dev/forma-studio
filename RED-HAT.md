@@ -68,6 +68,20 @@ After sign-in, **Studio home** lists your private and shared projects by last ed
 
 The same private folders and direct invitations work for Photo, Video and Boards. Use the **+** on a workspace tile for a blank project. Check the destination on creation and wait for uploads to finish. A shared board's tasks can appear in the collaborator's **Schedule**. Project notes support pinned discussions. Visual version history retains up to 20 saved checkpoints per document. A download includes embedded media, independent of access to the source. See the [suite walkthrough](SUITE.md) for sizes and transfer behavior.
 
+## Problem reports
+
+The bug button in every workspace and on Studio home opens **Report a problem**. A report can hold a written note, a voice note of up to three minutes, up to one minute of the sound Forma was playing and a picture of the screen. Nothing is recorded until the reporter presses a button. Each report also lists the project name, browser, sound settings and recent error messages, which the reporter can read before sending.
+
+Reports can go to an Agent Workspace project. Each one becomes a **Bug** task there with its recordings attached. In Agent Workspace open **Settings → Account → API tokens** and make a read and write token for that one project. Then add these lines to server.env and restart:
+
+```ini
+FORMA_WORKSPACE_URL=https://workspace.example.org
+FORMA_WORKSPACE_TOKEN=replace-on-server
+FORMA_WORKSPACE_PROJECT=FORMA
+```
+
+The project is named by its key and needs a task type called Bug. The token stays on the server and never reaches a browser. Forma keeps no copy of a sent report. If sending fails the draft stays open, and a retry does not create a second task. A copy of Forma without accounts reads the same three settings from its environment. Without them, the panel saves one ZIP file to send yourself.
+
 ## Make a song together
 
 1. Open the same HTTPS website on both computers and sign in separately. Choose **New project** or save the current draft from the cloud menu. Grant access through **Share** or choose a shared folder.
