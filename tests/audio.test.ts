@@ -195,6 +195,20 @@ test(
       }
       // A looped region must sound exactly like the copies it stands for.
       clip.pitch = 0
+      // A fade longer than one pass keeps rising through the next one.
+      const loudness = []
+      for (const extra of [{ fadeIn: 6 }, {}]) {
+        vocal.clips = [{ ...clip, loop: 2, duration: 6, ...extra }]
+        const pcm = new Int16Array(
+          await (await engine.render({ ...slower, tracks: [{ ...vocal }] })).arrayBuffer(),
+          44,
+        )
+        // 2.9 beats at 90 BPM: inside the second pass, almost halfway up the fade.
+        const at = Math.round((2.9 * 60 * 44100) / 90) * 2
+        loudness.push(Math.sqrt(pcm.slice(at, at + 17640).reduce((sum, x) => sum + x * x, 0) / 17640))
+      }
+      const rise = loudness[0] / loudness[1]
+      if (rise < 0.42 || rise > 0.62) throw Error('A long fade must span the loops: ' + rise)
       vocal.clips = [{ ...clip, loop: 2, duration: 5, reverse: true, fadeOut: 0.5 }]
       const looped = new Int16Array(await (await engine.render(slower)).arrayBuffer(), 44)
       vocal.clips = [

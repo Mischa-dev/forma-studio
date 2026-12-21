@@ -1,4 +1,4 @@
-import { unrolled } from './regionLoops'
+import { fadeRegion, unrolled } from './regionLoops'
 import { sliceClip } from './utils'
 import { gridLane, switchBeat } from './scenes'
 import { timing, meter, transportBeat, type TimeBase } from './conductor'
@@ -93,7 +93,8 @@ function sample(
   src.buffer = buffer
   src.playbackRate.value = rate
   const map = timing(project),
-    original = previewSource.get(clip) ?? clip,
+    source = previewSource.get(clip) ?? clip,
+    original = fadeRegion.get(source) ?? source,
     end = original.start + original.duration,
     full = map.span(original.start, end)
   let offset = data.region ? 0 : (clip.offset || 0) * stretch

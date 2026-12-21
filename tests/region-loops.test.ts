@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blank, makeTrack } from '../src/music'
+import { localCommand } from '../src/assistant'
 import type { Clip } from '../src/model'
 import {
   loopCore,
@@ -164,4 +165,11 @@ test('Hidden sound can be pulled back out of a trimmed recording', () => {
   assert.equal(back.room, 1)
   assert.equal(back.grow(5).offset, 0)
   assert.equal(extentOf(p, sample({ offset: 4 }), buffer).room, 0)
+})
+
+test('The assistant reverses one pass of a looped riff', () => {
+  const p = song(loopTo(riff({ notes: [riff().notes[0]] }), 12))
+  const reply = localCommand('reverse this', p, { trackId: p.tracks[0].id, clipId: 'riff' }, 2)
+  const c = reply!.project!.tracks[0].clips[0]
+  assert.deepEqual([c.loop, c.duration, c.notes[0].start], [4, 12, 3])
 })

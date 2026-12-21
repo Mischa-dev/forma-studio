@@ -1225,7 +1225,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     for (const clip of clips) {
       if (
         !clip.audio &&
-        clip.notes.some((n) => n.start < clip.duration && n.start + n.duration > clip.duration + 1e-8)
+        clip.notes.some((n) => n.start < passLength(clip) && n.start + n.duration > passLength(clip) + 1e-8)
       )
         return reply(
           'A note extends past the clip end. Extend the clip or shorten the note before reversing.',
@@ -1235,7 +1235,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       if (clip.audio) clip.reverse = !clip.reverse
       else {
         for (const n of clip.notes) {
-          if (n.start < passLength(clip)) n.start = Math.max(0, clip.duration - n.start - n.duration)
+          if (n.start < passLength(clip)) n.start = Math.max(0, passLength(clip) - n.start - n.duration)
         }
       }
     }

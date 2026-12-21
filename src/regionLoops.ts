@@ -21,7 +21,11 @@ export function loopCore(c: Clip): Clip {
   return core
 }
 
-/** Fades belong to the whole region, not to each pass. */
+/** Playback reads the fades of the whole region here. A fade can be longer than
+ * one pass, which no single pass can store. */
+export const fadeRegion = new WeakMap<Clip, Clip>()
+/** Fades belong to the whole region, not to each pass. Regions that are saved
+ * on their own keep as much of a long fade as fits. */
 function withFades(pieces: Clip[], c: Clip, before = 0, after = 0) {
   const first = pieces[0],
     last = pieces.at(-1)!
@@ -49,6 +53,7 @@ export function unroll(c: Clip, bpm: number): Clip[] {
     clips.push({ ...piece, id: i ? c.id + '~' + i : c.id, start: c.start + at })
   }
   withFades(clips, c)
+  if (c.audio) for (const piece of clips) fadeRegion.set(piece, c)
   passes.set(c, { bpm, clips })
   return clips
 }
