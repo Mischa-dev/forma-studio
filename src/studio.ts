@@ -30,7 +30,7 @@ import { DeviceSong, deviceURL } from './suite/storage'
 import { home, localKey } from './home'
 import { loopProject, editRange, type RangeEdit } from './range'
 import { type Parameter } from './model'
-import { richest } from './studioPatches'
+import { naturalSound, richest } from './studioPatches'
 import { createInstrument, instrumentEntries } from './browse'
 import { timing, meter, transportBeat } from './conductor'
 import {
@@ -756,7 +756,7 @@ export function useStudio() {
               instrumentEntries.find((e) => e.patch === program)!,
               p.tracks.length,
             )
-    if (i === 'guitar') t.program = richest(25)
+    if (i === 'guitar') Object.assign(t, naturalSound(richest(25)), { program: richest(25) })
     if (i === 'piano' && program === undefined) {
       t.program = 4
       t.name = 'Electric Piano'

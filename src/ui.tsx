@@ -23,7 +23,7 @@ export type S = { s: Studio }
 export const instruments: Record<Instrument, [string, LucideIcon, string]> = {
   lead: ['Synth Lead', KeyboardMusic, 'Bright, wide electronic melodies'],
   piano: ['Electric Piano', Piano, 'FluidR3 · sampled electric keys'],
-  drums: ['Drum Kit', Drum, 'Fluid Standard · 22 sampled pads'],
+  drums: ['Drum Kit', Drum, 'Big Studio · 22 recorded pads'],
   bass: ['Sub Bass', Waves, 'Deep bass lines and 808s'],
   pad: ['Atmospheric Pad', Layers, 'Slow, layered synth textures'],
   guitar: ['Acoustic Guitar', Guitar, 'Recorded steel strings, soft to loud'],
