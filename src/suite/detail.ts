@@ -1,6 +1,8 @@
 import { type Doc, type Item } from './model'
 import { type Box } from './geometry'
-import { type Ctx, type Image, type Painter, place, raw } from './render'
+import { type Ctx, type Image, type Painter, place, putEffects, raw } from './render'
+import { applyEffects } from './effects'
+import { effectSpread, hasEffects } from './effectModel'
 import { applyStrokes } from './strokes'
 import { canvas, draw } from './media'
 import { applyGrade, hasGrade } from './grade'
@@ -11,6 +13,7 @@ import { graphicsCard } from './gpu'
 // The editor keeps one picture of the whole document, limited in size so
 // edits stay quick. Zoomed into a large photo, that picture is too coarse.
 // This draws only the visible part, at the full resolution of the screen.
+type Sheet = Pick<Doc, 'width' | 'height' | 'items' | 'background'>
 export type Detail = { canvas: HTMLCanvasElement; box: Box }
 type Options = {
   items?: Item[]
@@ -39,7 +42,7 @@ function visiblePart(ctx: Ctx, i: Item, scale: number): Part | undefined {
     [width, height],
   ].map(([x, y]) => m.transformPoint({ x, y }))
   let pad = 3 / scale
-  if (i.shadow) pad += i.shadow * 2 + Math.max(Math.abs(i.shadowX || 0), Math.abs(i.shadowY || 0))
+  pad += effectSpread(i)
   if (i.grade) pad += (i.grade.blur || 0) * 3 + Math.abs(i.grade.split || 0)
   if (i.maskFeather) pad += i.maskFeather * 3
   const x = Math.max(0, Math.floor((Math.min(...corners.map((p) => p.x)) - pad) * scale)),
@@ -71,7 +74,7 @@ function strokesIn(i: Item, part: Part) {
     )
   })
 }
-function drawPart(painter: Painter, i: Item, part: Part, source: Image | undefined, below?: HTMLCanvasElement) {
+function drawPart(painter: Painter, i: Item, part: Part, source: Image | undefined, below?: HTMLCanvasElement, complete?: () => Image | undefined) {
   const { x, y, w, h, scale } = part,
     whole = { x, y, width: Math.round(i.w * scale), height: Math.round(i.h * scale) }
   // Work in rounded pixels, exactly like a complete layer of this size.
@@ -85,7 +88,7 @@ function drawPart(painter: Painter, i: Item, part: Part, source: Image | undefin
     ctx.translate(-x, -y)
     ctx.scale(sx, sy)
     ctx.imageSmoothingQuality = 'high'
-    raw(ctx, i, source)
+    if (!i.smart || !contents(painter, ctx, i, part)) raw(ctx, i, source || complete?.())
     ctx.restore()
   }
   if (i.warp) distort(c, i.warp)
@@ -113,7 +116,26 @@ function drawPart(painter: Painter, i: Item, part: Part, source: Image | undefin
   }
   return c
 }
-function covers(d: Doc, i: Item) {
+// Zoomed in, only the part of a smart object that shows is drawn.
+function contents(painter: Painter, ctx: Ctx, i: Item, part: Part) {
+  const { width, height, items, background = 'transparent' } = i.smart!
+  const kx = i.w / width,
+    ky = i.h / height
+  if (Math.abs(kx / ky - 1) > 0.001 || i.radius) return false
+  const d = { width, height, items, background },
+    scale = part.scale * kx
+  const box = detailBox(
+    d,
+    { x: part.x / scale, y: part.y / scale, w: part.w / scale, h: part.h / scale },
+    scale,
+  )
+  const inner = box && renderDetail(painter, d, box, scale, { soft: Math.min(1, scale) })
+  if (!inner) return false
+  const { x, y, w, h } = inner.box
+  ctx.drawImage(inner.canvas, x * kx, y * ky, w * kx, h * ky)
+  return true
+}
+function covers(d: Sheet, i: Item) {
   return (
     i.w === d.width &&
     i.h === d.height &&
@@ -125,10 +147,9 @@ function covers(d: Doc, i: Item) {
     !i.flipY
   )
 }
-function single(painter: Painter, ctx: Ctx, d: Doc, i: Item, options: Options) {
+function single(painter: Painter, ctx: Ctx, d: Sheet, i: Item, options: Options) {
   if (i.hidden || i.opacity <= 0 || i.type === 'audio') return
-  const source = i.source ? painter.resources.images.get(i.source) : undefined
-  if (i.type === 'image' && !source) return
+  if (i.type === 'image' && !painter.source(i, 1)) return
   ctx.save()
   try {
     ctx.globalAlpha *= i.opacity
@@ -142,14 +163,17 @@ function single(painter: Painter, ctx: Ctx, d: Doc, i: Item, options: Options) {
       i.maskInverted ||
       i.maskSource ||
       hasGrade(i.grade)
-    const outer = ctx.getTransform().a
+    const outer = ctx.getTransform().a,
+      dressed = hasEffects(i)
     place(ctx, i)
-    if (!isolate || options.plain) {
-      raw(ctx, i, source)
+    const whole = () => painter.source(i, options.soft * i.scale, { preview: true })
+    const source = i.smart ? undefined : painter.source(i, 1)
+    if ((!isolate && !i.smart && !dressed) || options.plain) {
+      raw(ctx, i, i.smart ? whole() : source)
       return
     }
     const z = outer * i.scale
-    if (i.shadow) {
+    if (i.shadow && !dressed) {
       ctx.shadowColor = i.shadowColor || '#000000'
       ctx.shadowBlur = i.shadow * z
       ctx.shadowOffsetX = (i.shadowX || 0) * z
@@ -170,12 +194,18 @@ function single(painter: Painter, ctx: Ctx, d: Doc, i: Item, options: Options) {
       const c = drawPart(painter, i, { ...box, scale: z }, undefined, ctx.canvas)
       ctx.resetTransform()
       ctx.drawImage(c, 0, 0)
-    } else if (slow)
-      ctx.drawImage(painter.layer(i, options.soft * i.scale, source, { preview: true }), 0, 0, i.w, i.h)
-    else {
+    } else if (slow) {
+      const src = i.smart ? whole() : source
+      if (dressed) painter.dressed(ctx, i, options.soft * i.scale, src, { preview: true })
+      else ctx.drawImage(painter.layer(i, options.soft * i.scale, src, { preview: true }), 0, 0, i.w, i.h)
+    } else {
       const sx = i.w / Math.round(i.w * z),
         sy = i.h / Math.round(i.h * z)
-      ctx.drawImage(drawPart(painter, i, part, source), part.x * sx, part.y * sy, part.w * sx, part.h * sy)
+      const c = drawPart(painter, i, part, source, undefined, whole)
+      if (dressed) {
+        const frame = { x: part.x, y: part.y, width: Math.round(i.w * z), height: Math.round(i.h * z) }
+        putEffects(ctx, applyEffects(c, i, z, { frame, preview: true }), sx, sy, part.x, part.y)
+      } else ctx.drawImage(c, part.x * sx, part.y * sy, part.w * sx, part.h * sy)
     }
   } finally {
     ctx.restore()
@@ -183,7 +213,7 @@ function single(painter: Painter, ctx: Ctx, d: Doc, i: Item, options: Options) {
 }
 class TooSlow extends Error {}
 // Whole pixels of the document at this scale that cover the visible box.
-export function detailBox(d: Doc, visible: Box, scale: number): Box | undefined {
+export function detailBox(d: Sheet, visible: Box, scale: number): Box | undefined {
   const x = Math.max(0, Math.floor(visible.x * scale)),
     y = Math.max(0, Math.floor(visible.y * scale)),
     right = Math.min(Math.floor(d.width * scale), Math.ceil((visible.x + visible.w) * scale)),
@@ -195,7 +225,7 @@ export function detailBox(d: Doc, visible: Box, scale: number): Box | undefined 
 // screen as far as their effects do. The extra border is cut off at the end.
 export function renderDetail(
   painter: Painter,
-  d: Doc,
+  d: Sheet,
   box: Box,
   scale: number,
   options: Options,
@@ -218,7 +248,7 @@ export function renderDetail(
   draw(c).drawImage(full.canvas, Math.round((wide.x - box.x) * scale), Math.round((wide.y - box.y) * scale))
   return { canvas: c, box }
 }
-function renderBox(painter: Painter, d: Doc, box: Box, scale: number, options: Options): Detail | undefined {
+function renderBox(painter: Painter, d: Sheet, box: Box, scale: number, options: Options): Detail | undefined {
   const w = Math.round(box.w * scale),
     h = Math.round(box.h * scale)
   const layer = () => {
@@ -242,7 +272,7 @@ function renderBox(painter: Painter, d: Doc, box: Box, scale: number, options: O
       if (i.clipBelow && base && base.type !== 'adjust') {
         const mask = layer(),
           content = layer()
-        single(painter, mask, d, { ...base, blend: 'source-over', shadow: 0 }, options)
+        single(painter, mask, d, { ...base, blend: 'source-over', shadow: 0, effects: undefined }, options)
         single(painter, content, d, { ...i, blend: 'source-over' }, options)
         content.resetTransform()
         content.globalCompositeOperation = 'destination-in'

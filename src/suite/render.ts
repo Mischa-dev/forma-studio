@@ -1,5 +1,5 @@
 import { paintLyrics } from './karaoke'
-import { type Point, type Doc, type Item, clamp } from './model'
+import { type Point, type Doc, type Item, allItems, clamp } from './model'
 import { colorStyle, strokeStyle, paintType } from '../vector/paint'
 import { trace } from '../vector/curves'
 import { canvas, draw, fontFor, Resources } from './media'
@@ -8,6 +8,8 @@ import { distort } from './warp'
 import { radians } from './geometry'
 import { applyGrade, hasGrade } from './grade'
 import { graphicsCard } from './gpu'
+import { type Dressed, type EdgeCache, applyEffects } from './effects'
+import { hasEffects } from './effectModel'
 import {
   type Raster,
   type Rect,
@@ -227,7 +229,7 @@ export function raw(ctx: Ctx, i: Item, src?: Image, special?: RenderOptions['spe
   ctx.beginPath()
   ctx.rect(0, 0, i.w, i.h)
   ctx.clip()
-  if (i.type === 'image' || i.type === 'video' || i.type === 'adjust') {
+  if (i.type === 'image' || i.type === 'video' || i.type === 'adjust' || i.type === 'smart') {
     if (src) {
       if (i.radius) {
         ctx.beginPath()
@@ -242,11 +244,19 @@ export function raw(ctx: Ctx, i: Item, src?: Image, special?: RenderOptions['spe
   ctx.restore()
 }
 
-type CacheEntry = { item: Item; source: Image | undefined; canvas: HTMLCanvasElement; w: number; h: number }
+type CacheEntry = {
+  item: Item
+  source: Image | undefined
+  canvas: HTMLCanvasElement
+  w: number
+  h: number
+  pad?: number
+}
 function unchanged(a: Item, b: Item) {
   if (a === b) return true
   // Moving or changing layer opacity doesn't invalidate pixels.
-  if (a.type !== b.type || (a.type !== 'image' && a.type !== 'draw')) return false
+  if (a.type !== b.type) return false
+  if (a.type !== 'image' && a.type !== 'draw') return a.strokes === b.strokes && repainted(a, b, true)
   return (
     a.source === b.source &&
     a.windows === b.windows &&
@@ -279,7 +289,9 @@ const placing = new Set<string>([
   'locked',
   'hidden',
   'group',
+  'groupName',
   'clipBelow',
+  'effects',
   'shadow',
   'shadowColor',
   'shadowX',
@@ -314,17 +326,24 @@ type Brushwork = {
 const ordinary = (o: RenderOptions) =>
   !!o.preview && !o.plain && o.background === undefined && !o.media && !o.special && !o.transform
 type Shown = Pick<Doc, 'width' | 'height' | 'items' | 'background'> & { w: number; h: number }
-const paintable = new Set<Item['type']>(['image', 'draw', 'text', 'shape', 'path', 'adjust'])
+const paintable = new Set<Item['type']>(['image', 'draw', 'text', 'shape', 'path', 'adjust', 'smart'])
 
 export class Painter {
   private cache = new Map<string, CacheEntry>()
   private pixels = 0
   private brush?: Brushwork
   private shown = new WeakMap<HTMLCanvasElement, Shown>()
-  constructor(readonly resources: Resources) {
-    resources.fontsChanged = () => this.clear()
+  private edges = new WeakMap<HTMLCanvasElement, { strokes: Item['strokes']; found: Map<string, EdgeCache> }>()
+  /** Draws what is inside smart objects, apart from the layers on the canvas. */
+  private within?: Painter
+  constructor(
+    readonly resources: Resources,
+    private limit = 28e6,
+  ) {
+    if (limit === 28e6) resources.fontsChanged = () => this.clear()
   }
   clear() {
+    this.within?.clear()
     this.cache.clear()
     this.pixels = 0
     this.brush = undefined
@@ -342,8 +361,8 @@ export class Painter {
     }
     drop(id)
     const size = entry.w * entry.h
-    if (size > 28e6) return
-    while (this.pixels + size > 28e6 && this.cache.size) drop(this.cache.keys().next().value!)
+    if (size > this.limit) return
+    while (this.pixels + size > this.limit && this.cache.size) drop(this.cache.keys().next().value!)
     this.cache.set(id, entry)
     this.pixels += size
   }
@@ -375,6 +394,64 @@ export class Painter {
     if (!options.plain && i.warp) distort(c, i.warp)
     return c
   }
+  /** The picture that a layer shows, before anything is done to it. */
+  source(i: Item, z: number, options: RenderOptions = {}): Image | undefined {
+    if (i.smart) return this.inside(i, z, options.preview)
+    return options.media?.get(i.id) || (i.source ? this.resources.images.get(i.source) : undefined)
+  }
+  /**
+   * The contents of a smart object, drawn from its own layers at the size
+   * they are needed. Enlarging one again and again never loses detail.
+   */
+  private inside(i: Item, z: number, preview?: boolean) {
+    const smart = i.smart!,
+      { width, height, items } = smart
+    const { scale } = this.size(i, z, preview)
+    let k = Math.max((i.w * scale) / width, (i.h * scale) / height)
+    // On screen, resizing reuses a picture up to a quarter larger than needed.
+    if (preview) k = 1.25 ** Math.ceil(Math.log(k) / Math.log(1.25) - 1e-6)
+    k = Math.min(
+      k,
+      Math.sqrt((preview ? 9e6 : 64 * 1024 * 1024) / (width * height)),
+      16384 / Math.max(width, height),
+    )
+    const w = Math.max(1, Math.round(width * k)),
+      h = Math.max(1, Math.round(height * k))
+    const id = i.id + ' inside',
+      old = this.cache.get(id)
+    if (old && old.item.smart === smart && old.w === w && old.h === h) return old.canvas
+    this.within ??= this.limit === 28e6 ? new Painter(this.resources, 9e6) : this
+    const c = this.within.render(
+      { width, height, items, background: smart.background ?? 'transparent' },
+      { width: w, height: h, preview },
+    )
+    // Try again when the rest of its pictures have loaded.
+    const loaded = allItems(items).every((q) =>
+      [q.source, q.maskSource].every((s) => !s || this.resources.images.has(s)),
+    )
+    if (loaded) this.keep(id, { item: i, source: undefined, canvas: c, w, h })
+    return c
+  }
+  /** Draw a layer with its effects. The context is already in the layer's units. */
+  dressed(ctx: Ctx, i: Item, z: number, source?: Image, options: RenderOptions = {}) {
+    const content = this.layer(i, z, source, options),
+      id = i.id + ' effects',
+      old = this.cache.get(id)
+    let done: Dressed
+    if (old && old.source === content && old.item.strokes === i.strokes && sameEffects(old.item, i))
+      done = { canvas: old.canvas, pad: old.pad! }
+    else {
+      let edges = this.edges.get(content)
+      if (!edges || edges.strokes !== i.strokes)
+        this.edges.set(content, (edges = { strokes: i.strokes, found: new Map() }))
+      // One margin at a time is enough while a size is dragged.
+      if (edges.found.size > 2) edges.found.clear()
+      done = applyEffects(content, i, content.width / i.w, { preview: options.preview, edges: edges.found })
+      const { width: w, height: h } = done.canvas
+      this.keep(id, { item: i, source: content, canvas: done.canvas, w, h, pad: done.pad })
+    }
+    putEffects(ctx, done, i.w / content.width, i.h / content.height)
+  }
   layer(i: Item, z: number, source?: Image, options: RenderOptions = {}) {
     const { scale, w, h } = this.size(i, z, options.preview)
     const base = this.maskImage(i)
@@ -386,6 +463,7 @@ export class Painter {
         i.type === 'draw' ||
         i.type === 'text' ||
         i.type === 'shape' ||
+        i.type === 'smart' ||
         i.type === 'path')
     const cached = cacheable ? this.cache.get(i.id) : undefined
     if (cached && cached.w === w && cached.h === h && cached.source === source && unchanged(cached.item, i))
@@ -422,7 +500,7 @@ export class Painter {
    */
   private stroke(before: Item, i: Item, z: number, options: RenderOptions) {
     const { scale, w, h } = this.size(i, z, options.preview)
-    const source = i.source ? this.resources.images.get(i.source) : undefined,
+    const source = this.source(i, z, options),
       base = this.maskImage(i)
     if (visibleWindows(i) || (i.maskSource && !base) || (i.type === 'image' && !source)) return
     const r = raster(i, w, h, scale),
@@ -550,7 +628,7 @@ export class Painter {
     return c
   }
   /** Whether an adjustment can color part of the canvas on its own. */
-  private local(i: Item, d: Doc, w: number, h: number) {
+  private local(i: Item, d: Pick<Doc, 'width' | 'height'>, w: number, h: number) {
     const size = this.size(i, w / d.width, true)
     return (
       !i.clipBelow &&
@@ -590,11 +668,8 @@ export class Painter {
   }
   single(ctx: Ctx, i: Item, options: RenderOptions = {}, force = false) {
     if (i.hidden || i.opacity <= 0 || i.type === 'audio') return
-    const src =
-      i.type === 'adjust'
-        ? ctx.canvas
-        : options.media?.get(i.id) || (i.source ? this.resources.images.get(i.source) : undefined)
-    if ((i.type === 'image' || i.type === 'video') && !src) return
+    if (i.type === 'image' || i.type === 'video') if (!this.source(i, 1, options)) return
+    const dressed = !options.plain && hasEffects(i)
     ctx.save()
     ctx.globalAlpha *= i.opacity
     ctx.globalCompositeOperation = i.blend
@@ -602,7 +677,8 @@ export class Painter {
     place(ctx, i)
     const m = ctx.getTransform(),
       z = Math.hypot(m.a, m.b)
-    if (i.shadow) {
+    const src = i.type === 'adjust' ? ctx.canvas : this.source(i, z, options)
+    if (i.shadow && !dressed) {
       ctx.shadowColor = i.shadowColor || '#000000'
       ctx.shadowBlur = i.shadow * z
       ctx.shadowOffsetX = (i.shadowX || 0) * z
@@ -618,11 +694,12 @@ export class Painter {
       i.maskInverted ||
       i.maskSource ||
       hasGrade(i.grade)
-    if (isolate && !options.plain) ctx.drawImage(this.layer(i, z, src, options), 0, 0, i.w, i.h)
+    if (dressed) this.dressed(ctx, i, z, src, options)
+    else if (isolate && !options.plain) ctx.drawImage(this.layer(i, z, src, options), 0, 0, i.w, i.h)
     else raw(ctx, i, src, options.special, options.time)
     ctx.restore()
   }
-  render(d: Doc, options: RenderOptions = {}) {
+  render(d: Pick<Doc, 'width' | 'height' | 'items' | 'background'>, options: RenderOptions = {}) {
     const w = Math.round(options.width || d.width),
       h = Math.round(options.height || d.height)
     const out = options.target || canvas(w, h)
@@ -668,7 +745,7 @@ export class Painter {
       if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
       if (i.clipBelow && base && base.type !== 'adjust') {
         const mask = apart()
-        this.single(mask.ctx, { ...base, blend: 'source-over', shadow: 0 }, options)
+        this.single(mask.ctx, { ...base, blend: 'source-over', shadow: 0, effects: undefined }, options)
         const content = apart()
         this.single(content.ctx, { ...i, blend: 'source-over' }, options)
         content.ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -691,7 +768,7 @@ export class Painter {
    * The part of `target` that a brush move changed. Undefined means all of it,
    * null means none. Also brings the painted layer up to date.
    */
-  private changed(ctx: Ctx, d: Doc, options: RenderOptions): Rect | null | undefined {
+  private changed(ctx: Ctx, d: Pick<Doc, 'width' | 'height' | 'items' | 'background'>, options: RenderOptions): Rect | null | undefined {
     const { width: w, height: h } = ctx.canvas,
       old = this.shown.get(ctx.canvas),
       items = options.items || d.items
@@ -724,10 +801,28 @@ export class Painter {
     const adjusts = items.filter((q) => q.type === 'adjust' && !q.hidden && hasGrade(q.grade))
     const local = adjusts.every((q) => this.local(q, d, w, h))
     const result = this.stroke(before, i, z, options)
-    if (!result || !local) return
+    // Effects can spread a change anywhere in the layer. Its strokes are already up to date.
+    if (!result || !local || hasEffects(i)) return
     if (!result.area) return null
     return screenArea(i, m, z, result.r, result.area, w, h) || null
   }
+}
+/** Whether two layers with the same pixels also have the same effects around them. */
+function sameEffects(a: Item, b: Item) {
+  return (
+    a.effects === b.effects &&
+    a.shadow === b.shadow &&
+    a.shadowColor === b.shadowColor &&
+    a.shadowX === b.shadowX &&
+    a.shadowY === b.shadowY &&
+    a.rotation === b.rotation &&
+    !a.flipX === !b.flipX &&
+    !a.flipY === !b.flipY
+  )
+}
+/** Draw a layer's effects around it. `kx` and `ky` are its units per pixel. */
+export function putEffects(ctx: Ctx, { canvas: c, pad }: Dressed, kx: number, ky: number, x = 0, y = 0) {
+  ctx.drawImage(c, (x - pad) * kx, (y - pad) * ky, c.width * kx, c.height * ky)
 }
 /** Where an area of a layer lands on the canvas, with room for smoothing. */
 function screenArea(i: Item, m: DOMMatrix, z: number, r: Raster, a: Rect, w: number, h: number) {

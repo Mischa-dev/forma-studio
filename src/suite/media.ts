@@ -1,7 +1,7 @@
 import { creditOf } from './credit'
 import type { Files } from './storage'
 import { adoptFonts } from './fonts'
-import { type Source, type Doc, type Item, nano, round, clamp, fit, item, isBuiltinFont, mediaMimes } from './model'
+import { type Source, type Doc, type Item, nano, round, clamp, fit, item, isBuiltinFont, mediaMimes, allItems } from './model'
 
 export function canvas(w = 1, h = 1) {
   const c = document.createElement('canvas')
@@ -282,7 +282,7 @@ export class Resources {
   }
   async loadFonts(d: Doc) {
     await adoptFonts(d, this.files)
-    const styles = new Map(d.items.filter((i) => i.text).map((i) => [fontFor(i), i.font]))
+    const styles = new Map(allItems(d.items).filter((i) => i.text).map((i) => [fontFor(i), i.font]))
     const fresh = [...styles].filter(([style]) => !this.typeset.has(style) || !document.fonts.check(style))
     if (!fresh.length) return
     await Promise.all(
@@ -296,7 +296,7 @@ export class Resources {
     this.fontsChanged?.()
   }
   async ready(d: Doc) {
-    const used = new Set(d.items.flatMap((i) => [i.source, i.maskSource]))
+    const used = new Set(allItems(d.items).flatMap((i) => [i.source, i.maskSource]))
     await Promise.all(d.sources.filter((s) => used.has(s.id)).map((src) => this.load(src)))
     await this.loadFonts(d)
   }

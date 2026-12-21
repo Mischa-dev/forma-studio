@@ -196,9 +196,9 @@ export function Transform({
   }
   function resize(w: number, h: number) {
     const next = sized(i, w, h, ratio)
-    const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY } = next
+    const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects } = next
     set(
-      { w: next.w, h: next.h, size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY },
+      { w: next.w, h: next.h, size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects },
       'Resize',
       'dimensions',
     )

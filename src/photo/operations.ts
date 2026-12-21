@@ -1,7 +1,7 @@
 import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit } from '../suite/model'
 import { encode, canvas, draw, rgb, sourceItem } from '../suite/media'
 import { type Workbench } from '../suite/workbench'
-import { type Box, move, enclose, bounds, toLocal } from '../suite/geometry'
+import { type Box, move, enclose, drawnBounds, toLocal } from '../suite/geometry'
 
 export function cropDoc(d: Doc, b: Box) {
   const x = Math.round(b.x),
@@ -102,7 +102,7 @@ export async function flatten(w: Workbench, all = false) {
   const include = all ? original.items : w.movable
   if (!include.length) throw Error('Select a layer first.')
   await w.media.ready(original)
-  const b = all ? { x: 0, y: 0, w: original.width, h: original.height } : enclose(include.map(bounds))
+  const b = all ? { x: 0, y: 0, w: original.width, h: original.height } : enclose(include.map(drawnBounds))
   const width = Math.max(1, Math.ceil(b.w)),
     height = Math.max(1, Math.ceil(b.h))
   if (width * height > 64 * 1024 * 1024 || Math.max(width, height) > 16384)
@@ -194,6 +194,8 @@ export async function flood(
   erase: boolean,
 ) {
   if (i.locked || i.type === 'adjust') throw Error('Select an unlocked image, shape or paint layer.')
+  if (i.type === 'smart')
+    throw Error('Double-click this smart object and use the tool on the layers inside, or rasterize it first.')
   if (i.w * i.h > 25e6 || Math.max(i.w, i.h) > 16384)
     throw Error('Resize to under 25 megapixels to use Color selection.')
   await w.media.ready(w.d)
@@ -238,6 +240,7 @@ export async function flood(
     shadowColor: i.shadowColor,
     shadowX: i.shadowX,
     shadowY: i.shadowY,
+    effects: i.effects,
     clipBelow: i.clipBelow,
     blend: i.blend,
   })

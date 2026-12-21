@@ -5,7 +5,7 @@ import { fontMessage, installFonts } from './fonts'
 import { isFontFile } from './fontFiles'
 import { Painter } from './render'
 import { warmGrade } from './grade'
-import { type Item, type Doc, type Point, nano } from './model'
+import { type Item, type Doc, type Point, nano, mediaOf } from './model'
 import {
   alignItems,
   copyItems,
@@ -181,9 +181,7 @@ export class Workbench {
   paste = (dx = 28, dy = 28) => {
     const items = copyItems(this.clipboard, dx, dy).filter(
       (i) =>
-        (!i.source || this.d.sources.some((s) => s.id === i.source)) &&
-        (!i.maskSource || this.d.sources.some((s) => s.id === i.maskSource)) &&
-        (!i.develop || this.d.sources.some((s) => s.id === i.develop?.negative)),
+        mediaOf(i).every((id) => this.d.sources.some((s) => s.id === id)),
     )
     if (!items.length) {
       this.s.tell('Copy an item in this project first.')

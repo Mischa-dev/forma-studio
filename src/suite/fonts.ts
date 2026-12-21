@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { addedFonts, isBuiltinFont, nano, sizeText, fontLimit, type Doc, type Face, type Item } from './model'
+import { addedFonts, allItems, isBuiltinFont, nano, sizeText, fontLimit, type Doc, type Face, type Item } from './model'
 import { changeFonts, libraryFonts, type Files, type LibraryFont } from './storage'
 import {
   isCollection,
@@ -116,7 +116,7 @@ export function embedFonts(doc: Doc, files: Pick<Files, 'add'>, before?: Doc): D
     if (list.reduce((n, e) => n + e.face.bytes, 0) > familyLimit) {
       const wanted = new Set(
         [
-          ...doc.items.filter((i) => i.font === family),
+          ...allItems(doc.items).filter((i) => i.font === family),
           ...(doc.style
             ? [
                 { weight: doc.style.weight, italic: false },

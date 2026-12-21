@@ -65,6 +65,7 @@ export async function combine(w: Workbench, op: Operation) {
       shadowColor: first.shadowColor,
       shadowX: first.shadowX,
       shadowY: first.shadowY,
+      effects: first.effects,
     }
     const style: Partial<Item> =
       op === 'Outline'
