@@ -77,6 +77,29 @@ try {
   assert.ok(saved.clips[0].notes.length && saved.macroX! > 0.85)
   assert.ok((saved.curves?.macroX?.length ?? 0) > 3)
 
+  // A recorded take keeps the pad's notes and its vowels.
+  await click('Record (R)')
+  await page.getByText('MIDI or computer keyboard', { exact: true }).click()
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).waitFor()
+  await click('Instrument')
+  await click('Open MonkSynth')
+  await page.waitForTimeout(2600)
+  await page.mouse.move(pad.x + 60, pad.y + pad.height * 0.8)
+  await page.mouse.down()
+  for (let i = 0; i < 14; i++) {
+    await page.mouse.move(pad.x + 60 + i * 30, pad.y + pad.height * (0.8 - i * 0.05))
+    await page.waitForTimeout(40)
+  }
+  await page.mouse.up()
+  await press('Close')
+  await click('Stop recording')
+  await page.waitForTimeout(500)
+  const take = (await song()).tracks.at(-1)!
+  // Forma places a take that overlaps other clips on its own lane.
+  assert.ok(take.monk && take.name !== 'MonkSynth')
+  assert.ok(take.clips[0].notes.length > 4, 'kept ' + take.clips[0].notes.length + ' notes')
+  assert.ok((take.curves?.macroX?.length ?? 0) > 5)
+
   // The song reopens with the same voice, and another synth replaces it.
   await page.reload()
   await page
@@ -92,7 +115,7 @@ try {
   await click('Switch to Orbit')
   await page.getByRole('dialog', { name: 'Orbit', exact: true }).waitFor()
   await click('Close')
-  const swapped = (await song()).tracks.at(-1)!
+  const swapped = (await song()).tracks.find((t) => t.name === 'MonkSynth')!
   assert.ok(swapped.orbit && !swapped.monk)
   assert.deepEqual(errors, [])
   console.log('PASS · MonkSynth voices, singing pad, vowel automation, layouts and project recall.')

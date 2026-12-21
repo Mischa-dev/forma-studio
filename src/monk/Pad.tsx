@@ -97,7 +97,8 @@ export function SingingPad({ s, notify }: { notify: (text: string) => void } & S
     }
     function move(evt: { clientX: number; clientY: number }) {
       if (done) return
-      const vowel = Math.round(clamp(1 - (evt.clientY - box.top - top) / (box.height - top - bottom), 0, 1) * 1000) / 1000
+      const vowel =
+        Math.round(clamp(1 - (evt.clientY - box.top - top) / (box.height - top - bottom), 0, 1) * 1000) / 1000
       const x = clamp((evt.clientX - box.left) / box.width, 0, 0.9999)
       if (writing) {
         const beat = s.beat()
