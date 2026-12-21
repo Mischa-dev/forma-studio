@@ -515,6 +515,14 @@ export function Stage(o: StageProps) {
   }
   function start(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.button === 2) return
+    // Working on the canvas ends typing in a panel, so the next key is a shortcut again.
+    const field = document.activeElement
+    if (
+      field instanceof HTMLElement &&
+      field.matches('input,textarea,select') &&
+      !e.currentTarget.contains(field)
+    )
+      field.blur()
     const p = point(e.nativeEvent)
     if (e.pointerType === 'touch') {
       const t = touches.current
