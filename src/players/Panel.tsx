@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from
 import { Dices, Drum, Guitar, Hand, Music2, Pencil, Piano, Undo2, Waves, type LucideIcon } from 'lucide-react'
 import { clamp, uid, type Clip } from '../model'
 import { chordName } from '../chords'
+import { passLength } from '../regionLoops'
 import { meter } from '../conductor'
 import { css, type S } from '../ui'
 import { editAt, isKept, setEdit, type Player, type Role } from './model'
@@ -152,13 +153,15 @@ export default function PlayerPanel({ s }: S) {
 
   const grid = meter(s.project)
   const first = grid.bar(clip.start + 1e-6)
+  // A looped region shows the pass that repeats.
+  const last = clip.start + passLength(clip)
   const bars = Array.from(
     {
-      length: Math.min(512, Math.max(1, Math.ceil(grid.barsAt(clip.start + clip.duration) - 1e-6) - first)),
+      length: Math.min(512, Math.max(1, Math.ceil(grid.barsAt(last) - 1e-6) - first)),
     },
     (_, i) => {
       const start = Math.max(clip.start, grid.start(first + i)),
-        end = Math.min(clip.start + clip.duration, grid.start(first + i + 1))
+        end = Math.min(last, grid.start(first + i + 1))
       const section = song.section(first + i)
       return {
         number: first + i + 1,

@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { timing, meter } from './conductor'
 import { sourceMap } from './tempoEdits'
 import { useState, useRef, useEffect, useMemo } from 'react'
@@ -404,7 +405,7 @@ function TuneGraph({
 }
 
 function TuneEditor({ s }: S) {
-  const clip = s.clip?.audio ? s.clip : undefined
+  const clip = s.clip?.audio ? loopCore(s.clip) : undefined
   const [pending, setPending] = useState(() => defaultTuning(s.project.key))
   const active = clip?.tuning
   const settings = useMemo(() => ({ ...(active ?? pending), enabled: true }), [active, pending])

@@ -4,6 +4,7 @@ import { blank, makeTrack } from '../src/music'
 import { parseChord, progression, qualities, tones } from '../src/chords'
 import type { Clip, Project } from '../src/model'
 import { cutAt, mergeMidi } from '../src/regions'
+import { loopTo, separateLoops, slices } from '../src/regionLoops'
 import { kitRow } from '../src/rhythm'
 import { validateProject } from '../src/validate'
 import { applyDelta, projectDelta } from '../src/delta'
@@ -344,4 +345,46 @@ test('a long song refreshes quickly', () => {
   const took = performance.now() - start
   console.log('200 bars, four players: ' + Math.round(took) + ' ms')
   assert.ok(took < 1500)
+})
+
+test('a looped part is written once and repeats', () => {
+  const p = band({ drums: 'pop', bass: 'pop' })
+  const looped = refreshPlayers(put(p, 'drums', { ...loopTo({ ...clipOf(p, 'drums'), duration: 8 }, 32) }))
+  const drums = clipOf(looped, 'drums')
+  assert.equal(drums.loop, 8)
+  assert.ok(drums.notes.length && drums.notes.every((n) => n.start < 8))
+  assert.deepEqual(refreshPlayers(looped), looped)
+  // Later passes keep the notes that were heard when the loops are separated or cut.
+  const passes = separateLoops(drums, p.bpm)
+  assert.deepEqual(
+    passes.map((c) => !!c.player),
+    [true, false, false, false],
+  )
+  assert.deepEqual(
+    slices(drums, 4, 28, p.bpm).map((c) => !!c.player),
+    [true, false],
+  )
+  assert.deepEqual(passes[2].notes, drums.notes)
+})
+test('bass follows the kick through looped drum regions', () => {
+  const p = band({ drums: 'pop', bass: 'pop' })
+  const kick = { id: 'k', pitch: 36, start: 0, duration: 0.25, velocity: 1 }
+  const beat = { player: undefined, notes: [kick, { ...kick, id: 'k2', start: 2.5 }], duration: 32 }
+  const song = (clip: Partial<Clip>) => {
+    const s = new Song(p)
+    s.hearDrums(put(p, 'drums', clip).tracks)
+    return Array.from({ length: 8 }, (_, i) => s.kicksIn(i).map((k) => k.step + 0))
+  }
+  assert.deepEqual(
+    song({ ...beat, loop: 4 }),
+    Array.from({ length: 8 }, () => [0, 10]),
+  )
+})
+test('an edit inside a looped part is kept', () => {
+  const p = band({ drums: 'pop' })
+  const looped = refreshPlayers(put(p, 'drums', { duration: 32, loop: 8 }))
+  const c = clipOf(looped, 'drums')
+  const next = refreshPlayers(put(looped, 'drums', { notes: c.notes.slice(1) }), looped)
+  assert.deepEqual(clipOf(next, 'drums').player!.edits, [{ at: 0, length: 4 }])
+  assert.equal(clipOf(next, 'drums').notes.length, c.notes.length - 1)
 })

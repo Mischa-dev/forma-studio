@@ -1,3 +1,4 @@
+import { separateLoops as separate } from './regionLoops'
 import { routeSelection } from './routing'
 import { readPrefs, keyIndex, chord, assigned, displayKey, noteKeys, type Preferences } from './keymap'
 import { bundledKit } from './percussion'
@@ -617,6 +618,13 @@ export function useStudio() {
     if (!target || !target.clips.some((x) => x.id === c.id)) return false
     return modTrack(target, { clips: target.clips.map((x) => (x.id === c.id ? { ...x, ...v } : x)) }, group)
   }
+  function separateLoops(t: Track, c: Clip) {
+    const p = current.current
+    const live = p.tracks.find((x) => x.id === t.id)
+    if (!live) return false
+    const clips = live.clips.flatMap((x) => (x.id === c.id ? separate(x, p.bpm) : x))
+    return modTrack(live, { clips })
+  }
   function openRides() {
     if (recordingRef.current || preparing.current) {
       tell('Finish recording before writing automation.')
@@ -1184,7 +1192,9 @@ export function useStudio() {
     const t =
       slot && !globalControl(mapping!.target)
         ? p.tracks[slot - 1]
-        : p.tracks.find((q) => q.id === (lane?.track.id || now.current.track.id)) || lane?.track || p.tracks[0]
+        : p.tracks.find((q) => q.id === (lane?.track.id || now.current.track.id)) ||
+          lane?.track ||
+          p.tracks[0]
     if (!t) return
     if (message.cc === pitchWheel) {
       const value = message.raw / 16384
@@ -2393,6 +2403,7 @@ export function useStudio() {
     patch,
     modTrack,
     modClip,
+    separateLoops,
     undo,
     history: history.current,
     addTrack,

@@ -43,6 +43,7 @@ export interface Clip {
   name: string
   start: number
   duration: number
+  loop?: number // beats in one pass, when the region repeats it up to its duration
   notes: Note[]
   player?: import('./players/model').Player // a session player writes these notes
   audio?: string // local /loops/..wav or data URL

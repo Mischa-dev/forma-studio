@@ -1,5 +1,6 @@
 import type { Clip, Note, Project, Track } from '../model'
 import { meter } from '../conductor'
+import { passLength } from '../regionLoops'
 import { roles, setEdit, isKept, editAt } from './model'
 import { Song, type Part } from './song'
 import { hasPlayers, isPart, perform } from './perform'
@@ -21,13 +22,14 @@ export function noticeEdits(clip: Part, before: Part, grid: ReturnType<typeof me
     if (was) touched.push(was.start)
   }
   for (const n of old.values()) touched.push(n.start)
+  const length = passLength(clip)
   let player = clip.player
   for (const start of touched) {
-    const offset = Math.max(0, Math.min(start + 0.08, clip.duration - 0.001))
+    const offset = Math.max(0, Math.min(start + 0.08, length - 0.001))
     if (isKept(editAt(player, offset))) continue
     const bar = grid.bar(clip.start + offset)
     const at = Math.max(0, grid.start(bar) - clip.start)
-    player = setEdit(player, at, Math.min(clip.duration, grid.start(bar + 1) - clip.start) - at, {})
+    player = setEdit(player, at, Math.min(length, grid.start(bar + 1) - clip.start) - at, {})
   }
   return player === clip.player ? clip : { ...clip, player }
 }
@@ -58,7 +60,7 @@ export function refreshPlayers(p: Project, before?: Project): Project {
     const clips = t.clips.map((c) => {
       const was = old.get(t.id + ':' + c.id)
       if (!isPart(c) || !was || !isPart(was) || was.notes === c.notes || was.player !== c.player) return c
-      if (was.start !== c.start || was.duration !== c.duration) return c
+      if (was.start !== c.start || passLength(was) !== passLength(c)) return c
       return noticeEdits(c, was, grid)
     })
     return clips.some((c, i) => c !== t.clips[i]) ? { ...t, clips } : t

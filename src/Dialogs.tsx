@@ -1118,6 +1118,19 @@ export default function Dialogs({ s }: S) {
               Delete
             </Btn>
           </div>
+          {c.loop && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                s.separateLoops(t, c)
+                close()
+              }}
+            >
+              <Repeat2 size={15} />
+              Turn loops into separate clips
+            </button>
+          )}
           <button
             type="button"
             className="secondary"
@@ -1174,8 +1187,9 @@ export default function Dialogs({ s }: S) {
             </p>
             <b>Shape a part</b>
             <p>
-              Double-click an empty lane to write notes. Double-click a clip to edit it. Drag the edges to
-              trim or Alt-drag to copy. Right-click for clip actions. Shift-drag the ruler to set the loop.
+              Double-click an empty lane to write notes. Double-click a clip to edit it. At its right end,
+              drag the bottom corner to change the length or the top corner to loop it. Alt-drag to copy.
+              Right-click for clip actions. Shift-drag the ruler to set the loop.
             </p>
             <b>Find sounds</b>
             <p>

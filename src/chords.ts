@@ -1,3 +1,4 @@
+import { unroll } from './regionLoops'
 import { type Project, type Clip, type Note, uid, clamp } from './model'
 import { meter, type Signature } from './conductor'
 
@@ -354,7 +355,17 @@ export function recognizeClip(clip: Clip, p: Signature & { key: string }, bars =
   if (clip.audio || !clip.notes.length) throw Error('Select a MIDI clip with notes first.')
   if ((grid.barsAt(end) - first) / bars > maxChords)
     throw Error('Choose a shorter clip or scan longer sections.')
-  const notes = clip.notes.slice().sort((a, b) => a.start - b.start)
+  const notes = unroll(clip, 120)
+    .flatMap((part) =>
+      part.notes
+        .filter((n) => n.start < part.duration)
+        .map((n) => ({
+          ...n,
+          start: n.start + part.start - clip.start,
+          duration: Math.min(n.duration, part.duration - n.start),
+        })),
+    )
+    .sort((a, b) => a.start - b.start)
   let cursor = 0,
     active: Note[] = []
   for (let k = 0; k < maxChords; k++) {

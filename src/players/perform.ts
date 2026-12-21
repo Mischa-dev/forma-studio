@@ -1,5 +1,6 @@
 import type { Note, Project, Track } from '../model'
 import { editAt, isKept, type Player } from './model'
+import { loopCore } from '../regionLoops'
 import { Song, type Part } from './song'
 import { stage, type Hit } from './stage'
 import { fillIn, playDrums } from './drummer'
@@ -19,8 +20,9 @@ function playBar(song: Song, player: Player, index: number, take: number, before
   else playGuitar(s)
   return s.hits
 }
-/** Write the notes for one region. Bars edited by hand are passed through untouched. */
-export function perform(song: Song, clip: Part): Note[] {
+/** Write the notes for one region, or for one pass of it when it loops. Bars edited by hand are passed through untouched. */
+export function perform(song: Song, region: Part): Note[] {
+  const clip = loopCore(region) as Part
   const { player } = clip,
     { grid } = song
   const from = clip.start,

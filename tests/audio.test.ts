@@ -193,6 +193,34 @@ test(
         for (let i = 8820; i < 97020; i += 2) if (stretched[i - 2] <= 0 && stretched[i] > 0) cycles++
         counts.push(cycles)
       }
+      // A looped region must sound exactly like the copies it stands for.
+      clip.pitch = 0
+      // A fade longer than one pass keeps rising through the next one.
+      const loudness = []
+      for (const extra of [{ fadeIn: 6 }, {}]) {
+        vocal.clips = [{ ...clip, loop: 2, duration: 6, ...extra }]
+        const pcm = new Int16Array(
+          await (await engine.render({ ...slower, tracks: [{ ...vocal }] })).arrayBuffer(),
+          44,
+        )
+        // 2.9 beats at 90 BPM: inside the second pass, almost halfway up the fade.
+        const at = Math.round((2.9 * 60 * 44100) / 90) * 2
+        loudness.push(Math.sqrt(pcm.slice(at, at + 17640).reduce((sum, x) => sum + x * x, 0) / 17640))
+      }
+      const rise = loudness[0] / loudness[1]
+      if (rise < 0.42 || rise > 0.62) throw Error('A long fade must span the loops: ' + rise)
+      vocal.clips = [{ ...clip, loop: 2, duration: 5, reverse: true, fadeOut: 0.5 }]
+      const looped = new Int16Array(await (await engine.render(slower)).arrayBuffer(), 44)
+      vocal.clips = [
+        { ...clip, reverse: true },
+        { ...clip, reverse: true, id: 'v2', start: 2 },
+        // The last pass stops halfway: in reverse, that is the later half of the file.
+        { ...clip, reverse: true, id: 'v3', start: 4, duration: 1, offset: 0.5, fadeOut: 0.5 },
+      ]
+      const copied = new Int16Array(await (await engine.render(slower)).arrayBuffer(), 44)
+      if (looped.length !== copied.length || looped.some((v, i) => Math.abs(v - copied[i]) > 2))
+        throw Error('A looped region must match separate copies')
+      if (!looped.slice(88200 * 2).some((v) => Math.abs(v) > 500)) throw Error('Later loops are silent')
       track.mute = false
       project.loopEnd = 2
       await engine.ready(project)

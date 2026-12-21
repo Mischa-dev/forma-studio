@@ -1,3 +1,4 @@
+import { passLength } from './regionLoops'
 import { bundledKit } from './percussion'
 import { forceModel, normalize, splitCommands } from './assistantSyntax'
 import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
@@ -753,7 +754,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       ? undefined
       : selectClip(t, selection)
   const clips = c ? [c] : t.clips
-  const visibleMidi = (clip: Clip) => clip.notes.some((n) => n.start < clip.duration)
+  const visibleMidi = (clip: Clip) => clip.notes.some((n) => n.start < passLength(clip))
   const label = c?.name || t.name
   const done = (message: string, next: Selection = selectionOf(t, c)) => ({
     message,
@@ -1230,7 +1231,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     for (const clip of clips) {
       if (
         !clip.audio &&
-        clip.notes.some((n) => n.start < clip.duration && n.start + n.duration > clip.duration + 1e-8)
+        clip.notes.some((n) => n.start < passLength(clip) && n.start + n.duration > passLength(clip) + 1e-8)
       )
         return reply(
           'A note extends past the clip end. Extend the clip or shorten the note before reversing.',
@@ -1240,7 +1241,7 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
       if (clip.audio) clip.reverse = !clip.reverse
       else {
         for (const n of clip.notes) {
-          if (n.start < clip.duration) n.start = Math.max(0, clip.duration - n.start - n.duration)
+          if (n.start < passLength(clip)) n.start = Math.max(0, passLength(clip) - n.start - n.duration)
         }
       }
     }
@@ -1353,15 +1354,15 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     const swing = /swing|groove/.test(s)
     for (const clip of clips)
       for (const n of clip.notes) {
-        if (n.start >= clip.duration) continue
+        if (n.start >= passLength(clip)) continue
         if (human) {
           const at = n.start + (Math.random() - 0.5) * 0.05
-          if (at < clip.duration) n.start = Math.max(0, at)
+          if (at < passLength(clip)) n.start = Math.max(0, at)
           n.velocity = clamp(n.velocity + (Math.random() - 0.5) * 0.14, 0.06, 1)
         } else {
-          const at = quantizedStart(n.start, clip.duration, grid)
+          const at = quantizedStart(n.start, passLength(clip), grid)
           const offbeat = swing && Math.round(at / grid) % 2 === 1
-          n.start = offbeat && at + grid * 0.28 < clip.duration ? at + grid * 0.28 : at
+          n.start = offbeat && at + grid * 0.28 < passLength(clip) ? at + grid * 0.28 : at
         }
       }
     return done(

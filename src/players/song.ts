@@ -1,3 +1,4 @@
+import { unroll } from '../regionLoops'
 import type { Clip, Project, Track } from '../model'
 import { meter, timing, type MeterMap } from '../conductor'
 import { atChord, chordEnd, degree, rootOf, songChords, type Chord, type Symbol } from '../chords'
@@ -132,17 +133,17 @@ export class Song {
     this.clips = project.tracks.flatMap((track) =>
       track.clips.filter((c) => !c.muted).map((clip) => ({ track, clip })),
     )
-    for (const { track, clip } of this.clips)
-      if (melodic(track) && !clip.player) {
-        if (clip.audio) this.singing.push([clip.start, clip.start + clip.duration])
-        else
+    for (const { track, clip: region } of this.clips)
+      if (!melodic(track) || region.player) continue
+      else if (region.audio) this.singing.push([region.start, region.start + region.duration])
+      else
+        for (const clip of unroll(region, project.bpm))
           for (const n of clip.notes)
             if (n.start < clip.duration)
               this.singing.push([
                 clip.start + n.start,
                 clip.start + Math.min(clip.duration, n.start + n.duration),
               ])
-      }
   }
   bar(index: number) {
     let bar = this.bars.get(index)
@@ -182,7 +183,7 @@ export class Song {
     const drums = tracks.filter((t) => t.instrument === 'drums')
     const lead = drums.filter((t) => t.clips.some((c) => c.player))
     for (const t of lead.length ? lead : drums)
-      for (const c of t.clips) {
+      for (const c of t.clips.flatMap((region) => unroll(region, this.project.bpm))) {
         if (c.muted) continue
         for (const n of c.notes) {
           if (kitRow(n.pitch) !== 36 || n.start >= c.duration || n.velocity < 0.25) continue

@@ -1,3 +1,4 @@
+import { unroll } from '../regionLoops'
 import { uid, type Clip, type Marker, type Project, type Track } from '../model'
 import { meter } from '../conductor'
 import {
@@ -80,6 +81,7 @@ export function heardChords(p: Project, from: number, to: number): Chord[] {
   const clips = p.tracks
     .filter((t) => t.instrument !== 'drums' && t.instrument !== 'audio' && !t.mute)
     .flatMap((t) => t.clips.filter((c) => !c.muted && !c.audio && !c.player))
+    .flatMap((c) => unroll(c, p.bpm))
   if (!clips.length) return []
   for (let bar = grid.bar(from); grid.start(bar) < to - 1e-6 && list.length < 2048; bar++) {
     const a = grid.start(bar),

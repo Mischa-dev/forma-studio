@@ -1,8 +1,9 @@
 import { points } from './automation'
 import { chordName, songChords, chordEnd } from './chords'
-import { lazy, Suspense, useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
+import { lazy, memo, Suspense, useId, useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
 import {
   Piano,
+  Repeat2,
   LayoutGrid,
   Rows3,
   Flag,
@@ -46,7 +47,9 @@ import { keyOf } from './regions'
 import { MapStrip, BarGrid } from './BarGrid'
 import { meter } from './conductor'
 import { Undo } from './Header'
-import { drag, beatAt, vol, sliceClip } from './utils'
+import { drag, beatAt, vol } from './utils'
+import { loopCore, loopTo, passLength, passLimit, resizePass, trimStart } from './regionLoops'
+import { sourceExtent, type Extent } from './sourceExtent'
 
 const tools: [Tool, LucideIcon][] = [
   ['Select', MousePointer2],
@@ -224,26 +227,72 @@ function Markers({ s, total }: S & { total: number }) {
     </div>
   )
 }
+function wavePath(peaks: number[], reverse?: boolean) {
+  const values = reverse ? [...peaks].reverse() : peaks
+  const count = Math.min(3000, values.length)
+  let path = ''
+  for (let i = 0; i < count; i++) {
+    const step = values.length / count
+    let n = 0
+    for (let j = Math.floor(i * step); j < (i + 1) * step; j++) n = Math.max(n, values[j] || 0)
+    const amp = Math.round(Math.pow(n, 0.72) * 49) + 0.7
+    path += 'M' + ((i * 1000) / count).toFixed(2) + ' ' + (50 - amp) + 'v' + amp * 2
+  }
+  return path
+}
 export function Waveform({ peaks, reverse }: { peaks: number[]; reverse?: boolean }) {
-  const d = useMemo(() => {
-    const values = reverse ? [...peaks].reverse() : peaks
-    const count = Math.min(3000, values.length)
-    let path = ''
-    for (let i = 0; i < count; i++) {
-      const step = values.length / count
-      let n = 0
-      for (let j = Math.floor(i * step); j < (i + 1) * step; j++) n = Math.max(n, values[j] || 0)
-      const amp = Math.round(Math.pow(n, 0.72) * 49) + 0.7
-      path += 'M' + ((i * 1000) / count).toFixed(2) + ' ' + (50 - amp) + 'v' + amp * 2
-    }
-    return path
-  }, [peaks, reverse])
+  const d = useMemo(() => wavePath(peaks, reverse), [peaks, reverse])
   return (
     <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="waveform">
       <path d={d} stroke="currentColor" strokeWidth={1050 / Math.min(3000, peaks.length || 1)} />
     </svg>
   )
 }
+// Later passes share one path, so a long loop stays as cheap as one region.
+const Passes = memo(({ c }: { c: Clip }) => {
+  const id = useId()
+  const pass = passLength(c)
+  const d = useMemo(() => {
+    if (c.audio) return wavePath(c.peaks || [], c.reverse)
+    const pitches = c.notes.map((n) => n.pitch)
+    const min = pitches.reduce((a, b) => Math.min(a, b), 127),
+      range = Math.max(6, pitches.reduce((a, b) => Math.max(a, b), 0) - min)
+    return c.notes
+      .slice(0, 1000)
+      .filter((n) => n.start < pass)
+      .map((n) => {
+        const width = Math.max(4, (Math.min(n.duration, pass - n.start) / pass) * 1000)
+        const top = 90 - ((n.pitch - min) / range) * 88
+        return 'M' + ((n.start / pass) * 1000).toFixed(1) + ' ' + top.toFixed(1) + 'h' + width.toFixed(1)
+      })
+      .join('')
+  }, [c.audio, c.peaks, c.reverse, c.notes, pass])
+  const count = Math.ceil(c.duration / pass - 1e-6)
+  return (
+    <div className="region-loops" style={{ left: (pass / c.duration) * 100 + '%' }}>
+      <svg
+        viewBox={'0 0 ' + 1000 * (c.duration / pass - 1) + ' 100'}
+        preserveAspectRatio="none"
+        className={c.audio ? 'waveform' : 'pattern'}
+      >
+        <defs>
+          <path
+            id={id}
+            d={d}
+            stroke="currentColor"
+            strokeWidth={c.audio ? 1050 / Math.min(3000, c.peaks?.length || 1) : 9}
+          />
+        </defs>
+        {Array.from({ length: count - 1 }, (_, i) => (
+          <use key={i} href={'#' + id} x={i * 1000} />
+        ))}
+      </svg>
+      {Array.from({ length: count - 1 }, (_, i) => (
+        <i key={i} style={{ left: (100 * i) / (c.duration / pass - 1) + '%' }} />
+      ))}
+    </div>
+  )
+})
 export function Pattern({ notes, duration }: { notes: Note[]; duration: number }) {
   const min = Math.min(...notes.map((n) => n.pitch)),
     range = Math.max(6, Math.max(...notes.map((n) => n.pitch)) - min)
@@ -446,25 +495,65 @@ function Region({
       s.openPanel(c.audio ? 'Audio' : 'Piano Roll')
       return
     }
-    const trim = (e.target as HTMLElement).dataset.trim
+    const trim = (e.target as HTMLElement).closest<HTMLElement>('[data-trim]')?.dataset.trim
     if (!trim) {
       moveSelection(e, s, t, c, total, selected)
       return
     }
     const id = uid()
     const snap = s.snap
-    drag(e, (x, _, e) => {
-      const grid = e.shiftKey ? 0.01 : snap
-      const d = Math.round((x * total) / width / grid) * grid
-      const left = trim === 'left'
-      const min = Math.min(0.0625, c.duration)
-      const offset = left ? clamp(d, 0, c.duration - min) : 0
-      const duration = left
-        ? c.duration - offset
-        : clamp(c.duration + d, min, c.audio ? c.duration : 32768 - c.start)
-      const patch = c.audio || left ? sliceClip(c, offset, duration, s.project.bpm) : { ...c, duration }
-      s.modClip(t, c, patch, id)
-    })
+    const { bpm } = s.project
+    const pass = passLength(c),
+      end = c.start + c.duration
+    const min = Math.min(0.0625, pass)
+    // Loops stop where the next region on this track starts, as in Logic.
+    const wall = Math.min(
+      32768,
+      ...t.clips.filter((x) => x.id !== c.id && x.start >= end - 1e-6).map((x) => x.start),
+    )
+    // Sound that an earlier trim hid can be pulled back out.
+    let extent: Extent | undefined
+    if (trim === 'right' && c.audio)
+      sourceExtent(s.project, c)
+        .then((v) => (extent = v))
+        .catch(() => s.tell('Could not read this recording to make it longer.'))
+    let last = 0,
+      stuck = false
+    drag(
+      e,
+      (x, _, e) => {
+        const grid = e.shiftKey ? 0.01 : snap
+        const d = Math.round((x * total) / width / grid) * grid
+        const wanted = pass + d
+        const limit = c.audio ? pass + (extent?.room ?? 0) : 32768 - c.start
+        stuck = trim === 'right' && !!c.audio && !!extent && wanted > limit + 0.01
+        const value =
+          trim === 'left'
+            ? clamp(d, 0, pass - min)
+            : trim === 'loop'
+              ? clamp(
+                  c.duration + d,
+                  pass,
+                  Math.max(c.duration, Math.min(wall - c.start, pass * passLimit(c))),
+                )
+              : clamp(wanted, min, limit)
+        if (value === last) return
+        last = value
+        const patch =
+          trim === 'left'
+            ? trimStart(c, value, bpm)
+            : trim === 'loop'
+              ? loopTo(c, value)
+              : {
+                  ...resizePass(c, value, bpm),
+                  ...(extent && value > pass ? extent.grow(value) : {}),
+                }
+        s.modClip(t, c, patch, id)
+      },
+      () => {
+        if (stuck) s.tell('That is all of this recording. Drag the top corner to loop it.')
+      },
+    )
   }
   return (
     <div
@@ -517,13 +606,27 @@ function Region({
           {c.player && <UserRound size={11} aria-label="Session player" />}
           {c.name}
         </div>
-        {c.audio ? (
-          <Waveform peaks={c.peaks || []} reverse={c.reverse} />
-        ) : (
-          <Pattern notes={c.notes} duration={c.duration} />
-        )}
+        <div
+          className="region-pass"
+          style={c.loop ? { width: (c.loop / c.duration) * 100 + '%' } : undefined}
+        >
+          {c.audio ? (
+            <Waveform peaks={c.peaks || []} reverse={c.reverse} />
+          ) : (
+            <Pattern notes={loopCore(c).notes} duration={passLength(c)} />
+          )}
+        </div>
+        {c.loop && <Passes c={c} />}
         <div className="trim" data-trim="left" />
-        <div className="trim right" data-trim="right" />
+        <div
+          className="trim right"
+          data-trim="right"
+          title="Drag to make longer or shorter"
+          style={c.loop ? { right: (1 - c.loop / c.duration) * 100 + '%' } : undefined}
+        />
+        <div className="trim loop" data-trim="loop" title="Drag to loop">
+          <Repeat2 size={11} />
+        </div>
       </div>
     </div>
   )

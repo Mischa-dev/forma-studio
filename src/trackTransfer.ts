@@ -1,3 +1,4 @@
+import { unroll } from './regionLoops'
 import {
   type Track,
   type Project,
@@ -272,7 +273,14 @@ export function copyTracks(input: Project, dest: Project, options: TrackCopy) {
       options.mix && t.duck && imported.has(t.duck.source)
         ? { ...t.duck, source: imported.get(t.duck.source)! }
         : undefined,
-    clips: strip ? [] : t.clips.filter((c) => filter(t, c)).map((c) => adapt(c, t)),
+    clips: strip
+      ? []
+      : t.clips
+          .filter((c) => filter(t, c))
+          // Each pass can land on different chords or tempos in the new song.
+          .flatMap((c) => unroll(c, input.bpm))
+          .filter((c) => scope !== 'Loop' || filter(t, c))
+          .map((c) => adapt(c, t)),
   }))
   const song = {
     ...dest,
