@@ -72,6 +72,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, 101 MIT-license
 | Change a dial | Drag up or down, Shift for fine control, double-click to reset |
 | Volume automation | Select the line with points. Click to add, drag to adjust and right-click to remove |
 | In-app guide | ? |
+| Report a problem | Bug button in any workspace. Type it, record a voice note, or record the sound Forma is playing |
 
 **Project versions** are snapshots stored on the current device. To borrow one fader or EQ from an older mix, choose **Recover part**, audition the current and saved versions at the same beat, then restore a setting on the matching track. **Copy as muted track** also recovers a deleted region. In Photo, Video and Boards, **Version history → Compare** shows changes and lets you recover a copy or one property of a matching editable item. If another edit arrives, compare again before merging. Local projects keep five rotating checkpoints, separate from named versions. Set the interval or turn them off under **Music → Studio settings → Local project checkpoints**. Opening another song from a solo session also keeps an automatic snapshot. The current solo draft is saved in browser storage. Clearing site data removes those copies. Temporary music sessions use server memory and expire after everyone disconnects. Hosted songs persist on the server. Keep a downloaded project for anything you care about.
 

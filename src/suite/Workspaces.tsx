@@ -273,7 +273,6 @@ export function LocalProjects() {
         )}
       </div>
       <SpaceNotice />
-      <SpaceStatus />
       <OfflineInstall/>
       {schedule && (
         <Suspense fallback={null}>
@@ -343,6 +342,7 @@ export function LocalProjects() {
           )
         })}
       </div>
+      <SpaceStatus />
       <p>
         These projects are stored in this browser. Download a project file to keep a backup or open it on
         another device.

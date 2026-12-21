@@ -3,6 +3,8 @@ import Library from './StudioLibrary'
 import { home, request } from './home'
 import { Landing } from './Landing'
 import { lazy, Suspense } from 'react'
+import { CrashScreen, ReportHost } from './report/Host'
+import { watchErrors } from './report/report'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/500.css'
@@ -24,6 +26,7 @@ const Visual = lazy(async () => {
         : { editor: (await import('./photo/Photo')).default, demo: (await import('./photo/demo')).cover }
   return { default: () => <Workspace kind={kind} mod={mod} /> }
 })
+watchErrors()
 const root = createRoot(document.getElementById('root')!)
 request('home')
   .catch(offlineHome)
@@ -47,23 +50,28 @@ request('home')
     const direct = params.has('studio') || hash.has('room')
     const active = !home.hosted || home.user
     root.render(
-      <Suspense
-        fallback={
-          <div className="overlay">
-            <div className="busy">Opening Forma…</div>
-          </div>
-        }
-      >
-        {direct && active ? (
-          <Music />
-        ) : workspace && active ? (
-          <Visual />
-        ) : home.hosted && home.user ? (
-          <Library />
-        ) : (
-          <Landing />
-        )}
-      </Suspense>,
+      <>
+        <CrashScreen>
+          <Suspense
+            fallback={
+              <div className="overlay">
+                <div className="busy">Opening Forma…</div>
+              </div>
+            }
+          >
+            {direct && active ? (
+              <Music />
+            ) : workspace && active ? (
+              <Visual />
+            ) : home.hosted && home.user ? (
+              <Library />
+            ) : (
+              <Landing />
+            )}
+          </Suspense>
+        </CrashScreen>
+        <ReportHost />
+      </>,
     )
   })
   .catch(() =>

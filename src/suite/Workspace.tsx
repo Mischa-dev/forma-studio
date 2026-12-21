@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from 'react'
 import {
+  Bug,
   Palette,
   Link2,
   ChevronDown,
@@ -42,6 +43,7 @@ import {
 } from 'lucide-react'
 import { home } from '../home'
 import SpaceNotice from '../SpaceNotice'
+import { describeProject, openReport } from '../report/report'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
 import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
@@ -212,6 +214,15 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       el.click()
     }
   }
+  useEffect(
+    () =>
+      describeProject(() => ({
+        Project: s.doc.name,
+        'Project size': s.doc.items.length + ' items, ' + s.doc.width + ' × ' + s.doc.height,
+        Saving: status,
+      })),
+    [s, status],
+  )
   useEffect(() => {
     document.title = d.name + ' · Forma ' + names[kind]
   }, [d.name, kind])
@@ -363,6 +374,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
     { name: 'Project notes', icon: MessageSquare, keys: '⌘ ⌥ M', run: () => show('notes') },
     { name: 'Send to workspace…', icon: ArrowRightLeft, run: () => show('send') },
     { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
+    { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
   ]
   const utility: Command[] = [
     ...dock.commands,
@@ -497,6 +509,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           <IconButton cls="s-optional" icon={Link2} label="Project links" run={() => show('links')} />
           <IconButton cls="s-optional" icon={History} label="Version history" run={() => show('versions')} />
           <IconButton cls="s-optional" icon={MessageSquare} label="Project notes" run={() => show('notes')} />
+          <IconButton cls="s-optional" icon={Bug} label="Report a problem" run={openReport} />
           <IconButton icon={Users} label="Share project" run={() => show('share')}>
             {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
           </IconButton>
