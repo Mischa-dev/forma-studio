@@ -17,6 +17,7 @@ import {
 } from '../src/regionLoops'
 import { cutAt, mergeMidi, quantize, regions, transpose } from '../src/regions'
 import { editRange, loopProject } from '../src/range'
+import { editSizeError } from '../src/songLimits'
 import { validateProject } from '../src/validate'
 import { trackNotes, beat } from '../src/notation/events'
 import { extentOf } from '../src/sourceExtent'
@@ -254,6 +255,23 @@ test('A cut note that was edited stays separate from its hidden part', () => {
     validateProject(JSON.parse(JSON.stringify(song(again))))
     assert.deepEqual(heard(moveStart(again, -2, 60)), heard(moveStart(piece, -1, 60)))
   }
+})
+
+test('A clip cannot hide more notes than a project file can hold', () => {
+  const notes = Array.from({ length: 32768 }, (_, i) => ({
+    id: 'n' + i,
+    start: i / 32768,
+    duration: 0.01,
+    pitch: 60,
+    velocity: 1,
+  }))
+  const full = moveStart(riff({ notes }), 1, 60)
+  assert.equal(full.head!.length, 32768)
+  const extra = { ...full, notes: [{ id: 'extra', start: 0, duration: 0.5, pitch: 62, velocity: 1 }] }
+  const before = song(extra),
+    after = song(moveStart(extra, 1, 60))
+  assert.match(editSizeError(before.tracks, after.tracks)!, /32,768/)
+  assert.equal(editSizeError(song(riff({ notes })).tracks, song(full).tracks), undefined)
 })
 
 test('Joining regions keeps a cut note linked to its hidden part', () => {

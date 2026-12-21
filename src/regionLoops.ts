@@ -169,6 +169,8 @@ const sameSound = (a: Note, b: Note) => a.id === b.id && a.pitch === b.pitch && 
 function hideNotes(c: Clip, by: number) {
   const notes: Note[] = [],
     head = (c.head || []).map((n) => ({ ...n, start: n.start + by }))
+  // This runs on every pointer move, so do not search the hidden notes.
+  const hidden = new Map(head.map((n) => [n.id, n]))
   for (const n of c.notes) {
     if (n.start >= by - epsilon) {
       notes.push({ ...n, start: Math.max(0, n.start - by) })
@@ -177,12 +179,16 @@ function hideNotes(c: Clip, by: number) {
     const lead = by - n.start,
       rest = n.duration - lead
     // A piece that an earlier trim already cut: grow the hidden part instead.
-    const earlier = head.find((h) => h.id === n.id)
+    const earlier = hidden.get(n.id)
     const joined = n.start < epsilon && earlier && sameSound(earlier, n)
     // An edited piece is a note of its own now, so it needs its own id.
     const id = earlier && !joined ? uid() : n.id
     if (joined) earlier.duration += Math.min(lead, n.duration)
-    else head.push({ ...n, id, start: lead, duration: Math.min(lead, n.duration) })
+    else {
+      const part = { ...n, id, start: lead, duration: Math.min(lead, n.duration) }
+      head.push(part)
+      hidden.set(id, part)
+    }
     if (rest > epsilon) notes.push({ ...n, id, start: 0, duration: rest })
   }
   return { notes, head }
