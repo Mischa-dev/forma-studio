@@ -193,6 +193,7 @@ async function testBoard() {
   assert.equal(result.doc.items.find((i) => i.type === 'frame').name, 'First shot')
   const png = await exportPicture('PNG')
   assert.ok((await stat(png.path)).size > 5000)
+  await waitSaved()
   await page.reload()
   await text('First shot').waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
