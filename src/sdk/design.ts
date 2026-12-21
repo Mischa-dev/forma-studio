@@ -111,6 +111,7 @@ export function patchSample(t: Track, sampler: SampleSource, settings: z.infer<t
     articulation: undefined,
     program: undefined,
     orbit: undefined,
+    monk: undefined,
     macroX: undefined,
     macroY: undefined,
     attack: 0.003,

@@ -1,4 +1,6 @@
 import { active as selectedOrbit } from './orbit/schema'
+import { singing } from './monk/schema'
+import { mouthTrace } from './monk/trace'
 import { preview as wavePreview } from './orbit/tables'
 import { useState, lazy, Suspense } from 'react'
 import {
@@ -6,6 +8,7 @@ import {
   Drum,
   Grid2x2,
   Orbit,
+  MicVocal,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -164,7 +167,13 @@ function Oscillator({ s }: S) {
   const [rack, setRack] = useState(false)
   const t = s.track
   const orbit = selectedOrbit(t)
-  const trace = orbit ? wavePreview(orbit.a, orbit.b, orbit.morph, 128) : undefined
+  const monk = singing(t)
+  const open = () => (monk ? s.monk() : s.orbit())
+  const trace = monk
+    ? mouthTrace(t.macroX ?? 0, monk.size)
+    : orbit
+      ? wavePreview(orbit.a, orbit.b, orbit.morph, 128)
+      : undefined
   const wave = t.wave
   const waves: Wave[] = ['sine', 'triangle', 'sawtooth', 'square']
   const patch = t.program !== undefined ? catalog[t.program] : null
@@ -210,7 +219,9 @@ function Oscillator({ s }: S) {
           label="Choose instrument"
           button={
             <>
-              <span>{orbit?.name || patch?.name || t.sampler?.name || instruments[t.instrument][0]}</span>
+              <span>
+                {monk?.name || orbit?.name || patch?.name || t.sampler?.name || instruments[t.instrument][0]}
+              </span>
               <ChevronDown size={13} />
             </>
           }
@@ -227,6 +238,14 @@ function Oscillator({ s }: S) {
             <Orbit />
             {orbit ? 'Open Orbit' : t.instrument === 'drums' ? 'Add Orbit track' : 'Switch to Orbit'}
           </button>
+          <button onClick={() => s.monk()}>
+            <MicVocal />
+            {monk
+              ? 'Open MonkSynth'
+              : t.instrument === 'drums'
+                ? 'Add MonkSynth track'
+                : 'Switch to MonkSynth'}
+          </button>
           {Object.entries(instruments)
             .slice(0, -1)
             .map(([value, [label, Icon]]) => (
@@ -237,6 +256,7 @@ function Oscillator({ s }: S) {
                   s.modTrack(t, {
                     ...makeTrack(value as Instrument),
                     orbit: undefined,
+                    monk: undefined,
                     macroX: undefined,
                     macroY: undefined,
                     program: undefined,
@@ -263,7 +283,7 @@ function Oscillator({ s }: S) {
             ))}
         </Menu>
       </div>
-      <div className="osc-display" onDoubleClick={() => s.orbit()}>
+      <div className="osc-display" onDoubleClick={open}>
         <svg viewBox="0 0 279 52" preserveAspectRatio="none">
           <line x1={0} x2={279} y1={26} y2={26} stroke="#c0fa6944" strokeDasharray="3 4" />
           <polyline
@@ -274,7 +294,7 @@ function Oscillator({ s }: S) {
             strokeWidth={1.6}
           />
         </svg>
-        {synth && !orbit && (
+        {synth && !orbit && !monk && (
           <button
             className="osc-try"
             title="Switch instrument to Orbit wavetable synth"
@@ -285,7 +305,14 @@ function Oscillator({ s }: S) {
           </button>
         )}
       </div>
-      {orbit ? (
+      {monk ? (
+        <div className="wave-select">
+          <button className="osc-edit" onClick={open} aria-label="Open MonkSynth">
+            <MicVocal size={13} />
+            MonkSynth <span>Open synth ↗</span>
+          </button>
+        </div>
+      ) : orbit ? (
         <div className="wave-select">
           <button className="osc-edit" onClick={() => s.orbit()} aria-label="Open Orbit">
             <Orbit size={13} />

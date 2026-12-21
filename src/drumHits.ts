@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { makeTrack } from './music'
 import { uid, type Clip, type Project } from './model'
 import { timing } from './conductor'
@@ -14,7 +15,8 @@ export function sourceClock(p: Project, c: Clip) {
 }
 
 export function stillCurrent(p: Project, source: Project, trackId: string, c: Clip) {
-  const now = p.tracks.find((t) => t.id === trackId)?.clips.find((x) => x.id === c.id)
+  const live = p.tracks.find((t) => t.id === trackId)?.clips.find((x) => x.id === c.id)
+  const now = live && loopCore(live)
   return (
     !!now &&
     now.audio === c.audio &&

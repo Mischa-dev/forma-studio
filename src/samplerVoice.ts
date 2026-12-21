@@ -1,4 +1,5 @@
 import { unplugPad } from './drumVoice'
+import { passLength } from './regionLoops'
 import { zoneFor } from './performanceMap'
 import { texture } from './grains'
 import { cutCurve } from './automation'
@@ -65,7 +66,7 @@ export function makeSampler(c: Clip, bpm: number, index: number) {
   const sampler: SampleSource = {
     name: c.name,
     audio: c.audio,
-    length: sourceMap(c, bpm).seconds(c.duration),
+    length: sourceMap(c, bpm).seconds(passLength(c)),
     offset: c.offset || 0,
     peaks: c.peaks?.length ? c.peaks : [0],
     origin: c.origin,

@@ -1,7 +1,7 @@
 import { changeChords } from './chords'
 import { type Project, type Clip, type Marker, type AutomationPoint, uid } from './model'
 import { editTiming } from './tempoEdits'
-import { sliceClip } from './utils'
+import { slices } from './regionLoops'
 import { cutCurve, mapCurves, orderedPoints, valueAt } from './automation'
 import { lastBeat } from './regions'
 const epsilon = 1e-7
@@ -9,10 +9,10 @@ const epsilon = 1e-7
 function part(c: Clip, start: number, end: number, shift: number, bpm: number) {
   const a = Math.max(start, c.start),
     b = Math.min(end, lastBeat(c))
-  if (b - a < epsilon) return
+  if (b - a < epsilon) return []
   const full = Math.abs(c.start - a) < epsilon && Math.abs(b - lastBeat(c)) < epsilon
-  const piece = full ? c : sliceClip(c, a - c.start, b - a, bpm)
-  return shift ? { ...piece, start: Math.max(0, a + shift) } : piece
+  const pieces = full ? [c] : slices(c, a - c.start, b - a, bpm)
+  return shift ? pieces.map((piece) => ({ ...piece, start: Math.max(0, piece.start + shift) })) : pieces
 }
 export function loopProject(project: Project): Project {
   const { loopStart: start, loopEnd: end } = project
@@ -22,7 +22,7 @@ export function loopProject(project: Project): Project {
     ...changeChords(project, 'loop'),
     tracks: project.tracks.map((t) => ({
       ...t,
-      clips: t.clips.flatMap((c) => part(c, start, end, -start, project.bpm) || []),
+      clips: t.clips.flatMap((c) => part(c, start, end, -start, project.bpm)),
       ...mapCurves(t, (curve) => cutCurve(curve, start, end)),
     })),
     loopStart: 0,
@@ -94,12 +94,13 @@ export function editRange(p: Project, op: RangeEdit): Project {
   const tracks = p.tracks.map((t) => {
     const taken = new Set<string>()
     const clips: Clip[] = []
-    const add = (c?: Clip, duplicate = false) => {
-      if (!c) return
-      if (duplicate || taken.has(c.id)) c = { ...c, id: uid() }
-      if (lastBeat(c) > 32768 + epsilon) throw Error('This edit would move a region past beat 32,768.')
-      taken.add(c.id)
-      clips.push(c)
+    const add = (pieces: Clip[], duplicate = false) => {
+      for (let c of pieces) {
+        if (duplicate || taken.has(c.id)) c = { ...c, id: uid() }
+        if (lastBeat(c) > 32768 + epsilon) throw Error('This edit would move a region past beat 32,768.')
+        taken.add(c.id)
+        clips.push(c)
+      }
     }
     for (const c of t.clips) {
       if (op === 'insert') {

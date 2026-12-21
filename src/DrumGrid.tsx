@@ -1,3 +1,4 @@
+import { loopCore } from './regionLoops'
 import { meter, clipPages, type MeterMap } from './conductor'
 import { useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Grid3X3, Piano, Trash2 } from 'lucide-react'
@@ -173,7 +174,8 @@ export function DrumGrid({ s, clip, toolbar }: Props) {
     s.tell('Copied to bar ' + (page + 2))
   }
   function paint(row: number, index: number, mode: 'add' | 'remove' | 'accent', gesture?: string) {
-    const live = s.current.current.tracks.find((t) => t.id === track.id)?.clips.find((c) => c.id === clip.id)
+    const found = s.current.current.tracks.find((t) => t.id === track.id)?.clips.find((c) => c.id === clip.id)
+    const live = found && loopCore(found)
     if (!live) return
     const match = (n: Note) => onPage(n) && kitRow(n.pitch) === row && stepOf(n) === index
     const hit = live.notes.find(match)
