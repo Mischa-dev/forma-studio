@@ -1,4 +1,6 @@
 import { linkBend } from './bend'
+import { sounding } from './activity'
+import { biquad, Recorder, voicesFor, type Ramp } from './engine/output'
 import { clamp, type Instrument, type Project, type Track } from './model'
 
 // GM programs are zero-based in the MIDI stream. Keep the table in bank order
@@ -357,34 +359,42 @@ function play(
     if (!loop) return () => {}
     offset = loop + ((offset - loop) % (length - loop))
   }
-  const src = ctx.createBufferSource()
-  src.buffer = buffer
-  linkBend(out, src)
-  src.playbackRate.value = speed
-  if (loop) {
+  const pool = voicesFor(out)
+  const shared = pool?.desk.buffer(buffer, start + padding, length + 64)
+  const quiet = vel < 0.76
+  const tone = Math.min(ctx.sampleRate * 0.47, 1800 + 23500 * vel ** 2)
+  const begin = Math.max(0, duration - elapsed)
+  // A looped pluck continues to fade after its recorded natural decay.
+  const wane = (gain: Ramp) => {
+    gain.setValueAtTime(Math.exp(-decay * speed * Math.max(0, elapsed - duration)), now)
+    gain.setTargetAtTime(0, now + begin, 1 / (decay * speed))
+  }
+  const src = shared ? undefined : ctx.createBufferSource()
+  if (src) src.buffer = buffer
+  if (src) linkBend(out, src)
+  if (src) src.playbackRate.value = speed
+  if (src && loop) {
     src.loop = true
     src.loopStart = (start + padding + loop) / rate
     src.loopEnd = (start + padding + length) / rate
   }
-  let path: AudioNode = src
-  if (vel < 0.76) {
+  let path: AudioNode | undefined = src
+  if (path && quiet) {
     // Quieter keypresses lose some upper harmonics as well as level.
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
     filter.Q.value = -2
-    filter.frequency.value = Math.min(ctx.sampleRate * 0.47, 1800 + 23500 * vel ** 2)
+    filter.frequency.value = tone
     path = path.connect(filter)
   }
-  if (decay) {
-    // A looped pluck continues to fade after its recorded natural decay.
+  if (path && decay) {
     const fade = ctx.createGain()
-    const begin = Math.max(0, duration - elapsed)
-    fade.gain.setValueAtTime(Math.exp(-decay * speed * Math.max(0, elapsed - duration)), now)
-    fade.gain.setTargetAtTime(0, now + begin, 1 / (decay * speed))
+    wane(fade.gain)
     path = path.connect(fade)
   }
-  const amp = ctx.createGain()
-  path.connect(amp).connect(out)
+  const amp = path && ctx.createGain()
+  if (amp) path!.connect(amp).connect(out)
+  const recorder = new Recorder()
   const a = Math.max(0.001, track.attack)
   const d = Math.max(0.003, track.decay)
   const r = Math.max(0.009, track.release)
@@ -393,7 +403,7 @@ function play(
   const end = loop ? Infinity : duration - elapsed
   function schedule(hold: number) {
     const seconds = Math.min(end, hold)
-    const g = amp.gain
+    const g: Ramp = amp?.gain ?? recorder
     g.cancelScheduledValues(now)
     g.setValueAtTime(0, now)
     if (elapsed) g.linearRampToValueAtTime(level(elapsed), now + Math.min(0.004, seconds))
@@ -405,12 +415,38 @@ function play(
     g.setTargetAtTime(0, now + seconds, r / 4.8)
     const stop = now + Math.min(end, seconds + r)
     g.setValueAtTime(0, stop)
-    src.stop(stop)
+    sounding(out, stop)
+    src?.stop(stop)
+    return stop
   }
-  src.addEventListener('ended', () => amp.disconnect(), { once: true })
-  src.start(now, (start + padding + offset) / rate)
+  if (pool && shared) {
+    const fade = decay ? new Recorder() : undefined
+    if (fade) wane(fade)
+    const ends = schedule(gate ?? 90)
+    const release = pool.play({
+      at: now,
+      end: ends,
+      bend: true,
+      env: recorder,
+      parts: [
+        {
+          kind: 'sample',
+          buffer: shared,
+          offset,
+          speed: second / ctx.sampleRate,
+          loopStart: loop,
+          loopEnd: loop ? length : 0,
+          filter: quiet ? biquad('lowpass', tone, -2, ctx.sampleRate) : undefined,
+          fade: fade?.curve(now, ctx.sampleRate),
+        },
+      ],
+    })
+    return () => release(schedule(Math.max(0.003, ctx.currentTime - now)))
+  }
+  src!.addEventListener('ended', () => amp!.disconnect(), { once: true })
+  src!.start(now, (start + padding + offset) / rate)
   schedule(gate ?? 90)
-  return () => schedule(Math.max(0.003, ctx.currentTime - now))
+  return () => void schedule(Math.max(0.003, ctx.currentTime - now))
 }
 
 export function instrumentVoice(

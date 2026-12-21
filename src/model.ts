@@ -135,6 +135,8 @@ export interface DrumPad {
   solo: boolean
 }
 export interface Track {
+  /** Play a recording of this track to save computing power. */
+  frozen?: boolean
   orbit?: import('./orbit/schema').Patch
   monk?: import('./monk/schema').Monk
   macroX?: number

@@ -16,6 +16,8 @@ import {
   type Track,
 } from './model'
 import { sourceBuffer } from './audioBuffers'
+import { sounding } from './activity'
+import { Recorder, voicesFor, type PadShape, type Ramp, type VoiceOutput } from './engine/output'
 import { hitVariants } from './percussion'
 import { makeTrack } from './music'
 
@@ -50,6 +52,11 @@ async function prepare(ctx: BaseAudioContext, s: SampleSource) {
     waiting.set(s, p)
   }
   return p
+}
+/** Whether the voice engine can play this one-shot now, without a decode. */
+export function sampleReady(pool: VoiceOutput, track: Track) {
+  const data = track.sampler && bank.get(track.sampler)
+  return !!data && pool.desk.buffer(data.buffer) !== undefined
 }
 export async function loadSamplers(ctx: BaseAudioContext, p: Project) {
   const sources = p.tracks.flatMap((t) => [
@@ -173,6 +180,7 @@ export function sampleVoice(
   gate?: number,
   elapsed = 0,
   strike = velocity,
+  pad?: PadShape,
 ) {
   const ctx = out.context
   const zone = zoneFor(track, pitch, strike)
@@ -215,16 +223,22 @@ export function sampleVoice(
     const offset = from * buffer.duration + ((elapsed * speed) % length)
     const dur = loop ? Infinity : Math.max(0.001, (to * buffer.duration - offset) / speed)
     const start = Math.max(ctx.currentTime, at)
-    const src = ctx.createBufferSource()
-    src.buffer = buffer
-    linkBend(out, src)
-    src.playbackRate.value = speed
-    if (loop) {
+    const pool = voicesFor(out)
+    const shared = pool?.desk.buffer(buffer)
+    const src = shared ? undefined : ctx.createBufferSource()
+    if (src) src.buffer = buffer
+    if (src) linkBend(out, src)
+    if (src) src.playbackRate.value = speed
+    if (src && loop) {
       src.loop = true
       src.loopStart = from * buffer.duration
       src.loopEnd = to * buffer.duration
     }
-    const env = ctx.createGain()
+    const env = src && ctx.createGain()
+    const recorder = new Recorder()
+    const gain: Ramp = env?.gain ?? recorder
+    let ends = loop ? Infinity : start + dur
+    let ring: ((end: number) => void) | undefined
     const vol = clamp(velocity, 0, 1) * (zone?.level ?? 1)
     const attack = Math.min(Math.max(0.002, track.attack), dur * 0.35, one ? Infinity : (gate ?? Infinity))
     const decay = Math.max(0.004, track.decay)
@@ -232,26 +246,50 @@ export function sampleVoice(
       s < attack
         ? (vol * s) / attack
         : vol * (track.sustain + (1 - track.sustain) * Math.max(0, 1 - (s - attack) / decay))
-    env.gain.setValueAtTime(0, start)
-    env.gain.linearRampToValueAtTime(vol, start + attack)
-    env.gain.linearRampToValueAtTime(vol * track.sustain, start + attack + decay)
+    gain.setValueAtTime(0, start)
+    gain.linearRampToValueAtTime(vol, start + attack)
+    gain.linearRampToValueAtTime(vol * track.sustain, start + attack + decay)
     const finish = (s: number, tail: number) => {
       if (s >= dur) return
-      env.gain.cancelScheduledValues(start + s)
-      env.gain.linearRampToValueAtTime(level(s), start + s)
+      gain.cancelScheduledValues(start + s)
+      gain.linearRampToValueAtTime(level(s), start + s)
       const end = start + Math.min(dur, s + Math.max(0.003, tail))
-      env.gain.linearRampToValueAtTime(0, end)
-      src.stop(end + 0.002)
+      gain.linearRampToValueAtTime(0, end)
+      ends = end + 0.002
+      sounding(out, ends)
+      src?.stop(ends)
+      ring?.(ends)
     }
-    src.connect(env).connect(out)
+    if (env) src.connect(env).connect(out)
     const ended = () => {
-      env.disconnect()
+      env?.disconnect()
       unplugPad(out)
     }
-    src.addEventListener('ended', ended, { once: true })
-    src.start(start, offset)
+    src?.addEventListener('ended', ended, { once: true })
+    src?.start(start, offset)
     if (!one && gate !== undefined && gate < dur - 0.004) finish(gate, track.release)
     else if (!loop) finish(Math.max(0.0001, dur - 0.004), 0.004)
+    if (pool && shared) {
+      const frames = buffer.sampleRate
+      ring = pool.play({
+        at: start,
+        end: Math.min(ends, start + 86400),
+        bend: !pad,
+        env: recorder,
+        pad,
+        parts: [
+          {
+            kind: 'sample',
+            buffer: shared,
+            offset: offset * frames,
+            speed: (speed * frames) / ctx.sampleRate,
+            loopStart: from * buffer.length,
+            loopEnd: loop ? to * buffer.length : 0,
+          },
+        ],
+      })
+    }
+    if (loop && gate === undefined) sounding(out, start + 600)
     if (!one && gate === undefined)
       release = () => finish(Math.max(0.001, ctx.currentTime - start), track.release)
   }
