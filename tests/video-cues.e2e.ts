@@ -65,6 +65,7 @@ try {
   await page.locator('dialog[open]').waitFor({ state: 'detached' })
   await click('Switch workspace')
   await page.locator('.switch-row').filter({ hasText: 'Music' }).click()
+  await click('Explore an example')
   await region(page, 'Glass Hook').waitFor()
   await page
     .locator('input[type=file][accept*=".forma"]')

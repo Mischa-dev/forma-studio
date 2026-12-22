@@ -124,8 +124,9 @@ try {
     const g = c.getContext('2d')!
     const values: number[] = []
     for (const t of [0.01, 0.055, 0.09]) {
+      // The seek can finish before its picture is ready to draw. Wait for the picture itself.
       await new Promise<void>((res, rej) => {
-        v.onseeked = () => res()
+        v.requestVideoFrameCallback(() => res())
         v.onerror = rej
         v.currentTime = t
       })

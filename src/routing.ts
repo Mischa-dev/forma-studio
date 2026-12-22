@@ -1,4 +1,5 @@
 import { makeFx } from './fx'
+import { mixFolders } from './folderMix'
 import { type Project, type Track, type Duck, type Bus, type Band, uid, clamp } from './model'
 export type Route = { dry: boolean; returns: Set<string> }
 export const busKey = (id: string) => '@bus:' + id
@@ -44,7 +45,7 @@ export function duckSettings(source: string): Duck {
 // Groups are parallel output destinations. Aux inputs can only come from tracks,
 // so users can add a send without ever creating a feedback path.
 export function routing(p: Project): Map<string, Route> {
-  const { tracks, buses = [] } = p
+  const { tracks, buses = [] } = mixFolders(p)
   const groups = new Map(buses.filter((b) => b.kind === 'group').map((b) => [b.id, b]))
   const returns = buses.filter((b) => b.kind === 'aux' && !b.mute)
   const anySolo = tracks.some((t) => t.solo) || buses.some((b) => b.solo)

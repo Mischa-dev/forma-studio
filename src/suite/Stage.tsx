@@ -546,6 +546,14 @@ export function Stage(o: StageProps) {
     if (isPen) penSeen = true
     // The hand resting beside a pen is not a gesture.
     else if (pen.current) return
+    // Working on the canvas ends typing in a panel, so the next key is a shortcut again.
+    const field = document.activeElement
+    if (
+      field instanceof HTMLElement &&
+      field.matches('input,textarea,select') &&
+      !e.currentTarget.contains(field)
+    )
+      field.blur()
     const p = point(e.nativeEvent)
     if (e.pointerType === 'touch') {
       const t = touches.current

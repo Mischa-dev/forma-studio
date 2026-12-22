@@ -27,15 +27,17 @@ Playback, editing and export run on each person's device. The host stores shared
 
 ## Start here
 
-Try the playable synth on the homepage, then choose **Music**. In hosted mode, sign in or create an account with your private studio code. Choose an accent color on the homepage or in the project menu. The choice stays on this browser.
+The home page offers **Music**, **Photo**, **Video** and **Boards**. Each one opens a start screen with a blank project, templates and your recent work. Choose a template and select **Create project**, or double-click it. **Show me around** adds a short guide along the top that moves on as you try each thing. Turn it on again from the workspace guide (Shift+?). **Explore an example** opens a finished project instead.
 
-[Studio guide](STUDIO.md) covers the new sound browser, song templates, sampler, live grid, markers, recording and mixing. Open **New project → Start with** and try **Candy Circuit** for hyperpop or **Front Porch** for acoustic music.
+In hosted mode, sign in or create an account with your private studio code. Choose an accent color on the homepage or in the project menu. The choice stays on this browser.
+
+[Studio guide](STUDIO.md) covers the new sound browser, song templates, sampler, live grid, markers, recording and mixing. On the Music start screen, try **Candy Circuit** for hyperpop or **Front Porch** for acoustic music.
 
 The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered drum kits, 101 MIT-licensed FluidR3 percussion sounds, [444 original MIDI loops and 96 presets](PACKS.md), and [25 recorded Studio Instruments and 128 General MIDI sounds](INSTRUMENTS.md). Online search is optional. The other editors have dedicated guides for [Pitch](TUNING.md), [Flex](FLEX.md), [Takes](TAKES.md), [MIDI FX](MIDI-TOOLS.md), [Effects](FX.md) and [mastering](MASTERING.md).
 
 ## A first duet
 
-1. Press Space to play *Neon Drift*. Use Home to hear it from the first bar. The demo combines original MIDI parts, synthesized vowel chops, a drum kit and a top loop.
+1. Choose **Music → Explore an example** and press Space to play *Neon Drift*. Use Home to hear it from the first bar. The demo combines original MIDI parts, synthesized vowel chops, a drum kit and a top loop.
 2. Click **Glass Hook** on the purple track and open **Assistant**. Ask the assistant to “transpose this up 3 semitones onto a new track.” Use **Hear edit** to listen and **Undo edit** to roll back.
 3. Select **+** next to Tracks. Check the four-bar pattern option and add a drum kit. Paint steps in the grid or switch to the piano roll.
 4. Plug in a controller and select **MIDI → Enable MIDI input**. Choose an instrument, click the red record button, and choose the keyboard. Press Space to finish. Use headphones if you record a microphone.
@@ -71,6 +73,10 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 | Save now | Ctrl or Cmd + S. Projects also save themselves |
 | Download a project file | Ctrl or Cmd + Shift + S |
 | Open a project or import files | Ctrl or Cmd + O or I |
+| Put tracks in a folder | Shift-click track names, then **Put tracks in a folder** in a track's options. Drag names to reorder tracks or move them in and out. Its arrow closes it. Mute, solo and level act on everything inside. **Mix together** sends the tracks through one set of effects |
+| Zoom in to single waves | Pinch, hold Alt and scroll, or drag the zoom slider. The ruler and snap get finer as you go |
+| Write notes one at a time | Select **Step in** in the piano roll and play. Each note or chord moves the playhead on by the grid. → adds a rest, or a longer note while you hold one. ← goes back and Backspace removes the last |
+| See other tracks behind your notes | The ghost menu in the piano roll shows all tracks, the folder or the ones you pick |
 | Select multiple notes | Shift-click or Shift-drag in the piano roll |
 | Follow a groove | Select a phrase in Piano Roll and open **Groove**. Pick a drum or instrument clip on another track at the same time. Listen to **Original** and **Matched** against that guide. Choose 50% to keep some of your timing or 100% to land on its hits. Apply is one undo. |
 | Shape velocities | Open **Velocity → Shape** in the piano roll. Compare the original phrase with Build, Fade or Swell. Apply once to the selected notes, or all visible notes if none are selected. |

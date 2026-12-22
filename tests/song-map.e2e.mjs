@@ -11,6 +11,7 @@ await runHosted(36833, async ({ client, post, click, label, saved }) => {
   const modal = (p) => p.locator('.bm-modal')
   const btn = (p, name) => modal(p).getByRole('button', { name, exact: true }).click()
   await click(a, 'Open Boards')
+  await click(a, 'Explore an example')
   await open(a)
   await btn(a, 'New song map')
   await btn(a, 'Edit section 1')

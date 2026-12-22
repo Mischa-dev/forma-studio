@@ -311,10 +311,10 @@ export default function Library() {
             )}
             <small>
               <Clock3 />
-              {first ? 'LAST EDITED' : 'YOUR FIRST SESSION'}
+              {first ? 'LAST EDITED' : 'JUST LOOKING?'}
             </small>
-            <h2>{first?.name || 'Start with a sound'}</h2>
-            <p>{first ? meta(first) : 'Try a private demo. Your changes save automatically.'}</p>
+            <h2>{first?.name || 'See a finished song'}</h2>
+            <p>{first ? meta(first) : 'Pick a workspace above to make something, or explore this private example first.'}</p>
             <button onClick={() => location.assign(first ? url(first) : '/?studio&demo')}>
               {first ? 'Resume project' : 'Try Neon Drift'}
               <ArrowUpRight />

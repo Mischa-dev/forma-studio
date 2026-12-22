@@ -2,6 +2,7 @@ import { errorText } from './explain'
 import { shareSound } from './report/sound'
 import { fadeRegion, unrolled } from './regionLoops'
 import { sliceClip } from './utils'
+import { mixFolders } from './folderMix'
 import { gridLane, switchBeat } from './scenes'
 import { timing, meter, transportBeat, type TimeBase } from './conductor'
 import type { MasterOptions } from './mastering'
@@ -258,7 +259,7 @@ export class AudioEngine {
   }
 
   async load(source: Project) {
-    const project = unrolled(source)
+    const project = mixFolders(unrolled(source))
     const id = ++this.loadId
     // Coalesce pitch-slider updates before copying a long recording into the
     // stretch worker. Existing buffers can be reused immediately on edits.
@@ -307,7 +308,7 @@ export class AudioEngine {
   }
 
   play(source: Project, beat: number, loop: boolean, metro: boolean, preRoll = 0) {
-    const project = unrolled(source)
+    const project = mixFolders(unrolled(source))
     if (!this.context || !this.mixer) throw new Error('Audio is not ready')
     this.stop()
     this.project = project
@@ -328,7 +329,7 @@ export class AudioEngine {
   }
 
   update(source: Project, loop: boolean, metro: boolean) {
-    const project = unrolled(source)
+    const project = mixFolders(unrolled(source))
     const previous = this.project
     if (previous !== project) this.freezeSoon(project)
     if (!previous || !this.timer) {
@@ -583,6 +584,9 @@ export class AudioEngine {
     void this.unlock()
     this.noteOff(track.id, pitch, source)
     const solo = this.project?.tracks.some((t) => t.solo) ?? false
+    // A folder's level and mute reach a note played by hand too.
+    const { volume, mute } = this.project?.tracks.find((t) => t.id === track.id) ?? track
+    if (volume !== track.volume || mute !== track.mute) track = { ...track, volume, mute }
     const strip = this.mixer!.setTrack(track, solo)
     strip.prepareLive()
     const out = strip.input
@@ -723,7 +727,7 @@ export class AudioEngine {
   }
 
   private async bounce(source: Project, options?: RenderOptions) {
-    const project = unrolled(source)
+    const project = mixFolders(unrolled(source))
     options?.signal?.throwIfAborted()
     const { length, end, rate } = renderGeometry(project, options)
     // Reject what a WAV file can't hold before spending minutes on it.

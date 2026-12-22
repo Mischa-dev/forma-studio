@@ -83,7 +83,10 @@ try {
   await page.locator('.pr-editor').evaluate((el) => (el as HTMLElement).blur())
   await press('Control+a')
   await press('Alt+g')
-  await page.getByText('Group 1', { exact: true }).first().waitFor({ state: 'attached' })
+  // Grouping puts the tracks in a folder that shares one mixer channel.
+  await page.locator('.track.folder', { hasText: 'Folder 1' }).waitFor()
+  await page.getByRole('button', { name: 'Folder 1 folder options' }).click()
+  await page.getByRole('button', { name: 'Stop mixing together' }).waitFor()
   assert.deepEqual(errors, [])
   console.log('Music layouts, capture conflicts, text focus, undo, mobile fit and persistence passed')
 } finally {

@@ -280,6 +280,27 @@ test(
     })
     for (const [i, dB] of [6, -9, 6].entries()) assert.ok(Math.abs(levels[i] - dB) < 1, levels.join(','))
 
+    // A folder's level and mute are heard.
+    const folder = await page.evaluate(async () => {
+      const { excerpt } = await import('/src/sdk/capture.ts')
+      const { blank, makeTrack } = await import('/src/music.ts')
+      const project = blank()
+      project.masterMode = 'clean'
+      const notes = [{ id: 'n', start: 0, pitch: 69, duration: 2, velocity: 1 }]
+      const lead = { ...makeTrack('lead'), reverb: 0, delay: 0, drive: 0, folder: 'f' }
+      lead.clips = [{ id: 'c', name: 'test', start: 0, duration: 2, notes }]
+      project.tracks = [lead]
+      const labels = []
+      for (const v of [{}, { volume: 0.5 }, { mute: true }]) {
+        project.folders = [{ id: 'f', name: 'F', color: '#8fa3bf', volume: 1, mute: false, solo: false, ...v }]
+        labels.push((await excerpt({ ...project }, 0)).label)
+      }
+      return labels
+    })
+    const peaks = folder.map((label) => Number(label.match(/peak (-?[\d.]+)/)?.[1]))
+    assert.ok(Math.abs(peaks[0] - peaks[1] - 6) < 0.3, folder.join(', '))
+    assert.match(folder[2], /digital silence/)
+
     const archive = await page.evaluate(async () => {
       const { stems } = await import('/src/stems.ts')
       const { blank, makeTrack } = await import('/src/music.ts')

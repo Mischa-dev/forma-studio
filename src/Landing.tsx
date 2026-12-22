@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
-import { Bug, Disc3, ArrowUpRight, AudioLines, Minus, Plus, Check } from 'lucide-react'
+import { Bug, Disc3, AudioLines, Minus, Plus, Check } from 'lucide-react'
 import { home } from './home'
 import { openReport } from './report/report'
 import { Tiles, LocalProjects, Credits } from './suite/Workspaces'
@@ -211,6 +211,12 @@ export function Landing() {
       My projects
     </button>
   )
+  const kit = (
+    <button className="s-my-projects s-kit" type="button" onClick={() => showRelease(true)}>
+      <Disc3 size={16} />
+      Release kit
+    </button>
+  )
   return (
     <div className={'landing creative' + (locked ? ' locked' : '')}>
       <div className="front">
@@ -220,57 +226,56 @@ export function Landing() {
             Forma
           </b>
           <span className="suite-edition">Creative suite</span>
-          {!locked && projects}
+          {!locked && (
+            <>
+              {kit}
+              {projects}
+            </>
+          )}
           <Palette />
           <button type="button" title="Report a problem" aria-label="Report a problem" onClick={openReport}>
             <Bug size={18} />
           </button>
         </nav>
-        <section className="lead">
-          <div>
-            {locked ? (
+        {locked ? (
+          <section className="lead">
+            <div>
               <SignIn />
-            ) : (
-              <>
-                <small>
-                  <i /> IN YOUR BROWSER
-                </small>
-                <h1>
-                  Create.
-                  <br />
-                  <em>Together.</em>
-                </h1>
-                <p>
-                  Make the music, design the cover and cut the video. One shared studio, from the first idea
-                  to the final mix.
-                </p>
-                <div className="s-start-actions">
-                  <button
-                    className="primary launch"
-                    onClick={() => location.assign('/?studio' + location.hash)}
-                  >
-                    Open studio <ArrowUpRight size={20} />
-                  </button>
-                  {projects}
-                </div>
-              </>
-            )}
-          </div>
-          <Synth />
-        </section>
+            </div>
+            <Synth />
+          </section>
+        ) : (
+          <section className="s-welcome">
+            <h1>
+              What do you want to <em>make?</em>
+            </h1>
+            <p>Pick a place to start. You can bring your work from one into another at any time.</p>
+            <div className="s-start-actions">
+              {projects}
+              {kit}
+            </div>
+          </section>
+        )}
         <section className="s-hub">
-          <div className="s-home-line">
-            <h2>Workspaces</h2>
-            {!locked && (
-              <button type="button" className="s-release-link" onClick={() => showRelease(true)}>
-                <Disc3 size={15} />
-                Release kit <ArrowUpRight size={13} />
-              </button>
-            )}
-          </div>
+          {locked && (
+            <div className="s-home-line">
+              <h2>Workspaces</h2>
+            </div>
+          )}
           <Tiles locked={locked} />
         </section>
-        {!locked && <LocalProjects key={Number(release)} />}
+        {!locked && (
+          <>
+            <LocalProjects key={Number(release)} />
+            <section className="s-play" aria-labelledby="play-title">
+              <div>
+                <h2 id="play-title">Got a tune in your head?</h2>
+                <p>Try it here. Nothing to set up, nothing to save.</p>
+              </div>
+              <Synth />
+            </section>
+          </>
+        )}
         <Credits />
         {release && (
           <Suspense fallback={null}>

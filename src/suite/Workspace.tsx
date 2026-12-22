@@ -11,6 +11,7 @@ import {
 } from 'react'
 import {
   Bug,
+  Compass,
   Package,
   AudioLines,
   Component as Linked,
@@ -71,15 +72,18 @@ import {
   saveField,
   useHotkeys,
 } from './widgets'
+import { startTour, useTour } from '../start/tour'
 import { Shelf } from './Shelf'
 import { MissingFonts } from './FontPicker'
 import { Resize } from './ImageOutput'
-import { ProjectForm, Rename, Share, Versions, saveArchive } from './Projects'
+import { Rename, Share, Versions, saveArchive } from './Projects'
 import '@fontsource/anton/400.css'
 import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/bodoni-moda'
 import './workspace.css'
 
+const Start = lazy(() => import('../start/Start'))
+const VisualTour = lazy(() => import('../start/VisualTour'))
 const Ask = lazy(() => import('./assist/Ask'))
 import { visualCover, sendPreview } from './covers'
 const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
@@ -153,30 +157,25 @@ export default function Workspace({ kind, mod }: { kind: Kind; mod: Module }) {
     }
   }, [current])
   if (failure) return <Failure message={failure} />
-  if (creating) {
-    const cancel = () => location.assign('/')
+  if (creating)
     return (
-      <div className="suite s-opening" style={{ '--accent': accents[kind] } as CSSProperties}>
-        <Modal title={'New ' + names[kind] + ' project'} subtitle="FORMA" close={cancel}>
-          <ProjectForm
-            kind={kind}
-            cancel={cancel}
-            create={async (doc, folder) => {
-              const session = new Session(doc, new Files(nano()), 0, folder)
-              try {
-                await session.flush()
-                open({ session })
-                form(false)
-              } catch (e) {
-                session.dispose()
-                throw e
-              }
-            }}
-          />
-        </Modal>
-      </div>
+      <Suspense fallback={<Loader />}>
+        <Start
+          app={kind}
+          create={async (doc, folder) => {
+            const session = new Session(doc, new Files(nano()), 0, folder)
+            try {
+              await session.flush()
+              open({ session })
+              form(false)
+            } catch (e) {
+              session.dispose()
+              throw e
+            }
+          }}
+        />
+      </Suspense>
     )
-  }
   if (!current) return <Loader />
   return <Nest key={current.session.id} boot={current} Component={mod.editor} />
 }
@@ -255,6 +254,7 @@ function Editor({
   const state = useDoc(s)
   const { doc: d, undo, redo, busy, error, status, people, connection, revision } = state
   const { kind } = d
+  const touring = useTour() === kind && !w.outer
   const input = useRef<HTMLInputElement>(null)
   const [drag, dragging] = useState(false)
   const dock = useDock(kind, () => show('layout'))
@@ -638,6 +638,11 @@ function Editor({
       )}
       {bar}
       <SpaceNotice />
+      {touring && (
+        <Suspense fallback={null}>
+          <VisualTour w={w} />
+        </Suspense>
+      )}
       <MissingFonts w={w} />
       <DockContext.Provider value={dock}>
         <Component w={w} />
@@ -848,9 +853,20 @@ function Guide({ w }: WorkProps) {
             </div>
           ))}
       </div>
-      <button className="s-secondary" onClick={() => w.show('find')}>
-        <Search size={15} /> Search commands
-      </button>
+      <div className="s-strip">
+        <button
+          className="s-action"
+          onClick={() => {
+            w.close()
+            startTour(kind)
+          }}
+        >
+          <Compass size={15} /> Show me around
+        </button>
+        <button className="s-secondary" onClick={() => w.show('find')}>
+          <Search size={15} /> Search commands
+        </button>
+      </div>
     </>
   )
 }

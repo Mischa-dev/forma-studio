@@ -63,6 +63,7 @@ await runHosted(
     )
     await home(a)
     await click(a, 'Open Boards')
+    await click(a, 'Explore an example')
     await click(a, 'Board actions')
     await click(a, 'Song & project map')
     const button = (p, name) => p.locator('.bm-modal').getByRole('button', { name, exact: true }).click()
