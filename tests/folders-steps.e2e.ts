@@ -114,6 +114,11 @@ try {
   await page.keyboard.down('h')
   await button('Play (Space)').click()
   await page.keyboard.up('h')
+  // Let the playhead get past the step it started on.
+  await page.waitForFunction(() => {
+    const [bar, beat] = [...document.querySelectorAll('.counter span')].map((el) => Number(el.textContent))
+    return bar > 1 || beat > 2
+  })
   await button('Pause (Space)').click()
   await button('Play (Space)').waitFor()
   await page.keyboard.press('j')
@@ -159,6 +164,8 @@ try {
   assert.equal(await page.locator('.pr-note').count(), 4, 'Faint notes are not notes of this clip')
 
   // All the way in, the recording is one wave and little of the song is on the page.
+  // The slider zooms at the playhead, so go back to where the recording is.
+  await page.locator('.counter').click()
   const slider = page.getByLabel('Timeline zoom')
   await slider.fill((await slider.getAttribute('max'))!).catch(async () => {
     await slider.press('End')
