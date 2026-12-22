@@ -1812,11 +1812,24 @@ input[type='range']:hover::-webkit-slider-thumb {
   color: #9ea1a9;
   margin-top: 6px;
 }
+.edit-changes {
+  margin: 0 0 10px;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.messages audio {
+  width: 100%;
+  margin-top: 8px;
+}
 .reply-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
+  margin-top: 10px;
 }
 .reply-actions button {
+  margin: 0;
   font-size: 11px;
   padding: 7px 9px;
 }

@@ -12,7 +12,7 @@ Tool mode needs a model that supports native tool calls. It sends the prompt and
 
 For OpenAI, Anthropic and compatible model setup, see [hosted models](RED-HAT.md). The default built-in mode is described below.
 
-Select a clip and open Assistant. The label above the prompt shows which clip is selected. Use the small × beside that label to work on the whole track. Ask in English, then press Enter. The assistant describes the change and offers **Undo edit**. Changes to a shared project are visible to everyone in the room.
+Select a clip and open Assistant. The label above the prompt shows which clip is selected. Use the small × beside that label to work on the whole track. Ask in English, then press Enter. The assistant lists what changed. **Hear before** and **Hear edit** compare the two versions, and **Undo edit** takes it back. Changes to a shared project are visible to everyone in the room.
 
 The studio also understands “Find 808 kick samples”, “Show me acoustic loops” and “Slice this into 8 pieces”. Search opens Sounds. Slicing an audio clip creates a keyboard sampler on a new track. These browser actions work locally. Play the pads in Sampler to audition the slices.
 
@@ -48,7 +48,20 @@ For an upper octave with the original timing, try “Double these notes an octav
 | Compare the sound without an effect | Bypass the first insert |
 | Work on the whole mix | Put a limiter on the master |
 | Shape the tone | Boost mids at 2 kHz by 3 dB then cut lows by 2 dB |
+| Bring in session players | Add a jazz band for 16 bars |
+| Write a whole song from a blank project | Write me a full lo-fi song |
+| Direct a player | Make the drummer busier, or More fills in the chorus |
+| Hear another idea from a player | Give me another take |
+| Change a player’s style | Make the guitarist play funk |
+| Change the drums | Use the 808 kit |
+| Tidy up | Put the drums and bass in a folder called Rhythm |
+| Save computer power | Freeze everything |
+| Turn a melody into a singer | Make the lead sing |
+| Loop a part in place | Loop this until bar 17 |
+| Change the mood | Make it sadder |
 | Mark a section | Add a marker called Chorus at bar 5 then loop bars 5 to 8 |
+
+Everyday wording works too. “The drums are too loud”, “could you make this a bit brighter” and small typing slips are understood. After an edit, say “a bit more”, “less” or “do it again”. When a request needs a choice only you can make, the assistant offers a button for the right tool.
 
 Generated parts start at the selected clip, or at the playhead’s bar when there’s no selected clip. You can specify a different bar. The assistant writes up to 16 bars per request and chains up to eight changes with “then”. Check where the loop ends if you add parts outside it.
 
@@ -114,7 +127,7 @@ The search tool reads the local catalog. Every other tool joins the room, reads 
 
 ## Photo, Video and Boards
 
-Open **Ask Forma** with **Ctrl / Cmd + J**. Select a layer, clip or card for context. Local commands work without a model. Try “Crop to a square”, “Use Snap easing for scale”, “Build a 4 shot storyboard” or “Assign task 2 to Sam due 2030-02-21”. Compare the preview and the proposed steps. Applying the group creates one undo step.
+Open **Ask Forma** with **Ctrl / Cmd + J**. Select a layer, clip or card for context. The built-in helper works without a model. Say what you want in your own words, such as “the photo is too dark”, “add a soft shadow to the title”, “add a lower third that says Ana”, “put a dip to black on every cut” or “slow down in the middle”. Try “Crop to a square”, “Use Snap easing for scale”, “Build a 4 shot storyboard” or “Assign task 2 to Sam due 2030-02-21”. Compare the preview and the proposed steps. Applying the group creates one undo step, and a bar shows what changed with **Undo changes**. Ask again with “a bit more” or “less”. If a request needs a tool where you choose by hand, such as removing an object, Forma offers a button that opens it.
 
 For broader requests choose a configured provider or Ollama. See [host configuration](RED-HAT.md). The model gets your prompt and a bounded outline of up to 48 items with the selection prioritized. The outline can include names, dimensions, colors, timing, marker labels and mix settings. **Include text from items and captions** opts in to excerpts. Keep identifying information out of names and prompts. Hosted models can also receive the [media you explicitly check](SDK.md). A visible canvas or video frame can reveal text even with item text turned off. It proposes supported operations, with at most 24 per plan. It cannot publish, invite users or run system commands. Review its choices before applying them.
 

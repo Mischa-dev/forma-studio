@@ -1,10 +1,13 @@
 import { freshNotes, mapPitches, passLength } from './regionLoops'
 import { bundledKit } from './percussion'
+import { plainly, respell, wanted } from './suite/assist/words'
 import { forceModel, normalize, splitCommands } from './assistantSyntax'
 import { clipDestination, octaveRequest, selectNotes } from './phraseRequest'
 import { harmonyCommand } from './harmony'
-import { shiftChord } from './chords'
+import { recognize, shiftChord, tones, type Chord } from './chords'
+import { refreshPlayers } from './players/refresh'
 import { conduct, mixCommand } from './musicCommands'
+import { musicRequest, pointedAt } from './musicRequests'
 import { meter, timing } from './conductor'
 import { quantizedStart } from './regions'
 import { clamp, noteName, uid } from './model'
@@ -22,6 +25,8 @@ export interface AssistantReply {
   project?: Project
   selection?: Selection
   source?: string
+  /** Nothing here understood the request, so a tool may suit it better. */
+  unmatched?: boolean
 }
 
 const guide =
@@ -62,6 +67,16 @@ function shiftDegree(pitch: number, key: ReturnType<typeof keyOf>, steps: number
   const idx = key.degrees.filter((n) => n <= pc).length - 1
   const degree = idx + steps
   return pitch - key.degrees[idx] + scale(minor)[((degree % 7) + 7) % 7] + 12 * Math.floor(degree / 7)
+}
+
+/** The same chord in the other mode, so C, F and G become Cm, Fm and Gm. */
+function changeMode(c: Chord, from: ReturnType<typeof keyOf>, to: ReturnType<typeof keyOf>): Chord {
+  const move = (n: number) => shiftDegree(48 + n, from, 0, to.minor)
+  const symbol = recognize(
+    tones(c).map((n) => ({ pitch: move(n) + (n === c.root ? 0 : 12), weight: 1 })),
+    to.name,
+  )
+  return symbol ? { ...c, ...symbol, bass: c.bass === undefined ? undefined : pitchClass(move(c.bass)) } : c
 }
 
 function describe(p: Project, t: Track, c?: Clip) {
@@ -1131,7 +1146,13 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
     const delta = next
       ? pitchClass(next.root - current.root + 6) - 6
       : clamp(Math.round((amount ?? 1) * (/\boctaves?\b/.test(s) ? 12 : 1)) * direction, -48, 48)
-    const targets = all ? p.tracks.filter((tr) => trackRole(tr) !== 'drums').flatMap((tr) => tr.clips) : clips
+    // Session players follow the chord track, so they write their own parts in the new key.
+    const follows = (c: Clip) => !!c.player && !!p.chords?.length
+    const targets = all
+      ? p.tracks
+          .filter((tr) => trackRole(tr) !== 'drums')
+          .flatMap((tr) => tr.clips.filter((c) => !follows(c)))
+      : clips
     if (!all && !targets.length) return noClip()
     if (!all && t.instrument === 'drums')
       return reply('MIDI drum pitches select different kit sounds. Choose a melodic part to transpose.')
@@ -1145,10 +1166,12 @@ function edit(s: string, p: Project, selection: Selection, beat: number): Assist
         }),
       )
     }
-    if (all && p.chords) p.chords = p.chords.map((c) => shiftChord(c, delta))
+    if (all && p.chords)
+      p.chords = p.chords.map((c) => shiftChord(next ? changeMode(c, current, next) : c, delta))
     if (all)
       p.key =
         next?.name || pitchNames[pitchClass(current.root + delta)] + (current.minor ? ' minor' : ' major')
+    if (all) p.tracks = refreshPlayers(p).tracks
     const change = next
       ? 'from ' + current.name + ' to ' + next.name
       : (delta < 0 ? 'down ' : 'up ') + Math.abs(delta) + (Math.abs(delta) === 1 ? ' semitone' : ' semitones')
@@ -1411,6 +1434,10 @@ function effectList(text: string): string[] {
   const list = text.match(/^(?:please )?(add|insert|put|apply)\s+(.+?)( (?:on|for|to) .+)?$/)
   if (!list) return [text]
   const parts = list[2].split(/\s*(?:,\s*(?:and )?| and )\s*/)
+  const adding = /^(?:please )?add\b/.test(text)
+  const allParts =
+    adding && !list[3] && parts.length > 1 && parts.every((x) => x.split(' ').length <= 3 && role(x))
+  if (allParts) return parts.map((part) => 'add ' + part)
   const allEffects =
     parts.length > 1 &&
     parts.every((item) => {
@@ -1422,6 +1449,7 @@ function effectList(text: string): string[] {
   return allEffects ? parts.map((part) => list[1] + ' ' + part + (list[3] || '')) : [text]
 }
 
+const toKeyIn = (s: string) => /\b(?:to|in|into) [a-g][#b]?\b/.test(s)
 function commands(
   prompts: string[],
   project: Project,
@@ -1449,9 +1477,48 @@ function commands(
   const messages: string[] = []
   let current = selection
   for (const part of parts) {
-    if (/\b(don't|dont|do not|never|without)\b/.test(part.text)) return
+    if (/\b(don't|dont|do not|never)\b/.test(part.text)) return
+    if (/\bwithout\b/.test(part.text) && !/\b(?:band|players)\b/.test(part.text)) return
+    const rekey = part.text.match(
+      /^(?:please )?(?:change|switch|put|set|make) (?:this|it|the song|everything)(?: song)? (?:to|in|into) ([a-g][#b]?(?: (?:sharp|flat))? (?:minor|major))$/,
+    )
+    if (rekey) part.text = 'change the key to ' + rekey[1]
+    const mood = part.text.match(
+      /\b(sadder|darker|melancholy|moodier|minor|happier|cheerful|cheerier|major)\b/,
+    )
+    if (
+      mood &&
+      /^(?:please )?(?:make|turn|change)\b.*\b(?:it|this|song|everything|sound|feel|key)\b/.test(part.text) &&
+      !toKeyIn(part.text)
+    ) {
+      const minor = !/happier|cheer|major/.test(mood[1])
+      const now = keyOf(p.key)
+      // “Darker” can also be about tone, which is all that is left once a song is minor.
+      if (now.minor !== minor)
+        part.text =
+          'change the key to ' + now.name.split(' ')[0].toLowerCase() + (minor ? ' minor' : ' major')
+      else if (mood[1] !== 'darker')
+        return { message: 'This song is already in ' + now.name + '. Try a slower or faster tempo.' }
+    }
+    // “Change the piano to strings” names two sounds. The first is the track.
+    const swap = part.text.match(
+      /^(?:please )?(?:change|switch|turn|swap|replace) (?:the |my )?(.+?) (?:to|into|for|with) (.+)$/,
+    )
+    if (
+      swap &&
+      !/\b(?:kit|key|tempo|volume|bpm|level|pan|style|name|chords?)\b/.test(part.text) &&
+      !/^(?:this|it)\b/.test(swap[1])
+    ) {
+      const from = pointedAt(swap[1], p, { trackId: '' })
+      if (from.length === 1 && from[0].instrument !== 'audio') {
+        current = { trackId: from[0].id }
+        part.text = 'switch to ' + swap[2].replace(/^(?:a |an |some )/, '')
+      }
+    }
     const result: AssistantReply | undefined =
-      harmonyCommand(part.raw, p, current, beat) ?? edit(part.text, p, current, beat)
+      musicRequest(part.raw, part.text, p, current, beat) ??
+      harmonyCommand(part.raw, p, current, beat) ??
+      edit(part.text, p, current, beat)
     if (!result) return undefined
     if (!result.project) return result
     p = result.project
@@ -1463,8 +1530,24 @@ function commands(
 
 export function localCommand(prompt: string, project: Project, selection: Selection, beat: number) {
   if (prompt.length > 1200) return { message: 'Keep requests under 1,200 characters.' }
-  return commands([prompt], project, selection, beat)
+  const attempt = (text: string) => commands([text], project, selection, beat)
+  const first = attempt(prompt)
+  if (first) return first
+  // Then without the politeness, and last with small slips corrected.
+  const asked = plainly(prompt)
+  const simple = wanted(asked.toLowerCase() === asked ? asked : asked[0].toLowerCase() + asked.slice(1))
+  const second = simple !== prompt ? attempt(simple) : undefined
+  if (second) return second
+  const spelled = respell(simple, [...vocabulary, ...project.tracks.map((t) => t.name.toLowerCase())])
+  return spelled !== simple ? attempt(spelled) : undefined
 }
+// Words worth correcting when a request with them made no sense as typed.
+const vocabulary = [
+  ...fxTypes.map((type) => fxCatalog[type].name.toLowerCase()).filter((name) => !name.includes(' ')),
+  ...'transpose semitone semitones octave octaves quantize humanize harmonize harmony melody chords chord progression arpeggio bassline guitar piano drums drummer drumbeat vocals vocal reverb delay chorus compressor limiter distortion volume louder quieter faster slower tempo duplicate reverse normalize automation track tracks folder freeze unfreeze rename delete remove busier simpler swing energy band player players session guitarist bassist keyboardist octave minor major hyperpop acoustic electronic trap house disco reggae master equalizer brighter warmer dreamier wider'.split(
+    ' ',
+  ),
+]
 
 export async function ask(
   prompt: string,
@@ -1474,7 +1557,7 @@ export async function ask(
 ): Promise<AssistantReply> {
   const local = forceModel.test(prompt) ? undefined : localCommand(prompt, project, selection, beat)
   if (local) return { ...local, source: 'Local' }
-  const fallback = { message: 'I couldn’t match that request. ' + guide, source: 'Local' }
+  const fallback = { message: 'I couldn’t match that request. ' + guide, source: 'Local', unmatched: true }
   if (typeof window === 'undefined') return fallback
   // Discover whether the host opted in before sending any contents to the server.
   try {

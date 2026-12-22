@@ -1,14 +1,17 @@
 import { Pair, Inputs, useAlternatives } from './sdk/Controls'
-import { reviewScope, pairedPreview, undoCommand, loopCommand, localAtCap } from './sdk/musicReview'
+import { reviewScope, pairedPreview, loopCommand, localAtCap } from './sdk/musicReview'
 import { excerpt } from './sdk/capture'
 import type { Channels } from './sdk/media'
 import type { Selection } from './model'
 import { summary } from './cloud'
+import { musicChanges } from './musicChanges'
+import { repeatRequest } from './suite/assist/again'
+import { findTools, followUp, plainly, redoing, undoing } from './suite/assist/words'
 import { forceModel } from './assistantSyntax'
 import { octaveRequest, selectNotes } from './phraseRequest'
 import { home } from './home'
 import { useBudget, Budget, ToolChoice } from './sdk/Budget'
-import { memo, useState, useRef, useEffect } from 'react'
+import { memo, useMemo, useState, useRef, useEffect } from 'react'
 import {
   LibraryBig,
   Play,
@@ -31,6 +34,7 @@ import {
 import { makeSampler, equalCuts } from './samplerVoice'
 import { LogoIcon, Btn, type S } from './ui'
 import type { Project } from './model'
+import type { Command } from './suite/widgets'
 const Ribbon = memo(function Ribbon() {
   const curves = Array.from({ length: 50 }, (_, i) => {
     const u = i / 49
@@ -73,6 +77,22 @@ interface Entry {
   at?: number
   source?: string
   target: string
+  before?: Project
+  changes?: string[]
+  tools?: string[]
+}
+const Audition = ({ src }: { src: string }) =>
+  src === 'error' ? <p>Preview unavailable</p> : <audio controls autoPlay src={src} />
+function Changes({ list }: { list: string[] }) {
+  if (!list.length) return null
+  return (
+    <ul className="edit-changes" aria-label="What changed">
+      {list.slice(0, 7).map((text, i) => (
+        <li key={i}>{text}</li>
+      ))}
+      {list.length > 7 && <li>And {list.length - 7} more</li>}
+    </ul>
+  )
 }
 function planLabel(p: Project, sel: Selection) {
   const t = p.tracks.find((t) => t.id === sel.trackId)
@@ -95,6 +115,12 @@ export default function Assistant({ s }: S) {
   const budget = useBudget(s.ai)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [s.ai])
+  async function openTool(name: string) {
+    const { commands } = await import('./MusicBridge')
+    commands(s)
+      .find((tool) => tool.name === name)
+      ?.run()
+  }
   async function audition(song: Project, at: number, trackId?: string) {
     setBusy(true)
     listen('')
@@ -106,6 +132,7 @@ export default function Assistant({ s }: S) {
       setBusy(false)
     }
   }
+  const draftChanges = useMemo(() => (draft ? musicChanges(draft.original, draft.project) : []), [draft])
   // Paired offers keep the agent's playhead. Local A/B always compares
   // full mixes. Sharing is a separate, explicitly labelled preview.
   const [anchor, setAnchor] = useState<{ project: Project; beat: number }>()
@@ -180,6 +207,20 @@ export default function Assistant({ s }: S) {
   }
   function commit() {
     if (!draft || s.current.current !== draft.original || !s.edit(draft.project)) return
+    set((list) =>
+      [
+        ...list,
+        {
+          prompt: draft.intent || 'Suggested changes',
+          answer: 'Applied the changes.',
+          target: s.track.name,
+          at: comparisonAt,
+          before: draft.original,
+          project: s.current.current,
+          changes: draftChanges,
+        },
+      ].slice(-24),
+    )
     const track = draft.project.tracks.find((t) => t.id === draft.selection.trackId)
     if (track) {
       s.choose(
@@ -212,15 +253,27 @@ export default function Assistant({ s }: S) {
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [entries, busy])
+  const lastEdit = useRef('')
   async function submit(text: string) {
-    const prompt = text.trim()
+    let prompt = text.trim()
+    const again = !model && followUp(prompt)
+    const repeated = again && repeatRequest(lastEdit.current, again)
+    if (again && !repeated) {
+      type('')
+      set([
+        ...entries,
+        { prompt, answer: 'Say what to change, such as “make the drums a bit louder”.', target },
+      ])
+      return
+    }
+    if (repeated) prompt = repeated
     if (!prompt || busy || draft || (model && budget.exhausted && !localAtCap(prompt, !!c))) return
     const call = (active.current = model ? new AbortController() : null)
     attach({})
     scope('mix')
     type('')
     setBusy(true)
-    const entry = { prompt, answer: '', target }
+    const entry = { prompt: text.trim(), answer: '', target }
     set([...entries, entry])
     try {
       const command = prompt.toLowerCase().replace(/[.!?]+$/, '')
@@ -292,8 +345,9 @@ export default function Assistant({ s }: S) {
         ])
         return
       }
-      if (undoCommand.test(command)) {
-        const redo = command.startsWith('redo')
+      const simple = plainly(command)
+      if (undoing.test(simple) || redoing.test(simple) || /^(undo|redo) (last )?edit$/.test(simple)) {
+        const redo = simple.startsWith('redo')
         const available = redo ? s.history.next.length : s.history.past.length
         if (available) s.undo(redo)
         set([
@@ -391,6 +445,7 @@ export default function Assistant({ s }: S) {
         return
       }
       if (result.project) {
+        listen('')
         if (!s.edit(result.project)) {
           set([
             ...entries,
@@ -410,12 +465,24 @@ export default function Assistant({ s }: S) {
           }
         }
       }
+      const tools: Command[] = result.unmatched
+        ? findTools(prompt, (await import('./MusicBridge')).commands(s))
+        : []
+      // A plain “less” turns the last request around, so remember what was typed first.
+      if (result.project && again !== 'less') lastEdit.current = prompt
+      const changes = result.project ? musicChanges(s.project, s.current.current) : []
       set(
         [
           ...entries,
           {
             ...entry,
-            answer: result.message,
+            tools: tools.map((tool) => tool.name),
+            before: result.project ? s.project : undefined,
+            // One change is already said in the answer.
+            changes: changes.length > 1 ? changes : undefined,
+            answer: tools.length
+              ? 'This one needs a tool where you can choose and check the result.'
+              : result.message,
             at:
               result.project?.tracks
                 .find((t) => t.id === result.selection?.trackId)
@@ -461,7 +528,7 @@ export default function Assistant({ s }: S) {
           [KeyboardMusic, 'Write a chord progression'],
           [Music2, 'Add acoustic guitar'],
           [Drum, 'Add a hyperpop beat'],
-          [Layers2, 'Create an acoustic backing track'],
+          [Layers2, 'Add an indie band'],
         ] as const)
       : c?.audio
         ? ([
@@ -520,7 +587,7 @@ export default function Assistant({ s }: S) {
         </div>
       ) : (
         <div ref={log} className="messages">
-          {entries.map(({ prompt, answer, project, source, target, at }, i) => (
+          {entries.map(({ prompt, answer, project, source, target, at, before, changes, tools }, i) => (
             <div className="entry" key={i}>
               <span>{target}</span>
               <p className="question">{prompt}</p>
@@ -529,8 +596,31 @@ export default function Assistant({ s }: S) {
                 Assistant <small>{source}</small>
               </div>
               {answer ? <p>{answer}</p> : <LoaderCircle size={15} className="loading" />}
+              {changes && <Changes list={changes} />}
+              {!!tools?.length && (
+                <div className="reply-actions">
+                  {tools.map((name) => (
+                    <button key={name} onClick={() => void openTool(name)}>
+                      <ArrowUpRight size={13} />
+                      {name.split(' · ')[0]}
+                    </button>
+                  ))}
+                </div>
+              )}
               {project === s.project && (
                 <div className="reply-actions">
+                  {at !== undefined && before && (
+                    <button
+                      disabled={busy || s.recording}
+                      onClick={() => {
+                        if (s.playing) s.togglePlay()
+                        void audition(before, at)
+                      }}
+                    >
+                      <Play size={12} />
+                      Hear before
+                    </button>
+                  )}
                   {at !== undefined && (
                     <button
                       disabled={s.recording}
@@ -549,6 +639,9 @@ export default function Assistant({ s }: S) {
                   </button>
                 </div>
               )}
+              {project === s.project && !draft && i === entries.length - 1 && preview && (
+                <Audition src={preview} />
+              )}
             </div>
           ))}
         </div>
@@ -564,6 +657,7 @@ export default function Assistant({ s }: S) {
       {draft && (
         <div className="agent-review">
           <strong>{draft.answer}</strong>
+          <Changes list={draftChanges} />
           {draft.original !== s.project ? (
             <p>Song changed. Discard and request a fresh draft.</p>
           ) : (
@@ -599,11 +693,7 @@ export default function Assistant({ s }: S) {
                   Solo draft track
                 </button>
               </div>
-              {preview === 'error' ? (
-                <p>Preview unavailable</p>
-              ) : (
-                preview && <audio controls autoPlay src={preview} />
-              )}
+              {preview && <Audition src={preview} />}
               {draft.intent && !budget.tools && home.mediaModels[model]?.audio && (
                 <>
                   <small>
@@ -677,7 +767,7 @@ export default function Assistant({ s }: S) {
               attach({})
             }}
           >
-            <option value="">Studio assistant · Built in</option>
+            <option value="">Built-in helper</option>
             {home.models.map((m) => (
               <option key={m}>{m}</option>
             ))}
@@ -731,7 +821,7 @@ export default function Assistant({ s }: S) {
             aria-label="Ask assistant"
             ref={input}
             rows={2}
-            placeholder="Ask me anything…"
+            placeholder="Say what you want to change…"
             maxLength={1000}
             value={prompt}
             onChange={(e) => type(e.target.value)}

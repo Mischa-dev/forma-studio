@@ -21,7 +21,7 @@ export function splitCommands(line: string) {
   return line
     .trim()
     .split(
-      /\s*(?:[;\n]|,?\s+(?:and\s+)?then\s+|(?:,| and)\s+(?=add |apply |use |switch |insert |load |set |make |create |tune |auto[ -]?tune |compress |enable |bypass |remove |boost |cut |transpose |mute |unmute |solo |pan |turn |duplicate |harmoni[sz]e |quantiz|humani[sz]e ))\s*/i,
+      /\s*(?:[;\n]|,?\s+(?:and\s+)?then\s+|(?:,| and)\s+(?=add |apply |use |switch |insert |load |set |make |create |tune |auto[ -]?tune |compress |enable |bypass |remove |boost |cut |transpose |mute |unmute |solo |pan |turn |duplicate |harmoni[sz]e |put |freeze |unfreeze |rename |loop |quantiz|humani[sz]e ))\s*/i,
     )
     .filter(Boolean)
 }

@@ -1267,8 +1267,8 @@ export default function Dialogs({ s }: S) {
             </p>
             <b>Ask the assistant</b>
             <p>
-              Click a clip and try “transpose this up an octave onto a new track” or “add a hyperpop beat.”
-              Local commands also work with no language model. Hosts can enable Ollama for broader prompts.
+              Say what you want in your own words, such as “add a jazz band”, “make the drummer busier” or “the
+              piano is too loud”. You see what changed and can undo it. Then try “a bit more” or “less”.
             </p>
             <b>Keep a copy</b>
             <p>
