@@ -3,6 +3,7 @@ import { noteTools, transformNotes, type NoteTool } from './noteTransforms'
 import { chord } from './keymap'
 import {
   memo,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -18,6 +19,7 @@ import {
   ChevronUp,
   Focus,
   AudioLines,
+  Footprints,
   Grid2X2,
   Layers2,
   Magnet,
@@ -26,7 +28,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { clamp, noteName, uid, type Clip, type Note } from './model'
-import { meter } from './conductor'
+import { meter, timing } from './conductor'
 import { quantizedStart } from './regions'
 import { BarGrid } from './BarGrid'
 import OctaveDialog, { type LayerPreview } from './OctaveDialog'
@@ -37,6 +39,9 @@ import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
 import { drag } from './utils'
 import { nearby, nearbyRows, overlaps, useDrawn, type Drawn } from './visible'
+import { OtherNotes, OthersMenu, useOthers } from './OtherNotes'
+import { closeMarks, closeScale } from './CloseUp'
+import { StepBar, StepCell } from './StepBar'
 import { DrumGrid, DrumMode, drumName } from './DrumGrid'
 import './piano.css'
 
@@ -195,6 +200,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const grid = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState(1)
   const [row, setRow] = useState(14)
+  const [others, setOthers] = useOthers()
   const [step, setStep] = useState<number>(0.25)
   const [velocity, setVelocity] = useState(100)
   const [lane, setLane] = useState(false)
@@ -282,6 +288,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     clip.start !== measure.floor(clip.start)
   const bars = variable ? <BarGrid grid={measure} from={clip.start} to={clip.start + clip.duration} /> : null
   const unit = Math.max(1, Math.ceil(count / (zoom * 25)))
+  const clock = timing(project)
 
   // Fit once per clip or panel resize. Never scroll away from a note being dragged.
   const span = useRef({ min: 0, max: 0 })
@@ -312,6 +319,22 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     const { min, max } = span.current
     view.scrollTop = (127.5 - (max + min) / 2) * row - (view.clientHeight - ruler - laneHeight) / 2
   }, [row, center, laneHeight])
+  // Far enough in to tell apart notes a few milliseconds from each other.
+  const deepest = () => {
+    const fit = (viewport.current?.clientWidth ?? 0) - keyWidth
+    return Math.max(16, fit > 0 ? (4000 * clip.duration) / fit : 0)
+  }
+  /** Zoom and keep one point of the clip, a fraction of its length, at this place in the window. */
+  const zoomAround = (value: number, part: number, x: number) => {
+    anchor.current = { part, x }
+    setZoom(clamp(value, 1, deepest()))
+  }
+  const anchor = useRef<{ part: number; x: number } | null>(null)
+  useLayoutEffect(() => {
+    const at = anchor.current
+    anchor.current = null
+    if (at) viewport.current!.scrollLeft = at.part * grid.current!.clientWidth - at.x
+  }, [zoom])
   // After the scroll above, so the first frame already holds the right rows.
   const drawn = useDrawn(
     viewport,
@@ -324,16 +347,36 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     },
     [zoom, row, center, keyWidth, laneHeight],
   )
+  /** Pixels per beat. Up close the ruler counts inside the bar as well. */
+  const scale = drawn.width / clip.duration
   const changeZoom = (factor: number) => {
     const view = viewport.current!
-    const value = clamp(zoom * factor, 1, 16)
-    const visible = view.clientWidth - keyWidth
-    const anchor = primary ? (primary.start + primary.duration / 2) * beatPx() : view.scrollLeft + visible / 2
-    setZoom(value)
-    requestAnimationFrame(() => {
-      view.scrollLeft = (anchor * value) / zoom - visible / 2
-    })
+    const middle = (view.clientWidth - keyWidth) / 2
+    const part = primary
+      ? (primary.start + primary.duration / 2) / clip.duration
+      : (view.scrollLeft + middle) / grid.current!.clientWidth
+    zoomAround(zoom * factor, part, middle)
   }
+  // Pinching a trackpad arrives as a scroll with Control held.
+  const wheelZoom = useRef<(e: WheelEvent) => void>(null!)
+  wheelZoom.current = (e) => {
+    if (!e.ctrlKey && !e.altKey) return
+    e.preventDefault()
+    const by = (e.deltaY || e.deltaX) * (e.deltaMode ? 16 : 1)
+    const rect = grid.current!.getBoundingClientRect()
+    const x = e.clientX - viewport.current!.getBoundingClientRect().x - keyWidth
+    zoomAround(
+      zoom * Math.exp(-clamp(by, -60, 60) * 0.008),
+      clamp((e.clientX - rect.x) / rect.width, 0, 1),
+      x,
+    )
+  }
+  useEffect(() => {
+    const view = viewport.current!
+    const wheel = (e: WheelEvent) => wheelZoom.current(e)
+    view.addEventListener('wheel', wheel, { passive: false })
+    return () => view.removeEventListener('wheel', wheel)
+  }, [])
   function apply(ns: Note[], edits: Changes) {
     const next = ns.map((n) => (edits.has(n.id) ? { ...n, ...edits.get(n.id) } : n))
     // Newly drawn notes and copies are the only complete notes in a change set.
@@ -410,14 +453,21 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       },
     )
   }
-  function listen(pitch: number, v: number) {
+  /** Hear a note. Notes drawn or moved by hand are not step recorded as well. */
+  function listen(pitch: number, v: number, drawn = true) {
     let sounding = pitch
-    s.note(pitch, Math.max(0.01, v))
+    const play = (p: number, v: number) => {
+      const step = s.stepNote.current
+      if (drawn) s.stepNote.current = null
+      s.note(p, v)
+      s.stepNote.current = step
+    }
+    play(pitch, Math.max(0.01, v))
     return (p?: number) => {
       if (p === sounding) return
-      s.note(sounding, 0)
+      play(sounding, 0)
       if (p !== undefined) {
-        s.note(p, Math.max(0.01, v))
+        play(p, Math.max(0.01, v))
         sounding = p
       }
     }
@@ -598,8 +648,8 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
       }
     } else if (fl && key === 'Shift+Enter') setLane(!lane)
     else if (fl && key === 'Shift+I') select(notes.filter((n) => !chosen.has(n.id)).map((n) => n.id))
-    else if (fl && key === 'PageUp') changeZoom(1.5)
-    else if (fl && key === 'PageDown') changeZoom(1 / 1.5)
+    else if (action === 'zoomIn' || (fl && key === 'PageUp')) changeZoom(1.5)
+    else if (action === 'zoomOut' || (fl && key === 'PageDown')) changeZoom(1 / 1.5)
     else if (logic && key === 'Mod+J') {
       if (!e.repeat) transform('Glue')
     } else if (
@@ -673,6 +723,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     >
       <div className="pr-toolbar">
         {toolbar}
+        <OthersMenu s={s} others={others} set={setOthers} />
         <Menu
           label="Note transforms"
           button={
@@ -816,10 +867,11 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
           label="Zoom in on notes"
           icon={Plus}
           size={15}
-          disabled={zoom >= 16}
+          disabled={zoom >= deepest() * 0.999}
           onClick={() => changeZoom(1.5)}
         />
       </div>
+      {s.stepping && !s.recording && <StepBar s={s} clip={clip} step={noteLength} />}
       <div
         ref={viewport}
         className={'pr-viewport' + (variable ? ' var-meter' : '')}
@@ -865,16 +917,28 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
               }}
             >
               {bars}
-              {Array.from({ length: Math.ceil(count / unit) }, (_, i) => (
-                <span
-                  key={i}
-                  style={{
-                    left: rel(Math.max(0, measure.start(firstBar + i * unit) - clip.start)),
-                  }}
-                >
-                  {firstBar + 1 + i * unit}
-                </span>
-              ))}
+              {scale > closeScale
+                ? closeMarks(
+                    measure,
+                    (b) => clock.seconds(b),
+                    clip.start + drawn.from * clip.duration,
+                    clip.start + drawn.to * clip.duration,
+                    scale,
+                  ).map((m) => (
+                    <span key={m.beat} style={{ left: rel(m.beat - clip.start) }}>
+                      {m.label}
+                    </span>
+                  ))
+                : Array.from({ length: Math.ceil(count / unit) }, (_, i) => (
+                    <span
+                      key={i}
+                      style={{
+                        left: rel(Math.max(0, measure.start(firstBar + i * unit) - clip.start)),
+                      }}
+                    >
+                      {firstBar + 1 + i * unit}
+                    </span>
+                  ))}
               <Cursor clip={clip} />
             </div>
           </div>
@@ -891,7 +955,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
                   }
                   onPointerDown={(e) => {
                     if (e.button) return
-                    const sound = listen(p, 0.8)
+                    const sound = listen(p, 0.8, false)
                     drag(
                       e,
                       (_, __, ev) => sound(pitchAt(ev.clientY - grid.current!.getBoundingClientRect().top)),
@@ -921,6 +985,8 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
             >
               <RollRows held={s.held} />
               <div className="pr-lines">{bars}</div>
+              <OtherNotes s={s} others={others} clip={clip} drawn={drawn} row={row} />
+              {s.stepping && <StepCell clip={clip} step={noteLength} />}
               <RollNotes
                 notes={notes}
                 chosen={chosen}
@@ -1025,7 +1091,15 @@ export default function PianoRoll({ s }: S) {
   const isDrum = track.instrument === 'drums'
   const toolbar = (
     <>
-      {isDrum && <DrumMode grid={grid} onChange={setGrid} />}
+      {isDrum && (
+        <DrumMode
+          grid={grid && !s.stepping}
+          onChange={(grid) => {
+            s.setStepping(false)
+            setGrid(grid)
+          }}
+        />
+      )}
       <Menu
         cls="pr-title"
         label="Choose MIDI clip"
@@ -1050,8 +1124,19 @@ export default function PianoRoll({ s }: S) {
           ))}
       </Menu>
       <i />
+      <Btn
+        cls="pr-step"
+        icon={Footprints}
+        label="Step recording"
+        size={14}
+        active={s.stepping}
+        disabled={s.recording}
+        onClick={() => s.setStepping(!s.stepping)}
+      >
+        <span>Step in</span>
+      </Btn>
     </>
   )
-  if (isDrum && grid) return <DrumGrid key={clip.id} s={s} clip={clip} toolbar={toolbar} />
+  if (isDrum && grid && !s.stepping) return <DrumGrid key={clip.id} s={s} clip={clip} toolbar={toolbar} />
   return <Editor key={clip.id} s={s} clip={clip} toolbar={toolbar} />
 }

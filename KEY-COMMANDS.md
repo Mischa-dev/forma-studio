@@ -6,7 +6,7 @@ Mod means Command on Mac and Control elsewhere. Ctrl means Control on Mac. On ot
 
 ## Scope
 
-The three presets share 159 commands. Forma binds 42, Logic Pro binds 114, FL Studio binds 87. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
+The three presets share 162 commands. Forma binds 42, Logic Pro binds 115, FL Studio binds 87. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
 
 ### Focused Piano Roll
 
@@ -18,8 +18,8 @@ On a drum track with typing on, pads take their keys before other commands. Pad 
 
 ### Desktop command families still to cover
 
-1. Prioritize recording and arranging. Map punch in/out, collapsible track stacks, take and comp controls, groups, loop and ruler selection, automation point selection, and FL pattern and channel operations. Test with a real keyboard and multitrack session.
-2. Expand focused editing. Add remapping per editor, step sequencing, slide notes, detailed MIDI events, score entry, sampler zones, audio file edits, tempo detection and additional tools. Keep focused assignments portable across keyboard hardware.
+1. Prioritize recording and arranging. Map punch in/out, take and comp controls, groups, loop and ruler selection, automation point selection, and FL pattern and channel operations. Test with a real keyboard and multitrack session.
+2. Expand focused editing. Add remapping per editor, slide notes, detailed MIDI events, score entry, sampler zones, audio file edits, tempo detection and additional tools. Keep focused assignments portable across keyboard hardware.
 3. Extend mixer, routing and workspace commands. Cover send and bus selection, insert navigation, controller surfaces, live scenes, screensets, favorites, marker lists and numeric entry. Desktop plug-in windows, OS commands and proprietary scripting hosts require browser-specific alternatives.
 
 References checked against the [Logic Pro for Mac user guide](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf) (US key commands and tool menus) and [Image-Line shortcut manual](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_shortcuts.htm) (global, channels, Playlist, Piano Roll, mixer and browser). The following table records Forma assignments.
@@ -33,6 +33,7 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 | Go to beginning | Home | Enter | Home |
 | End of last region | End | Alt+Enter | End |
 | Record a take | R | R | R |
+| Step recording on or off | — | — | — |
 | Play from selection | — | Shift+Space | — |
 | Stop sound | — | — | Mod+H |
 | Previous bar | — | , | NumpadDivide |
@@ -119,7 +120,9 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 
 | Action | Forma | Logic Pro | FL Studio |
 |---|---|---|---|
-| Create summing group from selection | — | Mod+Shift+G | Alt+G |
+| Put tracks in a folder | — | Mod+Shift+D | — |
+| Open or close folder | — | — | — |
+| Put tracks in a folder and mix together | — | Mod+Shift+G | Alt+G |
 | Select regions routed to this group | — | — | Alt+L |
 | Send selection to new plate reverb | — | — | — |
 | Send selection to new delay | — | — | — |

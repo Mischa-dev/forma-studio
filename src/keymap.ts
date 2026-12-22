@@ -9,6 +9,7 @@ const groups: Record<string, Row[]> = {
     ['rewind', 'Go to beginning', 'Home', 'Enter', 'Home'],
     ['end', 'End of last region', 'End', 'Alt+Enter', 'End'],
     ['record', 'Record a take', 'R', 'R', 'R'],
+    ['stepRecord', 'Step recording on or off'],
     ['playFrom', 'Play from selection', '', 'Shift+Space'],
     ['panic', 'Stop sound', '', '', 'Mod+H'],
     ['prevBar', 'Previous bar', '', ',', 'NumpadDivide'],
@@ -83,7 +84,9 @@ const groups: Record<string, Row[]> = {
     ['octUp', 'Typing octave up', 'X'],
   ],
   Tracks: [
-    ['groupTracks', 'Create summing group from selection', '', 'Mod+Shift+G', 'Alt+G'],
+    ['folder', 'Put tracks in a folder', '', 'Mod+Shift+D'],
+    ['toggleFolder', 'Open or close folder'],
+    ['groupTracks', 'Put tracks in a folder and mix together', '', 'Mod+Shift+G', 'Alt+G'],
     ['groupMembers', 'Select regions routed to this group', '', '', 'Alt+L'],
     ['sharedPlate', 'Send selection to new plate reverb'],
     ['sharedDelay', 'Send selection to new delay'],

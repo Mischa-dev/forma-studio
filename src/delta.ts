@@ -13,6 +13,7 @@ interface RowChanges {
 export interface Delta extends RowChanges {
   fields?: Record<string, unknown>
   buses?: RowChanges
+  folders?: RowChanges
   sends?: RowChanges
   pads?: RowChanges
   zones?: RowChanges
@@ -96,6 +97,7 @@ function diff(before: object, after: object, depth: number): Delta | undefined {
         (key === 'markers' ||
           key === 'scenes' ||
           key === 'buses' ||
+          key === 'folders' ||
           key === 'tempos' ||
           key === 'meters' ||
           key === 'chords')) ||
@@ -164,6 +166,7 @@ function merge<T extends object>(before: T, patch: Delta, depth: number): T {
       'chords',
       'eq',
       'buses',
+      'folders',
       'sends',
       'pads',
       'zones',
@@ -174,6 +177,7 @@ function merge<T extends object>(before: T, patch: Delta, depth: number): T {
         (depth !== 0 &&
           (key === 'markers' ||
             key === 'buses' ||
+            key === 'folders' ||
             key === 'tempos' ||
             key === 'meters' ||
             key === 'chords')) ||

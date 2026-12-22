@@ -36,6 +36,7 @@ import {
   orderedPoints,
 } from './automation'
 import { drag, beatAt } from './utils'
+import { fineSnap } from './zoom'
 import './arrange.css'
 
 export function ArrangeMenu({ s }: S) {
@@ -272,7 +273,7 @@ export function Automation({ s, t, total }: S & { t: Track; total: number }) {
     const id = uid()
     const rest = pts.filter((_, i) => i !== idx)
     const update = (x: number, y: number, free: boolean) => {
-      const snap = free ? 0.001 : s.snap
+      const snap = fineSnap(free ? 0.001 : s.snap, total, r.width)
       const beat = clamp(Math.round(((x - r.x) * total) / r.width / snap) * snap, 0, Math.min(32768, total))
       let value = clamp(((r.bottom - y) * unit) / r.height, 0, unit)
       if (!free && Math.abs(value - baseline) < unit * 0.035) value = baseline
@@ -372,6 +373,10 @@ export function placements(clips: Clip[]) {
   return levels
 }
 
+/** The lanes on screen. Tracks in a closed folder have none. */
+const laneElements = (box: HTMLElement) =>
+  new Map(Array.from(box.querySelectorAll<HTMLElement>('[data-lane]'), (el) => [el.dataset.lane!, el]))
+
 export function marquee(e: PointerEvent<HTMLDivElement>, s: S['s'], t: Track, total: number) {
   const parent = e.currentTarget,
     box = parent.closest<HTMLElement>('.lines')!
@@ -381,7 +386,7 @@ export function marquee(e: PointerEvent<HTMLDivElement>, s: S['s'], t: Track, to
     x0 = e.clientX - r.left
   const extend = e.shiftKey || e.ctrlKey || e.metaKey || s.multi
   const start = beatAt(e, parent, total, s.snap)
-  const lanes = Array.from(box.querySelectorAll<HTMLElement>('.lane'))
+  const lanes = laneElements(box)
   const retained = new Set(extend ? s.selected.map(regionKey) : [])
   let frame: HTMLDivElement | undefined
   let rows: Region[] = []
@@ -425,10 +430,10 @@ export function marquee(e: PointerEvent<HTMLDivElement>, s: S['s'], t: Track, to
         c = Math.min(y0, y1),
         d = Math.max(y0, y1)
       const hits = new Set(
-        song.tracks.flatMap((track, i) =>
-          lanes[i]
-            ? inside(lanes[i], track, a + rect.x, b + rect.x, c + rect.y, d + rect.y).map((clip) =>
-                regionKey({ track, clip }),
+        song.tracks.flatMap((track) =>
+          lanes.has(track.id)
+            ? inside(lanes.get(track.id)!, track, a + rect.x, b + rect.x, c + rect.y, d + rect.y).map(
+                (clip) => regionKey({ track, clip }),
               )
             : [],
         ),
@@ -478,6 +483,13 @@ export function moveSelection(
     picked.has(el.dataset.region!),
   )
   const previews: HTMLElement[] = []
+  const rows = laneElements(box)
+  // Folder headers are rows without clips of their own.
+  const shown = Array.from(
+    box.querySelectorAll<HTMLElement>(':scope > .track'),
+    (el) => el.querySelector<HTMLElement>('[data-lane]')?.dataset.lane,
+  )
+  const order = new Map(song.tracks.map((x, i) => [x.id, i]))
   drag(
     e,
     (x, y, ev) => {
@@ -494,7 +506,7 @@ export function moveSelection(
         moved = true
       }
       const rect = scroller.getBoundingClientRect(),
-        snap = ev.shiftKey ? 0.01 : s.snap
+        snap = fineSnap(ev.shiftKey ? 0.01 : s.snap, total, width)
       if (ev.clientX > rect.right - 20) scroller.scrollLeft += 14
       if (ev.clientX < rect.left + 30) scroller.scrollLeft -= 14
       if (ev.clientY > rect.bottom - 12) scroller.scrollTop += 12
@@ -502,17 +514,23 @@ export function moveSelection(
       const dx = x + scroller.scrollLeft - x0,
         dy = y + scroller.scrollTop - y0
       beat = clamp(Math.round((dx * total) / width / snap) * snap, -range.start, 32768 - range.end)
-      const next = Math.round(dy / height)
-      lanes =
-        next &&
-        ids.every((row) => {
-          const target = song.tracks[song.tracks.indexOf(row.track) + next]
-          return target && available(row.clip, target)
+      const under = Math.round(dy / height) && shown[shown.indexOf(t.id) + Math.round(dy / height)]
+      const next = under ? order.get(under)! - order.get(t.id)! : 0
+      const landing = (id: string) => song.tracks[order.get(id)! + lanes]?.id
+      lanes = next
+      if (
+        !ids.every((row) => {
+          const to = landing(row.track.id)
+          return !!to && rows.has(to) && available(row.clip, song.tracks[order.get(to)!])
         })
-          ? next
-          : 0
-      for (const el of previews)
-        el.style.transform = 'translate(' + (beat * width) / total + 'px,' + lanes * height + 'px)'
+      )
+        lanes = 0
+      for (const el of previews) {
+        const from = el.closest<HTMLElement>('[data-lane]')!,
+          to = rows.get(landing(from.dataset.lane!)!) ?? from
+        const down = to.getBoundingClientRect().top - from.getBoundingClientRect().top
+        el.style.transform = 'translate(' + (beat * width) / total + 'px,' + down + 'px)'
+      }
     },
     () => {
       for (const el of previews) el.remove()

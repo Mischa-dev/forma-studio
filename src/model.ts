@@ -134,7 +134,20 @@ export interface DrumPad {
   mute: boolean
   solo: boolean
 }
+/** Tracks shown under one header. `closed` hides them. With a `bus` they are
+ * also mixed together there, and the bus holds the level, mute and solo. */
+export interface Folder {
+  id: string
+  name: string
+  color: string
+  closed?: boolean
+  volume: number
+  mute: boolean
+  solo: boolean
+  bus?: string
+}
 export interface Track {
+  folder?: string
   /** Play a recording of this track to save computing power. */
   frozen?: boolean
   orbit?: import('./orbit/schema').Patch
@@ -200,6 +213,7 @@ export interface Project {
   scenes?: Scene[]
   masterMode?: 'studio' | 'clean'
   buses?: Bus[]
+  folders?: Folder[]
   eq?: Band[]
   eqOff?: boolean
   picture?: PictureLink // Timing and opaque IDs. Each device keeps its own footage.
