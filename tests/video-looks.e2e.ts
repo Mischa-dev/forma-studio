@@ -70,57 +70,86 @@ function tone(seconds: number, hz: number) {
     b.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * hz * k) / rate)), 44 + k * 2)
   return b
 }
-/** How much of the left and right half of a picture an adjustment changes. */
-async function reach(change: object) {
+/** How many pixels of an animated title show in a picture with no timeline, as in Photo. */
+async function still() {
+  const plain = await browser.newPage()
+  await plain.goto('about:blank')
+  await plain.addScriptTag({ content: bundle.outputFiles[0].text })
+  const count = await plain.evaluate(() => {
+    const d = Forma.blank('photo', 160, 90)
+    d.background = 'transparent'
+    d.items = [
+      Forma.item('text', 'Title', {
+        x: 80,
+        y: 45,
+        w: 160,
+        h: 60,
+        size: 40,
+        text: 'HELLO',
+        titleReveal: 'Rise',
+      }),
+    ]
+    const c = new Forma.Painter(new Forma.Resources({} as never)).render(d)
+    const { data } = c.getContext('2d')!.getImageData(0, 0, 160, 90)
+    return data.filter((v, k) => k % 4 === 3 && v > 128).length
+  })
+  await plain.close()
+  return count
+}
+/** How much of the left and right half of a picture an adjustment changes, and how light the right half ends up. */
+async function reach(change: object, flat = false) {
   const plain = await browser.newPage()
   await plain.goto('about:blank')
   await plain.addScriptTag({ content: 'var __name = (f) => f' })
   await plain.addScriptTag({ content: bundle.outputFiles[0].text })
-  const result = await plain.evaluate((change) => {
-    const picture = document.createElement('canvas')
-    picture.width = 160
-    picture.height = 90
-    const g = picture.getContext('2d')!
-    for (let x = 0; x < 160; x += 4)
-      for (let y = 0; y < 90; y += 4) {
-        g.fillStyle = 'hsl(' + ((x * 37 + y * 91) % 360) + ' 80% 50%)'
-        g.fillRect(x, y, 4, 4)
+  const result = await plain.evaluate(
+    ({ change, flat }) => {
+      const picture = document.createElement('canvas')
+      picture.width = 160
+      picture.height = 90
+      const g = picture.getContext('2d')!
+      for (let x = 0; x < 160; x += 4)
+        for (let y = 0; y < 90; y += 4) {
+          g.fillStyle = flat ? '#808080' : 'hsl(' + ((x * 37 + y * 91) % 360) + ' 80% 50%)'
+          g.fillRect(x, y, 4, 4)
+        }
+      const d = Forma.blank('video', 160, 90)
+      const film = Forma.item('image', 'Film', {
+        lane: d.lanes[2].id,
+        x: 80,
+        y: 45,
+        w: 160,
+        h: 90,
+        duration: 5,
+      })
+      const over = Forma.item('adjust', 'Adjustment', {
+        lane: d.lanes[0].id,
+        x: 80,
+        y: 45,
+        w: 160,
+        h: 90,
+        duration: 5,
+        effects: [{ type: 'pixelate', amount: 0.6 }],
+        ...change,
+      })
+      const painter = new Forma.Painter(new Forma.Resources({} as never))
+      const pixels = (items: (typeof film)[]) => {
+        const c = document.createElement('canvas')
+        c.width = 160
+        c.height = 90
+        Forma.movieFrame(painter, { ...d, items }, 1, new Map([[film.id, picture]]), c)
+        return c.getContext('2d')!.getImageData(0, 0, 160, 90).data
       }
-    const d = Forma.blank('video', 160, 90)
-    const film = Forma.item('image', 'Film', {
-      lane: d.lanes[2].id,
-      x: 80,
-      y: 45,
-      w: 160,
-      h: 90,
-      duration: 5,
-    })
-    const over = Forma.item('adjust', 'Adjustment', {
-      lane: d.lanes[0].id,
-      x: 80,
-      y: 45,
-      w: 160,
-      h: 90,
-      duration: 5,
-      effects: [{ type: 'pixelate', amount: 0.6 }],
-      ...change,
-    })
-    const painter = new Forma.Painter(new Forma.Resources({} as never))
-    const pixels = (items: (typeof film)[]) => {
-      const c = document.createElement('canvas')
-      c.width = 160
-      c.height = 90
-      Forma.movieFrame(painter, { ...d, items }, 1, new Map([[film.id, picture]]), c)
-      return c.getContext('2d')!.getImageData(0, 0, 160, 90).data
-    }
-    const before = pixels([film]),
-      after = pixels([film, over])
-    const half = [0, 0]
-    for (let k = 0; k < before.length; k += 4)
-      if ([0, 1, 2].some((c) => Math.abs(before[k + c] - after[k + c]) > 8))
-        half[(k / 4) % 160 < 80 ? 0 : 1]++
-    return half.map((n) => n / (80 * 90))
-  }, change)
+      const before = pixels([film]),
+        after = pixels([film, over])
+      const half = [0, 0]
+      for (let k = 0; k < before.length; k += 4)
+        if ([0, 1, 2].some((c) => Math.abs(before[k + c] - after[k + c]) > 8))
+          half[(k / 4) % 160 < 80 ? 0 : 1]++
+      return [...half.map((n) => n / (80 * 90)), after[(45 * 160 + 120) * 4]]
+    },
+    { change, flat },
+  )
   await plain.close()
   return result
 }
@@ -147,6 +176,15 @@ try {
     ],
   })
   assert.ok(masked[0] < 0.25 && masked[1] > 0.4, 'its effects follow its mask: ' + masked)
+
+  // Mirroring flat gray changes nothing, so any difference is the blend mode, applied once.
+  const grade = { exposure: 0.001 }
+  const blend = { x: 120, w: 80, blend: 'multiply', grade }
+  const once = await reach({ ...blend, effects: [] }, true),
+    mirrored = await reach({ ...blend, effects: [{ type: 'mirror', amount: 1 }] }, true)
+  assert.ok(once[2] < 100, 'multiply darkens gray: ' + once)
+  assert.ok(Math.abs(once[2] - mirrored[2]) < 3, 'an effect blends only once: ' + [once, mirrored])
+  assert.ok((await still()) > 50, 'an animated title shows in full without a timeline')
 
   const d = blank('video', 320, 180)
   d.name = 'Looks'

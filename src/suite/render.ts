@@ -154,7 +154,7 @@ export function wrap(ctx: Ctx, text: string, width: number) {
   }
   return lines
 }
-export function textLayer(ctx: Ctx, i: Item, time = i.start) {
+export function textLayer(ctx: Ctx, i: Item, time?: number) {
   ctx.save()
   const size = i.size || 48,
     spacing = size * (i.leading || 1.14)
@@ -171,7 +171,7 @@ export function textLayer(ctx: Ctx, i: Item, time = i.start) {
   const inset = i.textBox ? size * 0.32 : 0
   const x = i.align === 'left' ? inset : i.align === 'right' ? i.w - inset : i.w / 2
   const lines = wrap(ctx, i.text || '', Math.max(1, i.w - 2 * inset) + 0.5)
-  const lyrics = i.type === 'caption' ? paintLyrics(ctx, i, time, lines, size) : undefined
+  const lyrics = i.type === 'caption' ? paintLyrics(ctx, i, time ?? i.start, lines, size) : undefined
   const measure = ctx.measureText('Hj')
   const center = (measure.actualBoundingBoxAscent - measure.actualBoundingBoxDescent) / 2
   if (i.textBox) {
@@ -184,7 +184,8 @@ export function textLayer(ctx: Ctx, i: Item, time = i.start) {
   ctx.lineJoin = 'round'
   ctx.strokeStyle = i.strokeColor || '#000000'
   ctx.lineWidth = i.outline || 1
-  const parts = i.type === 'text' ? revealParts(ctx, i, time, lines) : undefined
+  // Without a timeline, as in Photo and Boards, a title shows in full.
+  const parts = i.type === 'text' && time !== undefined ? revealParts(ctx, i, time, lines) : undefined
   for (let j = 0; j < lines.length; j++) {
     const y = (i.h - (lines.length - 1) * spacing) / 2 + j * spacing + center
     if (y < 0 || y > i.h + size) continue
