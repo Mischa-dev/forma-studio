@@ -85,13 +85,21 @@ export function curveTable(points?: [number, number][], deep = false) {
   }
   return table
 }
-const byte = (n: number) => (n <= 0 ? 0 : n >= 255 ? 255 : (n + 0.5) | 0)
-/** Read a table between its entries, so deep pictures keep their fine steps. */
+/** Read a table between its entries. */
 const between = (table: ArrayLike<number>, n: number, stride = 1, at = 0) => {
   const v = n <= 0 ? 0 : n >= 255 ? 255 : n,
     i = v | 0,
     a = table[i * stride + at]
   return i === 255 ? a : a + (table[(i + 1) * stride + at] - a) * (v - i)
+}
+// Entries for each step of 8 bits, when a picture has 16 bits a color.
+const fineSteps = 256
+/** The same table with entries in between, so deep pictures keep their fine steps. */
+function refine(table: ArrayLike<number>, stride = 1) {
+  const out = new Float32Array((255 * fineSteps + 1) * stride)
+  for (let j = 0; j < out.length; j++)
+    out[j] = between(table, Math.floor(j / stride) / fineSteps, stride, j % stride)
+  return out
 }
 const blend = (a: number, b: number, k: number) => a + (b - a) * k
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
@@ -220,9 +228,17 @@ export function processPixels(
     setup = gradeSetup(g, scale, deep)
   const { warm, tint, sepia, sat, vib, mono, hue, cs, sn, applyCurve, key, curves } = setup
   const { fade, grain, inv, solarize, steps, keyed, tolerance, softness, spill, vignette } = setup
-  const { base, light, sharp, split, balance, mix, lut, lutMix } = setup
-  const [kr, kg, kb] = key,
-    [rr, gg, bb] = curves
+  const { sharp, split, mix, lut, lutMix } = setup
+  const [kr, kg, kb] = key
+  // One loop serves both depths, and only the tables differ. More branches in
+  // here make browsers slower to compile it, which people feel in every picture.
+  const fine = deep ? fineSteps : 1,
+    top = 255 * fine,
+    base = deep ? refine(setup.base) : setup.base,
+    light = deep ? refine(setup.light) : setup.light,
+    balance = deep && setup.balance ? refine(setup.balance, 3) : setup.balance,
+    [rr, gg, bb] = deep && applyCurve ? curves.map((c) => refine(c)) : curves
+  const at = (n: number) => (n <= 0 ? 0 : n >= 255 ? top : (n * fine + 0.5) | 0)
   const output = new Float32Array(3),
     step = (cubeSize - 1) / 255
   const original = sharp || split ? data.slice() : data
@@ -269,18 +285,12 @@ export function processPixels(
             original[j - stride + 2] -
             original[j + stride + 2])
       }
-      const y709 = 0.2126 * r + 0.7152 * green + 0.0722 * b
-      const l = deep ? between(light, y709) : light[byte(y709)]
-      r = (deep ? between(base, r) : base[byte(r)]) + l + warm + tint * 0.5
-      green = (deep ? between(base, green) : base[byte(green)]) + l - tint
-      b = (deep ? between(base, b) : base[byte(b)]) + l - warm + tint * 0.5
-      if (balance && deep) {
-        const n = 0.2126 * r + 0.7152 * green + 0.0722 * b
-        r += between(balance, n, 3)
-        green += between(balance, n, 3, 1)
-        b += between(balance, n, 3, 2)
-      } else if (balance) {
-        const j = byte(0.2126 * r + 0.7152 * green + 0.0722 * b) * 3
+      const l = light[at(0.2126 * r + 0.7152 * green + 0.0722 * b)]
+      r = base[at(r)] + l + warm + tint * 0.5
+      green = base[at(green)] + l - tint
+      b = base[at(b)] + l - warm + tint * 0.5
+      if (balance) {
+        const j = at(0.2126 * r + 0.7152 * green + 0.0722 * b) * 3
         r += balance[j]
         green += balance[j + 1]
         b += balance[j + 2]
@@ -328,14 +338,10 @@ export function processPixels(
         green = blend(green, luminance * 1.1 + 7, sepia)
         b = blend(b, luminance * 0.87, sepia)
       }
-      if (applyCurve && deep) {
-        r = between(rr, r)
-        green = between(gg, green)
-        b = between(bb, b)
-      } else if (applyCurve) {
-        r = rr[byte(r)]
-        green = gg[byte(green)]
-        b = bb[byte(b)]
+      if (applyCurve) {
+        r = rr[at(r)]
+        green = gg[at(green)]
+        b = bb[at(b)]
       }
       if (fade) {
         r = blend(r, 124, fade * 0.8)
@@ -386,11 +392,13 @@ export function processPixels(
         green += d
         b += d
       }
-      data[j] = deep ? clamp(r, 0, 255) : r
-      data[j + 1] = deep ? clamp(green, 0, 255) : green
-      data[j + 2] = deep ? clamp(b, 0, 255) : b
+      data[j] = r
+      data[j + 1] = green
+      data[j + 2] = b
     }
   }
+  // Ordinary pixels do this by themselves.
+  if (deep) for (let j = 0; j < data.length; j++) data[j] = clamp(data[j], 0, 255)
 }
 // Grades are replaced, never changed in place, so each one is prepared once.
 const setups = new WeakMap<Grade, { scale: number; paper: Paper; setup: GradeSetup }>()
