@@ -1,3 +1,4 @@
+import { paper, paperSettings, readDeep, writeDeep } from './paper'
 import { clamp, warpSize as N, type Warp } from './model'
 import { graphicsCard, type Card } from './gpu'
 import { warpShader } from './shaders'
@@ -164,7 +165,7 @@ export function liquify(
   return v
 }
 
-export type Pixels = { data: Uint8ClampedArray; width: number; height: number }
+export type Pixels = { data: Uint8ClampedArray | Float32Array; width: number; height: number }
 // The CPU renderer also covers browsers without WebGL. Interpolate in
 // premultiplied alpha to avoid fringes on transparent type and cut-outs.
 export function warpRows(src: Pixels, dst: Pixels, top: number, settings: Warp, mesh?: Float32Array) {
@@ -242,11 +243,12 @@ function trusted(card: Card) {
   const n = 24,
     c = document.createElement('canvas')
   c.width = c.height = n
-  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  const ctx = c.getContext('2d', { ...paperSettings(), willReadFrequently: true })!
   const pixels = ctx.createImageData(n, n)
   for (let j = 0; j < n * n; j++)
     pixels.data.set([(j % n) * 10, Math.floor(j / n) * 10, 90, 255], j * 4)
-  ctx.putImageData(pixels, 0, 0)
+  const reset = () => ctx.putImageData(pixels, 0, 0)
+  reset()
   const settings: Warp = {
     lens: 0.1,
     zoom: 1.1,
@@ -260,10 +262,16 @@ function trusted(card: Card) {
   const field = new Float32Array(fieldSize).map((_, j) => Math.sin(j / 700) * 0.02)
   const expected = ctx.createImageData(n, n)
   warpRows(pixels, expected, 0, settings, field)
-  ok = card.run(warpShader, c, setupWarp(settings, field))
-  if (ok) {
+  const check = () => {
+    if (!card.run(warpShader, c, setupWarp(settings, field))) return false
     const actual = ctx.getImageData(0, 0, n, n).data
-    ok = expected.data.every((v, j) => expected.data[j | 3] < 250 || Math.abs(v - actual[j]) <= 5)
+    return expected.data.every((v, j) => expected.data[j | 3] < 250 || Math.abs(v - actual[j]) <= 5)
+  }
+  ok = check()
+  if (!ok && card.paper.deep && !card.copies) {
+    card.copies = true
+    reset()
+    ok = check()
   }
   tested.set(card, ok)
   return ok
@@ -282,10 +290,18 @@ export function distort(c: HTMLCanvasElement, settings: Warp, mesh?: Float32Arra
   const ctx = c.getContext('2d')!,
     w = c.width,
     h = c.height
-  const source = ctx.getImageData(0, 0, w, h)
+  const { deep } = paper()
+  const source = deep ? readDeep(ctx, 0, 0, w, h) : ctx.getImageData(0, 0, w, h)
   const step = Math.max(1, Math.floor(2e6 / w))
   for (let top = 0; top < h; top += step) {
-    const out = ctx.createImageData(w, Math.min(step, h - top))
+    const rows = Math.min(step, h - top)
+    if (deep) {
+      const out = { width: w, height: rows, data: new Float32Array(w * rows * 4) }
+      warpRows(source, out, top, settings, field)
+      writeDeep(ctx, out, 0, top)
+      continue
+    }
+    const out = ctx.createImageData(w, rows)
     warpRows(source, out, top, settings, field)
     ctx.putImageData(out, 0, top)
   }

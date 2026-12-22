@@ -159,6 +159,9 @@ export function contentsOf(d: Doc, i: Pick<Item, 'name' | 'smart'>): Doc {
   const { width, height, items, background } = i.smart!
   return {
     ...blank('photo', width, height),
+    depth: d.depth,
+    gamut: d.gamut,
+    print: d.print,
     name: i.name || 'Smart object',
     background: background ?? 'transparent',
     items,

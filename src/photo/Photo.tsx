@@ -1,3 +1,5 @@
+import { deepReady, paperOf, setPaper } from '../suite/paper'
+import { ColorDepth, PrintColorsPanel, type Proofing, useProof } from './ColorDepth'
 import { LinkedNote } from '../suite/LinkedNote'
 import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useReducer } from 'react'
@@ -78,7 +80,7 @@ import {
   IconButton,
   Select,
   Slider,
-  Color,
+  Color, WideColors,
   Num,
   Group,
   Popup,
@@ -147,6 +149,9 @@ export default function Photo({ w }: WorkProps) {
   const { s } = w
   const { doc: d, selection } = useDoc(s)
   const i = w.record
+  // Before anything is drawn: every canvas from here on keeps this many colors.
+  setPaper(paperOf(d))
+  useEffect(() => () => setPaper(), [])
   const v = useViewport(d.width, d.height, 50)
   const [tool, mode] = useState<Tool>('move'),
     [tab, show] = useState<Tab>(i?.type === 'adjust' ? 'Adjust' : 'Properties')
@@ -248,12 +253,14 @@ export default function Photo({ w }: WorkProps) {
     const z = Math.max(0.005, Math.min(v.view.zoom * factor, Math.sqrt(6e6 / (d.width * d.height)), 2))
     return { width: Math.max(1, Math.round(d.width * z)), height: Math.max(1, Math.round(d.height * z)) }
   }, [v.view.zoom, d.width, d.height])
+  const [proofing, preflight] = useState<Proofing>('off'),
+    proof = useProof(w, compare ? 'off' : proofing)
   const cache = useRef<unknown[]>([])
   const before =
     compare && pictured
       ? [{ ...pictured, hidden: false, opacity: 1, blend: 'source-over' } as Item]
       : undefined
-  const sharp = useDetail({ w, v, preview: preview.width / d.width, stamp: success, original: before })
+  const sharp = useDetail({ w, v, preview: preview.width / d.width, stamp: success, original: before, finish: proof })
   function render(ctx: Ctx, view: View) {
     const key = [d, preview, success, compare, pictured]
     if (!key.every((v, k) => cache.current[k] === v)) {
@@ -284,7 +291,7 @@ export default function Photo({ w }: WorkProps) {
       ctx.fillRect(0, 0, d.width, d.height)
     }
     ctx.imageSmoothingEnabled = view.zoom < 2
-    sharp.paint(ctx, () => ctx.drawImage(current.current, 0, 0, d.width, d.height))
+    sharp.paint(ctx, () => ctx.drawImage(proof.show(current.current, cache.current), 0, 0, d.width, d.height))
     ctx.restore()
   }
   function select(t: Tool) {
@@ -784,6 +791,10 @@ export default function Photo({ w }: WorkProps) {
     { name: 'Rotate canvas left', icon: RotateCcw, run: () => s.edit(rotateDoc(d, true), 'Rotate canvas') },
     { name: 'Rotate canvas right', icon: RotateCw, run: () => s.edit(rotateDoc(d), 'Rotate canvas') },
     {
+      name: proofing === 'off' ? 'Preview print colors' : 'Stop previewing print colors',
+      run: () => preflight(proofing === 'off' ? 'colors' : 'off'),
+    },
+    {
       name: 'Trim transparent edges',
       icon: Crop,
       run: trim,
@@ -959,6 +970,7 @@ export default function Photo({ w }: WorkProps) {
   )
 
   return (
+    <WideColors value={!!d.gamut}>
     <div className={cx('s-editor photo-editor', hidden && 'inspector-hidden', open && 'inspector-open')}>
       {developer && (
         <Suspense fallback={null}>
@@ -1152,6 +1164,7 @@ export default function Photo({ w }: WorkProps) {
             accent={accents.photo}
             paint={render}
             overlay={overlay}
+            wide={d.gamut === 'display-p3' && deepReady()}
             noSelection={compare}
             start={gesture}
             fingers={isBrush(tool) ? hand.fingers : undefined}
@@ -1191,7 +1204,7 @@ export default function Photo({ w }: WorkProps) {
           )}
           <div className="s-status">
             <span>
-              {d.width} × {d.height} <span className="s-optional">px · RGB</span>
+              {d.width} × {d.height} <span className="s-optional">px · RGB{d.depth ? ' · 16-bit' : ''}{d.gamut ? ' · P3' : ''}{proofing !== 'off' ? ' · Print preview' : ''}</span>
             </span>
             <span className="grow" />
             <ZoomControls v={v} />
@@ -1453,6 +1466,16 @@ export default function Photo({ w }: WorkProps) {
                     <Help>Select an object on the canvas or choose a layer to see its controls.</Help>
                   </Group>
                 )}
+                {!i && (
+                  <Group title="Colors" initial={!!d.depth}>
+                    <ColorDepth w={w} />
+                  </Group>
+                )}
+                {!i && (
+                  <Group title="Print colors" initial={false}>
+                    <PrintColorsPanel w={w} proofing={proofing} show={preflight} />
+                  </Group>
+                )}
               </>
             )}
           </div>
@@ -1460,5 +1483,6 @@ export default function Photo({ w }: WorkProps) {
         </div>
       </div>
     </div>
+    </WideColors>
   )
 }

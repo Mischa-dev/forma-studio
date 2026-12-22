@@ -3,6 +3,7 @@ import { ObjectMatte, matteMime } from './objectMatte'
 import type { Files } from './storage'
 import { adoptFonts } from './fonts'
 import { looksOf } from './richText'
+import { fromWide, nearest, paper, paperSettings } from './paper'
 import { type Source, type Doc, type Item, nano, round, clamp, fit, item, isBuiltinFont, mediaMimes, allItems, mediaOf } from './model'
 
 export function canvas(w = 1, h = 1) {
@@ -12,7 +13,7 @@ export function canvas(w = 1, h = 1) {
   return c
 }
 export function draw(c: HTMLCanvasElement, read = false) {
-  const ctx = c.getContext('2d', read ? { willReadFrequently: true } : {})
+  const ctx = c.getContext('2d', read ? { ...paperSettings(), willReadFrequently: true } : paperSettings())
   if (!ctx) throw Error('Canvas ran out of memory. Try a smaller size.')
   return ctx
 }
@@ -325,8 +326,8 @@ export function fontFor(i: Item, size = i.size || 48) {
     '", sans-serif'
   )
 }
-export function rgb(hex: string) {
-  const v = Number.parseInt(hex.slice(1), 16)
+export function rgb(color: string) {
+  const v = Number.parseInt(nearest(color).slice(1), 16)
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
 }
 export function colorHex(r: number, g: number, b: number) {
@@ -348,5 +349,6 @@ export function sample(c: HTMLCanvasElement, x: number, y: number) {
     1,
     1,
   ).data
+  if (paper().space === 'display-p3') return fromWide([p[0] / 255, p[1] / 255, p[2] / 255])
   return colorHex(p[0], p[1], p[2])
 }

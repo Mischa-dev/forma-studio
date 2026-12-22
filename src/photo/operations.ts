@@ -1,5 +1,6 @@
+import { paper, tone } from '../suite/paper'
 import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit } from '../suite/model'
-import { encode, canvas, draw, rgb, sourceItem } from '../suite/media'
+import { encode, canvas, draw, sourceItem } from '../suite/media'
 import { pathOf, withPath } from '../suite/groups'
 import { type Workbench } from '../suite/workbench'
 import { type Box, move, enclose, drawnBounds, toLocal } from '../suite/geometry'
@@ -209,19 +210,35 @@ export async function flood(
   const pixels = ctx.getImageData(0, 0, c.width, c.height),
     data = pixels.data
   const selected = selectRegion(data, c.width, c.height, q.x, q.y, tolerance, contiguous)
-  const [r, g, b] = rgb(color)
-  for (let j = 0; j < selected.length; j++) {
-    if (!selected[j]) continue
-    const at = j * 4
-    if (erase) data[at + 3] = 0
-    else {
-      data[at] = r
-      data[at + 1] = g
-      data[at + 2] = b
-      data[at + 3] = 255
+  const [r, g, b] = tone(color)
+  if (paper().deep) {
+    // Writing these pixels back would round the whole layer to 8 bits.
+    const area = canvas(c.width, c.height),
+      mask = new ImageData(c.width, c.height)
+    for (let j = 0; j < selected.length; j++) if (selected[j]) mask.data[j * 4 + 3] = 255
+    draw(area).putImageData(mask, 0, 0)
+    if (!erase) {
+      const ink = draw(area)
+      ink.globalCompositeOperation = 'source-in'
+      ink.fillStyle = color
+      ink.fillRect(0, 0, c.width, c.height)
     }
+    ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over'
+    ctx.drawImage(area, 0, 0)
+  } else {
+    for (let j = 0; j < selected.length; j++) {
+      if (!selected[j]) continue
+      const at = j * 4
+      if (erase) data[at + 3] = 0
+      else {
+        data[at] = r
+        data[at + 1] = g
+        data[at + 2] = b
+        data[at + 3] = 255
+      }
+    }
+    ctx.putImageData(pixels, 0, 0)
   }
-  ctx.putImageData(pixels, 0, 0)
   const src = await asSource(w, c, i.name)
   if (!w.d.items.includes(i)) throw Error('This layer changed. Please try again.')
   const next = item('image', i.name, {
@@ -295,6 +312,7 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
         effects ? effects + ' layer effects' : '',
         skippedEffects ? skippedEffects + ' effects have no match here' : '',
         skipped ? skipped + ' unsupported layers skipped' : '',
+        doc.depth && !w.d.depth ? 'this file has 16 bits a color, so choose High color depth to keep them' : '',
       ]
         .filter(Boolean)
         .join(' · '),

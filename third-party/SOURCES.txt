@@ -21,6 +21,14 @@ npm run build. The encoder is loaded separately from Forma. You may modify,
 reverse engineer for debugging and relink the LGPL components as provided in
 their licenses.
 
+Print colors
+Coated_Fogra39L_VIGC_300.icc, GRACoL2006_Coated1v2.icc and
+SWOP2006_Coated3v2.icc, unaltered, from the ICC profile registry
+https://registry.color.org/profile-registry/
+Copyright X-Rite, Inc. and the owners named inside each profile. The registry
+lists them as free to use, embed, exchange and share. They may not be altered
+or sold. Forma embeds the chosen profile in the print files that it saves.
+
 Camera RAW
 @colorhythm/libraw-wasm 1.1.1, MIT bindings
 https://github.com/colorhythm/libraw-wasm/tree/9b0f59a5e0f6d3d12a8f6fa594015ef4f30a6e95

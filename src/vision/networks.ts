@@ -8,9 +8,10 @@ const files = {
 export type Network = keyof typeof files
 const store = 'forma-vision-v1'
 
-export async function network(name: Network, progress: (done: number) => void) {
-  const url = '/vision/' + name + '.onnx',
-    size = files[name]
+export const network = (name: Network, progress: (done: number) => void) =>
+  networkFile('/vision/' + name + '.onnx', files[name], progress)
+/** Fetch a large file once and keep it on this computer. */
+export async function networkFile(url: string, size: number, progress: (done: number) => void = () => {}) {
   const cache = await caches.open(store).catch(() => undefined)
   const kept = await (await cache?.match(url).catch(() => undefined))?.arrayBuffer()
   if (kept?.byteLength === size) return new Uint8Array(kept)

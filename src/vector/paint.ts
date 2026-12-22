@@ -1,13 +1,16 @@
 import { stretches, dressed } from '../suite/richText'
 import { typeset } from '../suite/textLayout'
+import { faded, isWide } from '../suite/paper'
 import { type Item, type Ink, type Point, clamp } from '../suite/model'
 import { measureCurve, reverseCurve, distance, point } from './curves'
 type Ctx = CanvasRenderingContext2D
 export const alphaColor = (color: string, a: number) =>
-  color +
-  Math.round(clamp(a, 0, 1) * 255)
-    .toString(16)
-    .padStart(2, '0')
+  isWide(color)
+    ? faded(color, clamp(a, 0, 1))
+    : color +
+      Math.round(clamp(a, 0, 1) * 255)
+        .toString(16)
+        .padStart(2, '0')
 export function inkCoords(i: Item, g: Ink) {
   const scale = (p: Point) => point(p.x * i.w, p.y * i.h),
     a = scale(g.a),

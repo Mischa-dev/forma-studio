@@ -1,3 +1,4 @@
+import { pixelsOf as madeOf } from '../suite/paper'
 import { type Doc, type Item, clamp } from '../suite/model'
 import { type Box } from '../suite/geometry'
 import { canvas, draw, sourceItem } from '../suite/media'
@@ -141,7 +142,7 @@ export async function ownColor(
     () => {},
     signal,
   )) as Uint8ClampedArray<ArrayBuffer>
-  draw(cut, true).putImageData(new ImageData(result, width, height), 0, 0)
+  draw(cut, true).putImageData(madeOf(result, width, height), 0, 0)
 }
 
 /** Fade the outer rim of a patch into the picture around it. */
@@ -189,7 +190,7 @@ export async function fillGap(w: Workbench, d: Doc, a: Area, say: Words, signal?
   const rim = softRim(mask, wanted, width, height, Math.max(1, r >> 1))
   for (let i = 0; i < rim.length; i++) data[i * 4 + 3] = rim[i]
   const made = canvas(width, height)
-  draw(made, true).putImageData(new ImageData(data, width, height), 0, 0)
+  draw(made, true).putImageData(madeOf(data, width, height), 0, 0)
   // Keep only the patch itself, at the size of the picture.
   const c = canvas(hole.w, hole.h),
     ctx = draw(c, true)
@@ -239,7 +240,7 @@ export async function extendPicture(w: Workbench, box: Box, say: Words, signal: 
     signal,
   )) as Uint8ClampedArray<ArrayBuffer>
   const made = canvas(width, height)
-  draw(made, true).putImageData(new ImageData(data, width, height), 0, 0)
+  draw(made, true).putImageData(madeOf(data, width, height), 0, 0)
   const source = await asSource(w, made, 'Extended edges')
   signal.throwIfAborted()
   if (w.d !== d) throw Error('The project changed. Please try that again.')

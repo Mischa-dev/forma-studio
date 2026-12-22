@@ -1,3 +1,4 @@
+import { wideColor } from './paper'
 import { creditSchema } from './credit'
 import { z } from 'zod'
 
@@ -151,6 +152,8 @@ const coordinate = num(-1000000, 1000000)
 export const itemDimensions = { min: 0.001, max: 1000000 } as const
 const length = num(itemDimensions.min, itemDimensions.max)
 const hex = z.string().regex(/^#[a-fA-F0-9]{6}$/)
+// Projects with wide color can also hold colors that six digits cannot say.
+const paint = z.union([hex, z.string().max(48).regex(wideColor)])
 /** Read a color written as #rgb, #rrggbb or rgb(…). */
 export function colorHexOf(value: string) {
   const v = value.trim().toLowerCase()
@@ -212,7 +215,7 @@ const strokePoint = point.extend({ t: unit.optional(), a: num(-10, 10).optional(
 export type StrokePoint = z.infer<typeof strokePoint>
 const strokeSchema = z.object({
   id,
-  color: hex,
+  color: paint,
   size: num(0.05, 4000),
   opacity: unit,
   softness: unit,
@@ -490,7 +493,7 @@ const windowSchema = z.object({
   feather: unit,
   invert: z.boolean().optional(),
   disabled: z.boolean().optional(),
-  color: hex.optional(),
+  color: paint.optional(),
   points: z.array(uv).min(3).max(48).optional(),
   keys: z.array(windowKey).min(1).max(4096),
   /** The file with the outline of an object, and the clicks that chose it. */
@@ -516,7 +519,7 @@ export type MaskWindow = z.infer<typeof windowSchema>
 export const lyricModes = ['Plain', 'Word', 'Sweep', 'Trail', 'Reveal'] as const
 const lyricSchema = z.object({
   mode: z.enum(lyricModes),
-  color: hex,
+  color: paint,
   times: z.array(unit).max(4096).optional(),
   span: z.tuple([unit, unit]).optional(),
 })
@@ -536,7 +539,7 @@ const ink = z.object({
   a: point,
   b: point,
   stops: z
-    .array(z.object({ pos: unit, color: hex, alpha: unit }))
+    .array(z.object({ pos: unit, color: paint, alpha: unit }))
     .min(2)
     .max(32),
 })
@@ -579,22 +582,22 @@ const effectsSchema = z
     fill: unit,
     outline: z.object({
       off: z.boolean().optional(),
-      color: hex,
+      color: paint,
       opacity: unit,
       size: effectSize,
       position: z.enum(['Outside', 'Center', 'Inside']),
     }),
     glow: z.object({
       off: z.boolean().optional(),
-      color: hex,
+      color: paint,
       opacity: unit,
       size: effectSize,
       spread: unit,
     }),
-    innerGlow: z.object({ off: z.boolean().optional(), color: hex, opacity: unit, size: effectSize }),
+    innerGlow: z.object({ off: z.boolean().optional(), color: paint, opacity: unit, size: effectSize }),
     innerShadow: z.object({
       off: z.boolean().optional(),
-      color: hex,
+      color: paint,
       opacity: unit,
       size: effectSize,
       x: num(-10000, 10000),
@@ -608,9 +611,9 @@ const effectsSchema = z
       angle: num(-360, 360),
       altitude: num(0, 90),
       sunken: z.boolean().optional(),
-      light: hex,
+      light: paint,
       lightOpacity: unit,
-      shade: hex,
+      shade: paint,
       shadeOpacity: unit,
     }),
     gradient: z.object({
@@ -635,7 +638,7 @@ const textStyleSchema = z.object({
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
   tracking: num(-1024, 1024).optional(),
-  color: hex.optional(),
+  color: paint.optional(),
 })
 export type TextStyle = z.infer<typeof textStyleSchema>
 const layerSchema = z.object({
@@ -705,13 +708,13 @@ const layerSchema = z.object({
   blend: z.enum(blends),
   flipX: z.boolean().optional(),
   flipY: z.boolean().optional(),
-  color: hex,
-  strokeColor: hex.optional(),
+  color: paint,
+  strokeColor: paint.optional(),
   fill: z.boolean().optional(),
   outline: num(0, 1024).optional(),
   radius: num(0, 10000).optional(),
   shadow: num(0, 1000).optional(),
-  shadowColor: hex.optional(),
+  shadowColor: paint.optional(),
   shadowOpacity: unit.optional(),
   shadowX: coordinate.optional(),
   shadowY: coordinate.optional(),
@@ -727,7 +730,7 @@ const layerSchema = z.object({
   tracking: num(-1024, 1024).optional(),
   leading: num(0.5, 4).optional(),
   underline: z.boolean().optional(),
-  textBox: hex.optional(),
+  textBox: paint.optional(),
   windows: z.array(windowSchema).max(12).optional(),
   cutout: z
     .object({
@@ -790,7 +793,7 @@ const layerSchema = z.object({
   intensity: num(0, 10).optional(),
   rate: num(-10, 10).optional(),
   jobs: jobList.optional(),
-  colors: z.array(hex).max(64).optional(),
+  colors: z.array(paint).max(64).optional(),
   checks: z.array(z.boolean()).max(1000).optional(),
   url: z.string().max(2048).optional(),
   /** A link card that stands for another Forma project. */
@@ -825,7 +828,7 @@ const smartSchema = (inner: z.ZodType<Item>) =>
     id,
     width: z.int().min(1).max(16384),
     height: z.int().min(1).max(16384),
-    background: hex.optional(),
+    background: paint.optional(),
     items: z.array(inner).max(3000).refine(unique),
   })
 /** Smart objects can hold smart objects, up to this many deep. */
@@ -869,7 +872,7 @@ export const artboardSchema = z.strictObject({
     .max(3000)
     .refine(unique)
     .optional(),
-  background: z.union([hex, z.literal('transparent')]).optional(),
+  background: z.union([paint, z.literal('transparent')]).optional(),
   id,
   name: name.min(1),
   x: coordinate,
@@ -878,6 +881,15 @@ export const artboardSchema = z.strictObject({
   h: z.int().min(1).max(16384),
 })
 export type Artboard = z.infer<typeof artboardSchema>
+export const printProfiles = ['fogra39', 'gracol', 'swop'] as const
+export const printIntents = ['perceptual', 'relative'] as const
+const printSchema = z.object({
+  profile: z.enum(printProfiles),
+  intent: z.enum(printIntents),
+  /** Print exact grays with black ink alone. */
+  plainBlack: z.boolean().optional(),
+})
+export type PrintColors = z.infer<typeof printSchema>
 export const docSchema = z
   .object({
     score: z.object({ item: id, repeat: z.boolean(), fade: num(0, 30) }).optional(),
@@ -894,7 +906,12 @@ export const docSchema = z
     name: name.min(1),
     width: z.int().min(1).max(16384),
     height: z.int().min(1).max(16384),
-    background: z.union([hex, z.literal('transparent')]),
+    background: z.union([paint, z.literal('transparent')]),
+    /** Bits a color, when more than the usual 8. */
+    depth: z.literal(16).optional(),
+    /** Colors beyond sRGB. Needs the extra depth. */
+    gamut: z.literal('display-p3').optional(),
+    print: printSchema.optional(),
     fps: z.int().min(1).max(120),
     bpm: num(20, 400),
     master: num(0, 4),
