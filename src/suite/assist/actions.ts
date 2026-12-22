@@ -1,5 +1,6 @@
 import { placeAsset } from '../creative'
 import { editRange } from '../../video/edits'
+import { sourceEnd } from '../../video/speed'
 import { change as changeJob, work } from '../../board/planner/work'
 import { rows as tasks } from '../../board/planner/jobs'
 import { shapeAll, channelNames } from '../../video/animation/keys'
@@ -264,7 +265,7 @@ function properties(d: Doc, i: Item, props: Props, time: number) {
     const src = d.sources.find((x) => x.id === i.source)
     if (
       src?.duration &&
-      (props.offset ?? i.offset) + (props.duration ?? i.duration) * i.speed > src.duration + 0.02
+      sourceEnd({ ...i, offset: props.offset ?? i.offset, duration: props.duration ?? i.duration }) > src.duration + 0.02
     )
       throw Error(
         'That would extend a clip past its source. Choose a shorter duration or use a speed change.',

@@ -6,7 +6,7 @@ import { projects } from '../suite/links'
 import { Download, HardDrive, ArrowUpRight, Music, Clapperboard, Image, PanelsTopLeft } from 'lucide-react'
 import { type DeskProps } from './TimelineView'
 import { type Workspace, getTime, timecode, sizeText, errorText } from '../suite/model'
-import { download, mini, encode, safeFilename } from '../suite/media'
+import { canvas, draw, download, mini, encode, safeFilename } from '../suite/media'
 import { Help, Slider, Num, Select, Tabs } from '../suite/widgets'
 import { passOn } from '../suite/ImageOutput'
 import { masterWav } from '../mastering'
@@ -15,8 +15,25 @@ import { mix, audioInRange } from './mix'
 import type { OutputConfig } from './encode'
 import { chooseFile, clearExports, inMemory } from './exportFile'
 
-const formats = ['MP4', 'WebM', 'WAV', 'Frame', 'SRT'] as const
+import { type Framing, fits, innerSize, putInFrame } from './framing'
+import {
+  type Destination,
+  type Place,
+  destinations,
+  gifLimit,
+  gifRates,
+  gifSizes,
+  places,
+  recipe,
+} from './destinations'
+
+const formats = ['MP4', 'WebM', 'GIF', 'WAV', 'Frame', 'SRT'] as const
 const resolutions = ['Source', '2160p', '1080p', '720p', '540p', '360p'] as const
+async function canMakeMp4(size: { width: number; height: number; fps: number; mbps: number }) {
+  const { canEncodeVideo } = await import('mediabunny')
+  const { width, height, fps, mbps } = size
+  return canEncodeVideo('avc', { width, height, bitrate: mbps * 1e6, frameRate: fps })
+}
 export default function VideoOutput({ desk, send = false }: { send?: boolean } & DeskProps) {
   const { w, player: p, d } = desk
   const [format, choose] = useState<(typeof formats)[number]>('MP4')
@@ -30,6 +47,12 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
     p.snapshot().to || p.snapshot().from ? 'In to out' : 'Entire movie',
   )
   const [error, warn] = useState('')
+  const [place, aim] = useState<Place | 'Custom'>('Custom'),
+    [frame, reframe] = useState<Framing>({ fit: 'Blurred edges', focus: 0.5 })
+  const [gifSize, resizeGif] = useState<(typeof gifSizes)[number]>('480'),
+    [gifRate, paceGif] = useState<(typeof gifRates)[number]>('10')
+  const social = send || place === 'Custom' ? undefined : recipe(d, place)
+  const app = place === 'Custom' ? undefined : (destinations[place] as Omit<Destination, 'name'>)
   const [start, stop] = p.range
   const [a, b] = range === 'Entire movie' ? [0, getTime(d)] : [start, stop]
   const hasSound = audioInRange(d, a, b).length > 0
@@ -41,13 +64,18 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
     }
   }
   const { width, height } = dimensions(resolution)
-  const movie = format === 'MP4' || format === 'WebM'
+  const movie = !!social || format === 'MP4' || format === 'WebM'
+  const gif = !social && format === 'GIF'
+  const gifFrame = {
+    width: Math.min(d.width, +gifSize),
+    height: Math.max(1, Math.round((Math.min(d.width, +gifSize) * d.height) / d.width)),
+  }
   const size = movie
-    ? ((mbps * 1e6) / 8 + (hasSound && audio ? 24000 : 0)) * (b - a)
+    ? (((social?.mbps ?? mbps) * 1e6) / 8 + (hasSound && (audio || social) ? 24000 : 0)) * (b - a)
     : format === 'WAV'
       ? (48000 * (b - a) * 2 * Number(bits)) / 8
       : 0
-  const name = safeFilename(d.name)
+  const name = safeFilename(d.name + (social ? ' · ' + place : ''))
   const at = monitorTime(desk.time, getTime(d))
   const isEmpty = getTime(d) <= 0
   useEffect(() => void clearExports().catch(() => {}), [])
@@ -61,12 +89,19 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
           ? 'Frame'
           : out === 'sound'
             ? 'WAV'
-            : format
+            : social
+              ? (await canMakeMp4(social)) || !app!.webm
+                ? 'MP4'
+                : 'WebM'
+              : format
     warn('')
     let chosen: FileSystemFileHandle | undefined
     if (movie && out === 'download' && size > inMemory) {
       try {
-        chosen = await chooseFile(name + '.' + format.toLowerCase(), format === 'MP4' ? 'video/mp4' : 'video/webm')
+        chosen = await chooseFile(
+          name + '.' + type.toLowerCase(),
+          type === 'MP4' ? 'video/mp4' : 'video/webm',
+        )
       } catch {
         return
       }
@@ -91,6 +126,18 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
           if (!srt) throw Error('Add captions to export a subtitle file.')
           file = new Blob([srt], { type: mime[subFormat] })
           filename = name + '.' + subFormat.toLowerCase()
+        } else if (type === 'GIF') {
+          const { encodeGif } = await import('./gif')
+          const result = await encodeGif(
+            w.media,
+            d,
+            { ...gifFrame, fps: +gifRate, from: a, to: b },
+            ctrl.signal,
+            (percent, text) => w.s.setBusy(Math.floor(percent * 100) + '%  ·  ' + text),
+          )
+          file = result.blob
+          thumb = result.thumb
+          filename = name + '.gif'
         } else {
           const proxy = out === 'score'
           const cfg: OutputConfig = {
@@ -101,6 +148,14 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
             fps: proxy ? Math.min(30, d.fps) : rate,
             from: a,
             to: b,
+            ...(social && {
+              width: social.width,
+              height: social.height,
+              fps: social.fps,
+              mbps: social.mbps,
+              audio: hasSound,
+              frame: social.reshape ? frame : { fit: 'Fill', focus: 0.5 },
+            }),
           }
           if (out !== 'download' && ((cfg.mbps * 1e6) / 8) * (b - a) > 2 ** 31)
             throw Error('The media shelf holds movies up to 2 GB. Export this one instead.')
@@ -165,6 +220,18 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
   const pack = useFramePack(w)
   if (pack.view) return pack.view
   if (isEmpty) return <Help>Add a clip to the timeline to export a movie.</Help>
+  function preview(source?: HTMLCanvasElement) {
+    if (!social || !source) return source?.toDataURL('image/webp', 0.75)
+    const h = 360,
+      w = Math.round((h * social.width) / social.height)
+    const fit = social.reshape ? frame : { fit: 'Fill' as const, focus: 0.5 }
+    const size = innerSize(d, w, h, fit.fit),
+      movie = canvas(size.w, size.h),
+      out = canvas(w, h)
+    draw(movie).drawImage(source, 0, 0, size.w, size.h)
+    putInFrame(out, movie, fit)
+    return out.toDataURL('image/webp', 0.8)
+  }
   const clipRange = (
     <>
       {(start > 0 || stop < getTime(d)) && (
@@ -181,7 +248,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
   return (
     <>
       <div className="s-preview">
-        <img src={p.canvas?.toDataURL('image/webp', 0.75)} alt="Sequence preview" />
+        <img src={preview(p.canvas)} alt="Sequence preview" />
       </div>
       {send ? (
         <>
@@ -208,9 +275,92 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
         </>
       ) : (
         <>
-          <Tabs value={format} options={formats} set={choose} label="Format" />
-          {format !== 'Frame' && format !== 'SRT' && clipRange}
-          {movie && (
+          <div className="vo-places" role="group" aria-label="Where it is going">
+            {(['Custom', ...places] as const).map((v) => (
+              <button key={v} className="s-chip" aria-pressed={v === place} onClick={() => aim(v)}>
+                {v}
+              </button>
+            ))}
+            <button
+              className="s-chip"
+              aria-label="Animated GIF"
+              aria-pressed={gif}
+              onClick={() => {
+                aim('Custom')
+                choose('GIF')
+              }}
+            >
+              GIF
+            </button>
+          </div>
+          {social && app && (
+            <>
+              {clipRange}
+              {social.reshape && (
+                <>
+                  <Tabs
+                    label="Fit"
+                    value={frame.fit}
+                    options={fits}
+                    set={(fit) => reframe({ ...frame, fit })}
+                  />
+                  {frame.fit === 'Fill' && (
+                    <Slider
+                      label={
+                        d.width / d.height > social.width / social.height
+                          ? 'Keep left or right'
+                          : 'Keep top or bottom'
+                      }
+                      min={0}
+                      max={100}
+                      reset={50}
+                      unit="%"
+                      value={frame.focus * 100}
+                      set={(n) => reframe({ ...frame, focus: n / 100 })}
+                    />
+                  )}
+                </>
+              )}
+              <Help>
+                {app.note} {social.width} × {social.height}, {social.fps} fps, {social.mbps} Mbps.
+              </Help>
+              {app.longest && b - a > app.longest[0] && (
+                <p role="status" className="vo-warning">
+                  This is {timecode(b - a, d.fps, false)} long and {place} takes up to {app.longest[1]}. Set a
+                  shorter in and out first.
+                </p>
+              )}
+            </>
+          )}
+          {!social && <Tabs value={format} options={formats} set={choose} label="Format" />}
+          {gif && (
+            <>
+              <div className="s-grid2">
+                <Select
+                  label="GIF width"
+                  value={gifSize}
+                  values={gifSizes}
+                  set={resizeGif}
+                  format={(v) => v + ' px'}
+                />
+                <Select
+                  label="GIF motion"
+                  value={gifRate}
+                  values={gifRates}
+                  set={paceGif}
+                  format={(v) =>
+                    ({ 10: 'Small file', 20: 'Smooth', 25: 'Smoothest' })[v] + ' · ' + v + ' fps'
+                  }
+                />
+              </div>
+              <Help>
+                Loops forever, without sound, up to {gifLimit} seconds. GIFs hold few colors and grow quickly,
+                so a few seconds works best.
+              </Help>
+            </>
+          )}
+          {!social && format !== 'Frame' && format !== 'SRT' && clipRange}
+          {movie && !social && (
             <>
               <Select
                 label="Frame size"
@@ -253,11 +403,12 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
               />
               <Help>
                 {format === 'MP4' ? 'H.264 · AAC' : 'VP9 or VP8 · Opus'} · {width} × {height}. Encoding runs
-                in this browser. Keep this tab open.{size > inMemory && ' Large movies are written to disk as they render.'}
+                in this browser. Keep this tab open.
+                {size > inMemory && ' Large movies are written to disk as they render.'}
               </Help>
             </>
           )}
-          {format === 'WAV' && (
+          {!social && format === 'WAV' && (
             <Select
               label="Stereo · 48 kHz"
               values={['16', '24', '32']}
@@ -266,12 +417,12 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
               format={(v) => v + (v === '32' ? ' bit float' : ' bit PCM')}
             />
           )}
-          {format === 'Frame' && (
+          {!social && format === 'Frame' && (
             <Help>
               PNG still at {timecode(at, d.fps)} · {d.width} × {d.height} pixels.
             </Help>
           )}
-          {format === 'SRT' && (
+          {!social && format === 'SRT' && (
             <>
               <Select
                 label="Caption file"
@@ -297,11 +448,11 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
             </div>
           )}
           <div className="s-strip">
-            {format !== 'SRT' && (
+            {(social || format !== 'SRT') && (
               <button
                 className="s-secondary"
                 onClick={() => process('shelf')}
-                disabled={format === 'WAV' && !hasSound}
+                disabled={!social && format === 'WAV' && !hasSound}
               >
                 <HardDrive size={15} /> Add to shelf
               </button>
@@ -309,10 +460,10 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
             <button
               className="s-action grow"
               onClick={() => process('download')}
-              disabled={format === 'WAV' && !hasSound}
+              disabled={!social && format === 'WAV' && !hasSound}
             >
               <Download size={16} />
-              Export {format === 'SRT' ? subFormat : format}
+              {social ? 'Export for ' + place : 'Export ' + (format === 'SRT' ? subFormat : format)}
             </button>
           </div>
           {pack.button(

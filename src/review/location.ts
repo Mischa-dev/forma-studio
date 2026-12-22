@@ -1,6 +1,7 @@
 import type { Anchor, Point } from './model'
 import { type Doc, type Item, clamp, getTime, round, timecode } from '../suite/model'
 import { rotate } from '../suite/geometry'
+import { timeOf } from '../video/speed'
 import { active, sourceTime, frame, tween } from '../video/timeline'
 import { type Project, endBeat } from '../model'
 import { meter } from '../conductor'
@@ -61,7 +62,7 @@ export function locateVisual(d: Doc, a: Anchor) {
   let i = a.item ? d.items.find((v) => v.id === a.item) : undefined
   const source = a.clock
   const wasClip = !!(a.item && a.source && source !== undefined)
-  const mediaAt = (v: Item) => v.start + (source! - v.offset) / v.speed
+  const mediaAt = (v: Item) => timeOf(v, source!)
   if (wasClip) {
     const has = (v: Item) => v.source === a.source && v.speed > 0 && active(v, mediaAt(v))
     if (!i || !has(i)) {

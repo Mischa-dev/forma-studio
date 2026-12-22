@@ -13,13 +13,14 @@ import {
 } from '../suite/model'
 import { trimLyrics } from '../suite/karaoke'
 import { trimWindows } from '../suite/windows'
+import { latestOffset, sourceTime, speedAt, timeOf } from './speed'
+export { sourceTime } from './speed'
 // A last shot may be shorter than a frame. Use the monitor's tiny
 // end margin, not a whole frame, for both display and still exports.
 export const monitorTime = (at: number, duration: number) => clamp(at, 0, Math.max(0, duration - 0.00001))
 export const frame = (n: number, fps: number) => round(Math.round(n * fps) / fps, 7)
 export const end = (i: Item) => i.start + i.duration
 export const active = (i: Item, t: number) => t >= i.start - 1e-7 && t < end(i) - 1e-7
-export const sourceTime = (i: Item, t: number) => Math.max(0, i.offset + (t - i.start) * i.speed)
 export const canHear = (i: Item) => i.type === 'video' || i.type === 'audio'
 export const hasAudio = (d: Doc, i: Item) =>
   canHear(i) && d.sources.find((s) => s.id === i.source)?.hasAudio !== false
@@ -142,11 +143,11 @@ export function audioGain(i: Item, t: number) {
 export function trim(i: Item, from: number, to: number, fps: number, src?: Source) {
   const min = Math.min(i.duration, 1 / fps)
   const source = !!src?.duration && canHear(i)
-  const first = source ? i.start - i.offset / i.speed : 0
-  const last = source ? i.start + ((src?.duration || 0) - i.offset) / i.speed : 86400
+  const first = source ? timeOf(i, 0) : 0
+  const last = source ? timeOf(i, src?.duration || 0) : 86400
   const start = clamp(from, Math.max(0, first), last - min)
   const stop = clamp(to, start + min, last)
-  const offset = source ? Math.max(0, i.offset + (start - i.start) * i.speed) : 0
+  const offset = source ? sourceTime(i, start) : 0
   const duration = Math.max(0.001, stop - start)
   return {
     ...i,
@@ -232,7 +233,7 @@ export function removeClips(d: Doc, ids: string[], ripple = false) {
 export function slip(i: Item, src: Source, delta: number) {
   return {
     ...i,
-    offset: clamp(i.offset + delta * i.speed, 0, Math.max(0, src.duration - i.duration * i.speed)),
+    offset: clamp(i.offset + delta * speedAt(i, i.start), 0, latestOffset(i, src.duration)),
   }
 }
 export function snapTime(
