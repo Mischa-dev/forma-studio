@@ -50,6 +50,8 @@ try {
       buffer: Buffer.from(JSON.stringify(song)),
     })
   const region = page.locator('.region').first()
+  // The starter song has a "Pulse" region of its own, so wait for the opened song's tracks.
+  await page.locator('.track').nth(song.tracks.length - 1).waitFor()
   await page.locator('.region', { hasText: 'Pulse' }).first().waitFor()
   assert.equal(await page.locator('.region').count(), 16384)
   await region.dblclick()
