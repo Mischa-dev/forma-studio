@@ -26,6 +26,8 @@ const MusicReview = lazy(() => import('./review/Music'))
 const TrackImport = lazy(() => import('./TrackImport'))
 const MusicRepair = lazy(() => import('./repair/Bridge').then((m) => ({ default: m.MusicRepair })))
 const HitDialog = lazy(() => import('./HitDialog'))
+const SplitDialog = lazy(() => import('./parts/SplitDialog'))
+const FindChords = lazy(() => import('./listen/FindChords'))
 const Release = lazy(() => import('./release/Release'))
 const MusicBridge = lazy(() => import('./MusicBridge'))
 const MidiPanel = lazy(() => import('./MidiPanel'))
@@ -150,6 +152,10 @@ export default function Music() {
             <MusicRepair s={s} />
           ) : s.dialog === 'drumHits' ? (
             <HitDialog s={s} />
+          ) : s.dialog === 'split' ? (
+            <SplitDialog s={s} />
+          ) : s.dialog === 'chords' ? (
+            <FindChords s={s} />
           ) : s.dialog === 'release' ? (
             <Release
               current={{

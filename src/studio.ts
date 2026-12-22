@@ -162,6 +162,8 @@ export type Dialog =
   | 'copyTracks'
   | 'repair'
   | 'drumHits'
+  | 'split'
+  | 'chords'
   | 'release'
   | 'linkVideo'
   | 'shelf'
@@ -548,7 +550,9 @@ export function useStudio() {
     setSel({ trackId: t.id, clipId: c?.id })
     if (c?.audio || (!c && t.instrument === 'audio'))
       setPanel((p) =>
-        ['Instrument', 'Piano Roll', 'Score', 'MIDI FX', 'Sampler', 'Pads', 'Player'].includes(p) ? 'Audio' : p,
+        ['Instrument', 'Piano Roll', 'Score', 'MIDI FX', 'Sampler', 'Pads', 'Player'].includes(p)
+          ? 'Audio'
+          : p,
       )
     else
       setPanel((p) =>
@@ -608,10 +612,18 @@ export function useStudio() {
         () => {
           if (home.hosted && socket.current === active && sequence.current === order) setStatus('Live')
         },
-        () => tell('Forma couldn’t reach the others. Use File → Download project to keep a copy before you leave.'),
+        () =>
+          tell(
+            'Forma couldn’t reach the others. Use File → Download project to keep a copy before you leave.',
+          ),
       )
     }
-    if (running.current && !inGrid.current) engine.load(p).catch(() => tell('One of this song’s sounds couldn’t be loaded. Check your connection, then press Play again.'))
+    if (running.current && !inGrid.current)
+      engine
+        .load(p)
+        .catch(() =>
+          tell('One of this song’s sounds couldn’t be loaded. Check your connection, then press Play again.'),
+        )
   }
   function edit(p: Project, group?: string) {
     if (current.current === p) return true
@@ -1135,7 +1147,12 @@ export function useStudio() {
   useEffect(() => {
     const p = grid ? liveProject(project, setList) : project
     engine.update(p, !grid && loop && !recordingRef.current, metro)
-    if (grid && running.current) engine.load(p).catch(() => tell('One of this song’s sounds couldn’t be loaded. Check your connection, then try again.'))
+    if (grid && running.current)
+      engine
+        .load(p)
+        .catch(() =>
+          tell('One of this song’s sounds couldn’t be loaded. Check your connection, then try again.'),
+        )
   }, [project, loop, metro, grid, setList])
   function note(pitch: number, velocity: number) {
     const r = recordingRef.current
@@ -1604,7 +1621,9 @@ export function useStudio() {
         setBusy('Adding fonts…')
         const { fontMessage, installFonts } = await import('./suite/fonts')
         const result = await installFonts(plan.fonts.map((s) => s.file))
-        notes.unshift(fontMessage(result) + (result.families.length ? ' Fonts work in Photo, Video and Boards.' : ''))
+        notes.unshift(
+          fontMessage(result) + (result.families.length ? ' Fonts work in Photo, Video and Boards.' : ''),
+        )
       }
       if (notes.length) tell(notes.join(' '))
       if (plan.away.length) {
@@ -2495,7 +2514,10 @@ export function useStudio() {
         })
         .catch((e) => {
           if (!home.hosted && new URLSearchParams(location.hash.slice(1)).has('song')) failBoot(errorText(e))
-          else tell('This browser is blocking storage, so songs can’t save here. Use File → Download project to keep your work.')
+          else
+            tell(
+              'This browser is blocking storage, so songs can’t save here. Use File → Download project to keep your work.',
+            )
         })
         .finally(() => {
           setReady(true)

@@ -9,6 +9,7 @@ import { parseMidi, writeMidi } from 'midi-file'
 import { orderedPoints } from './automation'
 import { clamp, uid, type Clip, type Instrument, type Project, type Track } from './model'
 import { gmProgram } from './studioPatches'
+import { getPeaks } from './peaks'
 import { makeTrack } from './music'
 import { unroll } from './regionLoops'
 import { LOCAL_LIMIT, validateProject } from './validate'
@@ -33,7 +34,10 @@ export function writeProject(input: Project): Blob {
     if (!clip.audio?.startsWith('data:')) return clip
     if (!samples.has(clip.audio)) {
       bytes += clip.audio.length
-      if (bytes > LOCAL_LIMIT) throw new Error('This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.')
+      if (bytes > LOCAL_LIMIT)
+        throw new Error(
+          'This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.',
+        )
       samples.set(clip.audio, samples.size)
     }
     return { ...clip, audio: 'sample:' + samples.get(clip.audio) }
@@ -42,12 +46,18 @@ export function writeProject(input: Project): Blob {
   const picture = project.picture ? { ...project.picture, video: undefined } : undefined
   const document = { ...project, picture, tracks, samples: [...samples.keys()] }
   const file = new Blob([JSON.stringify(document)], { type: 'application/json' })
-  if (file.size > LOCAL_LIMIT) throw new Error('This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.')
+  if (file.size > LOCAL_LIMIT)
+    throw new Error(
+      'This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.',
+    )
   return file
 }
 
 export function readProject(json: string): Project {
-  if (json.length > LOCAL_LIMIT) throw new Error('This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.')
+  if (json.length > LOCAL_LIMIT)
+    throw new Error(
+      'This song is over the 200 MB limit for one file. Remove recordings you don’t need, then try again.',
+    )
   let value
   try {
     value = JSON.parse(json)
@@ -62,7 +72,8 @@ export function readProject(json: string): Project {
       for (const clip of [...track.clips, track.sampler, ...zones, ...pads]) {
         if (typeof clip?.audio !== 'string' || !/^sample:\d+$/.test(clip.audio)) continue
         const source = value.samples[Number(clip.audio.slice(7))]
-        if (typeof source !== 'string') throw new Error('Some recordings are missing from this song file. Try another copy of it.')
+        if (typeof source !== 'string')
+          throw new Error('Some recordings are missing from this song file. Try another copy of it.')
         clip.audio = source
       }
     }
@@ -72,28 +83,7 @@ export function readProject(json: string): Project {
   return validateProject(value, Infinity)
 }
 
-// Use the peak of either channel so even a hard-panned recording is visible.
-export function getPeaks(buffer: AudioBuffer) {
-  const bins = Math.min(buffer.length, 65536, Math.max(256, Math.ceil(buffer.duration * 128)))
-  const step = buffer.length / bins
-  let max = 0
-  const peaks = new Array<number>(bins).fill(0)
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    const samples = buffer.getChannelData(ch)
-    for (let bin = 0; bin < bins; bin++) {
-      const stop = bin + 1 === bins ? samples.length : Math.floor((bin + 1) * step)
-      let peak = peaks[bin]
-      for (let i = Math.floor(bin * step); i < stop; i++) {
-        peak = Math.max(peak, Math.abs(samples[i]))
-      }
-      peaks[bin] = peak
-      max = Math.max(peak, max)
-    }
-  }
-  return max ? peaks.map((v) => Math.round((v / max) * 1000) / 1000) : peaks
-}
-
-function asDataUrl(file: Blob) {
+export function asDataUrl(file: Blob) {
   // MediaRecorder MIME strings can contain codec parameters. Keep the base type.
   const mime = /^audio\/[a-z0-9.+-]+/i.exec(file.type)?.[0] || 'audio/wav'
   return new Promise<string>((resolve, reject) => {
@@ -138,6 +128,7 @@ export async function importAudio(
 }
 
 export { startMic } from './microphone'
+export { getPeaks } from './peaks'
 
 // General MIDI program numbers are zero-indexed, percussion uses channel ten.
 export const programs = { lead: 81, pad: 89, bass: 38, piano: 0, guitar: 24, pluck: 12, drums: 0 }
@@ -248,9 +239,7 @@ function controllerRoutes(midi: Tone.Midi, bytes: ArrayBuffer) {
   return routes
 }
 
-export async function importMidi(
-  file: Blob,
-): Promise<{
+export async function importMidi(file: Blob): Promise<{
   tracks: Track[]
   bpm?: number
   beats?: number

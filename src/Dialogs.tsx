@@ -192,8 +192,8 @@ function Share({ s }: S) {
               Share and hear live notes
             </label>
             <p className="follow-description">
-              Each player turns this on to play together. Off by default when you join or reload.
-              Recorded tracks are always shared.
+              Each player turns this on to play together. Off by default when you join or reload. Recorded
+              tracks are always shared.
             </p>
           </div>
           <div>
@@ -513,6 +513,8 @@ const titles: Record<Dialog, string> = {
   copyTracks: 'Import tracks',
   repair: 'Audio repair',
   drumHits: 'Hits to MIDI',
+  split: 'Split into parts',
+  chords: 'Find chords',
   release: 'Release kit',
   linkVideo: 'Score to picture',
   shelf: 'Media shelf',
@@ -1212,9 +1214,9 @@ export default function Dialogs({ s }: S) {
             </div>
             <b>Start with sound</b>
             <p>
-              Press Space to play or pause. Select an instrument and use A through K for white keys and W E T Y U
-              for sharps. {s.keyFor('typing')} turns typing notes on or off. On a drum track, each pad shows its own key. Use MIDI
-              to connect a controller.
+              Press Space to play or pause. Select an instrument and use A through K for white keys and W E T
+              Y U for sharps. {s.keyFor('typing')} turns typing notes on or off. On a drum track, each pad
+              shows its own key. Use MIDI to connect a controller.
             </p>
             <b>Shape a part</b>
             <p>
@@ -1225,13 +1227,14 @@ export default function Dialogs({ s }: S) {
             </p>
             <b>Find sounds</b>
             <p>
-              Press {s.keyFor('sounds')} for the library. Preview loops, drag to an empty space or use + for a new track. Pick a
-              sample name and Play as instrument to map it to your keys.
+              Press {s.keyFor('sounds')} for the library. Preview loops, drag to an empty space or use + for a
+              new track. Pick a sample name and Play as instrument to map it to your keys.
             </p>
             <b>Arrange and mix</b>
             <p>
-              Press {s.keyFor('marker')} for a marker. Use the grid beside Tracks to launch cells on the next bar. Append scene
-              writes your picks to the song. In Effects, stack inserts on a track or the master.
+              Press {s.keyFor('marker')} for a marker. Use the grid beside Tracks to launch cells on the next
+              bar. Append scene writes your picks to the song. In Effects, stack inserts on a track or the
+              master.
             </p>
             <b>Record a vocal</b>
             <p>
@@ -1255,10 +1258,10 @@ export default function Dialogs({ s }: S) {
               <p>
                 {s.keyFor('record')} starts recording setup and {s.keyFor('rewind')} rewinds.{' '}
                 {s.keyFor('undo')} undoes, {s.keyFor('redo')} redoes, {s.keyFor('split')} splits and{' '}
-                {s.keyFor('duplicate')} duplicates. Choose Automation to draw volume, pan, filter, EQ and send changes. Right-click a point to
-                remove it. Shift-click regions or drag an empty lane for group edits. Open Arrange to edit
-                whole sections across tracks. Use {s.keyFor('find')} to
-                search for any command.
+                {s.keyFor('duplicate')} duplicates. Choose Automation to draw volume, pan, filter, EQ and send
+                changes. Right-click a point to remove it. Shift-click regions or drag an empty lane for group
+                edits. Open Arrange to edit whole sections across tracks. Use {s.keyFor('find')} to search for
+                any command.
               </p>
             )}
           </div>

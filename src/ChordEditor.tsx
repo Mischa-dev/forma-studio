@@ -541,10 +541,14 @@ export default function Harmony({ s }: S) {
           <div className="hm-row hm-scan">
             <button
               className="s-chip"
-              title={midi?.name || 'Select pitched MIDI first'}
-              disabled={!midi}
+              title={midi?.name || s.clip?.name || 'Select a region first'}
+              disabled={!midi && !s.clip?.audio}
               onClick={() =>
                 attempt(() => {
+                  if (s.clip?.audio) {
+                    silence()
+                    s.show('chords')
+                  }
                   if (!midi) return
                   const found = recognizeClip(midi, p, +detectBy)
                   edit(replaceChords(draft, found, midi.start, midi.start + midi.duration), found[0].id)

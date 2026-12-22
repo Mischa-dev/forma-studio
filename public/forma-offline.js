@@ -2,7 +2,7 @@
 // network response, query string, account request, project or attachment.
 const isLocal = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
 const paths =
-  /^\/(?:index\.html|manifest\.json|logo\.svg|credits\.txt|(?:assets|art|instruments|loops|sounds)\/[\w./-]+)$/
+  /^\/(?:index\.html|manifest\.json|logo\.svg|credits\.txt|(?:assets|art|instruments|loops|models|sounds)\/[\w./-]+)$/
 async function installed(path) {
   const status = await caches.open('forma-installed-v1')
   const pointer = await status.match('/forma-current')
