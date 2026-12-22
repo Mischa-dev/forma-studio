@@ -70,31 +70,38 @@ function tone(seconds: number, hz: number) {
     b.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * hz * k) / rate)), 44 + k * 2)
   return b
 }
-/** How many pixels of an animated title show in a picture with no timeline, as in Photo. */
+/** How many pixels of an animated title show in a picture with no timeline, and in a movie. */
 async function still() {
   const plain = await browser.newPage()
   await plain.goto('about:blank')
+  await plain.addScriptTag({ content: 'var __name = (f) => f' })
   await plain.addScriptTag({ content: bundle.outputFiles[0].text })
-  const count = await plain.evaluate(() => {
-    const d = Forma.blank('photo', 160, 90)
-    d.background = 'transparent'
-    d.items = [
-      Forma.item('text', 'Title', {
-        x: 80,
-        y: 45,
-        w: 160,
-        h: 60,
-        size: 40,
-        text: 'HELLO',
-        titleReveal: 'Rise',
-      }),
-    ]
-    const c = new Forma.Painter(new Forma.Resources({} as never)).render(d)
-    const { data } = c.getContext('2d')!.getImageData(0, 0, 160, 90)
-    return data.filter((v, k) => k % 4 === 3 && v > 128).length
+  const counts = await plain.evaluate(() => {
+    const solid = (c: HTMLCanvasElement) =>
+      c
+        .getContext('2d')!
+        .getImageData(0, 0, 160, 90)
+        .data.filter((v, k) => k % 4 === 3 && v > 128).length
+    const title = { x: 80, y: 45, w: 160, h: 60, size: 40, text: 'HELLO', titleReveal: 'Rise' as const }
+    const photo = Forma.blank('photo', 160, 90)
+    photo.background = 'transparent'
+    photo.items = [Forma.item('text', 'Title', title)]
+    const painter = new Forma.Painter(new Forma.Resources({} as never))
+    const film = Forma.blank('video', 160, 90)
+    film.background = 'transparent'
+    film.items = [Forma.item('text', 'Title', { ...title, lane: film.lanes[0].id, duration: 5, shadow: 4 })]
+    // One painter for every frame, as in an export.
+    const at = (t: number) => {
+      const c = document.createElement('canvas')
+      c.width = 160
+      c.height = 90
+      Forma.movieFrame(painter, film, t, new Map(), c)
+      return solid(c)
+    }
+    return { photo: solid(painter.render(photo)), start: at(0), later: at(3) }
   })
   await plain.close()
-  return count
+  return counts
 }
 /** How much of the left and right half of a picture an adjustment changes, and how light the right half ends up. */
 async function reach(change: object, flat = false) {
@@ -192,7 +199,20 @@ try {
     mirrored = await reach({ ...blend, looks: [{ type: 'mirror', amount: 1 }] }, true)
   assert.ok(once[2] < 100, 'multiply darkens gray: ' + once)
   assert.ok(Math.abs(once[2] - mirrored[2]) < 3, 'an effect blends only once: ' + [once, mirrored])
-  assert.ok((await still()) > 50, 'an animated title shows in full without a timeline')
+  // The same goes for a mask that lets half of an adjustment through.
+  const half = {
+    grade: { exposure: 1 },
+    strokes: [
+      { mode: 'hide', color: '#000000', size: 400, opacity: 0.5, softness: 0, points: [{ x: 80, y: 45 }] },
+    ],
+  }
+  const soft = await reach({ ...half, looks: [] }, true),
+    softer = await reach({ ...half, looks: [{ type: 'mirror', amount: 1 }] }, true)
+  assert.ok(soft[2] > 140, 'half a grade lightens gray: ' + soft)
+  assert.ok(Math.abs(soft[2] - softer[2]) < 3, 'an effect masks only once: ' + [soft, softer])
+  const title = await still()
+  assert.ok(title.photo > 50, 'an animated title shows in full without a timeline')
+  assert.ok(title.start < 5 && title.later > 50, 'a title with a shadow appears: ' + JSON.stringify(title))
 
   const d = blank('video', 320, 180)
   d.name = 'Looks'

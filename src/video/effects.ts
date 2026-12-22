@@ -446,7 +446,12 @@ export function composer(d: Doc, t: number): NonNullable<RenderOptions['compose'
     if (i.type === 'adjust') g.main.ctx.drawImage(owner, 0, 0)
     g.main.ctx.setTransform(ctx.getTransform())
     g.main.ctx.imageSmoothingQuality = ctx.imageSmoothingQuality
-    paint(g.main.ctx, { ...i, blend: 'source-over', opacity: 1 })
+    // An adjustment's mask is applied once, by confine, after its effects.
+    const open =
+      i.type === 'adjust'
+        ? { strokes: split(i.strokes).paint, maskSource: undefined, maskInverted: undefined }
+        : {}
+    paint(g.main.ctx, { ...i, ...open, blend: 'source-over', opacity: 1 })
     reset(g.main)
     for (const { type, amount } of effects || []) run[type](g, clamp(amount, 0, 1))
     if (i.type === 'adjust') confine(g, ctx.getTransform(), paint)

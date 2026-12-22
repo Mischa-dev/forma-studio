@@ -1,7 +1,6 @@
 import { type Doc, type Item, clamp, timecode } from '../suite/model'
 import { type Spectrum } from '../suite/analysis'
 import { type Painter, type Ctx, type Image } from '../suite/render'
-import { revealing } from '../suite/reveal'
 import { local, stack, tween } from './timeline'
 import { transition } from './transitions'
 import { composer } from './effects'
@@ -111,8 +110,7 @@ function signal(ctx: Ctx, i: Item, d: Doc, t: number, a: Spectrum | undefined) {
 }
 export function reveal(i: Item, t: number) {
   if (i.type !== 'text' || !i.text || !i.titleReveal) return i
-  // A new object each frame, so a moving title is never taken from the cache.
-  if (i.titleReveal !== 'Letters' && i.titleReveal !== 'Words') return revealing(i, t) ? { ...i } : i
+  if (i.titleReveal !== 'Letters' && i.titleReveal !== 'Words') return i
   const part = clamp(local(i, t) / (i.duration * 0.8), 0, 1)
   if (part >= 1) return i
   const units =

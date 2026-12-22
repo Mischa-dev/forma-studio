@@ -6,7 +6,7 @@ import { canvas, draw, fontFor, Resources } from './media'
 import { applyWindows, visibleWindows } from './windows'
 import { distort } from './warp'
 import { radians } from './geometry'
-import { revealParts } from './reveal'
+import { revealParts, revealing } from './reveal'
 import { applyGrade, hasGrade } from './grade'
 import { graphicsCard } from './gpu'
 import { type Dressed, type EdgeCache, applyEffects, paintedArea } from './effects'
@@ -481,6 +481,8 @@ export class Painter {
       !visibleWindows(i) &&
       (!i.maskSource || !!base) &&
       !options.plain &&
+      // A title on its way in looks different on every frame.
+      !(options.time !== undefined && revealing(i, options.time)) &&
       (i.type === 'image' ||
         i.type === 'draw' ||
         i.type === 'text' ||
