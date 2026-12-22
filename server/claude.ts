@@ -24,3 +24,21 @@ export function stopped(result: any) {
   if (result?.stop_reason === 'schema_enforcement_failed')
     return 'The reply came back incomplete. No changes applied. Try again.'
 }
+
+/** Models that can say between steps what they are doing. */
+const notes = (model: string) => /^claude-(fable-5|mythos-5|opus-5-[56]|sonnet-5-[56])/.test(model)
+/** Settings for writing code over many turns, with short notes on what Claude is doing. */
+export function coderOptions(model: string, base: string, effort: 'low' | 'medium' | 'high') {
+  const { body, headers } = claudeOptions(model, base, 64000)
+  if (!thinks(model)) return { body, headers: {} as Record<string, string> }
+  const own = base.replace(/\/$/, '') === official
+  const betas = [(headers as Record<string, string>)['anthropic-beta'], own && notes(model) && 'thinking-display-updates-2026-08-18'].filter(Boolean)
+  return {
+    body: {
+      ...body,
+      output_config: { effort },
+      thinking: { type: 'adaptive', ...(own && notes(model) ? { display: 'updates' } : {}) },
+    },
+    headers: (betas.length ? { 'anthropic-beta': betas.join(',') } : {}) as Record<string, string>,
+  }
+}

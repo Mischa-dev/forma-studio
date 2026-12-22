@@ -152,6 +152,7 @@ server.on('request', (req, res) => {
       '/api/projects',
       '/api/grants',
       '/api/compose',
+      '/api/coder',
     ].includes(path)
   )
     return void api(req, res, path)

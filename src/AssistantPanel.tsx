@@ -14,6 +14,7 @@ import { useBudget, Budget, ToolChoice } from './sdk/Budget'
 import { memo, useMemo, useState, useRef, useEffect } from 'react'
 import {
   LibraryBig,
+  FileCode2,
   Play,
   ArrowUp,
   ArrowUpRight,
@@ -575,6 +576,11 @@ export default function Assistant({ s }: S) {
             <h2>How can I help?</h2>
             <p>Tell me what you want to change, or try one of these ideas.</p>
             <div className="ideas">
+              <button onClick={() => s.show('code')}>
+                <FileCode2 size={16} />
+                <span>Write a whole song as code</span>
+                <ArrowUpRight size={15} />
+              </button>
               {suggestions.map(([Icon, text]) => (
                 <button key={text} onClick={() => submit(text)}>
                   <Icon size={16} />
@@ -750,6 +756,12 @@ export default function Assistant({ s }: S) {
             const { perform } = await import('./sdk/perform')
             const result = await perform({ actions, answer: '' }, v.project, v.selection, v.beat, 'Agent')
             return { ...v, project: result.project ?? v.project, selection: result.selection ?? v.selection }
+          }}
+          made={(v, result) => {
+            const project = result.project as typeof v.project
+            const track = project.tracks.find((t) => t.id === v.selection.trackId) ?? project.tracks[0]
+            const clip = track?.clips.find((c) => c.id === v.selection.clipId)
+            return { ...v, project, selection: { trackId: track?.id, clipId: clip?.id } }
           }}
           offer={(v, answer) => propose({ original: s.project, ...v, at: v.beat, answer })}
         />

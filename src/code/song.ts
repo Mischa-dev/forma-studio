@@ -257,7 +257,11 @@ export async function readSong(
         if (r.origin && c.origin === undefined) c.origin = r.origin
         if (r.bpm && c.sourceBpm === undefined) {
           c.sourceBpm = r.bpm
-          if (r.seconds && c.duration === undefined) c.duration = (r.seconds * r.bpm) / 60
+          if (r.seconds && c.duration === undefined) {
+            const beats = (r.seconds * r.bpm) / 60
+            // Encoders leave a little silence at the end of a loop.
+            c.duration = Math.abs(beats - Math.round(beats)) < 0.1 ? Math.max(1, Math.round(beats)) : beats
+          }
         } else if (r.seconds) {
           const { duration, ...captured } = captureTiming(time, Number(c.start) || 0, r.seconds)
           if (c.sourceBpm === undefined) Object.assign(c, captured)

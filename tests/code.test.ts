@@ -169,3 +169,14 @@ test('video clips find their tracks and board cards find room', async () => {
   assert.deepEqual([link.type, link.from, link.to, link.arrow], ['path', a.id, b.id, true])
   assert.deepEqual([jobs.text, jobs.checks], ['A\nB', [false, true]])
 })
+
+test('what a new script makes goes after what is there, in front of the picture', async () => {
+  const doc = { ...blankDoc('photo') } as Doc
+  const first = await apply(doc, { source: "rect('Card', {})", script: { name: 'One' } }, files)
+  const second = await apply(first.project, { source: "rect('Sticker', {}); rect('Pin', {})", script: { name: 'Two' } }, files)
+  const names = (p: Work) => (p as Doc).items.map((i) => i.name)
+  assert.deepEqual(names(second.project).slice(-3), ['Card', 'Sticker', 'Pin'])
+  const id = second.script!.id
+  const third = await apply(second.project, { source: "rect('Back', {}); rect('Sticker', {}); rect('Pin', {})", script: { id, name: 'Two' } }, files)
+  assert.deepEqual(names(third.project).slice(-4), ['Card', 'Back', 'Sticker', 'Pin'])
+})

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { SavedPair } from './SavedPair'
-import { Plug, AudioLines, Image } from 'lucide-react'
+import { Plug, AudioLines, FileCode2, Image } from 'lucide-react'
 import type { Channels, Attachment } from './media'
 import { pageSchema, type OutlinePage } from './pages'
 import './controls.css'
@@ -60,11 +60,19 @@ type Recipe<T> = {
   outline: (v: T, page: OutlinePage, at?: number) => unknown
   render: (v: T, choice: Channels, at?: number, isolate?: number) => Promise<Attachment[]>
   draft: (v: T, actions: unknown[]) => Promise<T>
+  /** Take on what code made. */
+  made: (v: T, result: import('../code').Result) => T
   offer: (v: T, answer: string) => void
 }
+const runRequest = (msg: any): import('../code/remote').RunRequest => ({
+  source: typeof msg.source === 'string' ? msg.source : undefined,
+  edits: Array.isArray(msg.edits) ? msg.edits.slice(0, 200) : undefined,
+  script: typeof msg.script === 'string' && msg.script.trim() ? msg.script.trim().slice(0, 120) : undefined,
+})
 export function Pair<T>(props: Recipe<T>) {
   const [open, toggle] = useState(false)
   const [choice, set] = useState<Channels>({})
+  const [byCode, allow] = useState(false)
   const [code, show] = useState('')
   const [status, say] = useState('')
   const ref = useRef<WebSocket | null>(null)
@@ -82,6 +90,7 @@ export function Pair<T>(props: Recipe<T>) {
     say('')
     toggle(false)
     set({})
+    allow(false)
   }
   function start(grant?: string) {
     ref.current?.close()
@@ -91,6 +100,7 @@ export function Pair<T>(props: Recipe<T>) {
     )
     if (grant) {
       set({})
+      allow(false)
       ws.onopen = () => ws.send(JSON.stringify({ id: grant, project: props.project }))
     }
     ref.current = ws
@@ -199,6 +209,28 @@ export function Pair<T>(props: Recipe<T>) {
           value = await props.draft(value, msg.actions)
           revision = crypto.randomUUID()
           proposal = { value, revision }
+        } else if (msg.op === 'code' || msg.op === 'run') {
+          if (grant || !byCode) throw Error('Code was not shared. Ask the person to pair again with “Share as code” on.')
+          const { readCode, runCode } = await import('../code/remote')
+          const work = props.catalog(value)
+          if (msg.op === 'code') {
+            const line = Number.isSafeInteger(msg.line) && msg.line > 0 ? msg.line : 1
+            ws.send(JSON.stringify({ source: readCode(work, line), revision }))
+            say('Code shared')
+            return
+          }
+          if (msg.revision !== revision) throw Error('Check revision and action count.')
+          const { browserFiles } = await import('../code/files')
+          const { result, report } = await runCode(work, runRequest(msg), browserFiles)
+          if (!props.current() || ref.current !== ws) throw Error('Project changed. Pair again.')
+          if (result) {
+            value = props.made(value, result)
+            revision = crypto.randomUUID()
+            proposal = { value, revision }
+          }
+          ws.send(JSON.stringify({ ran: !!result, report, revision, outline: result && props.outline(value, {}) }))
+          say(result ? 'Private draft ready' : 'The code had a mistake')
+          return
         } else if (msg.op === 'offer') {
           if (msg.revision !== revision || typeof msg.answer !== 'string' || msg.answer.length > 1000)
             throw Error('Review the latest revision.')
@@ -233,7 +265,7 @@ export function Pair<T>(props: Recipe<T>) {
             JSON.stringify({
               error:
                 error instanceof Error &&
-                /^(Project changed|Media was|Create a draft|Unknown variant|Drop a variant|Check variant|Invalid isolation|Invalid action |Check revision|Unknown Orbit preset|Supply at least one audible harmonic|Note number outside clip|Move to a section with sound|Choose a range on the video timeline|Choose an asset for this workspace)/.test(
+                /^(Project changed|Media was|Code was not|Create a draft|Unknown variant|Drop a variant|Check variant|Invalid isolation|Invalid action |Check revision|Unknown Orbit preset|Supply at least one audible harmonic|Note number outside clip|Move to a section with sound|Choose a range on the video timeline|Choose an asset for this workspace)/.test(
                   error.message,
                 )
                   ? error.message
@@ -268,6 +300,19 @@ export function Pair<T>(props: Recipe<T>) {
                 access.
               </p>
               <Inputs kind={props.kind} caps={{ audio: true, image: true }} choice={choice} set={set} />
+              <div className="agent-inputs">
+                <label>
+                  <input type="checkbox" checked={byCode} onChange={(e) => allow(e.target.checked)} />
+                  <FileCode2 size={14} />
+                  Share as code
+                </label>
+                {byCode && (
+                  <small>
+                    The agent can read this whole project, with all its text and notes, and write code that drafts
+                    anything Forma can make.
+                  </small>
+                )}
+              </div>
               <button type="button" onClick={() => start()}>
                 Create pairing code
               </button>
@@ -288,7 +333,8 @@ export function Pair<T>(props: Recipe<T>) {
           {ref.current && (
             <small>
               {choice.image ? 'Pixels · ' : ''}
-              {choice.audio ? 'Audio · ' : ''}Metadata · Drafts only
+              {choice.audio ? 'Audio · ' : ''}
+              {byCode ? 'Code · ' : ''}Metadata · Drafts only
             </small>
           )}
         </>

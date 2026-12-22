@@ -13,6 +13,11 @@ type Response = Snapshot & {
   media?: Attachment[]
   steps?: string[]
   offered?: boolean
+  /** The project as code, a page at a time. */
+  source?: ReturnType<typeof import('../code/remote').readCode>
+  /** How running code went. Without a new revision, nothing was changed. */
+  report?: string
+  ran?: boolean
 }
 
 export async function connectStudio(origin: string, code: string) {
@@ -69,6 +74,11 @@ export async function connectStudio(origin: string, code: string) {
       call({ op: 'variants', action, name, revision, state: 'draft' }),
     draft: (revision: string, actions: ScoreAction[] | Operation[], state: State = 'original') =>
       call({ op: 'draft', revision, state, actions }),
+    /** The project as Forma code. Needs “Share as code” in the editor. */
+    code: async (state: State = 'original', line = 1) => (await call({ op: 'code', state, line })).source!,
+    /** Run Forma code on the original or the draft. The result is a private draft. */
+    run: (revision: string, request: import('../code/remote').RunRequest, state: State = 'original') =>
+      call({ op: 'run', revision, state, ...request }),
     offer: (revision: string, answer: string): Promise<{ revision: string; offered?: boolean }> =>
       call({ op: 'offer', revision, answer }),
     connected: () => socket.readyState === 1,

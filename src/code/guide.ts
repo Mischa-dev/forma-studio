@@ -100,7 +100,7 @@ track('Keys', { sound: 'Studio Grand Piano', volume: 0.8, pan: -0.2, fx: [...] }
 A track gets its sound from one of:
   sound: a name from the list of sounds
   kit: a drum kit, for drum tracks
-  synth: { base: 'Init', a: { shape: 'Ramp up' }, hz: 900, … } to design a synth sound from scratch
+  synth: { base: 'Init', a: { shape: 'Saw' }, hz: 900, … } to design a synth sound from scratch
   sampler: wave(...) or a sample name, to play one recording across the keys
 Automation is [[beat, value], …]: automation for volume, from 0 to 1 times the fader, and curves: { cutoff: [...], pan: [...] } from 0 to 1. curve(from, to, a, b) makes a smooth ramp. Both count beats from the start of the song.
 

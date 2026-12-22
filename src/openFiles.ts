@@ -99,7 +99,8 @@ async function drawingToPicture(file: File) {
 export async function importProject(s: Sorted, progress: (text: string) => void) {
   if (s.kind === 'song') {
     const { readProject } = await import('./media')
-    const song = readProject(await s.file.text())
+    const { drawWaves } = await import('./waves')
+    const song = await drawWaves(readProject(await s.file.text()))
     // A hosted song is created by Music itself, which owns the live session.
     if (home.hosted) return transferURL('studio', { files: [], loose: [s.file], name: song.name })
     const device = new DeviceSong()

@@ -15,6 +15,7 @@ import {
   ChevronDown,
   FolderOpen,
   Folders,
+  FileCode2,
   FileMusic,
   Save,
   History,
@@ -210,6 +211,12 @@ export default function Header({ s }: S) {
         hint: 'Sounds, pictures, fonts, colors and presets in one place',
       },
       { name: 'Media shelf', icon: HardDrive, run: () => s.show('shelf') },
+      {
+        name: 'Code',
+        icon: FileCode2,
+        run: () => s.show('code'),
+        hint: 'Have AI write music as code that turns into real tracks',
+      },
       {
         name: 'Moodboards',
         icon: Images,

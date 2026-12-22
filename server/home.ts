@@ -15,6 +15,7 @@ import { encodePacket, decodePacket } from '../src/syncPacket'
 import { applyDelta, type Delta } from '../src/delta'
 import type { Project } from '../src/model'
 import { models, generate, mediaModels } from './models'
+import { code as writeCode } from './coder'
 import {remaining,usageTables} from './usage'
 import { reports, reportProject } from './reports'
 import { listLimit, listTables, shareLists } from './lists'
@@ -468,6 +469,10 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
           )
           .all({ user }),
       )
+    if(path==='/api/coder'&&req.method==='POST'){
+      await writeCode(user,await body(req,40000000),res,db)
+      return
+    }
     if(path==='/api/compose'&&req.method==='POST'){
       const abort=new AbortController()
       const stop=()=>{if(!res.writableEnded)abort.abort()}

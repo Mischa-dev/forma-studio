@@ -31,7 +31,7 @@ export type RenderOptions = MasterOptions & {
   print?: boolean
   onProgress?: (done: number) => void
   /** Preview an absolute interval as if starting playback at this beat. */
-  audition?: { from: number; to: number }
+  audition?: { from: number; to: number; /** The longest preview allowed, in seconds. */ most?: number }
 }
 export function renderGeometry(project: Project, options?: RenderOptions) {
   const ids = options?.capture && new Set(options.capture.members)
@@ -39,10 +39,10 @@ export function renderGeometry(project: Project, options?: RenderOptions) {
   const rate = options?.rate || 44100
   const end = Math.max(0, ...tracks.flatMap((track) => track.clips.map((c) => c.start + c.duration)))
   if (options?.audition) {
-    const { from, to } = options.audition
+    const { from, to, most = 8 } = options.audition
     const seconds = timing(project).span(from, to)
-    if (!Number.isFinite(seconds) || from < 0 || to > 32768 || seconds <= 0 || seconds > 8.001)
-      throw Error('Choose a preview of up to eight seconds.')
+    if (!Number.isFinite(seconds) || from < 0 || to > 32768 || seconds <= 0 || seconds > most + 0.001)
+      throw Error('Choose a preview of up to ' + (most === 8 ? 'eight' : most) + ' seconds.')
     // Empty spans are valid comparisons against the other mix.
     return { length: Math.ceil(seconds * rate), end: to, rate }
   }

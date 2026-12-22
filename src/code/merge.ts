@@ -81,13 +81,16 @@ function mergeRows(base: Row[], next: Row[], now: Row[], path: string[], clashes
   const inBoth = (list: Row[], other: Map<string, Row>) =>
     list.filter((r) => other.has(r.id) && mine.has(r.id)).map((r) => r.id)
   const moved = inBoth(base, wanted).join('/') !== inBoth(next, old).join('/')
-  // Whichever side set the order leads. Rows only the other side has go after the row they followed there.
+  // Whichever side set the order leads. Rows only the other side has go after the row they followed there,
+  // or else before the one they came ahead of. With neither, they go last: on top, in a picture.
   const lead = (moved ? next : now).filter((r) => kept.has(r.id)).map((r) => r.id)
   const placed = new Set(lead)
   let before = ''
-  for (const r of moved ? now : next) {
+  const other = moved ? now : next
+  const first = other.find((r) => placed.has(r.id))?.id
+  for (const r of other) {
     if (kept.has(r.id) && !placed.has(r.id)) {
-      lead.splice(before ? lead.indexOf(before) + 1 : 0, 0, r.id)
+      lead.splice(before ? lead.indexOf(before) + 1 : first ? lead.indexOf(first) : lead.length, 0, r.id)
       placed.add(r.id)
     }
     if (placed.has(r.id)) before = r.id
