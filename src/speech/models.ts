@@ -1,3 +1,4 @@
+import { download, kept, verified, type Status } from '../localModels'
 export type Size = 'tiny' | 'base'
 export type RequestSettings = { size: Size; language: string; translate: boolean }
 export type Segment = { start: number; end: number; text: string }
@@ -8,7 +9,7 @@ export type RecognitionFiles = {
   encoder: ArrayBuffer
   decoder: ArrayBuffer
 }
-export type Status = (message: string, progress: number) => void
+export type { Status }
 
 export const languages =
   'en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su'.split(
@@ -49,79 +50,11 @@ export const manifest = (size: Size) => {
     asset('decoder', 'onnx/decoder_model_merged_quantized.onnx', pkg.decoder),
   ]
 }
-export async function verified(buffer: ArrayBuffer, asset: { sha: string; bytes: number }) {
-  if (buffer.byteLength !== asset.bytes) return false
-  const sha = await crypto.subtle.digest('SHA-256', buffer)
-  const hash = Array.from(new Uint8Array(sha), (n) => n.toString(16).padStart(2, '0')).join('')
-  return hash === asset.sha
-}
+export { verified }
 const cacheName = (size: Size) => 'forma-whisper-' + size + '-q8-v1'
-async function store(size: Size) {
-  if (typeof caches !== 'undefined')
-    try {
-      return await caches.open(cacheName(size))
-    } catch {}
-}
-export async function installed(size: Size) {
-  const cache = await store(size)
-  return !!cache && (await Promise.all(manifest(size).map((a) => cache.match(a.path)))).every(Boolean)
-}
+export const installed = (size: Size) => kept(cacheName(size), manifest(size))
 export async function uninstall(size: Size) {
   if (typeof caches !== 'undefined') await caches.delete(cacheName(size))
 }
-export async function acquire(size: Size, signal: AbortSignal, status: Status, localOnly = false) {
-  if (!crypto.subtle) throw Error('Use HTTPS or localhost for model verification.')
-  const files = manifest(size),
-    total = files.reduce((n, s) => n + s.bytes, 0)
-  const cache = await store(size)
-  const result = {} as RecognitionFiles
-  let loaded = 0
-  for (const asset of files) {
-    signal.throwIfAborted()
-    let content = await (await cache?.match(asset.path))?.arrayBuffer()
-    if (!content || !(await verified(content, asset))) {
-      const opts: RequestInit = {
-        signal,
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        cache: 'no-store',
-      }
-      let response = await fetch(asset.path, opts)
-      if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
-        if (localOnly)
-          throw Error(
-            'Model files unavailable on this server. Choose the model download or ask the host to install them.',
-          )
-        response = await fetch(asset.url, opts)
-      }
-      if (!response.ok || !response.body)
-        throw Error('Could not load speech files. Check the connection and try again.')
-      const reader = response.body.getReader()
-      const bytes = new Uint8Array(asset.bytes)
-      let n = 0,
-        last = 0
-      while (true) {
-        const data = await reader.read()
-        if (data.done) break
-        if (data.value.length + n > bytes.length) {
-          await reader.cancel()
-          throw Error('Unexpected speech file size.')
-        }
-        bytes.set(data.value, n)
-        n += data.value.length
-        if (performance.now() - last > 90) {
-          status('Loading model…', (loaded + n) / total)
-          last = performance.now()
-        }
-      }
-      if (n !== bytes.length || !(await verified(bytes.buffer, asset)))
-        throw Error('The speech model did not match the expected download. Try again.')
-      content = bytes.buffer
-      if (cache) await cache.put(asset.path, new Response(content)).catch(() => {})
-    }
-    result[asset.name] = content
-    loaded += content.byteLength
-    status('Verifying speech model…', loaded / total)
-  }
-  return result
-}
+export const acquire = (size: Size, signal: AbortSignal, status: Status, localOnly = false) =>
+  download(cacheName(size), manifest(size), signal, status, localOnly)

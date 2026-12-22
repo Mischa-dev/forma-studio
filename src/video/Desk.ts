@@ -1,3 +1,4 @@
+import { FootageSearch } from './footageSearch'
 import {
   mediaOf,
   type Item,
@@ -75,6 +76,7 @@ export type State = {
 }
 export class Desk {
   readonly player: Player
+  readonly footage: FootageSearch
   private state: State = {
     panel: 'Clip',
     target: '',
@@ -125,6 +127,7 @@ export class Desk {
   }
   constructor(readonly w: Workbench) {
     this.player = new Player(w)
+    this.footage = new FootageSearch(w.media)
   }
   snapshot = () => this.state
   subscribe = (fn: () => void) => {

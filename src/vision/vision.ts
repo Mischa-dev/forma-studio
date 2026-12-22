@@ -1,4 +1,5 @@
 import workerFile from './worker?worker&url'
+import { openRoom } from './room'
 import type { Answer, Ask, Followed, Prompt, Reply } from './types'
 
 type Waiting = {
@@ -25,7 +26,7 @@ export class Vision {
   card = false
   private constructor(
     private port: MessagePort,
-    private frame: HTMLIFrameElement,
+    private leave: () => void,
   ) {
     port.onmessage = ({ data }: MessageEvent<Reply>) => {
       if (data.error !== undefined && !data.id) return this.fail(Error(data.error || broken))
@@ -47,40 +48,8 @@ export class Vision {
   ) {
     const { signal } = options
     signal?.throwIfAborted()
-    const frame = document.createElement('iframe')
-    frame.hidden = true
-    frame.src = '/models/room.html'
-    const ready = new Promise<void>((resolve, reject) => {
-      const done = (fn: () => void) => {
-        clearTimeout(timer)
-        window.removeEventListener('message', hear)
-        signal?.removeEventListener('abort', stop)
-        fn()
-      }
-      const hear = (e: MessageEvent) => {
-        if (e.source === frame.contentWindow && e.data?.room) done(resolve)
-      }
-      const stop = () => done(() => reject(signal!.reason))
-      const timer = setTimeout(
-        () =>
-          done(() =>
-            reject(Error('Forma couldn’t load what it needs to recognize objects. Reload and try again.')),
-          ),
-        20000,
-      )
-      window.addEventListener('message', hear)
-      signal?.addEventListener('abort', stop)
-    })
-    document.body.append(frame)
-    try {
-      await ready
-    } catch (e) {
-      frame.remove()
-      throw e
-    }
-    const { port1, port2 } = new MessageChannel()
-    frame.contentWindow!.postMessage({ worker: workerFile }, location.origin, [port2])
-    const vision = new Vision(port1, frame)
+    const { port, close } = await openRoom(workerFile, signal)
+    const vision = new Vision(port, close)
     const stop = () => vision.close()
     signal?.addEventListener('abort', stop, { once: true })
     try {
@@ -149,8 +118,6 @@ export class Vision {
     if (this.closed) return
     this.closed = true
     this.fail(new DOMException('Closed.', 'AbortError'))
-    this.port.close()
-    // Its worker ends with it.
-    this.frame.remove()
+    this.leave()
   }
 }

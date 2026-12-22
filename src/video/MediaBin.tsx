@@ -24,11 +24,17 @@ import { startMic } from '../microphone'
 import { type Command, IconButton, Help, Group, Tabs, Modal, Num, cx } from '../suite/widgets'
 import { type DeskProps, mimeDrag } from './TimelineView'
 import { type Desk } from './Desk'
+import { FootagePanel } from './FootagePanel'
 
-function Preview({ src, desk, close }: { src: Source; close: () => void } & DeskProps) {
+function Preview({
+  src,
+  span,
+  desk,
+  close,
+}: { src: Source; span?: { a: number; b: number }; close: () => void } & DeskProps) {
   const [url, set] = useState(''),
-    [a, start] = useState(0),
-    [b, end] = useState(src.duration)
+    [a, start] = useState(span?.a || 0),
+    [b, end] = useState(span?.b || src.duration)
   const [pos, seek] = useState(0)
   const ref = useRef<HTMLVideoElement | null>(null)
   useEffect(() => {
@@ -64,6 +70,9 @@ function Preview({ src, desk, close }: { src: Source; close: () => void } & Desk
               src={url}
               controls
               playsInline
+              onLoadedMetadata={(e) => {
+                if (span) e.currentTarget.currentTime = span.a
+              }}
               onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
             />
           ) : (
@@ -240,6 +249,7 @@ export function Voiceover({ desk }: DeskProps) {
 export default function MediaBin({ desk }: DeskProps) {
   const [tab, show] = useState<'Media' | 'Graphics'>('Media'),
     [preview, watch] = useState<Source>(),
+    [span, reach] = useState<{ a: number; b: number }>(),
     [query, search] = useState('')
   const state = useSyncExternalStore(desk.subscribe, desk.snapshot)
   const [, refresh] = useState(0)
@@ -319,13 +329,21 @@ export default function MediaBin({ desk }: DeskProps) {
               <input
                 type="search"
                 aria-label="Search sources"
-                placeholder="Search media"
+                placeholder="Search your footage"
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
             </div>
           </div>
           <div className="s-scroll">
+            <FootagePanel
+              desk={desk}
+              query={query}
+              open={(src, span) => {
+                reach(span)
+                watch(src)
+              }}
+            />
             <div className="vb-media">
               {shown.map((src) => {
                 const icon = src.mime.startsWith('audio/')
@@ -394,7 +412,7 @@ export default function MediaBin({ desk }: DeskProps) {
               <div className="s-pad">
                 <Help>
                   {query
-                    ? 'No matching media.'
+                    ? 'No file has that name.'
                     : 'Drop media here to build your bin. Double-click an item to trim it before placing it.'}
                 </Help>
               </div>
@@ -509,7 +527,17 @@ export default function MediaBin({ desk }: DeskProps) {
           </Group>
         </div>
       )}
-      {preview && <Preview desk={desk} src={preview} close={() => watch(undefined)} />}
+      {preview && (
+        <Preview
+          desk={desk}
+          src={preview}
+          span={preview.duration ? span : undefined}
+          close={() => {
+            watch(undefined)
+            reach(undefined)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -333,6 +333,7 @@ export default function Video({ w }: WorkProps) {
   const [timeline, height] = useState<number>()
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => p.init(), [p])
+  useEffect(() => desk.footage.init(), [desk])
   useEffect(() => {
     let k = p.snapshot().serial
     return p.subscribe(() => {

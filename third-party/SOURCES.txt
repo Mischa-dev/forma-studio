@@ -42,6 +42,12 @@ https://github.com/openai/whisper
 https://huggingface.co/onnx-community/whisper-tiny/tree/ff4177021cc41f7db950912b73ea4fdf7d01d8e7
 https://huggingface.co/onnx-community/whisper-base/tree/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c
 
+Searching footage by what is shown
+CLIP ViT-B/32, by Alec Radford and co-authors at OpenAI, MIT. It is optional and
+not part of the download. Xenova provides the conversion to ONNX.
+https://github.com/openai/CLIP
+https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523
+
 Recognizing and following objects
 EdgeTAM: On-Device Track Anything Model, by Chong Zhou and co-authors at Meta,
 Apache 2.0, code and weights. The files models/see, pick, recall and remember

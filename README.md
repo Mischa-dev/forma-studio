@@ -112,7 +112,7 @@ If you extracted the source ZIP, run `node restore-public.mjs` inside Forma-sour
 | `npm run test:speed` | Build and time a big song, a heavily painted picture, color changes and a half-hour film |
 | `npm run release` | Build the portable ZIP including source and licenses |
 
-The browser tests use Chromium, FFmpeg and ffprobe. For a subset after building, run `node scripts/studio-tests.mjs motion planner`. To include real local transcription, run `npm run speech -- base` **after** building, then `FORMA_TEST_SPEECH=1 node scripts/studio-tests.mjs` with an FFmpeg build that includes Flite. Vite clears dist on each rebuild.
+The browser tests use Chromium, FFmpeg and ffprobe. For a subset after building, run `node scripts/studio-tests.mjs motion planner`. `npm run speech -- base pictures` keeps the models for captions and footage search on your own server. To include real local transcription, run `npm run speech -- base` **after** building, then `FORMA_TEST_SPEECH=1 node scripts/studio-tests.mjs` with an FFmpeg build that includes Flite. Vite clears dist on each rebuild.
 
 GitHub runs all of these on every pull request and every change to main, from `.github/workflows/tests.yml`. The browser workflows are split across six computers there with `--shard=1/6`. When one fails, its screenshots are attached to the run.
 

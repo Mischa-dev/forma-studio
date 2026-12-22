@@ -102,12 +102,16 @@ async function put(store: Store, key: string, value: unknown) {
 }
 // Playback caches share the device namespace and deletion scope of a project,
 // but are not sources. Archives and project saves enumerate only doc.sources.
-export function previewFile(id: string, source: string) {
-  const key = id + ':proxy:' + source
+export const previewFile = (id: string, source: string) =>
+  rebuildable<import('../video/proxyData').PreviewVideo>(id + ':proxy:' + source)
+/** What footage search found in a file. It stays on this device. */
+export const footageFile = (id: string, source: string) =>
+  rebuildable<import('../search/footage').Found>(id + ':found:' + source)
+function rebuildable<T>(key: string) {
   return {
-    get: () => read<import('../video/proxyData').PreviewVideo | undefined>('files', key),
+    get: () => read<T | undefined>('files', key),
     // Without useDB's retry, which would drop every other preview to fit this one.
-    set: (value: import('../video/proxyData').PreviewVideo) =>
+    set: (value: T) =>
       transact<void>(['files'], true, (tx, done) => {
         tx.objectStore('files').put(value, key)
         done()
