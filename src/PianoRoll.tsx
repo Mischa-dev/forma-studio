@@ -242,17 +242,6 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const isDrum = track.instrument === 'drums'
   const keyWidth = isDrum ? 92 : keyboard
   const keyName = (pitch: number) => labelled(pitch, isDrum)
-  const drawn = useDrawn(
-    viewport,
-    (view) => {
-      const width = grid.current!.clientWidth
-      const [from, to] = nearby(view.scrollLeft, view.clientWidth - keyWidth, width)
-      // An octave to spare, so a doubled phrase is there before it is scrolled to.
-      const [first, last] = nearbyRows(view.scrollTop, view.clientHeight - ruler - laneHeight, row, 12)
-      return { from, to, first, last, width }
-    },
-    [zoom, row, keyWidth, laneHeight],
-  )
   const measure = meter(project)
   useLayoutEffect(() => {
     s.previewOctave.current = (request) => {
@@ -323,6 +312,18 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     const { min, max } = span.current
     view.scrollTop = (127.5 - (max + min) / 2) * row - (view.clientHeight - ruler - laneHeight) / 2
   }, [row, center, laneHeight])
+  // After the scroll above, so the first frame already holds the right rows.
+  const drawn = useDrawn(
+    viewport,
+    (view) => {
+      const width = grid.current!.clientWidth
+      const [from, to] = nearby(view.scrollLeft, view.clientWidth - keyWidth, width)
+      // An octave to spare, so a doubled phrase is there before it is scrolled to.
+      const [first, last] = nearbyRows(view.scrollTop, view.clientHeight - ruler - laneHeight, row, 12)
+      return { from, to, first, last, width }
+    },
+    [zoom, row, center, keyWidth, laneHeight],
+  )
   const changeZoom = (factor: number) => {
     const view = viewport.current!
     const value = clamp(zoom * factor, 1, 16)
