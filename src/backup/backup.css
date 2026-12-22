@@ -1,0 +1,178 @@
+.backup-card {
+  min-height: 74px;
+  margin: 18px 0;
+  padding: 16px 18px;
+  border: 1px solid #ffffff17;
+  border-radius: 12px;
+  background: #ffffff08;
+  color: #e9ebee;
+  text-align: left;
+}
+.backup-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+.backup-line > svg {
+  flex: none;
+  color: #b9bcc2;
+}
+.backup-card.is-on .backup-line > svg {
+  color: #8fe0a8;
+}
+.backup-card.is-paused .backup-line > svg,
+.backup-card.is-failed .backup-line > svg {
+  color: #ffc27d;
+}
+.backup-line > [role='status'] {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.backup-line b,
+.backup-line span {
+  display: block;
+}
+.backup-line b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.backup-line span {
+  margin-top: 3px;
+  color: #b9bcc2;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.backup-actions button,
+.backup-copies button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding-inline: 14px;
+  border-radius: 8px;
+  background: #ffffff14;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.backup-actions button:hover,
+.backup-copies button:hover {
+  background: #ffffff24;
+}
+.backup-actions .backup-main {
+  background: #f1f2f4;
+  color: #17181b;
+  font-weight: 600;
+}
+.backup-actions .backup-main:hover {
+  background: #fff;
+}
+.backup-actions button:disabled {
+  opacity: 0.55;
+}
+.backup-waiting {
+  margin: 12px 0 0 36px;
+  padding: 0;
+  color: #b9bcc2;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.backup-card p.backup-server {
+  margin: 12px 0 0 36px;
+  color: #b9bcc2;
+  font-size: 13px;
+}
+.backup-copies {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #22303c;
+  color: #d3e8fb;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.backup-copies svg {
+  flex: none;
+}
+.backup-copies span {
+  flex: 1 1 240px;
+}
+.backup-host {
+  position: fixed;
+  z-index: 60;
+  right: 16px;
+  bottom: 16px;
+  width: min(420px, calc(100vw - 32px));
+}
+.backup-host .backup-copies {
+  box-shadow: 0 8px 28px #0008;
+}
+.backup-spin {
+  animation: backup-spin 1.1s linear infinite;
+}
+@keyframes backup-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .backup-spin {
+    animation: none;
+  }
+}
+.backup-settings form,
+.backup-sure {
+  display: grid;
+  gap: 8px;
+}
+.backup-restore {
+  display: grid;
+  gap: 10px;
+}
+.backup-restore ul {
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.backup-restore li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 9px 2px;
+  border-top: 1px solid #ffffff12;
+}
+.backup-restore li svg {
+  flex: none;
+}
+.backup-restore li span {
+  flex: 1 1 170px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.backup-restore li b {
+  font-weight: 500;
+}
+.backup-restore li small {
+  display: block;
+  color: #b9bcc2;
+}
+.backup-restore select {
+  max-width: 220px;
+}
+.backup-made a {
+  color: #a8dcff;
+}

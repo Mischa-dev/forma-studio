@@ -40,6 +40,21 @@ cp -a "$HOME/.config/containers/systemd/forma.container" "$backup/"
 
 Extract the new release in a fresh folder, then run `bash forma-host.sh install` from **Forma Studio**. This refreshes the app and Quadlet and reuses the existing data and server.env. Keep any custom volume mappings or service overrides in place, including access to a configured OpenID Connect file. Avoid running **gate** again unless changing the origin or code. The first startup adds tables for the new workspaces. Confirm gated mode, sign in on each account, reopen a saved song, share a new folder and check both editing and revocation after a restart. For rollback, stop the service and restore the matched backup and old app together. Keep a separate copy of any newer edits first.
 
+
+## Daily backups
+
+The server copies its whole database and media once a day while it runs, a minute after starting if the last copy is a day old. It keeps the last seven days and then one a week for eight weeks, in `~/.local/share/forma/db/backups`. Media on the same disk is shared with the copies and takes no extra space. The home page tells signed-in users when the last copy was made, or that it failed.
+
+```bash
+bash forma-host.sh restore              # list the days
+bash forma-host.sh restore 2026-12-20   # put that day back
+bash forma-host.sh backups /mnt/usb/forma
+```
+
+**restore** stops the studio, puts the day back and starts it again. It affects every account. The database it replaces is set aside in `before-restore-…` beside the data, so nothing is deleted.
+
+Copies on the same disk don't survive that disk failing. **backups** moves the daily copy to another drive. The studio won't start while that folder is missing, so use a drive that is always connected. Copy `server.env` yourself, because backups leave it out. Without the installer, set `FORMA_BACKUP` to a folder, or to `off`, and restore with `node studio.mjs restore 2026-12-20` while the studio is stopped.
+
 ## Rehearse collaboration without a public site
 
 From the source checkout, use Node.js 24, Chromium and OpenSSL 3. Run `npm run build` and `node scripts/studio-tests.mjs transport`. To exercise the unpacked server instead, set `STUDIO_BUNDLE` to its absolute `studio.mjs` path. The test uses a disposable library, a loopback-only HTTPS endpoint and a temporary certificate. It disconnects and rejoins two synthetic editors, checks Music revocation, opens and closes the editor pairing bridge, and exports a Boards timeline containing a collaborator's edit. It never contacts a real tunnel. This does **not** check public certificate trust, Cloudflare routing, Red Hat service persistence or two different networks.
@@ -50,7 +65,7 @@ Before publishing, confirm that `curl -fsS http://127.0.0.1:3000/api/home` retur
 
 Test /api/home over the public HTTPS address. In a private browser window the projects endpoint should return HTTP 401 until sign-in. Verify live edits from two separate networks and check that the song persists after a service restart. Avoid restarting during a recording.
 
-Route the WebSocket paths `/api/session`, `/api/updates` and `/api/agent` to this same process. Preserve cookies, the original Origin and byte-range requests. Forward `/api/docs` and `/api/files/*` without caching and allow bodies of at least 13 MiB for visual projects. The client sends media in 4 MiB chunks and can resume partial uploads. Keep the **media** subfolder with the SQLite data on a local writable filesystem. Monitor free space for retained attachments and versions. Back up files and database together with the service stopped.
+Route the WebSocket paths `/api/session`, `/api/updates` and `/api/agent` to this same process. Preserve cookies, the original Origin and byte-range requests. Forward `/api/docs` and `/api/files/*` without caching and allow bodies of at least 13 MiB for visual projects. The client sends media in 4 MiB chunks and can resume partial uploads. Keep the **media** subfolder with the SQLite data on a local writable filesystem. Monitor free space for retained attachments and versions. Forma [backs up both together each day](#daily-backups). For a copy by hand, stop the service first.
 
 For optional local transcription, use Node.js 24 on the host and run `node speech-cache.mjs tiny` or `node speech-cache.mjs tiny base` in the extracted release **before** installing. This downloads and verifies the chosen model assets from Hugging Face into dist/speech. In Video open **Lyrics & captions** and choose **This server only**. Without the optional files, users can still enter captions manually or opt in to downloading a model directly. Audio processing stays in the browser.
 
@@ -86,10 +101,10 @@ The project is named by its key and needs a task type called Bug. The token stay
 
 1. Open the same HTTPS website on both computers and sign in separately. Choose **New project** or save the current draft from the cloud menu. Grant access through **Share** or choose a shared folder.
 2. The other player can reopen **Server projects** from the cloud icon and choose the song, or use the Share link. A login is required even with the link. Use different tracks and **Follow playback** to listen together. Internet latency still affects live playing.
-3. Wait for **Live** before leaving. A shared song saves on creation and on each acknowledged edit. The server records small changes and periodically folds them into snapshots. It keeps recordings when users disconnect. Use **Export → Forma project** for a portable backup. Closing the library without choosing a song keeps a browser draft. Local versions and sound favorites stay on that device. Opening a .forma file creates a separate private project.
+3. Wait for **Live** before leaving. A shared song saves on creation and on each acknowledged edit. The server records small changes and periodically folds them into snapshots. It keeps recordings when users disconnect. Use **Export → Forma project** for a portable backup. Closing the library without choosing a song keeps a browser draft. Local versions stay on that device. Favorites and saved looks follow your account. Opening a .forma file creates a separate private project.
 4. Sign out through **Server projects**. Sessions expire after 24 hours or a server restart. If disconnected, export unsent edits before reloading.
 
-The current shared limits are eight players per song, 16 rooms in memory, 32 MiB of distinct encoded audio and 15 MiB of metadata per song. Recording uploads happen after takes finish. Long recordings can exceed the limit. Export a copy before importing large audio. Saved songs do not expire automatically. Monitor disk space and back up `~/.local/share/forma/db` with the service stopped. The database contains songs, recordings and salted password hashes. Protect backups and the separate settings file.
+The current shared limits are eight players per song, 16 rooms in memory, 32 MiB of distinct encoded audio and 15 MiB of metadata per song. Recording uploads happen after takes finish. Long recordings can exceed the limit. Export a copy before importing large audio. Saved songs do not expire automatically. Monitor disk space and see [Daily backups](#daily-backups). The database contains songs, recordings and salted password hashes. Protect backups and the separate settings file.
 
 ## Connect real models
 

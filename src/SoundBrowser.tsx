@@ -315,7 +315,8 @@ function SoundBrowser({ s }: S) {
     toggle(false)
   }
   function like(e: Entry) {
-    const next = new Set(likes)
+    // Read the saved list again. Another tab or a backup may have added to it.
+    const next = retrieve()
     if (next.has(e.id)) next.delete(e.id)
     else next.add(e.id)
     hearts(next)

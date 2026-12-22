@@ -137,6 +137,7 @@ server.on('request', (req, res) => {
     [
       '/api/docs',
       '/api/shelf',
+      '/api/lists',
       '/api/song',
       '/auth/oidc/start',
       '/auth/oidc/callback',

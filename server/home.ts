@@ -17,6 +17,8 @@ import type { Project } from '../src/model'
 import { models, generate, mediaModels } from './models'
 import {remaining,usageTables} from './usage'
 import { reports, reportProject } from './reports'
+import { listLimit, listTables, shareLists } from './lists'
+import { backupStatus, keepBackups, restoreBackup } from './backup'
 
 const dir = process.env.FORMA_DATA
 const code = process.env.FORMA_INVITE_CODE
@@ -53,12 +55,22 @@ function database(folder: string) {
   }
   shelfTables(db)
   coverTable(db)
+  listTables(db)
   db.exec(`CREATE TEMP VIEW access AS
     SELECT s.id,s.name,s.updated,s.kind,s.dimensions,d.editor,d.bpm,d.scale,d.tracks,d.owner,d.guest,
       f.id AS folder,f.owner AS folderOwner,f.guest AS folderGuest
     FROM (SELECT id,name,updated,'studio' AS kind,NULL AS dimensions FROM songs UNION ALL
     SELECT id,name,updated,kind,dimensions FROM documents) s LEFT JOIN details d ON d.song=s.id LEFT JOIN folders f ON f.id=d.folder`)
   return db
+}
+// Before anything opens the database: put an earlier one back.
+if (process.argv[2] === 'restore') {
+  if (!dir) throw Error('Set FORMA_DATA to the folder you want to restore')
+  await restoreBackup(dir, process.argv[3]).catch((e) => {
+    console.error((e as Error).message)
+    process.exit(1)
+  })
+  process.exit()
 }
 const db = dir ? database(dir) : null
 if(db)usageTables(db)
@@ -74,6 +86,7 @@ if (process.argv[2] === 'account') {
   console.log('Saved local account', name)
   process.exit()
 }
+if (db && dir) keepBackups(db, dir)
 const visible = '(owner IS NULL OR owner=$user OR guest=$user OR folderOwner=$user OR folderGuest=$user)'
 export function canOpen(id: string, user: string) {
   return !db || (!!user && !!db.prepare(`SELECT 1 FROM access WHERE id=$id AND ${visible}`).get({ id, user }))
@@ -192,6 +205,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
         gated: !!code,
         signup: !oidcOnly && canJoin(),
         user,
+        ...(db && user ? { backup: backupStatus() } : {}),
         models: db && user ? models() : [],
         ...(db && user && models().length ? {mediaModels:mediaModels(),assistantUsage:remaining(user,db)} : {}),
       })
@@ -265,6 +279,13 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
       return reply({})
     }
     if (path.startsWith('/api/covers/')) return await covers(db, req, res, path.slice(12), user, canOpen)
+    if (path === '/api/lists' && req.method === 'POST') {
+      try {
+        return reply(shareLists(db, user, await body(req, listLimit)))
+      } catch {
+        return reply({ error: 'Your favorites and saved looks couldn’t be shared with your other devices.' }, 400)
+      }
+    }
     if (path === '/api/shelf') {
       if (req.method === 'POST') return shelfAction(db, dir!, user, await body(req), reply)
       return reply(shelfListing(db, user))

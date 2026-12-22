@@ -219,7 +219,7 @@ export function useStudio() {
   const device = useRef<DeviceSong | null>(null)
   function restoreDraft(id?: string | null) {
     if (home.hosted) return openDraft(localKey())
-    const slot = (device.current = new DeviceSong())
+    const slot = (device.current = new DeviceSong(0, true))
     return slot.open(id)
   }
   // A song made on the start screen opens straight away. Nothing else is loaded or saved first.
@@ -1672,7 +1672,9 @@ export function useStudio() {
         old
           .save(current.current)
           .catch(() => tell('The previous song couldn’t be saved. This device may be low on space.'))
-      device.current = new DeviceSong(folder)
+          .finally(() => old.close())
+      else old?.close()
+      device.current = new DeviceSong(folder, true)
       window.history.replaceState(null, '', deviceURL(device.current.id))
     }
     setGrid(false)
@@ -2645,7 +2647,7 @@ export function useStudio() {
         guest.current = true
         session(roomId(), fresh.project, fresh.folder)
       } else {
-        device.current = new DeviceSong(fresh.folder)
+        device.current = new DeviceSong(fresh.folder, true)
         window.history.replaceState(null, '', deviceURL(device.current.id))
       }
       setReady(true)

@@ -247,6 +247,7 @@ export function Credits() {
     </footer>
   )
 }
+const BackupCard = lazy(() => import('../backup/BackupCard'))
 const FolderWindow = lazy(() => import('./FolderWindow'))
 const folderInAddress = () => Number(new URLSearchParams(location.hash.slice(1)).get('folder')) || 0
 export function LocalProjects() {
@@ -295,11 +296,13 @@ export function LocalProjects() {
     void refresh()
     window.addEventListener('focus', resume)
     window.addEventListener('pageshow', resume)
+    window.addEventListener('forma:received', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
       refreshId.current++
       window.removeEventListener('focus', resume)
       window.removeEventListener('pageshow', resume)
+      window.removeEventListener('forma:received', resume)
       document.removeEventListener('visibilitychange', resume)
     }
   }, [])
@@ -452,12 +455,11 @@ export function LocalProjects() {
           )
         })}
       </div>
+      <Suspense fallback={<section className="backup-card" aria-label="Backup" aria-busy="true" />}>
+        <BackupCard />
+      </Suspense>
       <OfflineInstall />
       <SpaceStatus />
-      <p>
-        These projects are stored in this browser. Download a project file to keep a backup or open it on
-        another device.
-      </p>
     </div>
   )
 }
