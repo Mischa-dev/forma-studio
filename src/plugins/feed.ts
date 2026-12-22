@@ -54,7 +54,7 @@ export class Feed {
   /** How far ahead to stay: tight while someone plays by hand, roomy otherwise. */
   private ahead(now: number) {
     return this.playing && now - this.live > this.rate * 20
-      ? Math.max(this.slack, Math.round(this.rate * 0.09))
+      ? Math.max(this.slack, Math.round(this.rate * 0.06))
       : this.slack
   }
   add(events: Timed[], now: number) {
@@ -127,6 +127,10 @@ export class Feed {
   private request(frames: number) {
     // The plugin hands sound back `latency` frames after it hears of a note.
     const from = this.next + this.latency
+    while (this.marks.length > 1 && this.marks[1].at <= from) this.marks.shift()
+    // Start a new request where the song starts, loops or changes tempo.
+    const turn = this.marks.find((m) => m.at > from)
+    if (turn) frames = Math.min(frames, turn.at - from)
     const events: MidiEvent[] = []
     if (this.restart) for (const pitch of this.down.keys()) events.push({ at: 0, bytes: noteOff(pitch) })
     if (this.restart) this.down.clear()
@@ -146,7 +150,6 @@ export class Feed {
       }
     }
     this.events.splice(0, used)
-    while (this.marks.length > 1 && this.marks[1].at <= from) this.marks.shift()
     const mark = this.marks[0] && this.marks[0].at <= from ? this.marks[0] : undefined
     const moment = mark
       ? { ...mark, beat: mark.beat + (((from - mark.at) / this.rate) * mark.bpm) / 60 }

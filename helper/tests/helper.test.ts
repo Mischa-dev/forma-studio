@@ -100,8 +100,7 @@ async function open(id: string, settings = '') {
 }
 const loudest = (data: Float32Array) => data.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0)
 
-let probes: string[]
-before(async () => {
+async function startApp() {
   helper = spawn(process.env.FORMA_HELPER!, ['--allow', site], { stdio: 'inherit' })
   for (let i = 0; ; i++) {
     door = await Line.to(helperPort)
@@ -110,10 +109,12 @@ before(async () => {
     await delay(100)
   }
   assert.equal((await door.message('hello')).type, 'hello')
-  const list = await door.next(
-    (m) => !(m instanceof ArrayBuffer) && m.type === 'list' && !m.searching && m,
-    120000,
-  )
+  return door.next((m) => !(m instanceof ArrayBuffer) && m.type === 'list' && !m.searching && m, 120000)
+}
+
+let probes: string[]
+before(async () => {
+  const list = await startApp()
   console.log(
     list.plugins.map((p: any) => p.id + ' · ' + p.name + ' · ' + p.maker + ' · ' + p.format).join('\n'),
   )
@@ -276,3 +277,14 @@ for (const name of (process.env.FORMA_TRY ?? '').split(',').filter(Boolean))
     assert.ok(peak > 0.01, 'makes sound')
     line.socket.terminate()
   })
+
+test('starts again after a crash, even with a plugin still playing', async () => {
+  const { line } = await open(probes[0])
+  helper.kill('SIGKILL')
+  await once(helper, 'exit')
+  await startApp()
+  assert.ok(!line.closed, 'the plugin outlived the app')
+  line.socket.terminate()
+  const again = await open(probes[0])
+  again.line.socket.terminate()
+})

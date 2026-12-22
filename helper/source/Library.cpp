@@ -126,7 +126,10 @@ void Library::run()
             next.addChildElement (entry.release());
         }
         if (! again)
+        {
             settings.setValue ("plugins", next.toString());
+            settings.saveIfNeeded();
+        }
     }
     searching = false;
     if (onChange)

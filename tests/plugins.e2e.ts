@@ -84,9 +84,9 @@ try {
   // Playing sends the notes, with the song's position, and the sound comes back.
   const { tone: plugin } = helper.live()
   plugin.heard = []
-  await click('Play')
+  await page.keyboard.press('Space')
   await until('notes', () => plugin.heard.filter((h) => h.bytes[0] === 0x90).length > 4)
-  await click('Pause')
+  await page.keyboard.press('Space')
   const notes = plugin.heard.filter((h) => h.bytes[0] === 0x90)
   assert.ok(notes.every((h) => h.playing))
   const beats = new Set(track.clips.flatMap((c) => c.notes.map((n) => (c.start + n.start).toFixed(2))))
@@ -119,6 +119,9 @@ try {
   await page.getByText(tone.name, { exact: true }).first().click()
   await click('Instrument')
   await page.getByText('Silent here').waitFor()
+  await page.keyboard.press('Space')
+  await page.getByText('is silent. Open Forma Plugins to hear it.').waitFor()
+  await page.keyboard.press('Space')
   assert.equal((await added()).plugin!.id, tone.id)
   assert.deepEqual(errors, [])
   console.log(

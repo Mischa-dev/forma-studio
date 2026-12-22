@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import { helperPort } from './wire'
 
 // The page's connection to Forma Plugins, the small app that can open the
@@ -126,7 +125,6 @@ class Helper {
   }
 }
 export const helper = new Helper()
-export const useHelper = () => useSyncExternalStore(helper.watch, helper.get)
 
 /** Why this browser can't reach the app at all, if that's so. */
 export function unreachable() {

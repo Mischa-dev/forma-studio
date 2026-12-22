@@ -1,7 +1,7 @@
 import { active as selectedOrbit } from './orbit/schema'
 import { singing } from './monk/schema'
 import { hosted } from './plugins/schema'
-import { usePlugin } from './plugins/session'
+import { usePlugin } from './plugins/hooks'
 import { pluginStatus } from './plugins/status'
 import { mouthTrace } from './monk/trace'
 import { preview as wavePreview } from './orbit/tables'
@@ -179,7 +179,7 @@ function Oscillator({ s }: S) {
   const orbit = selectedOrbit(t)
   const monk = singing(t)
   const plugin = hosted(t)
-  const { status } = usePlugin(t.id)
+  const { status } = usePlugin(t)
   const open = () => (plugin ? s.plugin() : monk ? s.monk() : s.orbit())
   const trace = monk
     ? mouthTrace(t.macroX ?? 0, monk.size)

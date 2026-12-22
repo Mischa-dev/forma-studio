@@ -1,5 +1,8 @@
 #include "Socket.h"
 #include <random>
+#if ! JUCE_WINDOWS
+ #include <fcntl.h>
+#endif
 
 using namespace juce;
 
@@ -234,6 +237,15 @@ bool Socket::send (const var& message)
 }
 
 bool Socket::send (const void* data, size_t size) { return frame (2, data, size); }
+
+void keepFromChildren (const StreamingSocket& s)
+{
+   #if ! JUCE_WINDOWS
+    fcntl (s.getRawSocketHandle(), F_SETFD, FD_CLOEXEC);
+   #else
+    ignoreUnused (s);
+   #endif
+}
 
 String makeToken()
 {

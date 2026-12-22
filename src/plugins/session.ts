@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import type { Track } from '../model'
 import { sounding } from '../activity'
 import { helper } from './helper'
@@ -29,7 +28,7 @@ function post(order: Order, transfer: Transferable[] = []) {
 
 const watchers = new Set<() => void>()
 const changed = () => watchers.forEach((fn) => fn())
-const watch = (fn: () => void) => {
+export const watchPlugins = (fn: () => void) => {
   watchers.add(fn)
   return () => void watchers.delete(fn)
 }
@@ -217,9 +216,7 @@ export function sessionFor(ctx: BaseAudioContext, track: Track) {
   return session
 }
 export const findSession = (track: string) => sessions.get(track)
-export function usePlugin(track: string) {
-  return useSyncExternalStore(watch, () => sessions.get(track)?.state ?? idle)
-}
+export const pluginState = (track: string) => sessions.get(track)?.state ?? idle
 // Open what was waiting once the app connects or finds the plugin.
 let connected = false
 helper.watch(() => {
@@ -232,6 +229,8 @@ helper.watch(() => {
   connected = now
 })
 
+let warning: ReturnType<typeof setTimeout> | undefined
+const warned = new Set<string>()
 /** Open every plugin a song uses. Playback waits a little for them, not forever. */
 export async function preparePlugins(ctx: BaseAudioContext, tracks: Track[]) {
   const used = tracks.filter(hosted)
@@ -239,13 +238,28 @@ export async function preparePlugins(ctx: BaseAudioContext, tracks: Track[]) {
   helper.resume()
   const jobs = used.map((t) => sessionFor(ctx, t).open())
   await Promise.race([Promise.all(jobs), new Promise((done) => setTimeout(done, 8000))])
+  clearTimeout(warning)
+  // Connecting takes a moment. Only speak up about tracks that stay silent.
+  warning = setTimeout(() => {
+    const quiet = used.find((t) => ['away', 'missing'].includes(sessions.get(t.id)?.state.status ?? ''))
+    if (!quiet || warned.has(quiet.id)) return
+    for (const t of used) warned.add(t.id)
+    plugins.onProblem?.(
+      quiet.name +
+        ' is silent. ' +
+        (sessions.get(quiet.id)!.state.status === 'away'
+          ? 'Open Forma Plugins to hear it.'
+          : 'Its plugin, ' + quiet.plugin!.name + ', isn’t on this computer.'),
+    )
+  }, 3000)
 }
-/** How long before the first beat plugins need to hear about it, in seconds. */
+/** How long before the first beat plugins need to hear about it, in seconds.
+ * More than the feed works ahead, so no first note arrives after its time was asked for. */
 export function pluginLead(tracks: Track[]) {
   let lead = 0
   for (const t of tracks) {
     const s = hosted(t) && sessions.get(t.id)
-    if (s && s.state.status === 'ready') lead = Math.max(lead, 0.08 + s.latency / s.ctx.sampleRate)
+    if (s && s.state.status === 'ready') lead = Math.max(lead, 0.11 + s.latency / s.ctx.sampleRate)
   }
   return Math.min(lead, 1)
 }

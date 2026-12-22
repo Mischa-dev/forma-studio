@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { AppWindow, Download, Plug, RefreshCw, Search } from 'lucide-react'
 import type { S } from '../ui'
 import { Modal } from '../suite/widgets'
-import { helper, unreachable, useHelper, type Listed } from './helper'
+import { helper, unreachable, type Listed } from './helper'
 import { hosted } from './schema'
-import { usePlugin } from './session'
+import { useHelper, usePlugin } from './hooks'
 import { pluginStatus } from './status'
 import './plugins.css'
 
@@ -31,7 +31,7 @@ export default function PluginPanel({ s }: S) {
 }
 
 function Current({ s }: S) {
-  const { status, reason } = usePlugin(s.track.id)
+  const { status, reason } = usePlugin(s.track)
   const silent = status === 'away' || status === 'missing'
   return (
     <div className="plug-current">

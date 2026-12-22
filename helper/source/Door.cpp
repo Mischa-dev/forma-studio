@@ -109,7 +109,10 @@ Door::Door (PropertiesFile& s, Library& l, const StringArray& allowed) : Thread 
     library.onChange = [this] { announce(); };
     listening = listener.createListener (port, "127.0.0.1");
     if (listening)
+    {
+        keepFromChildren (listener);
         startThread();
+    }
 }
 
 Door::~Door()
@@ -135,6 +138,7 @@ void Door::forgetSites()
     sites.clear();
     refused.clear();
     settings.setValue ("sites", "");
+    settings.saveIfNeeded();
     for (auto& visitor : visitors)
         if (visitor->socket != nullptr)
             visitor->socket->close();
@@ -156,6 +160,7 @@ void Door::run()
             wait (50);
             continue;
         }
+        keepFromChildren (*next);
         std::vector<std::unique_ptr<Visitor>> gone;
         {
             const ScopedLock sl (lock);
@@ -210,8 +215,8 @@ void Door::ask (Visitor& visitor)
             return;
         Process::makeForegroundProcess();
         const auto options = MessageBoxOptions()
-                                 .withIconType (MessageBoxIconType::QuestionIcon)
-                                 .withTitle ("Let this website play your plugins?")
+                                 .withIconType (MessageBoxIconType::NoIcon)
+                                 .withTitle ("Forma Plugins: let this website play your plugins?")
                                  .withMessage (origin + "\n\nOnly allow this if it is the address you use for Forma. "
                                                "It will be able to open the instrument plugins on this computer.")
                                  .withButton (MessageBoxButtonOptions ("Don't Allow", 0)
@@ -234,6 +239,7 @@ void Door::answer (const String& origin, bool yes)
     {
         sites.addIfNotAlreadyThere (origin);
         settings.setValue ("sites", sites.joinIntoString ("\n"));
+        settings.saveIfNeeded();
     }
     else
         refused.addIfNotAlreadyThere (origin);

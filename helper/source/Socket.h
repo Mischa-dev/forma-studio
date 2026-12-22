@@ -35,6 +35,10 @@ private:
     std::atomic<bool> open { true };
 };
 
+/** Stops plugin processes inheriting a connection. One that outlives a crash of the
+    app would otherwise keep the port, and the app couldn't start again. */
+void keepFromChildren (const juce::StreamingSocket&);
+
 /** A random value no web page can guess. */
 juce::String makeToken();
 /** Compares without revealing where two tokens first differ. */

@@ -55,7 +55,7 @@ public:
         if (! door->isListening())
         {
             AlertWindow::showAsync (MessageBoxOptions()
-                                        .withIconType (MessageBoxIconType::WarningIcon)
+                                        .withIconType (MessageBoxIconType::NoIcon)
                                         .withTitle ("Forma Plugins can't start")
                                         .withMessage ("Another app is using its connection. Restart this computer and try again.")
                                         .withButton ("Quit", 0),
@@ -130,7 +130,7 @@ private:
     {
         Process::makeForegroundProcess();
         AlertWindow::showAsync (MessageBoxOptions()
-                                    .withIconType (MessageBoxIconType::InfoIcon)
+                                    .withIconType (MessageBoxIconType::NoIcon)
                                     .withTitle ("Forma Plugins is running")
                                     .withMessage ("Go back to Forma and choose Connect. This app stays in the menu bar.")
                                     .withButton ("OK", 0),
