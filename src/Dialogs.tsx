@@ -7,7 +7,8 @@ import { Access, Destination } from './Access'
 import { ProjectNotes } from './StudioLibrary'
 import { House } from './House'
 import { home } from './home'
-import { startSong, starters } from './templates'
+import { songTemplates, styleTemplates } from './start/songs'
+import { startTour } from './start/tour'
 import { useState, useMemo, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import {
   AudioLines,
@@ -584,8 +585,9 @@ export default function Dialogs({ s }: S) {
     const name = value('name')
     if (d === 'project' && name) s.patch({ name })
     if (d === 'new' && name) {
+      const template = [...songTemplates, ...styleTemplates].find((t) => t.id === starter)?.make()
       s.load(
-        starter ? startSong(starter, name === 'Untitled' ? starter : name) : { ...s.blank(), name },
+        template ? { ...template, name: name === 'Untitled' ? template.name : name } : { ...s.blank(), name },
         Number(value('folder')),
       )
       return
@@ -892,18 +894,28 @@ export default function Dialogs({ s }: S) {
               onChange={(e) => selectStarter(e.target.value)}
             >
               <option value="">Blank project</option>
-              {starters.map((song) => (
-                <option key={song.pack} value={song.pack}>
-                  {song.tags[0]} · {song.pack} · {song.bpm} BPM
+              {songTemplates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+              {styleTemplates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} · {t.info}
                 </option>
               ))}
             </select>
           </label>
           {starter && (
             <p>
-              Includes editable MIDI, a starting mix, four marked song sections and a track for your voice.
+              {starter.startsWith('style:')
+                ? 'Includes editable MIDI, a starting mix, four marked song sections and a track for your voice.'
+                : songTemplates.find((t) => t.id === starter)!.info + '.'}
             </p>
           )}
+          <button type="button" className="inline" onClick={() => s.navigate('/?studio&new')}>
+            See the templates and styles
+          </button>
           {actions('Create project')}
         </>
       )
@@ -1267,6 +1279,16 @@ export default function Dialogs({ s }: S) {
               </p>
             )}
           </div>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              close()
+              startTour('studio')
+            }}
+          >
+            Show me around
+          </button>
           <button type="button" className="primary" onClick={close}>
             Back to studio
           </button>

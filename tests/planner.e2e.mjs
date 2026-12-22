@@ -13,6 +13,7 @@ await runHosted(
     const board = async (p, name, owner) => {
       await home(p)
       await click(p, 'Open Boards')
+      await click(p, 'Explore an example')
       await click(p, 'Production planner')
       await click(p, 'Edit Cut a 15-second teaser')
       await label(p, 'Task name').fill(name)

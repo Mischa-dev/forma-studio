@@ -91,12 +91,23 @@ try {
   assert.equal(await region('Track 1 · Part 1-1').count(), 0)
 
   // The piano roll holds every note, but only draws the rows near the screen.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      const notes = [...document.querySelectorAll('.pr-note')]
+      if (!notes.length) return
+      seen.disconnect()
+      document.body.dataset.first = notes.map((el) => el.getAttribute('aria-label')).join()
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
+  })
   await region('Track 1 · Part 1-15').dblclick({ position: { x: 40, y: 20 } })
   const notes = page.locator('.pr-note')
   await notes.first().waitFor()
   const drawn = await notes.count()
   assert.ok(drawn > 0 && drawn < 24, String(drawn))
   assert.equal(await page.getByRole('button', { name: 'C1 note' }).count(), 0)
+  const first = await page.evaluate(() => document.body.dataset.first!.split(','))
+  assert.ok(first.includes('E4 note') && !first.includes('C1 note'), 'The first picture shows the right rows: ' + first)
   await page.locator('.pr-viewport').evaluate((el) => (el.scrollTop = el.scrollHeight * 0.78))
   await page.getByRole('button', { name: 'C1 note' }).waitFor()
   await notes.first().click()

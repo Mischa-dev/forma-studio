@@ -455,6 +455,11 @@ export function TypeTools({ i, set }: InspectorProps) {
         rows={3}
         maxLength={32000}
         value={i.text || ''}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return
+          e.stopPropagation()
+          e.currentTarget.blur()
+        }}
         onChange={(e) =>
           props({ text: e.target.value, name: (e.target.value.trim().split('\n')[0] || 'Text').slice(0, 90) })
         }

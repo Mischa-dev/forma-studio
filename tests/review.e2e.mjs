@@ -6,6 +6,7 @@ await runHosted(
     const a = await client('north'),
       b = await client('south')
     await click(a, 'Open Photo')
+    await click(a, 'Explore an example')
     await click(a, 'Noir')
     await saved(a)
     const location = a.url(),

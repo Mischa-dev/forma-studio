@@ -2,7 +2,8 @@ import { offlineHome, hostedOnline } from './offline'
 import Library from './StudioLibrary'
 import { home, request } from './home'
 import { Landing } from './Landing'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { pending } from './start/pending'
 import { CrashScreen, ReportHost } from './report/Host'
 import { watchErrors } from './report/report'
 import { createRoot } from 'react-dom/client'
@@ -11,7 +12,26 @@ import '@fontsource/ibm-plex-mono/500.css'
 import './app.css'
 import './landing.css'
 import { kinds } from './suite/model'
-const Music = lazy(() => import('./MusicStudio'))
+const Studio = lazy(() => import('./MusicStudio'))
+const Start = lazy(() => import('./start/Start'))
+function Music({ fresh }: { fresh: boolean }) {
+  const [creating, form] = useState(fresh)
+  useEffect(() => {
+    // Have the studio ready by the time a template is chosen.
+    if (creating) void import('./MusicStudio')
+  }, [])
+  if (!creating) return <Studio />
+  return (
+    <Start
+      app="studio"
+      create={(project, folder) => {
+        pending.song = { project, folder }
+        history.replaceState(null, '', '/?studio')
+        form(false)
+      }}
+    />
+  )
+}
 const query = new URLSearchParams(location.search),
   fragment = new URLSearchParams(location.hash.slice(1))
 const workspace = kinds.find((k) => query.has(k) || fragment.has(k))
@@ -60,7 +80,7 @@ request('home')
             }
           >
             {direct && active ? (
-              <Music />
+              <Music fresh={params.has('new') && !hash.has('room') && !hash.has('song')} />
             ) : workspace && active ? (
               <Visual />
             ) : home.hosted && home.user ? (

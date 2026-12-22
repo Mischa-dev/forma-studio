@@ -7,7 +7,6 @@ import {
   Clapperboard,
   PanelsTopLeft,
   ArrowUpRight,
-  Plus,
   House,
   ChevronDown,
   HardDrive,
@@ -17,6 +16,7 @@ import {
 import { type Workspace, names, accents, kinds, projectURL } from './model'
 import { type LocalEntry, localDelete, localList, localPreview, deviceURL } from './storage'
 import { home } from '../home'
+import { openWorkspace } from '../start/recent'
 import OfflineInstall from '../OfflineInstall'
 import { useButtonPanel } from './useButtonPanel'
 import './workspaces.css'
@@ -37,26 +37,18 @@ export function objectURL(app: Workspace) {
 }
 export function Tiles({
   folder = 0,
-  choose,
   locked = false,
 }: {
   folder?: number
-  choose?: (app: Workspace, fresh: boolean) => void
   locked?: boolean
 }) {
-  function go(app: Workspace, fresh = false) {
+  function go(app: Workspace) {
     if (locked) {
       const target = home.oidcOnly ? '.welcome-entry button' : '.welcome-entry input'
       document.querySelector<HTMLElement>(target)?.focus()
       return
     }
-    if (choose) {
-      choose(app, fresh)
-      return
-    }
-    location.assign(
-      route(app, fresh ? 'new' + (folder > 0 ? '&folder=' + folder : '') : home.hosted ? 'demo' : ''),
-    )
+    location.assign(route(app, 'new' + (folder > 0 ? '&folder=' + folder : '')))
   }
   return (
     <div className="s-launchers">
@@ -68,11 +60,6 @@ export function Tiles({
               className="s-launch"
               onClick={() => go(app)}
               aria-label={(locked ? 'Sign in to open ' : 'Open ') + names[app]}
-              title={
-                app === 'studio' && !home.hosted
-                  ? 'Open music studio'
-                  : 'Explore ' + names[app] + ' with an editable example'
-              }
             >
               <span className="s-tile-code">
                 <Icon size={15} />
@@ -85,17 +72,6 @@ export function Tiles({
               </span>
               <ArrowUpRight size={19} className="s-tile-arrow" />
             </button>
-            {!locked && (
-              <button
-                type="button"
-                className="s-tile-add"
-                onClick={() => go(app, true)}
-                title={'New ' + names[app] + ' project'}
-                aria-label={'New ' + names[app] + ' project'}
-              >
-                <Plus size={16} />
-              </button>
-            )}
           </div>
         )
       })}
@@ -129,7 +105,10 @@ export function Switcher({ app, navigate }: { app: Workspace; navigate: (url: st
               key={a}
               disabled={a === app}
               className="switch-row"
-              onClick={() => go(route(a, home.hosted ? 'demo' : ''))}
+              onClick={() => {
+                close()
+                void openWorkspace(a).then(navigate)
+              }}
             >
               <img src={objectURL(a)} alt="" />
               <span>

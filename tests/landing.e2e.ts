@@ -20,7 +20,7 @@ try {
     'Afterglow / Social card',
   ]) {
     await p.goto(origin)
-    await button('New Photo project').click()
+    await button('Open Photo').click()
     await p.getByLabel('Project name').fill(name)
     await button('Create project').click()
     await p.locator('.s-title small', { hasText: 'Saved' }).waitFor({ state: 'attached' })

@@ -32,6 +32,7 @@ await runHosted(
       ['board', 'Boards'],
     ]) {
       await click(owner, 'Open ' + name)
+      await click(owner, 'Explore an example')
       await owner.locator('.s-stage,.vm-frame').first().waitFor()
       if (kind === 'video') {
         await owner.locator('.vt-film').first().waitFor()
