@@ -9,7 +9,7 @@ import { instructions } from './visualPrompt'
 import { visualContext, visualPlan } from '../src/suite/assist/protocol'
 import { fxCatalog } from '../src/fx'
 const env = process.env
-function providers() {
+export function providers() {
   return [
     {
       provider: 'OpenAI',
