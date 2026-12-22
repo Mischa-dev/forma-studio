@@ -51,6 +51,14 @@ To reuse the colors of a cover, video frame or board, open **File → Style kits
 
 Collect references, draw, pin colors and record a voice memo. Start from a storyboard template or draw frames around groups of references. Arrange the shots, set durations against a soundtrack, present the sequence and send it to Video as an animatic.
 
+Paste or drop almost anything on a board. A web link becomes a card with the page's title and picture (Forma's server reads the page, so other sites see the server, not you). Color codes become a palette, a font file becomes a specimen card, and other text becomes a note. Paste a Forma project's address, or choose **Insert → Add Forma project**, for a card that always shows the latest version. Its play button plays the song or video on the board, and **Open** opens the project.
+
+In any workspace, choose **File → Moodboards** to use what a board has collected. Click a color to apply it to the selection, a font to use it for selected text, or a picture, video or sound to add it. **Add to color pickers** puts a palette first in every color picker on this device.
+
+**Make rough cut**, under Frames, opens the storyboard in Video in one step. A shot built around a video uses the real footage, with anything drawn over it on a track above. If a clip is shorter than its shot, its last picture is held. Other shots become stills. **Rough cut options…** sets the frame rate, shape, camera moves and dialogue captions.
+
+**Present** shows the board full screen and glides from frame to frame. Without frames, it visits each group of cards. Use the arrow keys, Space, a click or a swipe. O shows the whole board, N shows a shot's direction, and Escape stops. **Play** still runs the storyboard in time with its soundtrack.
+
 Use **Arrange → Song & project map** to start an arrangement or edit the Song map from Creative library. Each section can change meter, bar count and quarter-note BPM. Set by duration instead to solve for the tempo. Reorder sections with their notes, detach a pair without deleting the cards, then export a timed CSV. Hidden sections are omitted. Existing text-only layouts stay untouched.
 
 In **Project map**, follow connections, find reference cards, play linked copies or export a snapshot of visible notes and connections. CSV includes text you typed, not media files or project access. Select a source card and try “Brainstorm from this card” in the assistant to preview a connected idea. The local suggestion uses the card type; it does not send or analyze media.

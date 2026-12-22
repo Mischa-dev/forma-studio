@@ -8,6 +8,7 @@ import { homedir, networkInterfaces } from 'node:os'
 import { attachRooms } from './rooms'
 import { handleAssistant } from './ollama'
 import { soundService } from './freesound'
+import { linkPreviews } from './linkPreview'
 
 const dist = resolve('dist')
 const types: Record<string, string> = {
@@ -105,6 +106,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string) {
 
 const server = createServer()
 const handleSounds = soundService()
+const handleLinks = linkPreviews()
 const dev = process.argv.includes('--dev')
 const vite = dev
   ? await (
@@ -155,6 +157,7 @@ server.on('request', (req, res) => {
   if (path === '/api/assistant') return void handleAssistant(req, res)
   if (path === '/api/freesound' || path.startsWith('/api/freesound/'))
     return void handleSounds(req, res, path)
+  if (path === '/api/link') return void handleLinks(req, res)
   if (path === '/api/lan') return void lanHosts(req, res)
   if (path === '/api/space') return void freeSpace(req, res)
   if (vite) return vite.middlewares(req, res)

@@ -181,7 +181,7 @@ export default function Music() {
             <AddPlayers s={s} />
           ) : s.dialog === 'tempoMap' ? (
             <TempoEditor s={s} />
-          ) : ['find', 'elsewhere', 'linkVideo', 'transfer', 'shelf', 'send'].includes(s.dialog) ? (
+          ) : ['find', 'elsewhere', 'linkVideo', 'transfer', 'shelf', 'mood', 'send'].includes(s.dialog) ? (
             <MusicBridge key={s.dialog} s={s} />
           ) : (
             <Dialogs key={s.dialog} s={s} />

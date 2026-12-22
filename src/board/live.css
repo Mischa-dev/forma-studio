@@ -1,0 +1,229 @@
+.bd-live {
+  position: absolute;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+  box-shadow: 0 0 0 1.5px var(--live);
+}
+.bd-live video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(100% - var(--bar));
+  background: #0d0f12;
+}
+.bd-live-needle {
+  position: absolute;
+  top: 0;
+  bottom: var(--bar);
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 5px #000;
+}
+.bd-live-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  background: #17191d;
+  color: #eef0f4;
+  font: 11px 'Inter Variable', sans-serif;
+  pointer-events: auto;
+}
+.bd-live-bar button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--live);
+  color: #101317;
+  cursor: pointer;
+}
+.bd-live-bar button:last-child {
+  background: none;
+  color: #b9bdc6;
+}
+.bd-live-bar button:focus-visible,
+.bd-live-track:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.bd-live-bar svg {
+  width: 13px;
+  height: 13px;
+}
+.bd-live-bar span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bd-live-bar small {
+  font: 11px var(--mono);
+  color: #b9bdc6;
+}
+.bd-live-track {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  position: relative;
+}
+.bd-live-track:before {
+  content: '';
+  position: absolute;
+  inset: 7px 0;
+  border-radius: 2px;
+  background: #ffffff26;
+}
+.bd-live-track i {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--live);
+}
+.bd-live-wait {
+  animation: bd-live-wait 1s linear infinite;
+}
+@keyframes bd-live-wait {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bd-live-wait {
+    animation-duration: 4s;
+  }
+}
+
+.bd-present {
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #0e0f12;
+  color: #e8eaf0;
+  font: 13px 'Inter Variable', sans-serif;
+}
+.bd-present > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.bd-present-bar {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 20px);
+  padding: 6px 8px;
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  background: #1a1c21ee;
+  box-shadow: 0 8px 30px #0008;
+  transition: opacity 0.25s;
+}
+.bd-present[data-idle='true'] {
+  cursor: none;
+}
+.bd-present[data-idle='true'] .bd-present-bar:not(:focus-within) {
+  opacity: 0;
+}
+.bd-present-bar strong {
+  min-width: 0;
+  max-width: 34vw;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 560;
+}
+.bd-present-bar small {
+  font: 12px var(--mono);
+  color: #b4b8c2;
+  white-space: nowrap;
+}
+.bd-present-notes {
+  position: absolute;
+  z-index: 3;
+  right: 18px;
+  top: 18px;
+  width: min(320px, 70vw);
+  max-height: 50dvh;
+  overflow: auto;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #1a1c21ee;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .bd-present-bar strong {
+    display: none;
+  }
+}
+
+.bd-projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  max-height: 55dvh;
+  overflow: auto;
+}
+.bd-projects button {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #ffffff14;
+  border-radius: 9px;
+  background: #ffffff08;
+  text-align: left;
+  min-width: 0;
+}
+.bd-projects button:hover {
+  border-color: var(--accent);
+}
+.bd-projects img {
+  width: 100%;
+  height: 92px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #121418;
+}
+.bd-projects img[data-auto='true'] {
+  object-fit: cover;
+}
+.bd-projects span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.bd-projects small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+}

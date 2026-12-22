@@ -167,6 +167,7 @@ export type Dialog =
   | 'release'
   | 'linkVideo'
   | 'shelf'
+  | 'mood'
   | 'transfer'
   | 'send'
   | 'find'

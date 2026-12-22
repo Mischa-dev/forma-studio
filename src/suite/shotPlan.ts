@@ -1,6 +1,17 @@
 import { table } from './table'
 import { type Doc, type Item, type Shot, type Point, clamp } from './model'
+/** One file of a shot. Times count from the start of the shot. */
+export type ShotLayer = {
+  file: number
+  lane?: 'over' | 'under'
+  from: number
+  duration: number
+  props?: Partial<Item>
+  project?: import('./model').Reference
+}
 export type ShotPlan = {
+  /** Width and height of the movie, when the first file doesn't decide it. */
+  size?: [number, number]
   soundtrack?: {
     name: string
     offset: number
@@ -10,7 +21,7 @@ export type ShotPlan = {
     fade: number
     project?: import('./model').Reference
   }
-  frames: { name: string; duration: number; shot?: Shot }[]
+  frames: { name: string; duration: number; shot?: Shot; layers?: ShotLayer[] }[]
   subtitles: boolean
   animate: boolean
 }

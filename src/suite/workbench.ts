@@ -27,6 +27,7 @@ export type DialogName =
   | 'silence'
   | 'creative'
   | 'styles'
+  | 'mood'
   | 'cutout'
   | 'warp'
   | 'replace'
@@ -56,6 +57,11 @@ export type Toolset = {
   locate?: (peer: Pick<import('./Presence').Peer, 'time' | 'point'>) => void
   transferred?: (data: import('./storage').Transfer) => void
   bring: (files: File[], at?: Point, seconds?: number) => Promise<void>
+  /** Take pasted content that isn't a file. True when it was used. */
+  paste?: (data: DataTransfer) => boolean
+  copied?: (items: Item[]) => void
+  /** Fonts that were just dropped here, for a workspace that shows them. */
+  fonts?: (families: string[], at?: Point) => void
   accept: string
   export: () => ReactNode
   send?: () => ReactNode
@@ -132,7 +138,10 @@ export class Workbench {
     const notes = [...plan.problems]
     if (plan.fonts.length) {
       const result = await this.s.task('Adding fonts…', () => installFonts(plan.fonts.map((s) => s.file)))
-      if (result) notes.unshift(fontMessage(result))
+      if (result) {
+        notes.unshift(fontMessage(result))
+        if (result.families.length) this.tools?.fonts?.(result.families, at)
+      }
     }
     if (notes.length) this.s.tell(notes.join(' '))
     if (plan.away.length) {
@@ -209,6 +218,7 @@ export class Workbench {
   }
   copy = () => {
     this.clipboard = withFrameContents(this.d.items, this.selected, true)
+    if (this.clipboard.length) this.tools?.copied?.(this.clipboard)
     if (this.clipboard.length) this.s.tell('Copied ' + this.clipboard.length + ' to the project clipboard')
   }
   paste = (dx = 28, dy = 28) => {
