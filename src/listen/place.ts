@@ -2,7 +2,7 @@ import { maxChords, replaceChords, songChords, type Chord } from '../chords'
 import { meter, timing } from '../conductor'
 import { sourceClock } from '../drumHits'
 import { uid, type Clip, type Project, type TempoPoint } from '../model'
-import { loopCore } from '../regionLoops'
+import { loopCore, passLength } from '../regionLoops'
 import { captureTiming } from '../tempoEdits'
 import type { Ask, Heard, Listening } from './listen'
 
@@ -11,6 +11,7 @@ const together = (a: Clip, b: Clip) =>
   Math.abs(a.start - b.start) < 1e-6 &&
   Math.abs(a.duration - b.duration) < 1e-6 &&
   a.sourceBpm === b.sourceBpm &&
+  JSON.stringify(a.sourceTempos) === JSON.stringify(b.sourceTempos) &&
   !!a.reverse === !!b.reverse
 /** The recording and any parts split from it, which must move as one. */
 const family = (p: Project, clip: Clip) =>
@@ -52,7 +53,21 @@ const toChords = (heard: Heard[], at: (beat: number) => number, semitones: numbe
 /** Lay the chords over a region without moving anything. */
 export function placeChords(p: Project, region: Clip, heard: Listening): Project {
   const first = Math.ceil(region.start - 1e-6)
-  const found = toChords(heard.chords, (b) => first + b, region.pitch ?? 0)
+  const once = toChords(heard.chords, (b) => first + b, region.pitch ?? 0)
+  const end = region.start + region.duration,
+    pass = passLength(region)
+  const found: Chord[] = []
+  // A looped region plays the same chords again on every pass.
+  for (
+    let ahead = 0;
+    once.length && ahead < region.duration - 1e-6 && found.length < maxChords;
+    ahead += pass
+  )
+    for (const c of once) {
+      const beat = c.beat + ahead,
+        duration = Math.min(c.duration, end - beat)
+      if (duration > 0.01) found.push(ahead ? { ...c, id: uid(), beat, duration } : { ...c, duration })
+    }
   return { ...p, chords: replaceChords(songChords(p), found) }
 }
 

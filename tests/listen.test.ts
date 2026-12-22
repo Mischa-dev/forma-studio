@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { timing } from '../src/conductor'
-import { Recording } from '../src/listen/listen'
+import { Recording, type Listening } from '../src/listen/listen'
 import { canLead, followRecording, placeChords, songGrid } from '../src/listen/place'
 import type { Clip } from '../src/model'
 import { blank, makeTrack } from '../src/music'
@@ -120,6 +120,33 @@ test('A reversed region with its own speed changes is heard from its far end', (
     sourceTempos: [{ id: 'faster', beat: 4, bpm: 120 }],
   }
   const seconds = (c: Clip) => songGrid(songOf(c), c).grid!.map((t) => +t.toFixed(6))
+  // Two aligned recordings with different speed maps are not one recording.
+  const pair = songOf(clip)
+  const other = { ...clip, id: 'other' }
+  pair.tracks.push({ ...makeTrack('audio', 1), clips: [other] })
+  assert.equal(canLead(pair, clip), true)
+  pair.tracks[1].clips = [{ ...other, sourceTempos: undefined }]
+  assert.equal(canLead(pair, clip), false)
   assert.deepEqual(seconds(clip), [0, 1, 2, 3, 4, 4.5, 5, 5.5, 6])
   assert.deepEqual(seconds({ ...clip, reverse: true }), [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6])
+})
+test('A looped region gets its chords on every pass, up to its end', () => {
+  const clip: Clip = { ...take(), start: 4, duration: 20, loop: 8 }
+  const heard = {
+    ...{ beats: [], runs: [], bpm: 120, steady: true, clear: 1, pickup: 0, key: 'C major' },
+    chords: [
+      { root: 0, quality: '', from: 0, to: 4 },
+      { root: 7, quality: '', from: 4, to: 8 },
+    ],
+  } as Listening
+  assert.deepEqual(
+    placeChords(songOf(clip), clip, heard).chords!.map((c) => [c.beat, c.duration, c.root]),
+    [
+      [4, 4, 0],
+      [8, 4, 7],
+      [12, 4, 0],
+      [16, 4, 7],
+      [20, 4, 0],
+    ],
+  )
 })
