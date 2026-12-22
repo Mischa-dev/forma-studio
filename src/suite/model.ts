@@ -78,6 +78,65 @@ export const transitions = [
   'blur',
   'blinds',
   'doors',
+  'wipe-left',
+  'wipe-up',
+  'wipe-down',
+  'diagonal',
+  'clock',
+  'diamond',
+  'heart',
+  'star',
+  'vertical-blinds',
+  'split',
+  'checker',
+  'sprinkle',
+  'slide-left',
+  'slide-up',
+  'slide-down',
+  'push-left',
+  'push-right',
+  'push-up',
+  'push-down',
+  'drop',
+  'dip-black',
+  'dip-white',
+  'flash',
+  'light-leak',
+  'whip-left',
+  'whip-right',
+  'whip-up',
+  'whip-down',
+  'spin',
+  'zoom-in',
+  'zoom-out',
+  'stretch',
+  'glitch',
+  'pixelate',
+  'color-split',
+] as const
+export const clipEffects = [
+  'beat-zoom',
+  'beat-flash',
+  'shake',
+  'handheld',
+  'glitch',
+  'color-split',
+  'tape',
+  'film',
+  'glow',
+  'light-leak',
+  'pixelate',
+  'mirror',
+] as const
+export type ClipEffect = (typeof clipEffects)[number]
+export const titleReveals = [
+  'Letters',
+  'Words',
+  'Fade',
+  'Rise',
+  'Drop',
+  'Pop',
+  'Spin',
 ] as const
 export const builtins = {
   afterglow: '/art/afterglow.png',
@@ -94,6 +153,53 @@ const hex = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const name = z.string().max(256)
 const point = z.object({ x: coordinate, y: coordinate, p: unit.optional() })
+export const brushTips = [
+  'round',
+  'flat',
+  'bristle',
+  'pencil',
+  'chalk',
+  'charcoal',
+  'sponge',
+  'spray',
+  'splatter',
+  'star',
+  'leaf',
+] as const
+export type BrushTip = (typeof brushTips)[number]
+export const brushGrains = ['paper', 'canvas', 'grit', 'wash'] as const
+export type BrushGrain = (typeof brushGrains)[number]
+/** How a textured brush stamps its tip. A stroke without one is a plain line. */
+export const brushSchema = z.object({
+  tip: z.enum(brushTips),
+  /** Paint in each mark. Marks build up to the stroke's opacity. */
+  flow: num(0.01, 1),
+  /** Distance between marks, as a share of their width. */
+  spacing: num(0.01, 4),
+  /** How far marks stray, as a share of the brush size. */
+  scatter: num(0, 4),
+  /** Random change in size and in angle. */
+  vary: num(0, 0.95),
+  turn: unit,
+  angle: num(-360, 360),
+  roundness: num(0.05, 1),
+  /** Turn the tip with the line. */
+  follow: z.boolean().optional(),
+  /** How much pen pressure changes size and strength, and pen tilt shades. */
+  pressSize: unit,
+  pressFlow: unit,
+  tilt: unit,
+  grain: z.enum(brushGrains).optional(),
+  grainDepth: unit,
+  /** Layer units until the surface repeats. */
+  grainSize: num(0.1, 100000),
+  /** Paint that gathers at the edge, like watercolor. */
+  wet: unit,
+})
+export type BrushStyle = z.infer<typeof brushSchema>
+// Pen tilt runs from 0 upright to 1 flat, and `a` is the way it leans, in radians.
+const strokePoint = point.extend({ t: unit.optional(), a: num(-10, 10).optional() })
+export type StrokePoint = z.infer<typeof strokePoint>
 const strokeSchema = z.object({
   id,
   color: hex,
@@ -101,7 +207,8 @@ const strokeSchema = z.object({
   opacity: unit,
   softness: unit,
   mode: z.enum(['paint', 'erase', 'hide', 'show', 'clone']),
-  points: z.array(point).min(1).max(30000),
+  points: z.array(strokePoint).min(1).max(30000),
+  brush: brushSchema.optional(),
   offsetX: coordinate.optional(),
   offsetY: coordinate.optional(),
 })
@@ -404,6 +511,14 @@ const ink = z.object({
 export type Anchor = z.infer<typeof anchor>
 export type Contour = z.infer<typeof contour>
 export type Ink = z.infer<typeof ink>
+const rampPoint = z.object({
+  id,
+  /** Seconds into the footage. */
+  at: seconds,
+  speed: num(0.05, 16),
+  ease: z.enum(['smooth', 'linear', 'hold']),
+})
+export type RampPoint = z.infer<typeof rampPoint>
 export const songSectionSchema = z.object({
   map: id,
   slot: z.string().regex(/^[0-9]{8}:[a-zA-Z0-9_-]{1,64}$/),
@@ -599,13 +714,20 @@ const layerSchema = z.object({
   lane: id.optional(),
   offset: seconds,
   speed: num(0.05, 16),
+  // Multiplies the speed above. Points sit on the footage, not the timeline.
+  ramp: z.array(rampPoint).min(1).max(64).optional(),
   volume: num(0, 4),
   pan: num(-1, 1).optional(),
   muted: z.boolean().optional(),
   fadeIn: seconds.optional(),
   fadeOut: seconds.optional(),
   flow: z.boolean().optional(),
-  titleReveal: z.enum(['Letters', 'Words']).optional(),
+  titleReveal: z.enum(titleReveals).optional(),
+  // Moving looks in Video, drawn in order over the finished clip.
+  looks: z
+    .array(z.object({ type: z.enum(clipEffects), amount: unit }))
+    .max(clipEffects.length)
+    .optional(),
   transitionIn: z.enum(transitions).optional(),
   transitionOut: z.enum(transitions).optional(),
   audioIn: seconds.optional(),

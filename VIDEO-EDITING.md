@@ -28,6 +28,24 @@ Select related layers and sound, then choose **Nested sequences**. Include whole
 
 Placement does not push other clips or timeline markers. Overlaps can layer or mix; check the destination before adding another copy. Unlock all member tracks and clips before rearranging. A project update from a collaborator requires reopening the panel.
 
+## Speed ramps
+
+Select a clip with footage or sound and open **Clip → Speed ramp**. Pick a shape, such as Slow moment, Hero or Speed up, then drag the dots: up is faster and left or right moves the change through the footage. The same line shows on the clip in the timeline. **Point at playhead** adds a dot, and each one can ease smoothly, change evenly or hold until the next.
+
+A ramp keeps the same footage, so the clip gets longer or shorter. Choose whether later clips on the track move with it or stay put. Splits, trims and slips leave the ramp on the same moments. Overall speed multiplies the whole ramp. Sound changes pitch with the picture.
+
+## Transitions, effects and titles
+
+Tap the button on a cut, or press **Shift + T**, to open the transitions. Hover to see one move. Fast moves and digital looks sit on a clean cut. Dissolves, wipes and slides overlap the two clips, using spare footage beyond the cut. Without any, the later clips on that track move earlier and Forma says so.
+
+**Clip → Effects** adds looks such as film, old tape, glow or shake to one clip. Combine several, each with its own amount. **Graphics → Animated titles** adds ready-made titles made of ordinary text and shapes, so every word, font and color can be changed. Any text can also appear by letter or word.
+
+## Exports for apps and GIFs
+
+In **Export**, choose YouTube, YouTube Shorts, TikTok, an Instagram Reel, post or Story, or GIF. Forma sets the size, frame rate and quality, and warns when the movie is longer than the app allows. If the shape differs, choose blurred edges, fill or bars; the project itself does not change. A GIF can be up to 60 seconds and has no sound.
+
+Older copies of Forma cannot open a project that uses the newer transitions.
+
 ## Speed and long movies
 
 Color grading and warping run on the graphics card in Photo and Video. Computers without a usable card, and browsers without WebGL 2, use the processor and give the same picture. To rule out a graphics driver, open the browser console, run `localStorage.setItem('forma-renderer', 'processor')` and reload. Remove the item to go back.

@@ -26,6 +26,7 @@ const packages = [
   'typed-cstruct',
   'onnxruntime-web',
   'onnxruntime-common',
+  'gifenc',
   'lucide-react',
   'fflate',
   'react',

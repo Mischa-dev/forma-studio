@@ -24,7 +24,7 @@ import {
   Maximize2,
   Scissors,
 } from 'lucide-react'
-import { type Item, type Keyframe, type Lane, motions, transitions, clamp, timecode } from '../suite/model'
+import { type Item, type Keyframe, type Lane, motions, titleReveals, clamp, timecode } from '../suite/model'
 import { ShotFields, ShotLog } from '../suite/ShotFields'
 import { TypeTools, ShapeTools, Transform, Appearance, Grading, Compositing } from '../suite/Inspector'
 import { IconButton, Group, Help, Tabs, Num, Color, Select, Slider, Reset, cx } from '../suite/widgets'
@@ -43,12 +43,16 @@ import {
   unlocked,
   changeSpeed,
 } from './timeline'
+import { latestOffset, timeOf } from './speed'
+import { SpeedRamp } from './SpeedRamp'
+import { TransitionTools } from './TransitionTools'
+import { EffectTools } from './EffectTools'
 const panels = ['Clip', 'Color', 'Motion', 'Sound', 'Sequence'] as const
 const easeTypes = ['linear', 'smooth', 'in', 'out', 'hold'] as const
 function Timing({ desk, i }: { i: Item } & DeskProps) {
   const { d } = desk
   const source = d.sources.find((x) => x.id === i.source)
-  const max = source?.duration ? Math.max(0.001, (source.duration - i.offset) / i.speed) : 86400 - i.start
+  const max = source?.duration ? Math.max(0.001, timeOf(i, source.duration) - i.start) : 86400 - i.start
   const show = canHear(i)
   return (
     <Group title="Timing" always>
@@ -81,7 +85,8 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
       {i.type === 'text' && (
         <Select
           label="Title reveal"
-          values={['None', 'Letters', 'Words'] as const}
+          values={['None', ...titleReveals] as const}
+          format={(v) => ({ Letters: 'Type letters', Words: 'Type words' })[v as string] || v}
           value={i.titleReveal || 'None'}
           set={(value) => desk.prop({ titleReveal: value === 'None' ? undefined : value }, 'Title reveal')}
         />
@@ -94,11 +99,11 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
             value={i.offset}
             step={0.01}
             min={0}
-            max={Math.max(0, source.duration - i.duration * i.speed)}
+            max={latestOffset(i, source.duration)}
             set={(offset) => desk.prop({ offset }, 'Slip', 'offset')}
           />
           <Slider
-            label="Playback speed"
+            label={i.ramp ? 'Overall speed' : 'Playback speed'}
             min={0.1}
             max={4}
             step={0.05}
@@ -107,6 +112,7 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
             value={i.speed}
             set={(v) => desk.s.patch(i.id, changeSpeed(i, v), 'Speed', i.id + 'speed')}
           />
+          <SpeedRamp desk={desk} i={i} />
           {i.type === 'video' && (
             <>
               <button
@@ -125,57 +131,6 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
           )}
         </>
       )}
-    </Group>
-  )
-}
-function TransitionTools({ desk, i }: { i: Item } & DeskProps) {
-  return (
-    <Group
-      title="Transitions"
-      initial={false}
-      trail={
-        <Reset
-          label="Reset transitions"
-          run={() =>
-            desk.prop(
-              { transitionIn: 'none', transitionOut: 'none', fadeIn: 0, fadeOut: 0 },
-              'Remove transitions',
-            )
-          }
-        />
-      }
-    >
-      {(['In', 'Out'] as const).map((side) => {
-        const k = ('transition' + side) as 'transitionIn' | 'transitionOut',
-          f = ('fade' + side) as 'fadeIn' | 'fadeOut'
-        return (
-          <div key={side} className="vi-transition">
-            <Select
-              label={side}
-              value={i[k] || 'none'}
-              values={transitions}
-              set={(v) =>
-                desk.prop(
-                  { [k]: v, [f]: v === 'none' ? 0 : i[f] || Math.min(i.duration * 0.4, 0.5) },
-                  'Transition',
-                )
-              }
-            />
-            {i[k] && i[k] !== 'none' && (
-              <Num
-                label={side + ' duration'}
-                unit="s"
-                step={0.05}
-                min={0.01}
-                max={i.duration}
-                value={i[f] || 0}
-                set={(n) => desk.prop({ [f]: n }, 'Transition time', f)}
-              />
-            )}
-          </div>
-        )
-      })}
-      <Help>For a dissolve, overlap two picture clips and fade in the upper clip.</Help>
     </Group>
   )
 }
@@ -821,6 +776,7 @@ export default function Details({ desk }: DeskProps) {
                         <TransitionTools desk={desk} i={i} />
                       </>
                     )}
+                    {i.type !== 'audio' && <EffectTools desk={desk} i={i} />}
                     <Timing desk={desk} i={i} />
                     {i.type !== 'audio' && <Appearance {...item} initial={false} />}
                     {(i.type === 'video' || i.type === 'image') && <SourceCrop desk={desk} i={i} />}

@@ -50,6 +50,7 @@ import {
   allItems,
   type Item,
   type Stroke,
+  type StrokePoint,
   type Point,
   accents,
   item,
@@ -95,6 +96,9 @@ import { Scopes } from '../suite/ColorTools'
 import { ImageOutput } from '../suite/ImageOutput'
 import { Layers } from '../suite/Layers'
 import { visibleBounds } from './trim'
+import { BrushPanel, PenPanel, useHand } from './BrushPanel'
+import { type BrushSetup, brushes, strokeOf } from './brushes'
+import { feel, SpeedPressure, Steady } from '../suite/pen'
 import { startCrop, CropOptions, cropOverlay, changeCrop, type Ratio } from './Crop'
 import { addPictures, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
 
@@ -133,13 +137,6 @@ const shapes = [
   'gradient',
 ] as const
 const isBrush = (tool: Tool) => ['brush', 'erase', 'mask', 'clone'].includes(tool)
-const brushPresets = [
-  ['Ink', 8, 0, 100],
-  ['Soft', 100, 80, 60],
-  ['Airbrush', 240, 100, 24],
-  ['Marker', 34, 0, 50],
-  ['Pencil', 3, 8, 90],
-] as const
 export default function Photo({ w }: WorkProps) {
   const { s } = w
   const { doc: d, selection } = useDoc(s)
@@ -152,10 +149,14 @@ export default function Photo({ w }: WorkProps) {
   const [color, paint] = useState('#ffa071'),
     [second, background] = useState('#342752'),
     [shape, geometry] = useState<(typeof shapes)[number]>('box')
-  const [brush, radius] = useState(42),
-    [softness, soft] = useState(20),
-    [opacity, fade] = useState(100),
-    [mask, maskMode] = useState<'Hide' | 'Reveal'>('Hide')
+  const [setup, retune] = useState<BrushSetup>(brushes[0]),
+    [picked, choose] = useState(brushes[0].id),
+    [hand, holdPen] = useHand()
+  const brush = setup.size
+  const tuneBrush = (change: Partial<BrushSetup>) => retune((b) => ({ ...b, ...change }))
+  const radius = (size: number) => tuneBrush({ size })
+  const lastEnd = useRef<{ layer: string; at: StrokePoint } | undefined>(undefined)
+  const [mask, maskMode] = useState<'Hide' | 'Reveal'>('Hide')
   const [clone, stamp] = useState<Point>()
   const [tolerance, threshold] = useState(23),
     [contiguous, connect] = useState(true),
@@ -385,9 +386,31 @@ export default function Photo({ w }: WorkProps) {
       s.tell(errorText(e))
     }
   }
+  const pixelAt = (p: Point) => {
+    const c = current.current
+    return [(p.x / d.width) * c.width, (p.y / d.height) * c.height] as const
+  }
+  const pickColor = (p: Point) => sample(current.current, ...pixelAt(p))
+  /** Take a color for the brush, unless the canvas is empty there. */
+  function borrow(p: Point) {
+    const [x, y] = pixelAt(p),
+      c = current.current
+    if (x < 0 || y < 0 || x >= c.width || y >= c.height) return
+    if (draw(c).getImageData(Math.floor(x), Math.floor(y), 1, 1).data[3]) paint(pickColor(p))
+  }
   function brushStart(p: StagePoint): Gesture | true {
     let target = i
-    if (tool === 'brush' && (!i || i.locked || (i.type !== 'draw' && i.type !== 'image'))) {
+    // Alt, or a pen's side button, borrows the eyedropper.
+    if (tool === 'brush' && (p.event.altKey || p.event.button === 2)) {
+      borrow(p)
+      return { move: borrow }
+    }
+    // With nothing selected, carry on with the paint layer on top.
+    const top = d.items.at(-1)
+    if (tool === 'brush' && !i && top?.type === 'draw' && !top.locked && !top.hidden) {
+      target = top
+      s.select(top.id)
+    } else if (tool === 'brush' && (!i || i.locked || (i.type !== 'draw' && i.type !== 'image'))) {
       target = paintLayer(d)
       w.add([target], 'New paint layer')
     }
@@ -396,11 +419,27 @@ export default function Photo({ w }: WorkProps) {
       return true
     }
     const layer = target
-    const local = (p: StagePoint) => {
-      const a = toLocal(layer, p)
-      return { x: round(a.x, 2), y: round(a.y, 2), p: p.pressure ? round(p.pressure, 2) : undefined }
+    const local = (q: StrokePoint): StrokePoint => {
+      const a = toLocal(layer, q),
+        out: StrokePoint = { x: round(a.x, 2), y: round(a.y, 2) }
+      if (q.p !== undefined) out.p = round(q.p, 3)
+      if (q.t) {
+        const b = toLocal(layer, { x: q.x + Math.cos(q.a || 0), y: q.y + Math.sin(q.a || 0) })
+        out.t = round(q.t, 2)
+        out.a = round(Math.atan2(b.y - a.y, b.x - a.x), 2)
+      }
+      return out
     }
-    const a = local(p)
+    // Speed only stands in for pressure when there is no pen.
+    const speed = setup.taper && p.pressure === undefined ? new SpeedPressure(p.screen, p.event.timeStamp) : undefined
+    const read = (q: StagePoint): StrokePoint => ({
+      x: q.x,
+      y: q.y,
+      ...(q.pressure !== undefined ? { p: feel(q.pressure, hand.feel) } : speed ? { p: speed.now } : {}),
+      ...(setup.style?.tilt && q.lean),
+    })
+    const first = read(p),
+      a = local(first)
     if (tool === 'clone' && (p.event.altKey || !clone)) {
       stamp(a)
       s.tell('Source set. Paint to clone.')
@@ -415,7 +454,7 @@ export default function Photo({ w }: WorkProps) {
         ? mask === 'Hide'
           ? 'hide'
           : 'show'
-        : tool === 'erase'
+        : tool === 'erase' || (tool === 'brush' && p.event.buttons & 32)
           ? 'erase'
           : tool === 'clone'
             ? 'clone'
@@ -423,9 +462,7 @@ export default function Photo({ w }: WorkProps) {
     const stroke: Stroke = {
       id: nano(),
       mode: kind,
-      size: clamp(brush / layer.scale, 0.05, 4000),
-      softness: softness / 100,
-      opacity: opacity / 100,
+      ...strokeOf(setup, layer.scale),
       color,
       points: [a],
       ...(kind === 'clone' && clone ? { offsetX: a.x - clone.x, offsetY: a.y - clone.y } : {}),
@@ -441,14 +478,42 @@ export default function Photo({ w }: WorkProps) {
         info[1],
         stroke.id,
       )
+    // Shift joins this stroke to the end of the last one with a straight line.
+    const joined = p.event.shiftKey && lastEnd.current?.layer === layer.id && lastEnd.current.at
+    if (joined) stroke.points = [{ ...joined, ...(a.p === undefined ? {} : { p: a.p }) }, a, { ...a }]
     record()
+    const steady = new Steady(first, ((setup.smoothing / 100) ** 1.4 * 120) / p.z)
+    const add = (list: StrokePoint[], z: number, all = false) => {
+      let added = false
+      for (const q of list) {
+        const xy = local(q)
+        const apart = dist(xy, stroke.points.at(-1)!) * layer.scale
+        if (stroke.points.length >= 29990 || (apart * z <= 0.4 && !(all && apart > 0))) continue
+        stroke.points.push(xy)
+        added = true
+      }
+      return added
+    }
+    let far = 0
     return {
       move: (q) => {
-        const xy = local(q)
-        if (stroke.points.length < 29990 && dist(xy, stroke.points.at(-1)!) > 0.4 / q.z) {
-          stroke.points.push(xy)
-          record()
+        far = Math.max(far, dist(p.screen, q.screen))
+        const list = (q.trail || [q]).flatMap((r) => {
+          speed?.add(r.screen, r.event.timeStamp)
+          return steady.add(read(r))
+        })
+        if (add(list, q.z)) record()
+      },
+      end: (q, cancelled) => {
+        // A second finger, or a palm the device took back, was never meant to paint.
+        const touch = p.event.pointerType === 'touch'
+        const brief = far < 24 || q.event.timeStamp - p.event.timeStamp < 250
+        if (cancelled && touch && (brief || q.event.type === 'pointercancel')) {
+          s.abandon()
+          return
         }
+        if (add(steady.finish(!!speed && far > brush), q.z, true)) record()
+        lastEnd.current = { layer: layer.id, at: stroke.points.at(-1)! }
       },
     }
   }
@@ -479,8 +544,7 @@ export default function Photo({ w }: WorkProps) {
       return true
     }
     if (tool === 'pick') {
-      const c = current.current
-      const value = sample(c, (p.x / d.width) * c.width, (p.y / d.height) * c.height)
+      const value = pickColor(p)
       if (keying && i) {
         set({ grade: { ...i.grade, key: value, tolerance: i.grade?.tolerance || 12 } }, 'Sample key')
         select('move')
@@ -781,6 +845,11 @@ export default function Photo({ w }: WorkProps) {
       radius(clamp(brush * (k === '[' ? 0.83 : 1.2), 1, 2000))
       return true
     }
+    // Number keys set the opacity: 4 is 40%, 0 is 100%.
+    if (isBrush(tool) && /^[0-9]$/.test(k)) {
+      tuneBrush({ opacity: (+k || 10) * 10 })
+      return true
+    }
     const t = choices.find((c) => c[2].toLowerCase() === k)
     if (t) {
       select(t[0])
@@ -808,32 +877,16 @@ export default function Photo({ w }: WorkProps) {
           {clone ? 'Set another source' : 'Click a source on the image'}
         </button>
       )}
-      <div className="s-looks">
-        {brushPresets.map(([name, n, blur, a]) => (
-          <button
-            key={name}
-            className="s-chip"
-            onClick={() => {
-              radius(n)
-              soft(blur)
-              fade(a)
-            }}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <Slider
-        label="Brush size"
-        value={brush}
-        min={1}
-        max={Math.max(500, brush)}
-        set={radius}
-        reset={42}
-        unit="px"
+      <BrushPanel
+        setup={setup}
+        set={tuneBrush}
+        picked={picked}
+        pick={(b) => {
+          choose(b.id)
+          retune(b)
+        }}
+        tell={s.tell}
       />
-      <Slider label="Softness" value={softness} set={soft} reset={20} unit="%" />
-      <Slider label="Flow" value={opacity} set={fade} reset={100} unit="%" />
       {tool === 'brush' && <Color label="Paint" value={color} set={paint} />}
       {tool === 'mask' && (
         <Help>Paint to hide or reveal part of a layer. The original pixels stay available.</Help>
@@ -890,7 +943,22 @@ export default function Photo({ w }: WorkProps) {
           ) : isBrush(tool) ? (
             <>
               <Num label="Size" value={brush} unit="px" min={1} max={2000} set={radius} />
-              <Num label="Flow" unit="%" min={1} max={100} value={opacity} set={fade} />
+              <Num
+                label="Opacity"
+                unit="%"
+                min={1}
+                max={100}
+                value={setup.opacity}
+                set={(opacity) => tuneBrush({ opacity })}
+              />
+              <Num
+                label="Smoothing"
+                unit="%"
+                min={0}
+                max={100}
+                value={setup.smoothing}
+                set={(smoothing) => tuneBrush({ smoothing })}
+              />
               {tool === 'mask' ? (
                 <Tabs label="Mask action" options={['Hide', 'Reveal']} value={mask} set={maskMode} />
               ) : tool === 'clone' ? (
@@ -1007,6 +1075,9 @@ export default function Photo({ w }: WorkProps) {
             overlay={overlay}
             noSelection={compare}
             start={gesture}
+            fingers={isBrush(tool) ? hand.fingers : undefined}
+            taps
+            sideButton={tool === 'brush'}
             dbl={(_, t) => {
               if (tool !== 'move') return
               if (t?.type === 'text') {
@@ -1089,6 +1160,7 @@ export default function Photo({ w }: WorkProps) {
               <>
                 {vector.status}
                 {brushUI}
+                {isBrush(tool) && <PenPanel hand={hand} set={holdPen} />}
                 {(tool === 'pixels' || tool === 'heal') && pixels.properties}
                 {tool === 'bucket' && (
                   <Group title="Color selection" always>

@@ -29,6 +29,7 @@
     "ag-psd": "^34.2.6",
     "fflate": "^0.8.4",
     "fontkit": "^3.0.0",
+    "gifenc": "^1.0.3",
     "lucide-react": "^1.90.0",
     "mediabunny": "^1.66.7",
     "midi-file": "^1.2.4",

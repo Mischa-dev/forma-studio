@@ -6,6 +6,7 @@ import { canvas, draw, fontFor, Resources } from './media'
 import { applyWindows, visibleWindows } from './windows'
 import { distort } from './warp'
 import { radians } from './geometry'
+import { revealParts, revealing } from './reveal'
 import { applyGrade, hasGrade } from './grade'
 import { graphicsCard } from './gpu'
 import { type Dressed, type EdgeCache, applyEffects, paintedArea } from './effects'
@@ -45,6 +46,8 @@ export type RenderOptions = {
   media?: Map<string, Image>
   special?: (ctx: Ctx, item: Item) => void
   transform?: (ctx: Ctx, item: Item) => void
+  /** Take over drawing an item. `paint` draws it as usual on any context. */
+  compose?: (ctx: Ctx, item: Item, paint: (ctx: Ctx, item?: Item) => void) => boolean
 }
 const TAU = Math.PI * 2
 export function place(ctx: Ctx, i: Item) {
@@ -153,7 +156,7 @@ export function wrap(ctx: Ctx, text: string, width: number) {
   }
   return lines
 }
-export function textLayer(ctx: Ctx, i: Item, time = i.start) {
+export function textLayer(ctx: Ctx, i: Item, time?: number) {
   ctx.save()
   const size = i.size || 48,
     spacing = size * (i.leading || 1.14)
@@ -170,7 +173,7 @@ export function textLayer(ctx: Ctx, i: Item, time = i.start) {
   const inset = i.textBox ? size * 0.32 : 0
   const x = i.align === 'left' ? inset : i.align === 'right' ? i.w - inset : i.w / 2
   const lines = wrap(ctx, i.text || '', Math.max(1, i.w - 2 * inset) + 0.5)
-  const lyrics = i.type === 'caption' ? paintLyrics(ctx, i, time, lines, size) : undefined
+  const lyrics = i.type === 'caption' ? paintLyrics(ctx, i, time ?? i.start, lines, size) : undefined
   const measure = ctx.measureText('Hj')
   const center = (measure.actualBoundingBoxAscent - measure.actualBoundingBoxDescent) / 2
   if (i.textBox) {
@@ -183,16 +186,21 @@ export function textLayer(ctx: Ctx, i: Item, time = i.start) {
   ctx.lineJoin = 'round'
   ctx.strokeStyle = i.strokeColor || '#000000'
   ctx.lineWidth = i.outline || 1
+  // Without a timeline, as in Photo and Boards, a title shows in full.
+  const parts = i.type === 'text' && time !== undefined ? revealParts(ctx, i, time, lines) : undefined
   for (let j = 0; j < lines.length; j++) {
     const y = (i.h - (lines.length - 1) * spacing) / 2 + j * spacing + center
     if (y < 0 || y > i.h + size) continue
     const l = lines[j]
-    if (!lyrics || i.lyrics?.mode !== 'Reveal') {
+    if (parts) {
+      const w = ctx.measureText(l).width
+      parts(l, i.align === 'left' ? x : i.align === 'right' ? x - w : x - w / 2, y)
+    } else if (!lyrics || i.lyrics?.mode !== 'Reveal') {
       if (i.outline) ctx.strokeText(l, x, y)
       ctx.fillText(l, x, y)
     }
     lyrics?.(l, j, x, y)
-    if (i.underline) {
+    if (i.underline && !parts) {
       const w = ctx.measureText(l).width
       ctx.fillRect(
         i.align === 'left' ? x : i.align === 'right' ? x - w : x - w / 2,
@@ -473,6 +481,8 @@ export class Painter {
       !visibleWindows(i) &&
       (!i.maskSource || !!base) &&
       !options.plain &&
+      // A title on its way in looks different on every frame.
+      !(options.time !== undefined && revealing(i, options.time)) &&
       (i.type === 'image' ||
         i.type === 'draw' ||
         i.type === 'text' ||
@@ -753,15 +763,21 @@ export class Painter {
       ctx.scale(w / d.width, h / d.height)
       return { c, ctx }
     }
+    const composed = (ctx: Ctx, i: Item) =>
+      !!options.compose?.(ctx, i, (to, q = i) => {
+        if (q.type !== 'adjust' || hasGrade(q.grade)) this.single(to, q, options)
+      })
+    const alone = (ctx: Ctx, i: Item) => composed(ctx, i) || this.single(ctx, i, options)
     let base: Item | undefined
     for (const i of items) {
       if (!i.clipBelow) base = i
+      if (!i.hidden && !i.clipBelow && composed(ctx, i)) continue
       if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
       if (i.clipBelow && base && base.type !== 'adjust') {
         const mask = apart()
-        this.single(mask.ctx, { ...base, blend: 'source-over', shadow: 0, effects: undefined }, options)
+        alone(mask.ctx, { ...base, blend: 'source-over', shadow: 0, effects: undefined })
         const content = apart()
-        this.single(content.ctx, { ...i, blend: 'source-over' }, options)
+        alone(content.ctx, { ...i, blend: 'source-over' })
         content.ctx.setTransform(1, 0, 0, 1, 0, 0)
         content.ctx.globalCompositeOperation = 'destination-in'
         content.ctx.drawImage(mask.c, 0, 0)
