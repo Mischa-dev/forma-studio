@@ -1,7 +1,8 @@
 import { creditOf } from './credit'
+import { ObjectMatte, matteMime } from './objectMatte'
 import type { Files } from './storage'
 import { adoptFonts } from './fonts'
-import { type Source, type Doc, type Item, nano, round, clamp, fit, item, isBuiltinFont, mediaMimes, allItems } from './model'
+import { type Source, type Doc, type Item, nano, round, clamp, fit, item, isBuiltinFont, mediaMimes, allItems, mediaOf } from './model'
 
 export function canvas(w = 1, h = 1) {
   const c = document.createElement('canvas')
@@ -146,6 +147,7 @@ export class Resources {
   readonly images = new Map<string, HTMLImageElement>()
   readonly sounds = new Map<string, AudioBuffer>()
   readonly thumbs = new Map<string, string>()
+  readonly mattes = new Map<string, ObjectMatte>()
   /** Runs when text drawn earlier may have used a stand-in font. */
   fontsChanged?: () => void
   private typeset = new Set<string>()
@@ -257,6 +259,7 @@ export class Resources {
     this.files.discard(id)
     this.images.delete(id)
     this.sounds.delete(id)
+    this.mattes.delete(id)
     this.thumbs.delete(id)
   }
   async image(src: Source) {
@@ -265,17 +268,21 @@ export class Resources {
     if (!img) throw Error('“' + src.name + '” couldn’t be opened. Use File → Replace media to choose it again.')
     return img
   }
+  private async fetchMatte(src: Source) {
+    this.mattes.set(src.id, await ObjectMatte.read(await this.files.blob(src)))
+  }
   private async fetchImage(src: Source) {
     const img = await loadImage(await this.files.url(src))
     this.images.set(src.id, img)
     this.thumbs.set(src.id, mini(img, img.naturalWidth, img.naturalHeight))
   }
   async load(src: Source) {
-    if (this.images.has(src.id) || !src.mime.startsWith('image/')) return
+    const matte = src.mime === matteMime
+    if (matte ? this.mattes.has(src.id) : this.images.has(src.id) || !src.mime.startsWith('image/')) return
     if (!this.loading.has(src.id))
       this.loading.set(
         src.id,
-        this.fetchImage(src).finally(() => this.loading.delete(src.id)),
+        (matte ? this.fetchMatte(src) : this.fetchImage(src)).finally(() => this.loading.delete(src.id)),
       )
     return this.loading.get(src.id)!
   }
@@ -295,7 +302,7 @@ export class Resources {
     this.fontsChanged?.()
   }
   async ready(d: Doc) {
-    const used = new Set(allItems(d.items).flatMap((i) => [i.source, i.maskSource]))
+    const used = new Set(allItems(d.items).flatMap(mediaOf))
     await Promise.all(d.sources.filter((s) => used.has(s.id)).map((src) => this.load(src)))
     await this.loadFonts(d)
   }

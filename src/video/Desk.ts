@@ -1,3 +1,4 @@
+import { FootageSearch } from './footageSearch'
 import {
   mediaOf,
   type Item,
@@ -62,6 +63,8 @@ export type State = {
     | 'mixer'
     | 'masks'
     | 'keyer'
+    | 'object'
+    | 'record'
   scale: number
   source: string
   follow: boolean
@@ -73,6 +76,7 @@ export type State = {
 }
 export class Desk {
   readonly player: Player
+  readonly footage: FootageSearch
   private state: State = {
     panel: 'Clip',
     target: '',
@@ -123,6 +127,7 @@ export class Desk {
   }
   constructor(readonly w: Workbench) {
     this.player = new Player(w)
+    this.footage = new FootageSearch(w.media)
   }
   snapshot = () => this.state
   subscribe = (fn: () => void) => {
@@ -141,15 +146,19 @@ export class Desk {
     this.player.pause()
     this.set({ sheet: 'repair' })
   }
+  record = () => {
+    this.player.pause()
+    this.set({ sheet: 'record' })
+  }
   captions = () => {
     this.player.pause()
     this.set({ sheet: 'captions' })
   }
-  windows = (keyer = false) => {
+  windows = (sheet: 'masks' | 'keyer' | 'object' = 'masks') => {
     if (!this.i || !['video', 'image'].includes(this.i.type) || !unlocked(this.d, this.i))
       return this.s.tell('Select an unlocked video clip or still.')
     this.player.pause()
-    this.set({ sheet: keyer ? 'keyer' : 'masks' })
+    this.set({ sheet })
   }
   prop = (patch: Partial<Item>, label = 'Edit clip', key = '') => {
     const i = this.i

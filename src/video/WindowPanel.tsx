@@ -16,6 +16,7 @@ import {
   Crosshair,
   Pause,
   Copy,
+  ScanSearch,
 } from 'lucide-react'
 import {
   type Item,
@@ -36,6 +37,11 @@ import { graphicsCard } from '../suite/gpu'
 import { Modal, Help, IconButton, Select, Tabs, Slider, Num, Color, cx } from '../suite/widgets'
 import { local, unlocked, frame } from './timeline'
 import { MaskGuide } from './MaskGuide'
+import { useObject } from './useObject'
+import { ObjectGuide, ObjectPanel, lasting } from './ObjectPanel'
+import { saveMattes, ownTrack } from './objectMasks'
+import type { ObjectMatte } from '../suite/objectMatte'
+import { objectStencil } from '../suite/objects'
 import { stabilize, type Steady } from './stabilize'
 import { copyMotion, followers } from './follow'
 import { type Reader, openClip, runTrack } from './frames'
@@ -44,11 +50,13 @@ import type { Desk } from './Desk'
 import '../suite/warp.css'
 import './masks.css'
 
-type Sheet = 'Effect' | 'Shape' | 'Track' | 'Keyer'
+type Sheet = 'Object' | 'Effect' | 'Shape' | 'Track' | 'Keyer'
 type Draft = { masks: MaskWindow[]; grade?: Grade; id?: string }
 type View = 'Result' | 'Matte' | 'Original'
 type Progress = { step: number; total: number; certainty?: number }
-function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: () => void; keying: boolean }) {
+type Start = 'masks' | 'keyer' | 'object'
+function MaskEditor({ desk, i, close, start }: { desk: Desk; i: Item; close: () => void; start: Start }) {
+  const keying = start === 'keyer'
   const { d, s } = desk
   const fps = d.fps
   const source = d.sources.find((q) => q.id === i.source)
@@ -56,7 +64,9 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
   const [index, go] = useState(() => clamp(Math.round(local(i, desk.time) * fps), 0, count - 1))
   const at = frame(index / fps, fps)
   const [draft, edit] = useState<Draft>(() => {
-    const masks = i.windows?.length ? i.windows : keying ? [] : [createWindow(at)]
+    let masks = i.windows?.length ? i.windows : keying ? [] : [createWindow(at)]
+    if (start === 'object' && masks.at(-1)?.shape !== 'Object')
+      masks = [...(i.windows || []).slice(0, 11), objectMask(at, i.windows?.length || 0)]
     return { masks, id: masks.at(-1)?.id, grade: i.grade }
   })
   const current = useRef(draft)
@@ -65,7 +75,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     next: [],
     t: 0,
   })
-  const [sheet, panel] = useState<Sheet>(keying ? 'Keyer' : 'Effect')
+  const [sheet, panel] = useState<Sheet>(keying ? 'Keyer' : start === 'object' ? 'Object' : 'Effect')
   const [view, show] = useState<View>('Result'),
     [paths, outline] = useState(true)
   const [steady, correct] = useState<'' | Steady>(''),
@@ -98,7 +108,37 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     !source ||
     !d.items.some((q) => q.id === i.id && unlocked(d, q) && JSON.stringify(q) === JSON.stringify(i))
   const isKeyer = sheet === 'Keyer'
-  const lock = stale || !!progress
+  const isObject = selected?.shape === 'Object'
+  // Outlines made here stay here until they are applied. Undo goes back to the earlier ones.
+  const [made] = useState(() => new Map<string, ObjectMatte>()),
+    [, loaded] = useState(0),
+    [behind, layer] = useState(false)
+  const lookup = { get: (id: string) => made.get(id) || desk.w.media.mattes.get(id) }
+  const matte = selected?.matte ? lookup.get(selected.matte) : undefined
+  const tool = useObject({
+    reader,
+    i,
+    mask: selected,
+    at,
+    size: { width: source?.width || 1, height: source?.height || 1 },
+    mattes: made,
+    matte,
+    change: (p) => change(p),
+    live(p, at, img) {
+      setPicture(img)
+      go(clamp(Math.round(at * fps), 0, count - 1))
+      const last = current.current
+      edit({ ...last, masks: last.masks.map((m) => (m.id === last.id ? { ...m, ...p } : m)) })
+    },
+    done(p, at) {
+      if (p) change(p)
+      else edit(current.current)
+      go(clamp(Math.round(at * fps), 0, count - 1))
+    },
+    tell,
+  })
+  const running = !!progress || !!tool.following
+  const lock = stale || running
   function write(next: Draft) {
     current.current = next
     edit(next)
@@ -117,7 +157,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     tell('')
   }
   function undo(forward = false) {
-    if (progress) return
+    if (running || tool.busy) return
     const { past, next } = history.current
     const value = (forward ? next : past).pop()
     if (!value) return
@@ -144,7 +184,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
       tell(errorText(e))
     }
   }
-  function add(duplicate = false) {
+  function add(duplicate = false, object = false) {
     const index = draft.masks.length
     if (index >= 12) return
     const mask =
@@ -155,11 +195,13 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
             name: 'Mask ' + (index + 1),
             keys: selected.keys.map((q) => ({ ...q, x: Math.min(q.x + 0.05, 1) })),
           }
-        : createWindow(at, index)
+        : object
+          ? objectMask(at, index)
+          : createWindow(at, index)
     attach('')
     correct('')
     save({ ...draft, masks: [...draft.masks, mask], id: mask.id })
-    choose('Effect')
+    choose(mask.shape === 'Object' && !mask.matte ? 'Object' : 'Effect')
     outline(true)
   }
   function drop() {
@@ -173,16 +215,30 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     save({ ...draft, grade: { ...grade, ...p } }, 'key-' + Object.keys(p)[0])
     if (view === 'Original') show('Result')
   }
+  function shape(shape: MaskWindow['shape']) {
+    change({ shape })
+    if (shape === 'Object') choose('Object')
+    else if (sheet === 'Object') choose('Shape')
+  }
   function commit() {
-    if (lock) return
-    const masked = { ...i, windows: draft.masks.length ? draft.masks : undefined, grade: draft.grade }
+    if (lock || tool.busy) return
+    const masks = draft.masks.filter((m) => m.shape !== 'Object' || m.matte)
+    const single = masks.find((m) => m.matte && !m.disabled && lookup.get(m.matte)?.times.length === 1)
+    if (single && i.type === 'video' && count > 4) {
+      write({ ...draft, id: single.id })
+      choose('Object')
+      tell('This object is only outlined on one frame. Choose “Follow through clip” first.')
+      return
+    }
+    const masked = { ...i, windows: masks.length ? masks : undefined, grade: draft.grade }
     try {
       if (steady && !selected) throw Error('Choose a tracked region first.')
       const replacement = steady && selected ? stabilize(masked, selected, steady, strength, margin) : masked
       const other = !steady && target && selected ? copyMotion(d, i, selected, target, center) : undefined
       const items = d.items.map((q) => (q.id === i.id ? replacement : other && other.id === q.id ? other : q))
-      s.update(
-        { items },
+      const doc = saveMattes({ ...d, items }, made, desk.w.media)
+      s.edit(
+        behind && isObject && selected.matte ? ownTrack(doc, i.id, selected.id) : doc,
         steady ? 'Stabilize clip' : other ? 'Apply masks and copy motion' : 'Masks and keying',
       )
     } catch (e) {
@@ -199,6 +255,15 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     obs.observe(el)
     measure()
     return () => obs.disconnect()
+  }, [])
+  useEffect(() => {
+    const wanted = new Set(i.windows?.map((m) => m.matte))
+    for (const src of d.sources)
+      if (wanted.has(src.id))
+        desk.w.media
+          .load(src)
+          .then(() => loaded((n) => n + 1))
+          .catch((e) => tell(errorText(e)))
   }, [])
   useEffect(() => {
     if (!source) return
@@ -222,7 +287,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     }
   }, [i, source])
   useEffect(() => {
-    if (!reader || progress) return
+    if (!reader || running) return
     let live = true
     wait(true)
     const debounce = setTimeout(() => {
@@ -240,7 +305,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
       live = false
       clearTimeout(debounce)
     }
-  }, [at, reader, !!progress])
+  }, [at, reader, running])
   useLayoutEffect(() => {
     if (!picture || !preview.current) return
     const el = preview.current
@@ -260,10 +325,14 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
         g.fillStyle = 'black'
         g.fillRect(0, 0, el.width, el.height)
         g.globalCompositeOperation = 'source-over'
-      } else applyWindows(el, draft.masks, at, view === 'Matte' ? draft.id : undefined)
+      } else if (sheet !== 'Object' || view === 'Matte')
+        // While an object is being chosen the picture itself stays clear.
+        applyWindows(el, draft.masks, at, view === 'Matte' ? draft.id : undefined, (mask, w, h) =>
+          objectStencil({ mattes: lookup }, { ...i, warp: undefined }, mask, i.start + at, w, h),
+        )
     })
     return () => cancelAnimationFrame(raf)
-  }, [draft, at, view, picture, isKeyer])
+  }, [draft, at, view, picture, sheet, matte])
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || lock) return
@@ -294,7 +363,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
       color({ key: sampled(e), tolerance: grade.tolerance || 12 })
       return
     }
-    if (!selected || !paths || view === 'Original') return
+    if (!selected || isObject || !paths || view === 'Original') return
     const r = e.currentTarget.getBoundingClientRect()
     key({ x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) })
   }
@@ -389,7 +458,19 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
               onPointerLeave={() => pick(undefined)}
             >
               <canvas ref={preview} aria-label="Effect preview" />
-              {selected && active && paths && !isKeyer && view !== 'Original' && (
+              {selected && isObject && sheet === 'Object' && (
+                <ObjectGuide
+                  tool={tool}
+                  mask={selected}
+                  matte={paths ? matte : undefined}
+                  i={i}
+                  at={at}
+                  footage={reader ? (i.type === 'video' ? reader.footage(at) : (selected.still ?? 0)) : -1}
+                  width={width}
+                  height={height}
+                />
+              )}
+              {selected && active && paths && !isObject && !isKeyer && view !== 'Original' && (
                 <MaskGuide mask={selected} k={active} width={width} height={height} change={key} />
               )}
             </div>
@@ -403,6 +484,13 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                 Tracking {progress.step} / {progress.total}
                 {progress.certainty ? ' · ' + Math.round(100 * progress.certainty) + '% match' : ''}
               </span>
+            ) : tool.following ? (
+              <span role="status">
+                Following {tool.following.step} / {tool.following.total}
+                {tool.following.left !== undefined && ' · ' + lasting(tool.following.left) + ' left'}
+              </span>
+            ) : tool.busy ? (
+              <span role="status">Finding the outline…</span>
             ) : (
               loading && <span>Seeking…</span>
             )}
@@ -414,12 +502,13 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
               max={count - 1}
               step={1}
               aria-label="Mask frame"
-              disabled={!!progress}
+              disabled={running}
               value={index}
               onChange={(e) => go(+e.target.value)}
             />
             {selected &&
               !isKeyer &&
+              !isObject &&
               selected.keys.map((q, n) => (
                 <i
                   key={n}
@@ -432,18 +521,18 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
             <IconButton
               icon={ChevronLeft}
               label="Step mask back"
-              disabled={!!progress || !index}
+              disabled={running || !index}
               run={() => go(index - 1)}
             />
             <small>{timecode(i.start + at, fps)}</small>
             <IconButton
               icon={ChevronRight}
               label="Step mask forward"
-              disabled={!!progress || index >= count - 1}
+              disabled={running || index >= count - 1}
               run={() => go(index + 1)}
             />
             <div className="grow" />
-            {selected && active && !isKeyer && (
+            {selected && active && !isKeyer && !isObject && (
               <>
                 <IconButton
                   icon={ChevronLeft}
@@ -476,7 +565,11 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
         <fieldset className="wr-controls wm-panel" disabled={lock}>
           <Tabs
             label="Mask tools"
-            options={['Effect', 'Shape', 'Track', 'Keyer']}
+            options={[
+              ...(isObject ? (['Object', 'Effect'] as const) : (['Effect', 'Shape'] as const)),
+              'Track',
+              'Keyer',
+            ]}
             value={sheet}
             set={choose}
           />
@@ -550,8 +643,25 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                 />
                 <IconButton icon={Trash2} label="Delete effect mask" disabled={!selected} run={drop} />
               </div>
+              {draft.masks.length < 12 && !isObject && (
+                <button className="s-chip" onClick={() => add(false, true)}>
+                  <ScanSearch size={14} /> Mask an object
+                </button>
+              )}
               {selected && active ? (
-                sheet === 'Effect' ? (
+                sheet === 'Object' ? (
+                  <ObjectPanel
+                    key={selected.id}
+                    tool={tool}
+                    mask={selected}
+                    matte={matte}
+                    video={i.type === 'video'}
+                    ready={!!reader && !loading}
+                    behind={behind}
+                    setBehind={layer}
+                    change={change}
+                  />
+                ) : sheet === 'Effect' ? (
                   <>
                     <Select
                       label="Effect"
@@ -559,12 +669,7 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                       value={selected.effect}
                       set={(effect) => change({ effect })}
                     />
-                    <Select
-                      label="Mask shape"
-                      values={windowShapes}
-                      value={selected.shape}
-                      set={(shape) => change({ shape })}
-                    />
+                    <Select label="Mask shape" values={windowShapes} value={selected.shape} set={shape} />
                     {selected.effect === 'Color' && (
                       <Color
                         label="Fill"
@@ -597,19 +702,16 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                         </button>
                       </>
                     )}
-                    <Help>
-                      Drag the center or corner handles. Move to another frame and reposition to animate the
-                      mask.
-                    </Help>
+                    {!isObject && (
+                      <Help>
+                        Drag the center or corner handles. Move to another frame and reposition to animate the
+                        mask.
+                      </Help>
+                    )}
                   </>
                 ) : sheet === 'Shape' ? (
                   <>
-                    <Select
-                      label="Mask shape"
-                      values={windowShapes}
-                      value={selected.shape}
-                      set={(shape) => change({ shape })}
-                    />
+                    <Select label="Mask shape" values={windowShapes} value={selected.shape} set={shape} />
                     <div className="s-grid2">
                       {(['x', 'y', 'w', 'h'] as const).map((field, j) => (
                         <Num
@@ -659,7 +761,9 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                   </>
                 ) : (
                   <>
-                    {i.type === 'video' ? (
+                    {isObject ? (
+                      <Help>This mask follows its object. Use its path below for other things.</Help>
+                    ) : i.type === 'video' ? (
                       <>
                         <Select
                           label="Follow"
@@ -778,13 +882,15 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
                         )}
                       </>
                     )}
-                    <button
-                      className="s-chip"
-                      disabled={selected.keys.length < 2}
-                      onClick={() => change({ keys: [active] })}
-                    >
-                      Hold this position
-                    </button>
+                    {!isObject && (
+                      <button
+                        className="s-chip"
+                        disabled={selected.keys.length < 2}
+                        onClick={() => change({ keys: [active] })}
+                      >
+                        Hold this position
+                      </button>
+                    )}
                   </>
                 )
               ) : (
@@ -795,7 +901,9 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
             </>
           )}
           <div className="grow" />
-          {progress && <progress max={progress.total} value={progress.step} />}
+          {(progress || tool.following) && (
+            <progress max={(progress || tool.following)!.total} value={(progress || tool.following)!.step} />
+          )}
           {stale ? (
             <Help>The clip changed. Reopen this panel to edit the latest version.</Help>
           ) : (
@@ -815,8 +923,11 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
         <button className="s-chip" onClick={close}>
           Cancel
         </button>
-        {progress ? (
-          <button className="s-action" onClick={() => controller.current?.abort()}>
+        {running ? (
+          <button
+            className="s-action"
+            onClick={() => (tool.following ? tool.stop() : controller.current?.abort())}
+          >
             <Pause size={14} />
             Stop
           </button>
@@ -830,13 +941,17 @@ function MaskEditor({ desk, i, close, keying }: { desk: Desk; i: Item; close: ()
     </>
   )
 }
+function objectMask(at: number, index: number): MaskWindow {
+  return { ...createWindow(at, index), shape: 'Object', feather: 0.02 }
+}
 export default function WindowPanel({ desk }: { desk: Desk }) {
+  const [start] = useState(() => desk.snapshot().sheet as Start)
   const [i] = useState(() => desk.i)
   const close = () => desk.set({ sheet: undefined })
   return (
     <Modal title="Masks & tracking" subtitle="FORMA  /  VIDEO" close={close} width={1030}>
       {i && i.source && (i.type === 'image' || i.type === 'video') ? (
-        <MaskEditor i={i} desk={desk} close={close} keying={desk.snapshot().sheet === 'keyer'} />
+        <MaskEditor i={i} desk={desk} close={close} start={start} />
       ) : (
         <Help>Select an image or video clip first.</Help>
       )}

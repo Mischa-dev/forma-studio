@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FileUp, ArrowRightLeft } from 'lucide-react'
 import type { Source, Reference } from './model'
-import { mediaOf, sizeText, errorText, timecode } from './model'
+import { isMatte, mediaOf, sizeText, errorText, timecode } from './model'
 import { pictureAccept } from './media'
 import { ProjectPicker } from './LinksPanel'
 import { projects, renderReference, type Available } from './links'
@@ -66,7 +66,7 @@ function Change({ w, old }: WorkProps & { old: Source }) {
   const [list, load] = useState<Available[]>([]),
     [error, warn] = useState('')
   const type = family(old)
-  const options = d.sources.filter((a) => a.id !== old.id && family(a) === type)
+  const options = d.sources.filter((a) => !isMatte(a) && a.id !== old.id && family(a) === type)
   const replacement = options.find((q) => q.id === id) || options[0]
   const using = d.items.filter((i) => mediaOf(i).includes(old.id))
   const selected = using.filter((i) => s.ids.includes(i.id))
@@ -211,13 +211,13 @@ function Change({ w, old }: WorkProps & { old: Source }) {
 }
 export default function ReplacePanel({ w }: WorkProps) {
   const [id, select] = useState(w.replacement)
-  const old = w.d.sources.find((q) => q.id === id) || (!id ? w.d.sources[0] : undefined)
+  const old = w.d.sources.find((q) => q.id === id) || (!id ? w.d.sources.find((q) => !isMatte(q)) : undefined)
   return (
     <>
       {w.d.sources.length > 0 && (
         <Select
           label="Original"
-          values={w.d.sources.map((q) => q.id)}
+          values={w.d.sources.filter((q) => !isMatte(q)).map((q) => q.id)}
           value={old?.id || ''}
           set={select}
           format={(id) => w.d.sources.find((q) => q.id === id)?.name || 'Choose media'}

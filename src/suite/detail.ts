@@ -8,6 +8,7 @@ import { brushReach, wetEdge } from './brush'
 import { canvas, draw } from './media'
 import { applyGrade, hasGrade } from './grade'
 import { applyWindows, visibleWindows } from './windows'
+import { objectStencil } from './objects'
 import { distort } from './warp'
 import { graphicsCard } from './gpu'
 
@@ -107,7 +108,10 @@ function drawPart(painter: Painter, i: Item, part: Part, source: Image | undefin
   const origin = { x: x / sx, y: y / sy }
   if (local.strokes?.length) applyStrokes(c, local, scale, false, undefined, origin)
   if (i.grade && hasGrade(i.grade)) applyGrade(c, i.grade, scale, whole)
-  if (i.windows && visibleWindows(i)) applyWindows(c, i.windows, 0)
+  if (i.windows && visibleWindows(i)) 
+    applyWindows(c, i.windows, 0, undefined, (mask, w, h) =>
+      objectStencil(painter.resources, i, mask, i.start, w, h),
+    )
   const image = i.maskSource ? painter.resources.images.get(i.maskSource) : undefined
   if (i.strokes?.some((s) => s.mode === 'hide' || s.mode === 'show') || i.maskInverted || i.maskSource) {
     let base: HTMLCanvasElement | undefined

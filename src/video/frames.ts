@@ -10,13 +10,11 @@ import type { Request, Result } from './tracker.worker'
 export async function openClip(source: Source, i: Item, media: Resources) {
   let input: Input | undefined, sink: CanvasSink | undefined, image: Image | undefined
   let first = 0,
-    start = 0
-  const time = (at: number) =>
-    Math.max(
-      first,
-      start + clamp(sourceTime(i, i.start + at), 0, Math.max(0, source.duration - 0.0002)) + 0.000001,
-    )
+    start = 0,
+    step = 0
+  const time = (at: number) => Math.max(first, start + footage(at) + 0.000001)
   const close = () => input?.dispose()
+  const footage = (at: number) => clamp(sourceTime(i, i.start + at), 0, Math.max(0, source.duration - 0.0002))
   function render(img: Image, limit: number) {
     const k = Math.min(1, limit / Math.max(i.w, i.h)),
       out = canvas(i.w * k, i.h * k)
@@ -34,6 +32,8 @@ export async function openClip(source: Source, i: Item, media: Resources) {
         throw Error('The clip needs browser video decoding for this tool.')
       first = await track.getFirstTimestamp()
       start = await input.getFirstTimestamp()
+      const { averagePacketRate: rate } = await track.computePacketStats(90)
+      if (rate >= 1) step = 1 / rate
       sink = new CanvasSink(track, { width: Math.min(source.width || 1200, 1450), alpha: true, poolSize: 3 })
     } else {
       await media.load(source)
@@ -44,8 +44,25 @@ export async function openClip(source: Source, i: Item, media: Resources) {
     close()
     throw e
   }
+  /** The uncropped picture, and when the footage starts to show it. */
+  const whole = (picture: Image, timestamp: number) => ({
+    picture,
+    at: Math.max(0, timestamp - start),
+    view: () => render(picture, 720),
+  })
   return {
     close,
+    footage,
+    /** How long each picture of the footage lasts, or 0 when that isn't known. */
+    step,
+    /** Complete pictures at moments of the footage, in rising order. Use each before asking for the next. */
+    async *whole(times: number[]): AsyncGenerator<Whole> {
+      if (image) return yield whole(image, start + (times[0] || 0))
+      for await (const p of sink!.canvasesAtTimestamps(
+        times.map((t) => Math.max(first, start + t + 0.000001)),
+      ))
+        if (p) yield whole(p.canvas, p.timestamp)
+    },
     async frame(at: number) {
       const picture = image || (await sink!.getCanvas(time(at)))?.canvas
       if (!picture) throw Error('Missing frame. Step back one frame.')
@@ -56,12 +73,14 @@ export async function openClip(source: Source, i: Item, media: Resources) {
       let n = 0
       for await (const picture of sink.canvasesAtTimestamps(times.map(time))) {
         if (signal.aborted) return
-        if (!picture) throw Error('The next frame couldn’t be read. Move the playhead a little and try again.')
+        if (!picture)
+          throw Error('The next frame couldn’t be read. Move the playhead a little and try again.')
         yield { at: times[n++], img: render(picture.canvas, 540) }
       }
     },
   }
 }
+type Whole = { picture: Image; at: number; view: () => HTMLCanvasElement }
 export type Reader = Awaited<ReturnType<typeof openClip>>
 export async function runTrack(
   reader: Reader,
