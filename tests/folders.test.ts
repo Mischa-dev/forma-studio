@@ -141,6 +141,12 @@ test('Empty folders go away, and moving the last track out takes a plain bus wit
   const used = { ...p, buses: p.buses!.map((b) => ({ ...b, volume: 0.5 })) }
   assert.equal(moveTracks(used, ['b'], {}).buses!.length, 1, 'Mixing work is kept')
   assert.equal(order(tidyFolders({ ...p, tracks: p.tracks })), order(p))
+  // Deleting a soloed folder must not leave the rest of the song silent.
+  for (const volume of [1, 0.5]) {
+    const solo = setFolder(p, p.folders![0].id, { solo: true, volume })
+    const rest = tidyFolders({ ...solo, tracks: solo.tracks.filter((t) => !t.folder) })
+    assert.ok(!rest.folders?.length && !rest.buses?.some((b) => b.solo))
+  }
 })
 test('Folders are saved, repaired and merged', () => {
   const p = makeFolder(song(), ['b', 'c'])

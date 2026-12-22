@@ -46,8 +46,12 @@ export function tidyFolders(p: Project): Project {
 /** A folder's bus goes with it, unless that would lose mixing work. */
 function dropPlainBus(p: Project, id?: string) {
   const b = p.buses?.find((b) => b.id === id)
-  const plain = b && b.volume === 1 && !b.pan && !b.mute && !b.solo && !b.fx?.length && !b.eq?.length
-  return plain ? removeBus(p, b.id) : p
+  if (!b) return p
+  const used = p.tracks.some((t) => t.output === b.id)
+  const plain = b.volume === 1 && !b.pan && !b.fx?.length && !b.eq?.length
+  if (plain && !(used && (b.mute || b.solo))) return removeBus(p, b.id)
+  // A solo with nothing playing through it would silence the rest of the song.
+  return used || !b.solo ? p : { ...p, buses: p.buses!.map((x) => (x === b ? { ...b, solo: false } : x)) }
 }
 
 /** What a folder's header shows and changes. */
