@@ -33,7 +33,7 @@ In hosted mode, sign in or create an account with your private studio code. Choo
 
 [Studio guide](STUDIO.md) covers the new sound browser, song templates, sampler, live grid, markers, recording and mixing. On the Music start screen, try **Candy Circuit** for hyperpop or **Front Porch** for acoustic music.
 
-The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered drum kits, 101 MIT-licensed FluidR3 percussion sounds, [444 original MIDI loops and 96 presets](PACKS.md), and [128 sampled instruments](INSTRUMENTS.md). Online search is optional. The other editors have dedicated guides for [Pitch](TUNING.md), [Flex](FLEX.md), [Takes](TAKES.md), [MIDI FX](MIDI-TOOLS.md), [Effects](FX.md) and [mastering](MASTERING.md).
+The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered drum kits, 101 MIT-licensed FluidR3 percussion sounds, [444 original MIDI loops and 96 presets](PACKS.md), and [25 recorded Studio Instruments and 128 General MIDI sounds](INSTRUMENTS.md). Online search is optional. The other editors have dedicated guides for [Pitch](TUNING.md), [Flex](FLEX.md), [Takes](TAKES.md), [MIDI FX](MIDI-TOOLS.md), [Effects](FX.md) and [mastering](MASTERING.md).
 
 ## A first duet
 
@@ -86,7 +86,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 
 ## Scope and limits
 
-- Instruments use synthesis, the compact FluidR3 GM sample set or your sampler sources. Pitch correction works best on one clear voice at a time. Forma does not load desktop AU or VST plugins.
+- Instruments use synthesis, recorded Studio Instruments, the compact FluidR3 GM sample set or your sampler sources. Pitch correction works best on one clear voice at a time. Forma does not load desktop AU or VST plugins.
 - Music plays built-in instruments, samplers and drum pads on the audio thread, about five seconds ahead, so a busy page doesn't interrupt them. Tracks and effects with nothing to play stop computing. **Freeze track** in a track's options goes further and plays a recording of its instrument, effects and volume automation, remade after each edit. Level, pan and sends stay live. Recordings are kept in memory, not in the project, for tracks up to 30 minutes and 1 GB in all. A frozen track's tail is cut at the loop point.
 - If a dense song still outruns the computer's audio thread, Music plays the rest of that pass with lighter synth voices and drive instead of crackling. Exports always use every layer. This needs a browser that reports audio dropouts, such as current Chrome or Edge.
 - The Music tempo map supports ramps and meter changes. Standard MIDI export approximates ramps with tempo events and omits audio. Audio import depends on browser codecs. Stereo WAV export supports 44.1 or 48 kHz with 16-bit or 24-bit PCM or 32-bit float. A mix can be as long as one 4 GB WAV file allows, over six hours at 44.1 kHz and 16-bit, if the device has the memory: about 1.3 GB an hour. Stem ZIPs use the selected format and can contain up to 512 MiB of uncompressed audio. Dry and processed track stems ignore mixer mutes and solos. Group and return stems respect them.

@@ -1,6 +1,29 @@
 # Sampled instruments in Forma
 
-The library contains all 128 melodic General MIDI programs, grouped into 16 families. It includes acoustic grand and electric pianos, nylon and steel guitars, basses, orchestral strings, choirs, horns, woodwinds, synths, percussion and sound effects. The separate drum kit maps different sounds to different keys.
+## Studio Instruments
+
+The 25 Studio Instruments are recordings of real players and instruments. They come first in the sound browser, and **Add track** offers the most useful ones directly.
+
+| Family | Instruments |
+| --- | --- |
+| Piano | Grand Piano, Upright Piano |
+| Strings | String Section, Short Strings, Plucked Strings, Tremolo Strings, Violins, Violas, Cellos, Double Bass, Solo Violin, Harp |
+| Guitar | Nylon, Acoustic, Clean, Jazz |
+| Bass | Finger Bass, Picked Bass, Upright Bass |
+| Brass | Brass Section, Brass Stabs, Trumpet, Trombone, French Horn, Tuba |
+
+- Play softly for a softer recording and harder for a louder one. Most have two or three such layers. The harp and nylon guitar have one, and change tone with a filter.
+- Guitars, basses, short strings, plucked strings and stabs alternate between two takes, so repeated notes do not sound copied.
+- Held strings and brass sustain for as long as the note does.
+- String Section and Brass Section cover the whole keyboard, passing from the low instruments to the high ones. Use the separate instruments to write each part yourself.
+
+The session players use these for piano, guitar and bass. Songs made earlier keep the General MIDI sounds they were saved with. To upgrade one of their tracks, choose a Studio Instrument and press **Replace instrument**. Imported MIDI files also start with General MIDI sounds.
+
+A project stores a number from 128 for these. A MIDI file or score can only name the 128 standard sounds, so exports use the nearest one. Older copies of Forma cannot open a song that uses them.
+
+## The General MIDI bank
+
+The General MIDI bank contains all 128 melodic General MIDI programs, grouped into 16 families. It includes acoustic grand and electric pianos, nylon and steel guitars, basses, orchestral strings, choirs, horns, woodwinds, synths, percussion and sound effects. The separate drum kit maps different sounds to different keys.
 
 ## Playing a part
 
@@ -69,6 +92,24 @@ The layered kits come from these collections, all dedicated to the public domain
 - Hand claps from the Versilian Community Sample Library
 
 Club 909, Trap Night and Hyperpop are synthesized by `scripts/render-kits.py`. They contain no samples of commercial machines.
+
+The Studio Instruments are all CC0 1.0 too. [Their credits](/instruments/STUDIO-CREDITS.txt) are at `public/instruments/STUDIO-CREDITS.txt`:
+
+- [Versilian Community Sample Library](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e): pianos and harp
+- [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e): strings and brass
+- [FreePats Spanish classical guitar](https://freepats.zenvoid.org/Guitar/acoustic-guitar.html), version 20190618
+- Karoryfer Samples: [Shinyguitar](https://github.com/sfzinstruments/karoryfer.shinyguitar/tree/57243cca85277dbcc120ce17c6178032f93c80f3), [Emilyguitar](https://github.com/sfzinstruments/karoryfer.emilyguitar/tree/b4920dc662fd9cad6dcaccdeecffdd91c8725d8c), [Black And Green Guitars](https://github.com/sfzinstruments/karoryfer.black-and-green-guitars/tree/b3b3249d37dc977a1a297bd2dc053e6d9b6b805c), [Black And Blue Basses](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses/tree/6e7d674cdb41be7a54dbccb15472401ad01099b9), [Meatbass](https://github.com/sfzinstruments/karoryfer.meatbass/tree/ac9e859564bda286ab5ec672d00ff1aa2fef2895)
+
+## Rebuilding the Studio Instruments
+
+Put the linked repositories at those commits into one folder, keeping their names, and extract the FreePats SFZ+FLAC archive there as `SpanishClassicalGuitar`. With Python 3, NumPy, SciPy, soundfile and FFmpeg:
+
+```sh
+python3 scripts/render-studio.py /path/to/sources --list
+python3 scripts/render-studio.py /path/to/sources
+```
+
+The first command lists the recordings needed. The second trims, tunes, levels and loops them, matching each instrument's loudness to its General MIDI counterpart, and writes the MP3 files and `public/instruments/studio.json`. New instruments go at the end of the list, here and in `src/studioPatches.ts`, because songs store their number.
 
 ## Rebuilding the layered kits
 

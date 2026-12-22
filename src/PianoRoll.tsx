@@ -312,7 +312,7 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     const { min, max } = span.current
     view.scrollTop = (127.5 - (max + min) / 2) * row - (view.clientHeight - ruler - laneHeight) / 2
   }, [row, center, laneHeight])
-  // Measured after the roll has moved to its notes, so the first picture already shows them.
+  // After the scroll above, so the first frame already holds the right rows.
   const drawn = useDrawn(
     viewport,
     (view) => {

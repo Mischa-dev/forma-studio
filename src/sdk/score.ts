@@ -2,6 +2,7 @@ import { sendKinds } from '../routing'
 import { busEdit, sendEdit, rideEdit } from './rides'
 import { z } from 'zod'
 import { designSchema, sampleInstrument } from './design'
+import { lastProgram } from '../studioPatches'
 import { noteTools } from '../noteTransforms'
 const index = z.int().positive()
 const note = z.tuple([
@@ -111,7 +112,7 @@ export const scoreAction = z.union([
   z.strictObject({
     instrument: z.enum(['lead', 'bass', 'pad', 'pluck', 'drums', 'piano', 'guitar']),
     name: z.string().max(100).optional(),
-    program: z.int().min(0).max(127).optional(),
+    program: z.int().min(0).max(lastProgram).optional(),
     bar: index.max(8192).optional(),
     bars: index.max(512).optional(),
     notes,
