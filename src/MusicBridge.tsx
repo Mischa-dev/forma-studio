@@ -137,6 +137,12 @@ function commands(s: S['s']): Command[] {
       undefined,
       'Editor',
     ),
+    ...(s.clip?.audio
+      ? [
+          action('Split into parts · vocals, drums, bass', () => s.show('split'), undefined, 'Editor'),
+          action('Find chords in this recording', () => s.show('chords'), undefined, 'Editor'),
+        ]
+      : []),
     action('Show picture monitor', () => s.showPicture(), undefined, 'Studio'),
     action('Ask the assistant', () => s.setAi(true), undefined, 'Studio'),
     action('Find sounds and instruments', () => s.openSounds(), s.keyFor('sounds'), 'Studio'),

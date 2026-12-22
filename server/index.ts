@@ -21,6 +21,7 @@ const types: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.mjs': 'text/javascript; charset=utf-8',
   '.bin': 'application/octet-stream',
+  '.onnx': 'application/octet-stream',
   '.webm': 'video/webm',
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
@@ -158,6 +159,8 @@ server.on('request', (req, res) => {
   if (path === '/api/freesound' || path.startsWith('/api/freesound/'))
     return void handleSounds(req, res, path)
   if (path === '/api/link') return void handleLinks(req, res)
+  // Splitting a song may use every processor core only in a page kept apart from others.
+  if (path === '/models/split.html') res.setHeader('Document-Isolation-Policy', 'isolate-and-credentialless')
   if (path === '/api/lan') return void lanHosts(req, res)
   if (path === '/api/space') return void freeSpace(req, res)
   if (vite) return vite.middlewares(req, res)

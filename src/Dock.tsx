@@ -5,6 +5,7 @@ import { preview as wavePreview } from './orbit/tables'
 import { useState, lazy, Suspense } from 'react'
 import {
   Music2,
+  Layers,
   UserRound,
   Drum,
   Grid2x2,
@@ -501,6 +502,17 @@ function AudioEditor({ s }: S) {
             }}
           >
             Repair{c.repair?.length ? ' · ' + c.repair.length : ''}
+          </Btn>
+          <Btn
+            label="Split into parts"
+            icon={Layers}
+            disabled={!!s.recording}
+            onClick={() => s.show('split')}
+          >
+            Parts
+          </Btn>
+          <Btn label="Find chords" icon={Music2} disabled={!!s.recording} onClick={() => s.show('chords')}>
+            Chords
           </Btn>
           <Btn label="Play as instrument" icon={Piano} onClick={() => s.sampleClip()}>
             Sampler

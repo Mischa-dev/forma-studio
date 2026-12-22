@@ -164,6 +164,8 @@ export type Dialog =
   | 'copyTracks'
   | 'repair'
   | 'drumHits'
+  | 'split'
+  | 'chords'
   | 'release'
   | 'linkVideo'
   | 'shelf'
