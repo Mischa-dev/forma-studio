@@ -1,3 +1,4 @@
+import { themed } from '../look/look'
 import { useEffect, useRef, useState } from 'react'
 import {
   Link2,
@@ -81,7 +82,7 @@ export function Choice({
     <div className="lr-link-controls">
       <div className="lr-display">
         <ProjectThumb row={row} />
-        <span style={{ color: accents[row.kind] }}>{names[row.kind]}</span>
+        <span style={{ color: themed(accents[row.kind]) }}>{names[row.kind]}</span>
       </div>
       <div className="s-strip">
         <strong title={row.name}>{row.name}</strong>
@@ -180,7 +181,7 @@ export function ProjectPicker({
               <ProjectThumb row={q} />
               <span>
                 {q.name}
-                <small style={{ color: accents[q.kind] }}>{names[q.kind]}</small>
+                <small style={{ color: themed(accents[q.kind]) }}>{names[q.kind]}</small>
               </span>
               {q === row && <Check size={15} />}
             </button>

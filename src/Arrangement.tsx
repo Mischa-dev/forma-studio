@@ -68,6 +68,7 @@ import { drag, beatAt, vol } from './utils'
 import { loopCore, loopTo, passLength, passLimit, resizePass, moveStart } from './regionLoops'
 import { sourceExtent, type Extent } from './sourceExtent'
 import { live } from './view'
+import { onFinger, usePinch } from './touch'
 import { soloAlone, swipeSwitches } from './gestures'
 import { nearby, nearbyRows, overlaps, useDrawn } from './visible'
 import { FolderRow, headerDrag } from './TrackFolders'
@@ -670,6 +671,11 @@ const Region = live(function Region({ s, t, c, total, level, selected, from, to 
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button) return
     e.stopPropagation()
+    // A finger picks a clip first. Until then it scrolls the song.
+    if ((!selected || s.tool !== 'Select' || s.multi) && onFinger(e, press)) return
+    press(e)
+  }
+  const press = (e: PointerEvent<HTMLDivElement>) => {
     const parent = e.currentTarget.parentElement!,
       width = parent.clientWidth
     if (s.tool === 'Mute') {
@@ -941,6 +947,24 @@ const TrackRow = live(function TrackRow({
   const levels = placements(t.clips)
   const selected = s.selectedKeys
   const clips = near ? t.clips.filter((c) => overlaps(c.start, c.duration, from * total, to * total)) : []
+  const press = (e: PointerEvent<HTMLDivElement>) => {
+    if (s.tool === 'Select') {
+      marquee(e, s, t, total)
+      return
+    }
+    const beat = beatAt(e, e.currentTarget, total, s.snap)
+    if (s.tool === 'Paint') {
+      s.paintRegion(t, beat)
+      return
+    }
+    if (s.tool === 'Play') {
+      s.playAt(beat)
+      return
+    }
+    s.choose(t)
+    if (s.tool === 'Draw') s.addClip(t, beat)
+    else s.seek(beat)
+  }
   return (
     <div
       className={'track ' + (rail ? 'in-folder ' : '') + (current ? 'current ' : '') + (quiet ? 'quiet' : '')}
@@ -978,22 +1002,12 @@ const TrackRow = live(function TrackRow({
         }}
         onPointerDown={(e) => {
           if (e.button) return
-          if (s.tool === 'Select') {
-            marquee(e, s, t, total)
-            return
-          }
-          const beat = beatAt(e, e.currentTarget, total, s.snap)
-          if (s.tool === 'Paint') {
-            s.paintRegion(t, beat)
-            return
-          }
-          if (s.tool === 'Play') {
-            s.playAt(beat)
-            return
-          }
-          s.choose(t)
-          if (s.tool === 'Draw') s.addClip(t, beat)
-          else s.seek(beat)
+          const box = (e: PointerEvent<HTMLDivElement>) => marquee(e, s, t, total)
+          if (!onFinger(e, press, s.tool === 'Select' ? box : undefined)) press(e)
+        }}
+        onContextMenu={(e) => {
+          // Holding a finger here selects several clips instead.
+          if (e.target === e.currentTarget) e.preventDefault()
         }}
         onDoubleClick={(e) => {
           if (e.target === e.currentTarget && s.tool === 'Select')
@@ -1158,6 +1172,15 @@ function Arrangement({ s }: S) {
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [s.grid])
+  usePinch(
+    scroll,
+    (factor, x) => {
+      const lane = scroll.current!.querySelector('.ruler')!.getBoundingClientRect()
+      hold.current = { part: clamp((x - lane.x) / lane.width, 0, 1), x }
+      s.setZoom((z) => z * factor)
+    },
+    s.grid,
+  )
   const seen = useRef<{ left: number; width: number } | null>(null)
   // Keep the beat under the pointer where it was.
   useLayoutEffect(() => {

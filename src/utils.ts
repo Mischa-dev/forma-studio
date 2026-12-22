@@ -1,3 +1,4 @@
+import { wasTap } from './touch'
 import { sliceEdits } from './players/model'
 import { trimSource } from './tempoEdits'
 import { clamp, type Clip } from './model'
@@ -16,9 +17,15 @@ export function drag(
   up?: () => void,
 ) {
   if (e.button !== 0) return
+  if (wasTap(e)) return up?.()
   e.preventDefault()
-  const onMove = (ev: PointerEvent) => move(ev.clientX - e.clientX, ev.clientY - e.clientY, ev)
-  const finish = () => {
+  const { pointerId, clientX, clientY } = e
+  const onMove = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) move(ev.clientX - clientX, ev.clientY - clientY, ev)
+  }
+  const finish = (ev?: Event) => {
+    // A second finger is not part of this drag.
+    if (ev instanceof PointerEvent && ev.pointerId !== pointerId) return
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', finish)
     window.removeEventListener('pointercancel', finish)

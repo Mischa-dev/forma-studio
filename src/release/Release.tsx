@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef, type CSSProperties } from 'react'
+import { themed } from '../look/look'
 import { createPortal } from 'react-dom'
 import { Disc3, ArrowUpRight, ImagePlus, Upload, Check, LoaderCircle, LockKeyhole } from 'lucide-react'
 import { home } from '../home'
@@ -257,7 +258,7 @@ export default function Release({ current, close, navigate = (url) => location.a
                 type="button"
                 key={id}
                 onClick={() => navigate(projectURL(doc.kind, id))}
-                style={{ '--tone': accents[doc.kind] } as CSSProperties}
+                style={{ '--tone': themed(accents[doc.kind]) } as CSSProperties}
               >
                 <Icon size={20} />
                 <span>

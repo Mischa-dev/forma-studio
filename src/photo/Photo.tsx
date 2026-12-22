@@ -1,3 +1,4 @@
+import { tone } from '../look/look'
 import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useReducer } from 'react'
 import { useVector } from '../vector/Edit'
@@ -1070,7 +1071,7 @@ export default function Photo({ w }: WorkProps) {
             v={v}
             items={d.items}
             tool={tool}
-            accent={accents.photo}
+            accent={tone(accents.photo)}
             paint={render}
             overlay={overlay}
             noSelection={compare}

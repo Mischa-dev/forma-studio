@@ -1,3 +1,4 @@
+import { themed } from '../look/look'
 import { useState, useEffect, useRef } from 'react'
 import { ArrowLeft, ArrowRight, AudioLines, LoaderCircle, Activity, Film, Plus, Flag } from 'lucide-react'
 import type { Desk } from './Desk'
@@ -186,7 +187,7 @@ export function BeatPanel({ desk }: { desk: Desk }) {
                 )
                 .join(' ')}
               fill="none"
-              stroke="#5eafa3"
+              stroke={themed('#5eafa3')}
               strokeWidth="1.2"
             />
           )}
@@ -205,7 +206,7 @@ export function BeatPanel({ desk }: { desk: Desk }) {
                 ' 600,67'
               }
               fill="none"
-              stroke="#b7a4ff"
+              stroke={themed('#b7a4ff')}
               strokeWidth={2}
               vectorEffect="non-scaling-stroke"
             />
@@ -216,14 +217,14 @@ export function BeatPanel({ desk }: { desk: Desk }) {
                 x={(600 * (t - from)) / length}
                 width={(600 * (times[j + 1] - t)) / length}
                 height={72}
-                fill={j % 2 ? '#ae9aff0a' : '#ae9aff25'}
+                fill={themed(j % 2 ? '#ae9aff0a' : '#ae9aff25')}
               />
               <line
                 x1={(600 * (t - from)) / length}
                 y1={0}
                 x2={(600 * (t - from)) / length}
                 y2={72}
-                stroke="#b7a4ff"
+                stroke={themed('#b7a4ff')}
                 strokeWidth={1}
               />
             </g>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { themed } from '../look/look'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Check, X } from 'lucide-react'
 import { accents, type Workspace } from '../suite/model'
@@ -72,7 +73,7 @@ function Running<T>({ app, steps: given, look }: { app: Workspace; steps: Step<T
     }
   }, [index])
   return (
-    <section className="tour" aria-label="Guide" style={{ '--tour': accents[app] } as CSSProperties}>
+    <section className="tour" aria-label="Guide" style={{ '--tour': themed(accents[app]) } as CSSProperties}>
       <span className="tour-count" aria-hidden="true">
         {steps.map((s, k) => (
           <i key={s.id} className={k < index || (k === index && done) ? 'done' : k === index ? 'now' : ''} />

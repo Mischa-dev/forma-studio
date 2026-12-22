@@ -1,3 +1,4 @@
+import { themed } from './look/look'
 import { active as selectedOrbit } from './orbit/schema'
 import { singing } from './monk/schema'
 import { mouthTrace } from './monk/trace'
@@ -291,7 +292,7 @@ function Oscillator({ s }: S) {
       </div>
       <div className="osc-display" onDoubleClick={open}>
         <svg viewBox="0 0 279 52" preserveAspectRatio="none">
-          <line x1={0} x2={279} y1={26} y2={26} stroke="#c0fa6944" strokeDasharray="3 4" />
+          <line x1={0} x2={279} y1={26} y2={26} stroke={themed('#c0fa6944')} strokeDasharray="3 4" />
           <polyline
             points={samples.join(' ')}
             fill="none"

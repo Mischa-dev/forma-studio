@@ -1,3 +1,4 @@
+import './look/look'
 import { offlineHome, hostedOnline } from './offline'
 import Library from './StudioLibrary'
 import { home, request } from './home'
@@ -5,12 +6,14 @@ import { Landing } from './Landing'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { pending } from './start/pending'
 import { CrashScreen, ReportHost } from './report/Host'
+import { LookHost } from './look/Host'
 import { watchErrors } from './report/report'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/500.css'
 import './app.css'
 import './landing.css'
+import './look/touch.css'
 import { kinds } from './suite/model'
 const Studio = lazy(() => import('./MusicStudio'))
 const Start = lazy(() => import('./start/Start'))
@@ -90,6 +93,7 @@ request('home')
             )}
           </Suspense>
         </CrashScreen>
+        <LookHost />
         <ReportHost />
       </>,
     )

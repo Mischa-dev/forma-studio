@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { themed } from '../look/look'
 import { type Workspace, names, accents, sizeText, errorText } from './model'
 import { type ShelfItem, shelfList, shelfFile, forgetShelf, toShelf, sendTo } from './storage'
 import {
@@ -421,7 +422,7 @@ export function Shelf({ app, bring, beforeSwitch, close, folder, builtins }: Pro
                     tell('')
                   }}
                 >
-                  <Icon size={16} color={accents[a.app]} />
+                  <Icon size={16} color={themed(accents[a.app])} />
                   <span>
                     {a.name}
                     <small>

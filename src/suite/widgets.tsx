@@ -12,6 +12,7 @@ import {
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
 import { clamp, round } from './model'
+import { wasTap } from '../touch'
 import { projectShortcut, useButtonPanel } from './useButtonPanel'
 
 /** Recognize a project save without taking over ordinary editing shortcuts.
@@ -264,6 +265,7 @@ export function trackPointer(
   onMove: (ev: PointerEvent, dx: number, dy: number) => void,
   end?: (ev: PointerEvent) => void,
 ) {
+  if (wasTap(e)) return end?.(e.nativeEvent)
   e.preventDefault()
   const x = e.clientX,
     y = e.clientY,

@@ -1,3 +1,4 @@
+import { themed } from '../look/look'
 import { useState } from 'react'
 import {
   AlignStartVertical,
@@ -757,9 +758,9 @@ function Curves({ grade, apply }: { grade: Grade; apply: (g: Grade) => void }) {
         [0, 0],
         [1, 1],
       ] as [number, number][])
-  const color = { curve: '#e7e9ea', redCurve: '#ff886b', greenCurve: '#a7f1ab', blueCurve: '#82a4ff' }[
-    channel
-  ]
+  const color = themed(
+    { curve: '#e7e9ea', redCurve: '#ff886b', greenCurve: '#a7f1ab', blueCurve: '#82a4ff' }[channel],
+  )
   const update = (p: [number, number][]) => apply({ [channel]: p })
   return (
     <Group title="Curves" initial={false} trail={<Reset label="Reset curve" run={() => update([])} />}>
@@ -809,9 +810,9 @@ function Curves({ grade, apply }: { grade: Grade; apply: (g: Grade) => void }) {
         onContextMenu={(e) => e.preventDefault()}
       >
         {[1, 2, 3].map((n) => (
-          <path key={n} d={'M' + n * 64 + ' 0V172 M0 ' + n * 43 + 'H256'} stroke="#ffffff1a" />
+          <path key={n} d={'M' + n * 64 + ' 0V172 M0 ' + n * 43 + 'H256'} stroke={themed('#ffffff1a')} />
         ))}
-        <path d="M0 172L256 0" stroke="#ffffff40" strokeDasharray="4 4" />
+        <path d="M0 172L256 0" stroke={themed('#ffffff40')} strokeDasharray="4 4" />
         <polyline
           fill="none"
           stroke={color}
@@ -826,7 +827,7 @@ function Curves({ grade, apply }: { grade: Grade; apply: (g: Grade) => void }) {
             r={4}
             stroke={color}
             strokeWidth={2}
-            fill="#15171a"
+            fill={themed('#15171a')}
           />
         ))}
       </svg>

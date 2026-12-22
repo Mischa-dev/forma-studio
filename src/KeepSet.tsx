@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { readable } from './look/look'
 import { CornerDownLeft, Play, LoaderCircle } from 'lucide-react'
 import { type S } from './ui'
 import { type Project, clamp } from './model'
@@ -126,7 +127,7 @@ export default function KeepSet({ s, close }: S & { close: () => void }) {
           ))}
         </div>
         {rows.map((t) => (
-          <div key={t.id} style={{ color: t.color }}>
+          <div key={t.id} style={{ color: readable(t.color) }}>
             {t.clips.map((c) =>
               c.start < length ? (
                 <i

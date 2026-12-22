@@ -1,4 +1,5 @@
 import SpaceNotice, { SpaceStatus } from '../SpaceNotice'
+import { themed } from '../look/look'
 import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   CalendarDays,
@@ -55,7 +56,7 @@ export function Tiles({
       {apps.map((app, j) => {
         const Icon = appIcons[app]
         return (
-          <div key={app} className="s-landing-tile" style={{ '--tile': accents[app] } as CSSProperties}>
+          <div key={app} className="s-landing-tile" style={{ '--tile': themed(accents[app]) } as CSSProperties}>
             <button
               className="s-launch"
               onClick={() => go(app)}
@@ -306,7 +307,7 @@ export function LocalProjects() {
               >
                 <Thumb row={a} />
                 <span>{a.name}</span>
-                <em style={{ color: accents[a.kind] }}>
+                <em style={{ color: themed(accents[a.kind]) }}>
                   <Icon size={13} />
                   {names[a.kind]}
                 </em>

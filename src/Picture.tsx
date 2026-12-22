@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { readable } from './look/look'
 import {
   Film,
   PanelRightClose,
@@ -261,7 +262,7 @@ function Preview({ s, picture }: { picture: PictureLink } & S) {
             title={meter(s.project).position(m.beat) + ' · Double-click to rename'}
             onDoubleClick={() => s.marker(m.id)}
           >
-            <Flag size={13} color={m.color} fill={m.color} />
+            <Flag size={13} color={readable(m.color)} fill={readable(m.color)} />
             <span>{m.name}</span>
             <small>
               {map.seconds(m.beat) < start ? '−' : ''}

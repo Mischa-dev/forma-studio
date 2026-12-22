@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { themed } from '../look/look'
 import { ArrowUpRight, Compass, Plus, X } from 'lucide-react'
 import { home } from '../home'
 import { Destination } from '../Access'
@@ -243,7 +244,7 @@ export default function Start(
     </Card>
   )
   return (
-    <div className="suite st" style={{ '--accent': accents[app] } as CSSProperties}>
+    <div className="suite st" style={{ '--accent': themed(accents[app]) } as CSSProperties}>
       <header className="st-top">
         <button type="button" className="st-home" aria-label="Forma home" onClick={cancel}>
           <span className="logomark" />
@@ -257,7 +258,7 @@ export default function Start(
                 key={a}
                 href={route(a, 'new' + (folder > 0 ? '&folder=' + folder : ''))}
                 aria-current={a === app ? 'page' : undefined}
-                style={{ '--tone': accents[a] } as CSSProperties}
+                style={{ '--tone': themed(accents[a]) } as CSSProperties}
               >
                 <Icon size={15} />
                 <span>{names[a]}</span>

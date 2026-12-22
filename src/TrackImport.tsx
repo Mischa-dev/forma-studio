@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from 'react'
+import { readable } from './look/look'
 import {
   Music2,
   Check,
@@ -335,7 +336,7 @@ function Transfer({ s, source }: S & { source: Source }) {
                     aria-pressed={!!checked}
                     onClick={() => toggleIds(labels)}
                   >
-                    <i style={{ color: t.color }}>
+                    <i style={{ color: readable(t.color) }}>
                       <Icon size={16} />
                     </i>
                     <span>

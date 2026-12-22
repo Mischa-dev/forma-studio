@@ -1,0 +1,263 @@
+/* Fingers need more room than a pointer. Everything here applies only to touch screens, where it
+ * gives each control at least 36 pixels to press and keeps long rows of tools scrollable. */
+:root {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+button,
+[role='button'] {
+  touch-action: manipulation;
+}
+@media (pointer: coarse) {
+  /* Sliders: a bigger handle and a taller area to catch it. */
+  :root input[type='range'] {
+    min-height: 32px;
+  }
+  :root input[type='range']::-webkit-slider-thumb {
+    min-width: 20px;
+    min-height: 20px;
+    margin-top: -8.5px;
+  }
+
+  /* Menus and lists. */
+  :root .menu button,
+  :root .s-menu .s-command,
+  :root .s-results .s-command {
+    min-height: 44px;
+  }
+
+  /* Photo, Video and Boards. */
+  .suite {
+    .s-btn,
+    .s-chip,
+    .s-action,
+    .s-secondary,
+    .s-tabs button,
+    .s-num input:not([type='range']),
+    .s-property select,
+    .s-fold-head > button:first-child,
+    .s-panel-title > button,
+    .s-layer-tools button,
+    .s-hex,
+    .s-find input {
+      min-height: 38px;
+    }
+    .s-btn,
+    .s-strip .s-btn,
+    .s-zoomer .s-btn,
+    .s-layer .s-btn,
+    .sl-folder .s-btn,
+    .s-fold-head .s-btn,
+    .vt-scroll-strip .s-btn {
+      min-width: 36px;
+    }
+    .switcher button {
+      min-height: 40px;
+    }
+    .s-bar,
+    .s-context {
+      height: 54px;
+    }
+    .s-section-tabs {
+      height: 60px;
+    }
+    .s-status {
+      height: 46px;
+    }
+    .s-rail {
+      width: 58px;
+    }
+    .s-rail .s-btn {
+      width: 44px;
+      min-height: 44px;
+    }
+    input[type='color'] {
+      width: 36px;
+      height: 36px;
+    }
+    .s-layer {
+      min-height: 48px;
+    }
+    .s-layer-name {
+      min-height: 44px;
+    }
+    .s-layer .s-on-hover {
+      opacity: 1;
+    }
+    .s-layer-foot {
+      height: 50px;
+    }
+    .s-bar-actions,
+    .vt-scroll-strip,
+    .s-layer-foot {
+      gap: 4px;
+    }
+    .s-num {
+      min-height: 38px;
+    }
+    .s-num input:not([type='range']) {
+      min-width: 52px;
+    }
+    .dock-edge::after {
+      content: '';
+      position: absolute;
+      inset: 0 -12px;
+    }
+  }
+  /* The video timeline. */
+  .suite {
+    .vt-bar {
+      height: 50px;
+    }
+    .vt-row {
+      min-height: 62px;
+    }
+    .vt-track-info .s-strip .s-btn {
+      min-width: 32px;
+      padding: 0;
+    }
+    .vt-track-name {
+      min-height: 38px;
+    }
+    .vt-grab {
+      height: 16px;
+    }
+    .vt-clip.selected .vt-trim {
+      width: min(22px, 34%);
+    }
+    .vt-join {
+      overflow: visible;
+    }
+    .vt-join::after {
+      content: '';
+      position: absolute;
+      inset: -9px -6px;
+    }
+    .vb-bin .s-section-tabs,
+    .vi .s-section-tabs {
+      height: 56px;
+      padding-block: 6px;
+    }
+    .vt-mark {
+      min-width: 32px;
+    }
+    .vb-append {
+      width: 36px;
+      height: 36px;
+      opacity: 1;
+    }
+  }
+
+  /* Music. */
+  .shell {
+    .btn,
+    .menu-opener,
+    .tabs > button,
+    .tabs > .btn {
+      min-height: 36px;
+      min-width: 36px;
+    }
+    .transport .btn {
+      height: 42px;
+      min-width: 40px;
+    }
+    .display {
+      height: 46px;
+    }
+    .display button {
+      height: 38px;
+      min-width: 36px;
+    }
+    .toolbar {
+      height: 56px;
+    }
+    .undo,
+    .zoom {
+      gap: 4px;
+    }
+    .tools {
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tools > * {
+      flex-shrink: 0;
+    }
+    .track {
+      min-height: 92px;
+    }
+    .track-head {
+      gap: 8px;
+      padding-left: 10px;
+    }
+    .track-icon {
+      min-width: 32px;
+      min-height: 44px;
+    }
+    .track-name {
+      margin-bottom: 4px;
+    }
+    .track-name .menu-opener {
+      min-width: 32px;
+      height: 36px;
+    }
+    .strip-trigger {
+      min-width: 34px;
+      min-height: 32px;
+    }
+    .switches {
+      gap: 4px;
+    }
+    .switches .btn {
+      min-width: 32px;
+      min-height: 34px;
+      font-size: 12px;
+    }
+    .track-controls {
+      gap: 10px;
+    }
+    .track-head .meter {
+      flex: none;
+    }
+    .region.chosen .trim {
+      width: min(24px, 34%);
+      background: #ffffff24;
+    }
+    .resizer::after {
+      content: '';
+      position: absolute;
+      inset: -14px 0;
+    }
+    .pr-note.pr-selected [data-edge] {
+      width: min(20px, 45%);
+      background: #1f1b2830;
+    }
+  }
+  /* The home page. */
+  .landing .welcome-swatches button {
+    width: 30px;
+    height: 30px;
+  }
+  .landing nav > button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .landing .welcome-swatches {
+    gap: 8px;
+  }
+}
+@media (pointer: coarse) and (max-width: 1250px) {
+  .shell {
+    --side: 248px;
+  }
+}
+@media (pointer: coarse) and (max-width: 780px) {
+  .shell {
+    --side: 176px;
+    .track-no {
+      display: none;
+    }
+    .track-controls input {
+      display: none;
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { themed } from '../look/look'
 import { Search } from 'lucide-react'
 import { accents, errorText, names } from '../suite/model'
 import { type Available, projects } from '../suite/links'
@@ -57,7 +58,7 @@ export default function AddProject({
             <ProjectThumb row={row} />
             <span>
               {row.name}
-              <small style={{ color: accents[row.kind] }}>{names[row.kind]}</small>
+              <small style={{ color: themed(accents[row.kind]) }}>{names[row.kind]}</small>
             </span>
           </button>
         ))}

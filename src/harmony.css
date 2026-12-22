@@ -143,6 +143,7 @@
   overflow: hidden;
 }
 .hm-keys i {
+  color-scheme: dark;
   position: absolute;
   bottom: 0;
   width: calc(100% / 14 - 1.8px);

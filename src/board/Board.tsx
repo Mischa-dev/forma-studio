@@ -1327,6 +1327,7 @@ export default function Board({ w }: WorkProps) {
             items={d.items.filter((i) => !i.from)}
             v={v}
             board
+            taps
             tool={tool}
             accent={accents.board}
             start={start}

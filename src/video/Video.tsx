@@ -1,3 +1,4 @@
+import { tone } from '../look/look'
 import FilmMixer from './FilmMixer'
 import { BeatPanel } from './BeatPanel'
 import { editCommands, RangePanel, FreezePanel } from './EditPanel'
@@ -136,7 +137,7 @@ function Monitor({ desk }: DeskProps) {
         v={v}
         items={items}
         tool={state.running || full ? 'preview' : 'move'}
-        accent={accents.video}
+        accent={tone(accents.video)}
         noSpace
         noSelection={state.running || full}
         start={() => {

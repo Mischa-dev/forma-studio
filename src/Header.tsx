@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
-import { Bug, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film, Images } from 'lucide-react'
+import { Bug, SunMoon, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film, Images } from 'lucide-react'
 import {
   LayoutGrid,
   BookOpen,
@@ -38,6 +38,7 @@ import { useBeat, type Dialog } from './studio'
 import { Popup, fileMenu } from './suite/widgets'
 import { engine } from './audio'
 import { openReport } from './report/report'
+import { openLook, themed } from './look/look'
 import { liveChord } from './chords'
 import { meter, timing } from './conductor'
 function Timing({ s, held }: S & { held: string }) {
@@ -68,7 +69,7 @@ function Readout({ s }: { s: S['s'] }) {
     p = s.project
   if (s.countIn)
     return (
-      <button className="counter" style={{ color: '#ff7a83' }} onClick={() => s.stop()} aria-live="polite">
+      <button className="counter" style={{ color: themed('#ff7a83') }} onClick={() => s.stop()} aria-live="polite">
         IN · {s.countIn}
       </button>
     )
@@ -225,6 +226,7 @@ export default function Header({ s }: S) {
       },
       { name: 'Find a command', icon: Search, run: () => s.show('find'), keys: s.keyFor('find') },
       { name: 'Workspace guide', icon: BookOpen, run: () => s.show('help'), keys: s.keyFor('guide') },
+      { name: 'Appearance and size', icon: SunMoon, run: openLook, hint: 'Light or dark, larger or smaller' },
       { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
     ],
   })
