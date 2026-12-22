@@ -47,3 +47,37 @@ export function repeatLast(last: Asked | undefined, how: Again): Operation[] | u
   const next = last.actions.map((a) => scaled(a, how === 'more' ? 1 : -0.5))
   return next.every((a) => a) ? (next as Operation[]) : undefined
 }
+
+const opposites = [
+  ['louder', 'quieter'],
+  ['higher', 'lower'],
+  ['up', 'down'],
+  ['faster', 'slower'],
+  ['brighter', 'darker'],
+  ['busier', 'simpler'],
+  ['more', 'less'],
+  ['harder', 'softer'],
+  ['bigger', 'smaller'],
+  ['looser', 'tighter'],
+  ['warmer', 'colder'],
+  ['wider', 'narrower'],
+  ['drier', 'wetter'],
+  ['boost', 'cut'],
+  ['raise', 'reduce'],
+  ['increase', 'decrease'],
+]
+/** The same idea in the wording of a command, for Music: “busier” again, or back by half. */
+export function repeatRequest(last: string | undefined, how: Again): string | undefined {
+  if (!last) return
+  if (how === 'same') return last
+  const words = new Map(opposites.flatMap(([a, b]) => [[a, b] as const, [b, a] as const]))
+  const re = new RegExp('\\b(?:' + [...words.keys()].join('|') + ')\\b', 'gi')
+  if (!re.test(last)) return
+  if (how === 'more') return last
+  return last
+    .replace(re, (w) => words.get(w.toLowerCase())!)
+    .replace(/\b\d+(?:\.\d+)?\b(?= ?(?:%|db|decibels?|semitones?|bpm))/gi, (n) =>
+      String(Math.max(1, Math.round(Number(n) / 2))),
+    )
+    .replace(/\b(?:much|a lot|way|really|very) (?=\w)/gi, 'a bit ')
+}

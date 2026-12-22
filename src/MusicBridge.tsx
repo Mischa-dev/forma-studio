@@ -67,7 +67,8 @@ async function movieLength(file: File) {
     URL.revokeObjectURL(src)
   }
 }
-function commands(s: S['s']): Command[] {
+/** Every Music tool by name, for the search and for the assistant to offer. */
+export function commands(s: S['s']): Command[] {
   const action = (name: string, run: () => void, keys?: string, group?: string) => ({
     name,
     run,

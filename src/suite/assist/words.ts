@@ -136,10 +136,13 @@ const stem = (w: string) => w.replace(/(?:ies)$/, 'y').replace(/(?:ing|ed|es|s)$
 const alike: [RegExp, string][] = [
   [/\b(?:swap|replace)\b.*\b(?:photo|picture|image|video|clip|footage)\b/, 'replace media'],
   [/\b(?:old|older|earlier|previous|yesterday\S*) version\b|\bbackup\b/, 'version history'],
-  [/\b(?:remove|erase|get rid of|delete) (?:the|that|this|those|these) (?!background)\w+/, 'remove object'],
+  [
+    /\b(?:remove|erase|get rid of|delete) (?:the|that|this|those|these) (?!background)\w+/,
+    'select object remove repair',
+  ],
   [
     /\b(?:remove|erase|cut out|delete|get rid of|without)\b.*\bbackground\b|\bbackground\b.*\b(?:gone|out|off)\b|\bcut ?out\b/,
-    'cut subject',
+    'remove background cut subject',
   ],
   [/\b(?:silences?|pauses?|dead air|quiet parts|gaps in)\b/, 'remove silence'],
   [/\b(?:subtitles?|captions?|transcri\w+|lyrics)\b/, 'lyrics captions'],
@@ -183,7 +186,8 @@ export function findTools<T extends Tool>(request: string, tools: T[], most = 3)
       const hits = title.filter((w) => asked.has(w)).length,
         hints = title.filter((w) => meant.has(w)).length
       // Most of a tool's name has to be there. One shared word in a long name is chance.
-      const share = Math.max(hits, hints) / Math.min(3, title.length)
+      const share =
+        title.length < 2 && !hits && meant.size > 1 ? 0 : Math.max(hits, hints) / Math.min(3, title.length)
       return {
         tool,
         score: share >= 0.6 ? share + 0.4 * hints + 0.1 * hits - title.length * 0.01 : 0,
