@@ -519,6 +519,7 @@ const titles: Record<Dialog, string> = {
   release: 'Release kit',
   linkVideo: 'Score to picture',
   shelf: 'Media shelf',
+  mood: 'Moodboards',
   send: 'Send to a workspace',
   transfer: 'Media transfer',
   find: 'Find a command',

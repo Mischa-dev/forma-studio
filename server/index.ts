@@ -8,6 +8,7 @@ import { homedir, networkInterfaces } from 'node:os'
 import { attachRooms } from './rooms'
 import { handleAssistant } from './ollama'
 import { soundService } from './freesound'
+import { linkPreviews } from './linkPreview'
 
 const dist = resolve('dist')
 const types: Record<string, string> = {
@@ -106,6 +107,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string) {
 
 const server = createServer()
 const handleSounds = soundService()
+const handleLinks = linkPreviews()
 const dev = process.argv.includes('--dev')
 const vite = dev
   ? await (
@@ -158,6 +160,7 @@ server.on('request', (req, res) => {
     return void handleSounds(req, res, path)
   // Recognizing objects may use every processor core only in a page kept apart from others.
   if (path === '/models/room.html') res.setHeader('Document-Isolation-Policy', 'isolate-and-credentialless')
+  if (path === '/api/link') return void handleLinks(req, res)
   // Splitting a song may use every processor core only in a page kept apart from others.
   if (path === '/models/split.html') res.setHeader('Document-Isolation-Policy', 'isolate-and-credentialless')
   if (path === '/api/lan') return void lanHosts(req, res)

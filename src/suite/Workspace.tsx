@@ -39,6 +39,7 @@ import {
   AlertCircle,
   Maximize2,
   House,
+  Images,
   Cloud,
   Upload,
   WifiOff,
@@ -74,6 +75,7 @@ import {
 } from './widgets'
 import { startTour, useTour } from '../start/tour'
 import { Shelf } from './Shelf'
+import { MoodColors } from './moodColors'
 import { MissingFonts } from './FontPicker'
 import { Resize } from './ImageOutput'
 import { Rename, Share, Versions, saveArchive } from './Projects'
@@ -94,6 +96,7 @@ const Elsewhere = lazy(() => import('./Elsewhere'))
 const Artboards = lazy(() => import('../photo/Artboards'))
 const Silence = lazy(() => import('../video/Silence'))
 const Creative = lazy(() => import('./CreativePanel'))
+const MoodPanel = lazy(() => import('./MoodPanel'))
 const StylePanel = lazy(() => import('./Styles'))
 const LinksPanel = lazy(() => import('./LinksPanel'))
 export type Module = { editor: ComponentType<WorkProps>; demo: () => Doc }
@@ -365,7 +368,12 @@ function Editor({
       if (files.length) {
         e.preventDefault()
         handle(files)
-      }
+      } else if (
+        e.clipboardData &&
+        !document.querySelector('dialog[open]') &&
+        w.tools?.paste?.(e.clipboardData)
+      )
+        e.preventDefault()
     }
     window.addEventListener('paste', paste)
     return () => window.removeEventListener('paste', paste)
@@ -446,6 +454,12 @@ function Editor({
         hint: 'Editable graphics, type, layouts and motion',
       },
       {
+        name: 'Moodboards',
+        icon: Images,
+        run: () => show('mood'),
+        hint: 'Use the pictures, colors and fonts from your boards here',
+      },
+      {
         name: 'Style kits',
         icon: Palette,
         run: () => show('styles'),
@@ -482,7 +496,9 @@ function Editor({
   const file = outer
     ? all.filter(
         (c) =>
-          !/^(New project|Open project|Share|Send to|Project notes|Version history|Rename|Artboards|Download)/.test(c.name),
+          !/^(New project|Open project|Share|Send to|Project notes|Version history|Rename|Artboards|Download)/.test(
+            c.name,
+          ),
       )
     : all
   const utility: Command[] = [
@@ -522,6 +538,7 @@ function Editor({
       components: 'Linked components',
       silence: 'Remove silence',
       creative: 'Creative library',
+      mood: 'Moodboards',
       styles: 'Style kits',
       cutout: 'Cut out subject',
       warp: 'Warp & liquify',
@@ -638,6 +655,7 @@ function Editor({
       )}
       {bar}
       <SpaceNotice />
+      <MoodColors />
       {touring && (
         <Suspense fallback={null}>
           <VisualTour w={w} />
@@ -696,7 +714,7 @@ function Editor({
               ? 1040
               : dialog === 'cutout' || dialog === 'warp'
                 ? 950
-                : dialog === 'links' || dialog === 'creative' || dialog === 'replace'
+                : dialog === 'links' || dialog === 'mood' || dialog === 'creative' || dialog === 'replace'
                   ? 720
                   : dialog === 'assistant'
                     ? 590
@@ -745,6 +763,11 @@ function Editor({
           {dialog === 'creative' && (
             <Suspense fallback={<Help>Opening library…</Help>}>
               <Creative w={w} />
+            </Suspense>
+          )}
+          {dialog === 'mood' && (
+            <Suspense fallback={<Help>Opening your boards…</Help>}>
+              <SuiteMood w={w} />
             </Suspense>
           )}
           {dialog === 'styles' && (
@@ -821,6 +844,49 @@ function Editor({
       )}
       {w.tools?.extra?.()}
     </div>
+  )
+}
+/** Put what someone picks from a board to work in this project. */
+function SuiteMood({ w }: WorkProps) {
+  const text = w.movable.filter((i) => i.type === 'text' || i.type === 'caption' || i.specimen),
+    painted = w.movable.filter(
+      (i) => !['image', 'video', 'audio', 'smart', 'adjust', 'frame'].includes(i.type) && !i.opens,
+    )
+  return (
+    <MoodPanel
+      app={w.d.kind}
+      current={w.s.id}
+      bring={async (file) => {
+        w.close()
+        await w.bring([file])
+      }}
+      color={
+        painted.length
+          ? (color) => {
+              const ids = new Set(painted.map((i) => i.id))
+              w.s.update(
+                { items: w.d.items.map((i) => (ids.has(i.id) ? { ...i, color } : i)) },
+                'Color from moodboard',
+              )
+            }
+          : undefined
+      }
+      font={
+        text.length
+          ? (font, weight) => {
+              const ids = new Set(text.map((i) => i.id))
+              w.s.update(
+                {
+                  items: w.d.items.map((i) =>
+                    ids.has(i.id) ? { ...i, font, weight: weight ?? i.weight } : i,
+                  ),
+                },
+                'Font from moodboard',
+              )
+            }
+          : undefined
+      }
+    />
   )
 }
 function Guide({ w }: WorkProps) {
