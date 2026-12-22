@@ -31,6 +31,7 @@ export type DialogName =
   | 'creative'
   | 'styles'
   | 'mood'
+  | 'code'
   | 'library'
   | 'cutout'
   | 'warp'

@@ -15,6 +15,7 @@ import { bandTypes, targets, type Project } from './model'
 import { ROOM_AUDIO_LIMIT } from './syncPacket'
 import { lastProgram } from './studioPatches'
 import { songLimits } from './songLimits'
+import { scripts } from './code/script'
 
 export const LOCAL_LIMIT = 200 * 1024 * 1024
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
@@ -288,7 +289,8 @@ const scene = z.object({
   follow: z.enum(['next', 'first', 'stop', 'jump']).optional(),
   target: id.optional(),
 })
-const project = z.object({
+export const projectSchema = z.object({
+  scripts: scripts.optional(),
   scenes: z.array(scene).max(64).refine(uniqueIds).optional(),
   masterMode: z.enum(['studio', 'clean']).optional(),
   buses: z.array(bus).max(16).refine(uniqueIds).optional(),
@@ -333,7 +335,7 @@ export function validateProject(
   maxAudioBytes = ROOM_AUDIO_LIMIT,
   previous?: Project,
 ): Project {
-  const result = project.safeParse(input)
+  const result = projectSchema.safeParse(input)
   if (!result.success) {
     const path = result.error.issues[0]?.path.join('.') || 'project'
     throw new Error(`Invalid project data at ${path}`)

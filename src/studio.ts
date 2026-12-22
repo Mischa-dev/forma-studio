@@ -177,6 +177,7 @@ export type Dialog =
   | 'linkVideo'
   | 'shelf'
   | 'mood'
+  | 'code'
   | 'library'
   | 'transfer'
   | 'send'
@@ -1766,7 +1767,8 @@ export function useStudio() {
     try {
       const plan = planFiles('studio', await sortFiles(files, setBusy))
       if (plan.project?.kind === 'song') {
-        return await load(readProject(await plan.project.file.text()))
+        const { drawWaves } = await import('./waves')
+        return await load(await drawWaves(readProject(await plan.project.file.text())))
       }
       if (plan.project) {
         allowNavigation()

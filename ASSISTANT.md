@@ -1,5 +1,21 @@
 # Forma Assistant
 
+## Make whole pieces with code
+
+The **Code** panel is in all four workspaces: **File → Code** in Music, and the Tools list or search (**Ctrl / Cmd + K**, “Code”) in Photo, Video and Boards. It is for bigger work than the helper below: a whole song, an illustration, an animated title, a planned board.
+
+AI is good at writing code. Forma reads that code and turns it into ordinary tracks, notes, layers, shapes, clips and cards. There is no picture or music generator involved, and nothing is flattened. You can move a window, rewrite a melody or change a fader by hand afterwards, then ask for more, or run the code again. When it runs again, only what changed in the code is changed in the project. What you did by hand stays, and the panel lists anything that clashed.
+
+**With Claude.** If your server has an Anthropic key, say what you want and press Enter. Claude writes the code, runs it, reads what came out and improves it. In Photo, Video and Boards it also looks at the draft, and in Music it measures the mix. It can’t hear. Everything is a private draft until you press **Keep changes**, and one undo takes it back. Each step is one paid request and counts toward the server’s daily limit, so “Up to 12 requests” is the most one ask can use. You can close the panel while it works.
+
+**With any other AI.** Press **Copy for any AI**, paste it into a chat, add your wish, and paste the answer back into the editor. Then press **Run**.
+
+**By hand.** Choose **Whole project** to see everything in the project as code. Every setting is there. Edit it and press Run.
+
+**Scripts and sliders.** New code is kept in the project as a script. Code can ask for sliders, switches, menus and colors, such as Energy or Window light. Open the script in the Code panel to play with them. Removing a script leaves what it made.
+
+The code runs in a closed box. It can’t reach your files, the internet or the rest of Forma, and it stops by itself if it takes too long.
+
 ### Before sending to a provider
 
 Only hosted provider models use these controls. **Panel requests** sets a limit for this open assistant panel (three by default). The limit follows you between provider choices and includes every draft review. Lower it to one for a single pass. **Output cap** bounds the response, not the prompt or media. **Automatic** allows up to 8,192 tokens for current Claude models, which count their thinking as output, and 4,096 for others. A low cap makes Claude think less and can cut off a larger edit. Raise the limit yourself if you want another paid request. Closing and reopening starts a fresh panel, not a fresh daily account allowance.

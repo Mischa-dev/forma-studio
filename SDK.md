@@ -47,6 +47,31 @@ Pairing uses /api/agent on the same server process. It ends on offer, disconnect
 | studio_variants | Save, list, restore or drop up to four named drafts in this pairing. Use action, name and current draft revision. List needs only action. Restore returns a fresh revision. |
 | studio_offer | Pass the draft revision and a short answer explaining the changes. This hands control back to the editor. |
 
+### Work through code
+
+Turn on **Share as code** before creating the pairing code. The client then has two more tools, and they are the most capable ones: they reach every setting in the workspace.
+
+| Tool | Usage |
+| --- | --- |
+| studio_code | Read the whole project as Forma code. Start with `{"guide":true}` for the language. Long projects come in pages: pass `line` from `next`. |
+| studio_run | Run code on the original or the draft. Pass `edits` to change the project’s code, or `source` with a `script` name to add something new. Returns a report of what changed, or which line to fix, and a fresh revision. |
+
+The whole project is shared this way, with all of its text and notes. Files such as recordings and photos are named, not sent. Saved connections can’t use it.
+
+### Work on files from a terminal
+
+`forma-code.mjs` in the release, or `npx tsx scripts/forma-code.ts` in a source checkout, makes and changes `.forma` files with no server or pairing. AI coding tools can use it directly.
+
+```
+node forma-code.mjs guide music
+node forma-code.mjs new music song.js Song.forma
+node forma-code.mjs print Song.forma
+node forma-code.mjs run Song.forma changed.js "Song 2.forma"
+node forma-code.mjs add Song.forma bridge.js "Song 3.forma"
+```
+
+The same is in the SDK as `applyCode`, `codeOf`, `runCode`, `readCode` and `codeGuide`.
+
 ## Save one client for a hosted project
 
 For a project you own, open **Connect an agent → Saved connection · this project → Create 7-day connection**. Copy the value shown once into your client's private `FORMA_PAIR` setting, using the same `FORMA_URL` and local stdio command as above. Start the client with those settings. Never paste this value into chat or a project file. Use a separate client configuration for each project.

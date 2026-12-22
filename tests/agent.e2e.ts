@@ -33,7 +33,7 @@ try {
       await api.offer(draft.revision, 'Added a title')
     } else {
       await page.locator('.agent-pair input[type=checkbox]').first().check()
-      if (kind === 'video') await page.locator('.agent-pair input[type=checkbox]').last().check()
+      if (kind === 'video') await page.locator('.agent-pair input[type=checkbox]').nth(1).check()
       const client = new Client({ name: 'forma-test', version: '1' })
       try {
         const code = await pair()
@@ -51,12 +51,14 @@ try {
           return { parts, ...JSON.parse(parts[0].text) }
         }
         assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
+          'studio_code',
           'studio_draft',
           'studio_inspect',
           'studio_library',
           'studio_offer',
           'studio_reference',
           'studio_render',
+          'studio_run',
           'studio_variants',
         ])
         const info = await call('inspect', { guide: true })

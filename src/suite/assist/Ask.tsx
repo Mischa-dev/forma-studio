@@ -4,6 +4,7 @@ import type { Channels, Attachment } from '../../sdk/media'
 import { useState, useRef, useEffect } from 'react'
 import {
   ArrowUp,
+  FileCode2,
   Check,
   ArrowUpRight,
   RotateCcw,
@@ -598,6 +599,12 @@ export default function Ask({ w }: WorkProps) {
         </Help>
       )}
       {!pending && (
+        <button type="button" className="s-secondary" onClick={() => w.show('code')}>
+          <FileCode2 size={15} />
+          Make something bigger with code
+        </button>
+      )}
+      {!pending && (
         <Pair
           key={s.id}
           project={home.hosted && s.revision ? s.id : undefined}
@@ -620,6 +627,17 @@ export default function Ask({ w }: WorkProps) {
           draft={async (v, actions) => {
             const change = planChanges(v.doc, v.selection, v.time, visualPlan.parse({ answer: '', actions }))
             return { ...change, steps: [...v.steps, ...change.steps] }
+          }}
+          made={(v, { project, files, changes }) => {
+            for (const { source, bytes } of files) s.files.add(source, new Blob([bytes as BlobPart], { type: source.mime }))
+            const doc = project as typeof d
+            const here = new Set(doc.items.map((i) => i.id))
+            return {
+              ...v,
+              doc,
+              selection: v.selection.filter((id) => here.has(id)),
+              steps: [...v.steps, ...changes.map((c) => c.kind + ' ' + c.what)].slice(-60),
+            }
           }}
           offer={(change, answer) => {
             sent('')

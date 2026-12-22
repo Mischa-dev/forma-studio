@@ -226,6 +226,15 @@ function graph(
         .connect(delay(() => p.predelay / 1000, 0.21))
         .connect(filter('highpass', plate ? 180 : 90))
       const lines = times.map((t) => delay(t, 0.08))
+      // A browser adds a tiny delay wherever it breaks into a loop, and with lines wired straight to
+      // each other every path got a different one. Then the sound grows until it is only noise. When all
+      // paths meet in one place first, the lines stay in step and the tail always dies away.
+      const hub = own(ctx.createChannelMerger(lines.length)),
+        split = own(ctx.createChannelSplitter(lines.length))
+      if (!plate) {
+        hub.connect(split)
+        lines.forEach((line, i) => split.connect(line, i))
+      }
       const merge = own(ctx.createChannelMerger(2))
       const returns = [amp(plate ? 0.21 : 0.28), amp(plate ? 0.21 : 0.28)]
       lines.forEach((line, i) => {
@@ -240,7 +249,7 @@ function graph(
             [1, 1, -1, -1],
             [1, -1, -1, 1],
           ]
-          lines.forEach((dest, j) => feedback.connect(amp(matrix[i][j] * 0.5)).connect(dest))
+          lines.forEach((_, j) => feedback.connect(amp(matrix[i][j] * 0.5)).connect(hub, 0, j))
         }
         damp.connect(amp(i % 3 === 0 ? -1 : 1)).connect(returns[i % 2])
       })

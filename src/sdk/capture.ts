@@ -59,13 +59,13 @@ export async function excerpt(song: Project, beat: number, trackId?: string) {
   )
 }
 
-export async function snapshot(w: Workbench, d: Doc, t: number) {
+export async function snapshot(w: Workbench, d: Doc, t: number, most = { w: 850, h: 470 }) {
   if (d.kind === 'board') {
     const { boardBounds, boardImage } = await import('../board/operations')
     const box = boardBounds(d)
-    return boardImage(w, d, box, Math.min(1, 850 / box.w, 470 / box.h))
+    return boardImage(w, d, box, Math.min(1, most.w / box.w, most.h / box.h))
   }
-  const scale = Math.min(1, 850 / d.width, 470 / d.height)
+  const scale = Math.min(1, most.w / d.width, most.h / d.height)
   if (d.kind === 'video') {
     const { still } = await import('../video/encode')
     return still(w.media, d, t, scale)

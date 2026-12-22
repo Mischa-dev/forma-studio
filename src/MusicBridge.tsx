@@ -2,6 +2,7 @@ import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 const MoodPanel = lazy(() => import('./suite/MoodPanel'))
+const MusicCode = lazy(() => import('./code/MusicCode'))
 const MusicLibrary = lazy(() => import('./MusicLibrary'))
 const FolderPanel = lazy(() => import('./suite/FolderPanel'))
 const ShelfSounds = lazy(() => import('./ShelfSounds'))
@@ -101,6 +102,7 @@ export function commands(s: S['s']): Command[] {
     dialog('Library · sounds, pictures, fonts, colors and presets', 'library'),
     dialog('Media shelf', 'shelf'),
     dialog('Moodboards', 'mood'),
+    dialog('Code · have AI write this song as code you can edit', 'code'),
     action('Open project', () => s.pickFile('project'), s.keyFor('open'), 'Project'),
     action('Save', s.saveNow, s.keyFor('save'), 'Project'),
     action('Download project', () => void s.saveFile('forma'), s.keyFor('download'), 'Project'),
@@ -738,6 +740,14 @@ export default function MusicBridge({ s }: S) {
               close()
             }}
           />
+        </Suspense>
+      </Modal>
+    )
+  if (s.dialog === 'code')
+    return (
+      <Modal title="Code" subtitle="FORMA  /  MUSIC" width={1240} cls="code-modal" close={close}>
+        <Suspense fallback={<Help>Opening the code…</Help>}>
+          <MusicCode s={s} />
         </Suspense>
       </Modal>
     )

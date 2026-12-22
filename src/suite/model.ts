@@ -6,6 +6,7 @@ import { developmentSchema } from '../photo/develop/profile'
 import { jobList, priority, due } from '../board/planner/schema'
 import { repairs } from '../repair/model'
 import { matteMime } from './objectMatte'
+import { scripts } from '../code/script'
 export const kinds = ['photo', 'video', 'board'] as const
 export type Kind = (typeof kinds)[number]
 export type Workspace = Kind | 'studio'
@@ -921,6 +922,7 @@ export const docSchema = z
     fonts: z.array(faceSchema).max(200).refine(unique).optional(),
     lanes: z.array(trackSchema).max(64).refine(unique),
     markers: z.array(marker).max(2000).refine(unique),
+    scripts: scripts.optional(),
   })
   .refine((d) => d.width * d.height <= 64 * 1024 * 1024, 'Canvas cannot exceed 64 megapixels')
   .refine((d) => {

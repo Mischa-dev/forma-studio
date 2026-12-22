@@ -18,6 +18,7 @@ import {
   Component as Linked,
   Frame,
   PanelRight,
+  FileCode2,
   Palette,
   Link2,
   ChevronDown,
@@ -93,6 +94,7 @@ import './workspace.css'
 
 const Start = lazy(() => import('../start/Start'))
 const VisualTour = lazy(() => import('../start/VisualTour'))
+const SuiteCode = lazy(() => import('../code/SuiteCode'))
 const Ask = lazy(() => import('./assist/Ask'))
 import { visualCover, sendPreview } from './covers'
 const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
@@ -475,6 +477,12 @@ function Editor({
           : []),
       { name: 'Ask Forma', icon: Sparkles, run: () => show('assistant'), keys: '⌘ J' },
       {
+        name: 'Code',
+        icon: FileCode2,
+        run: () => show('code'),
+        hint: 'Have AI make work as code that turns into real layers',
+      },
+      {
         name: 'Creative library',
         icon: Palette,
         run: () => show('creative'),
@@ -569,6 +577,7 @@ function Editor({
       silence: 'Remove silence',
       creative: 'Creative library',
       mood: 'Moodboards',
+      code: 'Code',
       library: 'Library',
       styles: 'Style kits',
       cutout: 'Cut out subject',
@@ -767,10 +776,12 @@ function Editor({
           title={title}
           subtitle={'FORMA  /  ' + names[kind].toUpperCase()}
           close={dismiss}
-          cls={dialog === 'notes' ? 'rv-modal' : ''}
+          cls={dialog === 'notes' ? 'rv-modal' : dialog === 'code' ? 'code-modal' : ''}
           width={
             dialog === 'notes'
               ? 1040
+              : dialog === 'code'
+                ? 1240
               : dialog === 'cutout' || dialog === 'warp'
                 ? 950
                 : dialog === 'links' || dialog === 'library' || dialog === 'mood' || dialog === 'creative' || dialog === 'replace'
@@ -789,6 +800,11 @@ function Editor({
           {dialog === 'assistant' && (
             <Suspense fallback={<Help>Opening the assistant…</Help>}>
               <Ask w={w} />
+            </Suspense>
+          )}
+          {dialog === 'code' && (
+            <Suspense fallback={<Help>Opening the code…</Help>}>
+              <SuiteCode w={w} />
             </Suspense>
           )}
           {dialog === 'elsewhere' && (
