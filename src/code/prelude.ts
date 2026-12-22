@@ -113,13 +113,18 @@ const api = {
     named(name, 'a picture')
     if (!(w >= 1 && h >= 1 && w * h <= 2048 * 1024)) throw Error('Keep a drawn picture under 2 million pixels, for example 1024 × 1024. Scale it up on the canvas.')
     w = Math.round(w); h = Math.round(h)
-    const data = new Uint8ClampedArray(w * h * 4)
+    // Colors count to 255 or to 1, whichever the formula uses. So does the opacity, on its own.
+    const raw = new Float32Array(w * h * 4)
+    let top = 0, solid = 0
     for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
       let c = fn((x + 0.5) / w, (y + 0.5) / h, x, y)
       if (typeof c === 'string') { const s = api.color(c); c = [parseInt(s.slice(1, 3), 16) / 255, parseInt(s.slice(3, 5), 16) / 255, parseInt(s.slice(5, 7), 16) / 255] }
       if (typeof c === 'number') c = [c, c, c]
-      data[i] = c[0] * 255; data[i + 1] = c[1] * 255; data[i + 2] = c[2] * 255; data[i + 3] = (c[3] ?? 1) * 255
+      raw[i] = c[0]; raw[i + 1] = c[1]; raw[i + 2] = c[2]; raw[i + 3] = c[3] ?? -1
+      top = Math.max(top, c[0], c[1], c[2]); solid = Math.max(solid, c[3] ?? 0)
     }
+    const data = new Uint8ClampedArray(raw.length), color = top > 1.5 ? 1 : 255, alpha = solid > 1.5 ? 1 : 255
+    for (let i = 0; i < raw.length; i++) data[i] = i % 4 < 3 ? raw[i] * color : raw[i] === -1 ? 255 : raw[i] * alpha
     return { pixels: name, w, h, blob: blobs(data.buffer) }
   },
   hsl(h, s, l) {
@@ -364,14 +369,15 @@ const songApi = {
     Object.defineProperty(t, 'clip', { value: (...a) => { const c = songApi.clip(...a); t.clips.push(c); return c } })
     return row('tracks', t)
   },
-  clip(name, o, notes) {
+  clip(name, o, notes, more) {
     named(name, 'a clip')
     if (typeof o === 'number') o = { start: o }
     if (Array.isArray(o)) { notes = o; o = {} }
-    const { times, ...c } = { name, start: 0, ...o }
+    // Settings can come before the notes or after them.
+    const { times, ...c } = { name, start: 0, ...o, ...more }
     const n = notes === undefined ? c.notes || [] : notes
     c.notes = isObj(n) && 'held' in n ? n : flat(n)
-    if (c.duration === undefined) c.duration = Math.max(1, Math.ceil(ends(Array.isArray(c.notes) ? c.notes : []) / barLength() - 1e-6)) * barLength()
+    if (c.duration === undefined) c.duration = Math.max(1, Math.ceil((ends(Array.isArray(c.notes) ? c.notes : []) - 0.2) / barLength())) * barLength()
     if (times) { c.loop = c.duration; c.duration *= times }
     return c
   },

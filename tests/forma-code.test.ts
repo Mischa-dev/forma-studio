@@ -39,8 +39,13 @@ test('projects can be made, printed and changed from a terminal', async (t) => {
 })
 test('long code comes in pages that add up to all of it', () => {
   const p = blank()
-  const notes = Array.from({ length: 9000 }, (_, i) => ({ id: 'n' + i, pitch: 60 + (i % 7), start: i / 4, duration: 0.25, velocity: 0.8 }))
-  p.tracks[0].clips = [{ id: 'c', name: 'Long', start: 0, duration: 2250, notes }]
+  p.tracks[0].clips = Array.from({ length: 60 }, (_, c) => ({
+    id: 'c' + c,
+    name: 'Part ' + c,
+    start: c * 32,
+    duration: 32,
+    notes: Array.from({ length: 128 }, (_, i) => ({ id: c + 'n' + i, pitch: 60 + (i % 7), start: i / 4, duration: 0.25, velocity: 0.8 })),
+  }))
   const parts: string[] = []
   let line: number | undefined = 1
   while (line) {

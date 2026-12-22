@@ -125,6 +125,13 @@ export async function apply<T extends Work>(p: T, request: Request, files: Files
     const added = drawn.filter((s) => used.has(s.id) && !kept.some((k) => k.id === s.id))
     if (added.length || kept.length !== project.sources.length) project = { ...project, sources: [...kept, ...added] }
   }
+  // In an empty project, the tracks the code sets up take the place of the ones it came with.
+  if (isDoc(p) && isDoc(project) && before === undefined && !saved && !p.items.length && !p.scripts?.length && (wanted.lanes as unknown[] | undefined)?.length) {
+    const used = new Set(project.items.map((i) => i.lane)),
+      plain = new Set(p.lanes.map((l) => l.id))
+    const lanes = project.lanes.filter((l) => used.has(l.id) || !plain.has(l.id))
+    if (lanes.length < project.lanes.length) project = { ...project, lanes }
+  }
   if (script) {
     if (!saved && (p.scripts?.length ?? 0) >= maxScripts) throw new CodeError('A project can keep up to ' + maxScripts + ' scripts. Remove one from the Code panel first.')
     const kept: Script = {
@@ -206,15 +213,30 @@ export function compare(a: Work, b: Work): Change[] {
     }
     const old = new Map(from.map((r) => [r.id, r])),
       now = new Set(to.map((r) => r.id))
+    // A group that comes or goes as a whole is one line, however much is in it.
+    const whole = (rows: typeof to, other: typeof to) => {
+      const theirs = new Set(other.map((r) => r.group)),
+        sizes = new Map<unknown, number>()
+      for (const r of rows) if (r.group && !theirs.has(r.group)) sizes.set(r.group, (sizes.get(r.group) || 0) + 1)
+      return (r: Obj): string | undefined => {
+        const n = sizes.get(r.group)
+        if (n === undefined) return title(key, r)
+        sizes.set(r.group, 0)
+        return n ? 'group “' + (r.groupName || 'Group') + '” with ' + n + (n === 1 ? ' layer' : ' layers') : undefined
+      }
+    }
+    const added = whole(to, from),
+      removed = whole(from, to)
+    const say = (kind: 'Added' | 'Removed', what?: string) => what && out.push({ kind, what })
     for (const r of to) {
       const was = old.get(r.id)
-      if (!was) out.push({ kind: 'Added', what: title(key, r) })
+      if (!was) say('Added', added(r))
       else if (was !== r) {
         const fields = [...new Set([...Object.keys(was), ...Object.keys(r)])].filter((k) => was[k] !== r[k])
         out.push({ kind: 'Changed', what: title(key, r) + ': ' + fields.slice(0, 6).join(', ') + (fields.length > 6 ? '…' : '') })
       }
     }
-    for (const r of from) if (!now.has(r.id)) out.push({ kind: 'Removed', what: title(key, r) })
+    for (const r of from) if (!now.has(r.id)) say('Removed', removed(r))
   }
   const x = a as unknown as Obj,
     y = b as unknown as Obj

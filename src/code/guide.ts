@@ -105,7 +105,7 @@ A track gets its sound from one of:
 Automation is [[beat, value], …]: automation for volume, from 0 to 1 times the fader, and curves: { cutoff: [...], pan: [...] } from 0 to 1. curve(from, to, a, b) makes a smooth ramp. Both count beats from the start of the song.
 
 ## Clips
-clip('Verse', { start: bar(1), times: 4 }, notes) plays the notes 4 times. Its length is rounded up to whole bars unless you give a duration. Reuse a clip's notes by keeping them in a const.
+clip('Verse', { start: bar(1), times: 4 }, notes) plays the notes 4 times. Its length is rounded up to whole bars unless you give a duration. Settings can also follow the notes: clip('Verse', bar(1), notes, { times: 4 }). Reuse a clip's notes by keeping them in a const.
 audio('Riser', wave(...), { start, gain, fadeIn }) or audio('Loop', 'name from the sound library', { start })
 player('Drummer', 'drums', { start: bar(1), duration: bars(8), style, energy: 0.7 }) is a session musician who writes and performs a part from the chords, markers and other tracks, and rewrites it when they change. Roles: ${Object.entries(styles).map(([role, list]) => role + ' (' + Object.keys(list).join(', ') + ')').join('; ')}. A track with only a player needs no sound.
 
@@ -167,7 +167,7 @@ const visual = (kind: 'photo' | 'video' | 'board') => {
 ${common}
 ## Canvas
 canvas({ size: '1600x1600', background: '#102030', name })${kind === 'video' ? " also takes fps, bpm and master. Use '1920x1080', '1080x1920' or '1080x1080'." : ' or background: "transparent".'}
-Positions are in pixels from the top left corner. x and y are the CENTER of a layer, and w and h its size. You can also place a layer with left, top, right and bottom. Layers made later are in front.
+Positions are in pixels from the top left corner. x and y are the CENTER of a layer, and w and h its size. You can also place a layer with left, top, right and bottom, which are distances from those edges of the canvas, as in CSS. left: 0, right: 0 spans the whole width. Layers made later are in front.
 
 ## Layers
 rect, ellipse, star, triangle, diamond, polygon: rect('Card', { x, y, w, h, radius: 24, fill: '#fff', stroke: '#000', strokeWidth: 2 })
@@ -176,13 +176,14 @@ line('Wire', [[x, y], …], { stroke, strokeWidth })
 svg('Logo', '<svg viewBox="…">…</svg>', { x, y, w }) turns a whole SVG drawing into editable layers.
 text('Title', 'HELLO', { size: 120, font: 'Anton', weight: 700, color, align: 'center', w, h, tracking, leading })
 image('Photo', 'beach.jpg', { x, y, w }) shows a file of this project. Files are listed at the top of the project's code.
-pixels('grain', 512, 512, (x, y) => [r, g, b, a]) draws a picture from a formula, with x and y from 0 to 1. Use it as the source of an image, for textures, noise, gradients and light. Scale it up with w and h.
+pixels('grain', 512, 512, (x, y) => [r, g, b, a]) draws a picture from a formula, with x and y from 0 to 1, colors from 0 to 255 and opacity a from 0 to 1 (leave it out for solid). Use it as the source of an image, for textures, noise, gradients and light. Scale it up with w and h.
 adjust('Grade', { exposure: 0.2, contrast: 12, warmth: 15 }) changes the color of everything below it.
 group('Tree', () => { … }) keeps the layers made inside it together. Groups can hold groups.
 smart('Badge', { width: 600, height: 600, x, y, w, h }, () => { … }) puts layers on a small canvas of their own.
 layer(type, name, settings) makes any kind of layer.
 fill and stroke take a color, 'none', or a gradient: linear(['#f00', '#00f'], 90) with an angle in degrees, where 0 runs to the right and 90 down, or radial([...]). A stop can be [position, color, alpha].
 opacity, blend: 'multiply'|'screen'|'overlay'|…, rotation, shadow (blur) with shadowX, shadowY, shadowColor and shadowOpacity, effects: { glow: { size: 40, color }, outline: true, innerShadow: true, bevel: true, gradient: {…} }, clipBelow: true to show only where the layer below is.
+develop on a camera photo is its darkroom setting. Leave it as it is, and use grade to change color.
 strokes: [{ color, size, softness: 0.5, opacity, points: [[x, y, pressure], …], brush }] paints on a layer of type 'draw', or on an image. Points are measured from the layer's top left corner.
 ${
   kind === 'video'
