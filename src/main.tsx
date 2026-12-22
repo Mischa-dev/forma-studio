@@ -6,6 +6,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { pending } from './start/pending'
 import { CrashScreen, ReportHost } from './report/Host'
 import { watchErrors } from './report/report'
+import { backupOn } from './backup/flag'
+import { editorLock, holdOpen } from './backup/local'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/500.css'
@@ -13,6 +15,7 @@ import './app.css'
 import './landing.css'
 import { kinds } from './suite/model'
 const Studio = lazy(() => import('./MusicStudio'))
+const BackupHost = lazy(() => import('./backup/BackupHost'))
 const Start = lazy(() => import('./start/Start'))
 function Music({ fresh }: { fresh: boolean }) {
   const [creating, form] = useState(fresh)
@@ -50,7 +53,7 @@ watchErrors()
 const root = createRoot(document.getElementById('root')!)
 request('home')
   .catch(offlineHome)
-  .then((value) => {
+  .then(async (value) => {
     if(value.hosted)hostedOnline()
     Object.assign(home, value)
     if (home.user && new URLSearchParams(location.search).has('fromHome')) {
@@ -69,6 +72,13 @@ request('home')
       hash = new URLSearchParams(location.hash.slice(1))
     const direct = params.has('studio') || hash.has('room')
     const active = !home.hosted || home.user
+    const editing = !!active && (direct || !!workspace)
+    if (editing) {
+      await holdOpen('', editorLock)
+      const project = hash.get('song') || (workspace && hash.get(workspace))
+      if (project && !home.hosted && backupOn())
+        await import('./backup/service').then((s) => s.before(project)).catch(() => {})
+    }
     root.render(
       <>
         <CrashScreen>
@@ -91,6 +101,11 @@ request('home')
           </Suspense>
         </CrashScreen>
         <ReportHost />
+        {editing && (backupOn() || home.hosted) && (
+          <Suspense fallback={null}>
+            <BackupHost />
+          </Suspense>
+        )}
       </>,
     )
   })

@@ -10,6 +10,22 @@ image=docker.io/library/node:24-bookworm-slim
 if [[ ! -f "$root/studio.mjs" || ! -f "$root/dist/index.html" ]]; then echo 'Run this from the unpacked download.' >&2; exit 1; fi
 if [[ "$EUID" -eq 0 ]]; then echo 'Use a regular account without sudo.' >&2; exit 1; fi
 mkdir -p "$config" "$storage" "$quadlet"
+# Daily backups go beside the data unless another folder was chosen.
+elsewhere=''
+if [[ -f "$config/backups" ]]; then elsewhere="$(cat "$config/backups")"; fi
+use_backups() {
+  [[ -n "$elsewhere" ]] || return 0
+  local tmp
+  tmp="$(mktemp "$config/unit.XXXXXX")"
+  while IFS= read -r line; do
+   [[ "$line" == *:/backup:z || "$line" == Environment=FORMA_BACKUP=* ]] && continue
+   printf '%s\n' "$line"
+   if [[ "$line" == Environment=FORMA_DATA=* ]]; then
+    printf 'Volume=%s:/backup:z\nEnvironment=FORMA_BACKUP=/backup\n' "$elsewhere"
+   fi
+  done < "$quadlet/forma.container" > "$tmp"
+  mv "$tmp" "$quadlet/forma.container"
+}
 case "${1:-}" in
  gate)
   file="$config/server.env"
@@ -68,6 +84,7 @@ Restart=on-failure
 [Install]
 WantedBy=default.target
 UNIT
+  use_backups
   systemctl --user daemon-reload
   systemctl --user restart forma.service
   echo "Studio listening on localhost:3000. Settings in $config/server.env"
@@ -81,5 +98,27 @@ UNIT
   [[ "$pass" == "$confirm" ]] || { echo 'Passwords differ.'; exit 1; }
   printf '%s' "$pass" | podman exec -i forma node /app/studio.mjs account "$2"
   ;;
- *) echo 'Use bash forma-host.sh install, gate or account NAME'; exit 1;;
+ backups)
+  [[ -f "$quadlet/forma.container" ]] || { echo 'Run install first.'; exit 1; }
+  [[ "${2:-}" =~ ^/[^:[:space:]%]+$ && -d "$2" && -w "$2" ]] || { echo 'Supply the full path of a folder you can write to, without spaces.'; exit 1; }
+  elsewhere="$2"
+  printf '%s' "$elsewhere" > "$config/backups"
+  use_backups
+  systemctl --user daemon-reload
+  systemctl --user restart forma.service
+  echo "Daily backups now go to $elsewhere. Earlier ones stay in $storage/db/backups"
+  ;;
+ restore)
+  [[ -f "$storage/app/studio.mjs" ]] || { echo 'Run install first.'; exit 1; }
+  restore=(podman run --rm -v "$storage/app:/app:ro,z" -v "$storage/db:/data:z" -e FORMA_DATA=/data)
+  if [[ -n "$elsewhere" ]]; then restore+=(-v "$elsewhere:/backup:z" -e FORMA_BACKUP=/backup); fi
+  restore+=("$image" node /app/studio.mjs restore)
+  # Without a day this lists the ones there are.
+  if [[ -z "${2:-}" ]]; then "${restore[@]}"; exit; fi
+  systemctl --user stop forma.service
+  # Start the studio again whether or not this works.
+  trap 'systemctl --user start forma.service' EXIT
+  "${restore[@]}" "$2"
+  ;;
+ *) echo 'Use bash forma-host.sh install, gate, account NAME, restore DAY or backups FOLDER'; exit 1;;
 esac

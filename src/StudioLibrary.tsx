@@ -41,6 +41,7 @@ import { home, request } from './home'
 import { openReport } from './report/report'
 import { Palette } from './Landing'
 import './library.css'
+const BackupCard = lazy(() => import('./backup/BackupCard'))
 const Agenda = lazy(() => import('./board/planner/Agenda'))
 const Release = lazy(() => import('./release/Release'))
 const FolderWindow = lazy(() => import('./suite/FolderWindow'))
@@ -742,6 +743,9 @@ export default function Library() {
             </form>
           )}
         </dialog>
+        <Suspense fallback={null}>
+          <BackupCard />
+        </Suspense>
         <Credits />
       </div>
       {schedule && (

@@ -10,6 +10,8 @@ export const home = {
   models: [] as string[],
   // The Agent Workspace project that receives problem reports, if one does.
   reportProject: '',
+  // When the server last made its own backup.
+  backup: undefined as { at: number; error: string } | undefined,
   assistantUsage:undefined as import('../server/usage').Usage|undefined,
 }
 export const localKey = () => (home.hosted ? 'local-' + home.user : 'local')

@@ -3,6 +3,7 @@ import type { Project } from '../model'
 import { home } from '../home'
 import { attach, readMedia, unreadable, writeSong, type StoredMedia } from '../songMedia'
 import { outOfSpace, savedToDevice, spaceError } from '../space'
+import { holdOpen, projectSaved, syncKey } from '../backup/local'
 import {
   allItems,
   docSchema,
@@ -38,7 +39,7 @@ export type ShelfItem = {
   bpm?: number
 }
 const stores = ['docs', 'files', 'versions', 'shelf', 'handoffs', 'index']
-type Store = (typeof stores)[number]
+export type Store = (typeof stores)[number]
 let opened: Promise<IDBDatabase> | undefined
 function database() {
   return (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -48,7 +49,7 @@ function database() {
     r.onsuccess = () => resolve(r.result)
   }))
 }
-type Work<T> = (tx: IDBTransaction, done: (value: T) => void) => void
+export type Work<T> = (tx: IDBTransaction, done: (value: T) => void) => void
 async function transact<T>(stores: Store[], write: boolean, fn: Work<T>) {
   const db = await database()
   return new Promise<T>((resolve, reject) => {
@@ -63,7 +64,7 @@ async function transact<T>(stores: Store[], write: boolean, fn: Work<T>) {
     fn(tx, (value) => (result = value))
   })
 }
-async function useDB<T>(stores: Store[], write: boolean, fn: Work<T>) {
+export async function useDB<T>(stores: Store[], write: boolean, fn: Work<T>) {
   try {
     const result = await transact(stores, write, fn).catch(async (e) => {
       // A full disk should cost a playback cache, never an edit.
@@ -140,13 +141,13 @@ export async function localList() {
 // Project folders on this device. They share the row that holds other small
 // lists, so an older tab keeps working and simply doesn't show them.
 export type LocalFolder = { id: number; title: string; items: string[] }
-const folderList = 'projects:folders'
+export const folderList = 'projects:folders'
 export const localFolders = async () => (await read<LocalFolder[] | undefined>('handoffs', folderList)) ?? []
 /** Change the folders in one step, so two tabs can't undo each other. */
 export function changeFolders(change: (list: LocalFolder[]) => LocalFolder[]) {
   return useDB<LocalFolder[]>(['handoffs'], true, (tx, done) => editFolders(tx, change, done))
 }
-function editFolders(
+export function editFolders(
   tx: IDBTransaction,
   change: (list: LocalFolder[]) => LocalFolder[],
   done?: (list: LocalFolder[]) => void,
@@ -170,7 +171,7 @@ export const fileProjects = (list: LocalFolder[], ids: string[], folder: number)
 // Songs saved before recordings had their own rows hold everything in `music`.
 // They open as they are and convert on their next save. The new field name
 // makes an older build report the song missing, not open it without its audio.
-type SongRecord = { music?: Project; song?: Project; revision: number }
+export type SongRecord = { music?: Project; song?: Project; revision: number }
 async function readSong(id: string) {
   type Row = { row?: SongRecord; media?: Map<string, StoredMedia | undefined> }
   const { row, media } = await useDB<Row>(['docs', 'files'], false, (tx, done) => {
@@ -231,17 +232,36 @@ export class DeviceSong {
   private queue = Promise.resolve()
   private stored?: Project
   forked = false
-  /** The folder a new song joins when it is first saved. */
-  constructor(private readonly folder = 0) {}
+  /**
+   * The folder a new song joins when it is first saved, and whether an editor
+   * has it open, which keeps a backup from replacing it meanwhile.
+   */
+  constructor(
+    private readonly folder = 0,
+    private readonly editing = false,
+  ) {}
+  private held?: { id: string; release: Promise<() => void> }
+  private async hold() {
+    if (!this.editing || this.held?.id === this.id) return
+    this.close()
+    this.held = { id: this.id, release: holdOpen(this.id) }
+    await this.held.release
+  }
+  /** The editor has moved on to another song. */
+  close() {
+    void this.held?.release.then((release) => release())
+    this.held = undefined
+  }
   async open(id?: string | null) {
     if (home.hosted) return
     await migrateDraft()
     if (!id) id = (await localList()).find((a) => a.kind === 'studio')?.id
     if (!id) return
     if (!validID(id)) throw Error('The local song link is incomplete.')
+    this.id = id
+    await this.hold()
     const row = await readSong(id)
     if (!row) throw Error('Song missing. Open the song on the device where you saved it.')
-    this.id = id
     this.revision = row.revision
     this.stored = row.music
     return row.music
@@ -282,6 +302,8 @@ export class DeviceSong {
       this.id = saved.id
       this.revision = saved.revision
       this.stored = music
+      void this.hold()
+      projectSaved()
     })
     this.queue = result.catch(() => {})
     return result
@@ -292,7 +314,7 @@ export const localPreview = (id: string) => read<Blob | undefined>('files', id +
 export async function localDelete(expected: LocalEntry) {
   const { id } = expected
   if (!validID(id)) throw Error('This project id is incomplete.')
-  return useDB<'deleted' | 'changed' | 'missing'>(
+  const result = await useDB<'deleted' | 'changed' | 'missing'>(
     ['docs', 'versions', 'index', 'files', 'handoffs'],
     true,
     (tx, done) => {
@@ -315,10 +337,19 @@ export async function localDelete(expected: LocalEntry) {
         editFolders(tx, (list) =>
           list.some((f) => f.items.includes(id)) ? fileProjects(list, [id], 0) : list,
         )
+        // Tell other devices only about deletions made on purpose.
+        const handoffs = tx.objectStore('handoffs')
+        const shared = handoffs.get(syncKey(id))
+        shared.onsuccess = () => {
+          if (shared.result)
+            handoffs.put({ ...shared.result, deleted: Date.now(), told: false, key: undefined }, syncKey(id))
+        }
         done('deleted')
       }
     },
   )
+  if (result === 'deleted') projectSaved()
+  return result
 }
 export async function toShelf(
   blob: Blob,
@@ -451,7 +482,7 @@ export async function save(
 ): Promise<Result> {
   if (home.hosted) return api({ id, action: 'save', doc, folder, revision, imports })
   const filing = folder && !revision
-  return useDB<Result>(filing ? ['docs', 'index', 'handoffs'] : ['docs', 'index'], true, (tx, done) => {
+  const result = await useDB<Result>(filing ? ['docs', 'index', 'handoffs'] : ['docs', 'index'], true, (tx, done) => {
     const store = tx.objectStore('docs'),
       get = store.get(id)
     get.onsuccess = () => {
@@ -472,12 +503,14 @@ export async function save(
       done({ revision: revision + 1 })
     }
   })
+  if (!result.conflict) projectSaved()
+  return result
 }
-type LocalVersion = Version & { doc: Doc }
+export type LocalVersion = Version & { doc: Doc }
 
 // Keep autos in a separate key: an older tab pruning its 20 named rows
 // cannot rotate an automatic checkpoint into or out of named history.
-const autoKey = (id: string) => id + ':automatic'
+export const autoKey = (id: string) => id + ':automatic'
 export async function automaticVersion(id: string, revision: number, interval: number) {
   if (home.hosted || !revision || interval <= 0) return
   return useDB<boolean>(['docs', 'index', 'versions'], true, (tx, done) => {
@@ -555,6 +588,7 @@ async function localVersions(id: string, title?: string) {
     }
   })
   if (!list) throw Error('Save the project first.')
+  if (title) projectSaved()
   return list
 }
 
@@ -835,8 +869,8 @@ export async function sweep(project: string, current: () => Doc, age = 86400000)
 // Fonts someone added for themselves. The rows sit beside the saved looks and
 // their files beside other media, so no database upgrade locks out older tabs.
 export type LibraryFont = Face & { restricted?: boolean }
-const fontRow = 'fonts:library'
-const fontFile = (id: string) => 'font:' + id
+export const fontRow = 'fonts:library'
+export const fontFile = (id: string) => 'font:' + id
 export async function libraryFonts() {
   return useDB<{ face: LibraryFont; blob: Blob }[]>(['handoffs', 'files'], false, (tx, done) => {
     const list = tx.objectStore('handoffs').get(fontRow)

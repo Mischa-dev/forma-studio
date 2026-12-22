@@ -108,7 +108,7 @@ export function inOrder<T extends Pick<Entry, 'id' | 'links' | 'picture'>>(entri
   return list
 }
 /** Save a song without opening Music. */
-async function saveSong(song: Project, folder: number) {
+export async function saveSong(song: Project, folder: number) {
   if (!home.hosted) {
     const device = new DeviceSong(folder)
     await device.save(song)

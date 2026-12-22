@@ -45,6 +45,16 @@ function forgetOthers(current: { has: (audio: string) => boolean }) {
   }
 }
 
+/** The ids of a stored song's recordings. */
+export function mediaIn(song: Project) {
+  const ids = new Set<string>()
+  swapAudio(song, (audio) => {
+    if (audio.startsWith(reference)) ids.add(audio.slice(reference.length))
+    return audio
+  })
+  return [...ids]
+}
+
 export function detach(project: Project) {
   const media = new Map<string, string>()
   const ids = new Map<string, string>()
@@ -63,7 +73,7 @@ export function detach(project: Project) {
   return { song, media }
 }
 
-async function pack(audio: string): Promise<StoredMedia> {
+export async function pack(audio: string): Promise<StoredMedia> {
   const head = embedded.exec(audio)![0]
   const encoded = audio.length - head.length
   const padding = audio.endsWith('==') ? 2 : audio.endsWith('=') ? 1 : 0

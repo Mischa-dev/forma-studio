@@ -70,6 +70,39 @@ function write(p: Project, row: Snapshot, replaced: (rows: Snapshot[]) => Snapsh
 export function saveVersion(p: Project, title: string) {
   return write(p, { id: uid(), title, project: p.name, saved: Date.now(), tracks: p.tracks.length })
 }
+export type VersionParts = { row: Snapshot; song: Project; media: Map<string, StoredMedia | undefined> }
+/** A named version as it is stored, for a backup. */
+export async function versionParts(id: string): Promise<VersionParts | undefined> {
+  const load = async () => {
+    let row: Snapshot | undefined, saved: Project | StoredSong | undefined
+    let media = new Map<string, StoredMedia | undefined>()
+    await transaction<void>(false, (titles, projects) => {
+      const title = titles.get(id)
+      title.onsuccess = () => (row = title.result)
+      const request = projects.get(id)
+      request.onsuccess = () => {
+        saved = request.result
+        if (saved && 'song' in saved) media = readMedia(projects, owner, saved.song)
+      }
+    })
+    return { row, saved, media }
+  }
+  let found = await load()
+  if (found.row && found.saved && !('song' in found.saved)) {
+    // Versions from before recordings had their own rows convert first.
+    await write(found.saved, found.row)
+    found = await load()
+  }
+  const { row, saved, media } = found
+  return row && saved && 'song' in saved ? { row, song: saved.song, media } : undefined
+}
+export function putVersion({ row, song, media }: VersionParts) {
+  return transaction<void>(true, (titles, projects) => {
+    for (const [id, data] of media) if (data) projects.put(data, mediaKey(owner, id))
+    projects.put({ song } satisfies StoredSong, row.id)
+    titles.put({ ...row, media: [...media.keys()] })
+  })
+}
 export function deleteVersion(id: string) {
   return transaction<void>(true, (titles, projects) => {
     const request = titles.getAll()

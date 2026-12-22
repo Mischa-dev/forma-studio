@@ -13,7 +13,9 @@ export async function review(id: string, input: Action) {
     if (action.action === 'list')
       return { result: { stamp: last, ...(last === action.since ? {} : { rows }) } }
     const stamp = Math.max(last + 1, Date.now())
-    const seq = Math.max(0, ...rows.map((n) => n.seq)) + 1
+    const newest = Math.max(0, ...rows.map((n) => n.seq))
+    // By time, so that notes written on two devices never share a number.
+    const seq = Math.max(newest + 1, Date.now())
     try {
       const next = change(
         rows.find((r) => r.seq === subject(action)),
@@ -26,7 +28,7 @@ export async function review(id: string, input: Action) {
       const all = next.seq === seq ? [...rows, next] : rows.map((n) => (next.seq === n.seq ? next : n))
       const keep = new Set(all.filter((n) => !n.removed).map((r) => r.parent))
       const active = all.filter(
-        (n) => !n.removed || keep.has(n.seq) || n.stamp === stamp || n.seq === seq - 1,
+        (n) => !n.removed || keep.has(n.seq) || n.stamp === stamp || n.seq === newest,
       )
       return { rows: active, result: { stamp, rows: active, focus: next.parent || next.seq } }
     } catch (e) {

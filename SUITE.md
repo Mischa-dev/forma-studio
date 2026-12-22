@@ -90,11 +90,25 @@ Select a layer, clip or card and press **Ctrl / Cmd + J**. Try “Give it a warm
 
 | Mode | Storage and collaboration |
 | --- | --- |
-| Local launcher | Browser storage on this device and origin. Temporary music rooms run in host memory. Clearing browser data removes projects. The home page shows how much space they use. **Protect projects** asks the browser not to clear them when the disk fills up. |
+| Local launcher | Browser storage on this device and origin. Temporary music rooms run in host memory. Clearing browser data removes projects, so choose a [backup folder](#back-up-and-use-two-computers). The home page shows how much space they use. **Protect projects** asks the browser not to clear them when the disk fills up. |
 | [Hosted studio](RED-HAT.md) | Private accounts, project gallery, folders, shared edits, review notes, media and persistent versions. The server stores the database and media directory together. |
-| Portable files | **File → Download project** saves one `.forma` file with everything in it, from any editor. Drop it into any workspace and it opens in the right one. Older `.forma.zip` downloads still open. Links become independent media. Back up review threads and version history on the host. |
+| Portable files | **File → Download project** saves one `.forma` file with everything in it, from any editor. Drop it into any workspace and it opens in the right one. Older `.forma.zip` downloads still open. Links become independent media. Review threads and version history aren't included. |
 
 Music recordings and samples on this device are stored beside each song, not inside it, so an edit doesn't rewrite them. Songs from earlier versions open as they are and convert on their next edit. Forma warns when space runs low. If a save doesn't fit, your last saved version stays intact.
+
+### Back up and use two computers
+
+On the home page choose **Choose folder** under your projects and pick any folder: one on another drive, or one that iCloud Drive, Dropbox, OneDrive or Google Drive keeps on your computer. Forma makes a **Forma Backup** folder inside and copies every project there as you work, with its recordings, media, named versions and notes. It needs Chrome or Edge on a computer, and works while Forma is open. If the browser asks again after a restart, choose **Allow on every visit**, or press **Resume** on the home page.
+
+To use a second computer, choose the same folder there. Projects, favorites, saved looks, brushes and added fonts then travel both ways. Let the cloud app finish before you switch computers.
+
+- **Nothing is overwritten when both computers changed a project.** Forma keeps both. The latest keeps the name, and the other appears beside it as “Name (from iMac)”.
+- A project that's open is never changed under you. The newer copy arrives once you close it.
+- Deleting a project deletes it on the other computer too, unless it was changed there since. A last copy stays in the folder for 60 days.
+- **Older copies** brings back an earlier copy or a deleted project, always as a new project.
+- Don't rename or edit files inside **Forma Backup**. Turning backup off leaves the folder as it is.
+
+In a hosted studio the server already carries your projects between devices, and favorites and saved looks follow your account. The folder is then a second copy of the projects you can open. The [host also makes daily backups](RED-HAT.md#daily-backups).
 
 New projects are private by default. A shared folder grants editing access to everything placed inside. A direct grant survives a folder change. Removing access cannot recall a download or media already copied to another project. Check sharing on each destination when transferring private work.
 

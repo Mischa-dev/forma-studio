@@ -7,6 +7,7 @@ import { mergeDoc } from './merge'
 import { type Doc, type Item, type Kind, clamp, filesOf, nano, projectURL, errorText } from './model'
 import { embedFonts } from './fonts'
 import { Files, AccessLost, load, save, automaticVersion } from './storage'
+import { holdOpen } from '../backup/local'
 
 export type Edit = Doc | ((d: Doc) => Doc)
 type History = { doc: Doc; label: string }
@@ -84,10 +85,18 @@ export class Session {
     if (revision) this.listen()
   }
   static async open(id: string, kind: Kind) {
-    const value = await load(id)
-    if (!value.doc || value.doc.kind !== kind) throw Error('This link points to a different type of project.')
-    return new Session(value.doc, new Files(id), value.revision)
+    // Held before reading, so that a backup can't replace it in between.
+    const hold = home.hosted ? undefined : await holdOpen(id)
+    try {
+      const value = await load(id)
+      if (!value.doc || value.doc.kind !== kind) throw Error('This link points to a different type of project.')
+      return new Session(value.doc, new Files(id), value.revision)
+    } finally {
+      // The session takes its own hold as it starts.
+      setTimeout(() => hold?.(), 1000)
+    }
   }
+  private hold?: Promise<() => void>
   get doc() {
     return this.state.doc
   }
@@ -434,6 +443,7 @@ export class Session {
       this.channel.onmessage = this.requestPull
     }
     if (!home.hosted) {
+      this.hold = holdOpen(this.id)
       let started = Date.now(),
         checkpointed = 0
       // An automatic version is optional. Its failure (for example quota)
@@ -492,6 +502,7 @@ export class Session {
     clearTimeout(this.timer)
     clearTimeout(this.toast)
     clearTimeout(this.restart)
+    void this.hold?.then((release) => release())
     this.presence.close()
     this.socket?.close()
     this.channel?.close()
