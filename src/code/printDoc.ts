@@ -73,7 +73,7 @@ export function docCode(d: Doc): Printed {
     const base = layerBase(row, stage, sources.find((s) => s.id === from), frames)
     const settings: Obj = { ...own }
     if (jobs) for (const k of ['text', 'checks']) delete settings[k]
-    const props = differences(settings, base, ['type', 'shape', ...(jobs ? ['text', 'checks'] : [])])
+    const props = differences(settings, base, ['type', ...(type === 'shape' ? ['shape'] : []), ...(jobs ? ['text', 'checks'] : [])])
     // Boards lay out cards that have no place of their own.
     if (stage.kind === 'board') Object.assign(props, { x: i.x, y: i.y })
     if (isMedia(type)) for (const k of ['w', 'h'] as const) if (props[k] !== undefined) Object.assign(props, { w: i.w, h: i.h })

@@ -36,9 +36,9 @@ export function layerBase(row: Obj, stage: Stage, source?: Source, order = 1): O
   const words = text(row.text),
     lines = words.split('\n').length
   if (type === 'text') {
-    const size = (row.size as number) ?? Math.round(clamp(Math.min((W * 1.25) / Math.max(4, words.length), n * 0.12), 1, 600))
+    const size = Math.round(clamp(Math.min((W * 1.25) / Math.max(4, words.length), n * 0.12), 1, 600))
     Object.assign(base, {
-      w: Math.round(W * 0.86), h: Math.round(size * ((row.leading as number) || 1.14) * lines * 1.08), size,
+      w: Math.round(W * 0.86), h: Math.round(((row.size as number) ?? size) * ((row.leading as number) || 1.14) * lines * 1.08), size,
       font: 'Space Grotesk Variable', weight: 650, color: '#faf8f1', align: 'center',
     })
   } else if (type === 'caption') {

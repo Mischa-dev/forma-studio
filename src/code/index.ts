@@ -2,7 +2,7 @@
 // tracks, regions, layers and clips that anyone can go on editing by hand.
 import type { Project } from '../model'
 import type { Doc, Source, Workspace } from '../suite/model'
-import { docSchema } from '../suite/model'
+import { allItems, docSchema, mediaOf } from '../suite/model'
 import { projectSchema, validateProject } from '../validate'
 import { refreshPlayers } from '../players/refresh'
 import { run, CodeError, type Knob, type Knobs, type Output } from './run'
@@ -78,7 +78,7 @@ export type Result<T extends Work = Work> = {
   script?: Script
 }
 
-const required = (p: Work) => (isDoc(p) ? ['version', 'kind', 'name', 'width', 'height', 'background', 'fps', 'bpm', 'master', 'items', 'sources', 'lanes', 'markers'] : ['name', 'bpm', 'key', 'beats', 'tracks', 'master', 'loopStart', 'loopEnd'])
+const required = (p: Work) => (isDoc(p) ? ['version', 'kind', 'name', 'width', 'height', 'background', 'fps', 'bpm', 'master', 'items', 'lanes', 'markers'] : ['name', 'bpm', 'key', 'beats', 'tracks', 'master', 'loopStart', 'loopEnd'])
 /** A song nobody has touched yet has one empty track, which is only in the way. */
 const untouched = (p: Work) => !isDoc(p) && p.tracks.length === 1 && !p.tracks[0].clips.length && !p.scripts?.length && !p.buses?.length && !p.tracks[0].fx?.length
 
@@ -114,7 +114,17 @@ export async function apply<T extends Work>(p: T, request: Request, files: Files
   let start: T = p
   if (untouched(p) && before === undefined && !saved && (next.value.tracks as unknown[] | undefined)?.length) start = { ...p, tracks: [] }
   for (const key of required(p)) if (next.value[key] === undefined && base[key] !== undefined) next.value[key] = Array.isArray(base[key]) && ['tracks', 'items', 'lanes', 'markers'].includes(key) ? [] : base[key]
-  let project = merge(base, next.value, start, [], clashes) as T
+  const { sources: drawn = [], ...wanted } = next.value as Obj & { sources?: Source[] }
+  const { sources: earlier = [], ...from } = base as Obj & { sources?: Source[] }
+  let project = merge(from, wanted, start, [], clashes) as T
+  if (isDoc(project) && (drawn.length || earlier.length)) {
+    // Files the last run drew go once nothing shows them. Everyone else's files stay.
+    const used = new Set(allItems(project.items).flatMap(mediaOf)),
+      ours = new Set(earlier.map((s) => s.id))
+    const kept = project.sources.filter((s) => !ours.has(s.id) || used.has(s.id))
+    const added = drawn.filter((s) => used.has(s.id) && !kept.some((k) => k.id === s.id))
+    if (added.length || kept.length !== project.sources.length) project = { ...project, sources: [...kept, ...added] }
+  }
   if (script) {
     if (!saved && (p.scripts?.length ?? 0) >= maxScripts) throw new CodeError('A project can keep up to ' + maxScripts + ' scripts. Remove one from the Code panel first.')
     const kept: Script = {
@@ -189,7 +199,7 @@ export function compare(a: Work, b: Work): Change[] {
   for (const key of lists) {
     const from = rowsOf(a, key),
       to = rowsOf(b, key)
-    if (from === to) continue
+    if (from === to || (!from.length && !to.length)) continue
     if (['chords', 'tempos', 'meters'].includes(key)) {
       out.push({ kind: from.length ? (to.length ? 'Changed' : 'Removed') : 'Added', what: { chords: 'the chords', tempos: 'the tempo track', meters: 'the time signatures' }[key as 'chords'] })
       continue

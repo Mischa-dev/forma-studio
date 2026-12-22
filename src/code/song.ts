@@ -338,11 +338,15 @@ export async function readSong(
     color(next, where)
     if (sampler) {
       const sample = await sampleOf(sampler, where)
-      if (isObject(sample)) {
-        const patch = patchSample(next as unknown as Track, sample as unknown as SampleSource, { id: 'x' })
-        Object.assign(next, isObject(sampler) && 'length' in sampler ? { sampler: sample } : overlay({ ...next, ...patch }, rest))
-        prune(next)
-      }
+      // A bare recording turns the track into a sampler. One with its own length is already set up.
+      if (isObject(sampler) && 'length' in sampler) next.sampler = sample
+      else if (isObject(sample) && 'audio' in sample)
+        try {
+          Object.assign(next, overlay({ ...next, ...patchSample(next as unknown as Track, sample as unknown as SampleSource, { id: 'x' }) }, rest))
+          prune(next)
+        } catch (e) {
+          bad(where, (e as Error).message)
+        }
     }
     if (mapping) next.mapping = overlay((next.mapping as Obj) || { ...defaultMap() }, mapping as Obj)
     if (Array.isArray(zones))

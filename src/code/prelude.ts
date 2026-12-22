@@ -312,6 +312,7 @@ const parseMeter = (v) => {
 const bar = (n) => { num(n, 'A bar'); const m = [...meters].reverse().find((x) => n >= x.bar) || meters[0]; return m.beat + (n - m.bar) * m.size }
 const bars = (n, from) => (from === undefined ? n * barLength() : bar(from + n) - bar(from))
 
+const playing = new Set(PLAYER)
 const songApi = {
   pitch, chord, scale, mini, euclid, bar, bars,
   drum: drumOf,
@@ -374,10 +375,15 @@ const songApi = {
     if (times) { c.loop = c.duration; c.duration *= times }
     return c
   },
-  audio(name, source, o) { return { name: named(name, 'a recording'), start: 0, ...(typeof o === 'number' ? { start: o } : o), audio: source, notes: [] } },
+  audio(name, source, o) {
+    const c = { name: named(name, 'a recording'), start: 0, notes: [], ...(typeof o === 'number' ? { start: o } : o), audio: source }
+    if (Array.isArray(c.notes)) c.notes = flat(c.notes)
+    return c
+  },
   player(name, role, o) {
-    const { start, duration, ...settings } = o || {}
-    return { name, start: start ?? 0, duration: duration ?? bars(4), notes: [], player: { role, ...settings } }
+    const part = { name: named(name, 'a player'), start: 0, duration: bars(4), notes: [], player: { role } }
+    for (const [k, v] of Object.entries(o || {})) (playing.has(k) ? part.player : part)[k] = v
+    return part
   },
   /** drums({ kick: 'x...x...', snare: '....x...' }) with x hit, X accent, o soft, . rest. */
   drums(rows, o) {

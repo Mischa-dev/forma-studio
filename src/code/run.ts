@@ -3,6 +3,7 @@
 import { newQuickJSWASMModuleFromVariant, type QuickJSWASMModule } from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-mjs-release-sync'
 import { qualities } from '../chords'
+import { playerSchema } from '../players/schema'
 import type { Workspace } from '../suite/model'
 import { prelude } from './prelude'
 
@@ -36,6 +37,7 @@ const blobLimit = 128_000_000
 let engine: Promise<QuickJSWASMModule> | undefined
 const file = 'code.js'
 const chordTable = JSON.stringify(qualities)
+const playerFields = JSON.stringify(Object.keys(playerSchema.shape))
 
 function explain(raw: unknown): CodeError {
   const e = (raw && typeof raw === 'object' ? raw : { message: String(raw) }) as {
@@ -92,6 +94,7 @@ export async function run({ kind, source, knobs = {}, seed = 'forma' }: Input): 
     evaluate(
       prelude
         .replace('CHORDS', () => chordTable)
+        .replace('PLAYER', () => playerFields)
         .replace(/KIND, SAVED, SEED/, () => [kind, knobs, seed].map((v) => JSON.stringify(v)).join(', ')),
       'forma.js',
     )
