@@ -638,6 +638,19 @@ export default function Dock({ s }: S) {
     >
       <div
         className="resizer"
+        role="separator"
+        tabIndex={0}
+        aria-label="Editor height"
+        aria-orientation="horizontal"
+        aria-valuemin={205}
+        aria-valuemax={Math.round(window.innerHeight * 0.68)}
+        aria-valuenow={Math.round(size || 300)}
+        onKeyDown={(e) => {
+          const step = (e.shiftKey ? 60 : 20) * (e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0)
+          if (!step || e.altKey || e.ctrlKey || e.metaKey) return
+          e.preventDefault()
+          s.setHeight(clamp(height() + step, 205, window.innerHeight * 0.68))
+        }}
         onPointerDown={(e) => {
           const h = height()
           drag(e, (_, dy) => s.setHeight(clamp(h - dy, 205, window.innerHeight * 0.68)))

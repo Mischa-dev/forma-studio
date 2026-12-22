@@ -627,7 +627,7 @@ function Editor({
         handle([...e.dataTransfer.files])
       }}
     >
-      <div className="s-bar">
+      <div className="s-bar" role="banner">
         <Switcher
           app={kind}
           navigate={go}
@@ -703,7 +703,10 @@ function Editor({
         </div>
       )}
       <DockContext.Provider value={dock}>
-        <Component w={w} />
+        <main className="s-work">
+          <h1 className="only-heard">{d.name + ', ' + names[kind]}</h1>
+          <Component w={w} />
+        </main>
       </DockContext.Provider>
       <input
         hidden

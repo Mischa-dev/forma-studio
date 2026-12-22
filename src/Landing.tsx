@@ -208,7 +208,7 @@ export function Landing() {
     </button>
   )
   return (
-    <div className={'landing creative' + (locked ? ' locked' : '')}>
+    <div role="main" className={'landing creative' + (locked ? ' locked' : '')}>
       <div className="front">
         <nav>
           <b>

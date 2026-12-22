@@ -9,7 +9,7 @@ const luminance = ([r, g, b]: RGB) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 const dark = 0.0076,
   paper = 0.93
 /** Strong colors stop here, where white text on them and they on white both read well. */
-const strongest = 0.108
+const strongest = 0.088
 
 function toLab([r, g, b]: RGB) {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
@@ -119,7 +119,7 @@ export function bothThemes(property: string, value: string) {
       return light.toLowerCase() === hex.toLowerCase() ? hex : `light-dark(${light}, ${hex})`
     })
   // Text, icons and outlines in someone's own color are deepened until they read on white.
-  if (!/^(--|background)/.test(property))
+  if (/^(color|fill|stroke|border|outline|box-shadow|text-shadow|filter|text-decoration|caret|accent)/.test(property))
     out = out.replace(ownColor, (name) => `light-dark(oklch(from ${name} min(l, 0.48) c h), ${name})`)
   return out
 }

@@ -1,4 +1,5 @@
 import './look/look'
+import './look/announce'
 import { offlineHome, hostedOnline } from './offline'
 import Library from './StudioLibrary'
 import { home, request } from './home'
@@ -13,6 +14,7 @@ import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/500.css'
 import './app.css'
 import './landing.css'
+import './look/access.css'
 import './look/touch.css'
 import { kinds } from './suite/model'
 const Studio = lazy(() => import('./MusicStudio'))

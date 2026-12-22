@@ -618,6 +618,20 @@ export default function Video({ w }: WorkProps) {
       </div>
       <div
         className="vt-grab"
+        role="separator"
+        tabIndex={0}
+        aria-label="Timeline height"
+        aria-orientation="horizontal"
+        aria-valuemin={100}
+        aria-valuenow={Math.round(timeline || 266)}
+        onKeyDown={(e) => {
+          const step = (e.shiftKey ? 60 : 20) * (e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0)
+          if (!step || e.altKey || e.ctrlKey || e.metaKey) return
+          e.preventDefault()
+          const now = e.currentTarget.nextElementSibling!.getBoundingClientRect().height
+          const room = root.current!.getBoundingClientRect().height
+          height(clamp(now + step, 100, Math.max(125, room - 220)))
+        }}
         title="Drag to resize timeline. Double-click to reset."
         onDoubleClick={() => height(undefined)}
         onPointerDown={(e) => {

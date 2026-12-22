@@ -465,6 +465,11 @@ function Clip({
         if (e.detail === 0) desk.select(i)
       }}
       onDoubleClick={() => desk.focus(i)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey) return
+        e.preventDefault()
+        desk.select(i)
+      }}
     >
       {thumbs.length > 0 && src && (
         <div className="vt-film">

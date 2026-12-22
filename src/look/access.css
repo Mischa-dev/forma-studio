@@ -1,0 +1,23 @@
+/* Read by screen readers, never drawn. */
+.only-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.s-work {
+  display: contents;
+}
+
+/* Someone who asked their device for less movement gets changes without the travel. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

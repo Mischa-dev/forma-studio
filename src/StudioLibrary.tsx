@@ -254,7 +254,7 @@ export default function Library() {
         ? [x.bpm + ' BPM', x.scale, x.tracks + ' tracks'].join('  ·  ')
         : 'Shared project'
   return (
-    <div className="library">
+    <div className="library" role="main">
       <div className="lib-inner">
         <nav>
           <b>
