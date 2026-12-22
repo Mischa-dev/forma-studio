@@ -12,7 +12,7 @@ import {
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
 import { clamp, round } from './model'
-import { wasTap } from '../tap'
+import { onPinch, wasTap } from '../tap'
 import { projectShortcut, useButtonPanel } from './useButtonPanel'
 
 /** Recognize a project save without taking over ordinary editing shortcuts.
@@ -263,7 +263,7 @@ export function Color({
 export function trackPointer(
   e: ReactPointerEvent,
   onMove: (ev: PointerEvent, dx: number, dy: number) => void,
-  end?: (ev: PointerEvent) => void,
+  end?: (ev: PointerEvent, canceled?: boolean) => void,
 ) {
   if (wasTap(e)) return end?.(e.nativeEvent)
   e.preventDefault()
@@ -276,12 +276,16 @@ export function trackPointer(
     if (ev.pointerId === id) onMove(ev, ev.clientX - x, ev.clientY - y)
   }
   const done = (ev: PointerEvent) => {
-    if (ev.pointerId !== id) return
+    if (ev.pointerId === id) finish(ev)
+  }
+  const release = onPinch(e, () => finish(e.nativeEvent, true))
+  const finish = (ev: PointerEvent, canceled?: boolean) => {
+    release()
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', done)
     window.removeEventListener('pointercancel', done)
     target.removeEventListener('lostpointercapture', done as EventListener)
-    end?.(ev)
+    end?.(ev, canceled)
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', done)

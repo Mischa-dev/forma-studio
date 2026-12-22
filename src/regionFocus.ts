@@ -20,11 +20,12 @@ export const sayPlace = (p: Project, rows: { track: string; clip: string }[]) =>
 }
 
 /** Move the keyboard to a clip, scrolling the song there when that part isn't drawn yet. */
-export function focusRegion(t: Track, c: Clip, total: number) {
+export function focusRegion(t: Track, c: Clip) {
   const box = document.querySelector<HTMLElement>('.arrange-scroll')
   const find = () => document.querySelector<HTMLElement>('[data-region="' + CSS.escape(keyOf(t.id, c.id)) + '"]')
   const lane = document.querySelector<HTMLElement>('[data-lane="' + CSS.escape(t.id) + '"]')
-  if (!find() && lane && box) {
+  const total = Number(lane?.dataset.beats)
+  if (!find() && lane && box && total) {
     lane.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     box.scrollLeft = Math.max(0, (c.start / total) * lane.offsetWidth - 40)
   }
@@ -38,7 +39,7 @@ export function focusRegion(t: Track, c: Clip, total: number) {
 }
 
 /** Arrows go from clip to clip, along a track and between tracks. */
-export function regionKeys(e: KeyboardEvent, s: Studio, t: Track, c: Clip, total: number) {
+export function regionKeys(e: KeyboardEvent, s: Studio, t: Track, c: Clip) {
   if (e.altKey || e.ctrlKey || e.metaKey || s.recording) return
   const rows = [...t.clips].sort((a, b) => a.start - b.start)
   const at = rows.findIndex((x) => x.id === c.id)
@@ -63,5 +64,5 @@ export function regionKeys(e: KeyboardEvent, s: Studio, t: Track, c: Clip, total
   if (e.shiftKey) {
     if (!s.selectedKeys.has(keyOf(track.id, next.id))) s.toggleRegion(track, next)
   } else s.choose(track, next)
-  focusRegion(track, next, total)
+  focusRegion(track, next)
 }

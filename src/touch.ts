@@ -1,3 +1,4 @@
+import { startPinch } from './tap'
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 
 // How fingers work on a timeline, the same in Music, the piano roll and Video:
@@ -101,7 +102,10 @@ export function usePinch(
       y: (a.clientY + b.clientY) / 2,
     })
     const start = (e: TouchEvent) => {
-      last = e.touches.length === 2 ? read(e.touches) : undefined
+      // A finger on a control elsewhere is not half of a pinch.
+      const both = e.touches.length === 2 && Array.from(e.touches).every((t) => el.contains(t.target as Node))
+      last = both ? read(e.touches) : undefined
+      if (both && e.type === 'touchstart') startPinch(el)
     }
     const move = (e: TouchEvent) => {
       if (!last || e.touches.length !== 2) return

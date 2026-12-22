@@ -122,6 +122,12 @@ async function keyboard() {
   await p.waitForFunction((w) => (document.activeElement as HTMLElement).offsetWidth < w, long)
   await p.keyboard.press('Alt+Shift+ArrowRight')
   await p.waitForFunction((w) => (document.activeElement as HTMLElement).offsetWidth === w, long)
+  // A clip far outside the visible part of a zoomed song is still reached.
+  for (let i = 0; i < 8; i++) await p.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await p.locator('.arrange-scroll').evaluate((el) => (el.scrollLeft = el.scrollWidth))
+  await p.waitForTimeout(300)
+  await p.getByRole('button', { name: 'Track 1, Glass Lead', exact: true }).press('ArrowRight')
+  await p.waitForFunction(() => /Glass Hook/.test(document.activeElement?.getAttribute('aria-label') ?? ''))
   // Panels resize from the keyboard, and a track is renamed from its name.
   const dock = p.getByRole('separator', { name: 'Editor height' })
   const tall = await p.locator('.dock').evaluate((el) => el.clientHeight)
@@ -190,6 +196,19 @@ async function touch(size: string) {
   await swipe({ x: reply.x, y: reply.y }, { x: reply.x - reply.width, y: reply.y })
   const moved = (await middle(p, clip(p, 'Reply'))).left - reply.left
   assert.ok(moved < -reply.width * 0.7 && moved > -reply.width * 1.3, 'a picked clip follows the finger, moved ' + moved)
+  // A second finger turns a drag into a zoom, and the clip stays where it was.
+  const spot = () => clip(p, 'Reply').evaluate((el) => (el as HTMLElement).style.left)
+  const held = await spot(),
+    hold = await middle(p, clip(p, 'Reply'))
+  await send('touchStart', [{ x: hold.x, y: hold.y, id: 1 }])
+  await send('touchMove', [{ x: hold.x + 60, y: hold.y, id: 1 }])
+  await p.locator('.arrange-ghost').waitFor()
+  await send('touchStart', [{ x: hold.x + 60, y: hold.y, id: 1 }, { x: hold.x + 120, y: hold.y + 90, id: 2 }])
+  await p.locator('.arrange-ghost').waitFor({ state: 'detached' })
+  await send('touchMove', [{ x: hold.x + 90, y: hold.y, id: 1 }, { x: hold.x + 125, y: hold.y + 90, id: 2 }])
+  await send('touchEnd', [])
+  await p.waitForTimeout(250)
+  assert.equal(await spot(), held, 'a pinch moves no clip')
   // Two fingers zoom.
   const wide = await p.locator('.lane').first().evaluate((el) => el.clientWidth)
   const y = vox.y

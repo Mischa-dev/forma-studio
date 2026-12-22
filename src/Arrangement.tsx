@@ -535,7 +535,7 @@ export function TrackHeader({
                 else if (e.key === 'ArrowRight' && t.clips[0]) {
                   const first = t.clips.reduce((a, b) => (b.start < a.start ? b : a))
                   s.choose(t, first)
-                  focusRegion(t, first, endBeat(s.project))
+                  focusRegion(t, first)
                 } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                   const names = Array.from(document.querySelectorAll<HTMLElement>('.track-name > strong'))
                   names[names.indexOf(e.currentTarget) + (e.key === 'ArrowUp' ? -1 : 1)]?.focus()
@@ -810,7 +810,7 @@ const Region = live(function Region({ s, t, c, total, level, selected, stop, fro
       aria-roledescription="clip"
       aria-description={placeOf(s.project, c) + (c.muted ? '. Muted' : '')}
       onKeyDown={(e) => {
-        regionKeys(e, s, t, c, total)
+        regionKeys(e, s, t, c)
         if (e.key === 'Enter') {
           e.preventDefault()
           if (e.shiftKey || s.multi) s.toggleRegion(t, c)
@@ -1003,6 +1003,7 @@ const TrackRow = live(function TrackRow({
       <div
         className="lane"
         data-lane={t.id}
+        data-beats={total}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.some((t) => t === 'application/x-forma' || t === 'Files')) return
           e.preventDefault()

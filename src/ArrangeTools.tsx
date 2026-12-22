@@ -532,9 +532,10 @@ export function moveSelection(
         el.style.transform = 'translate(' + (beat * width) / total + 'px,' + down + 'px)'
       }
     },
-    () => {
+    (canceled) => {
       for (const el of previews) el.remove()
       for (const el of elements) el.classList.remove('moving')
+      if (canceled) return
       if (!moved) {
         if (selected && !s.multi) s.choose(t, c)
         return

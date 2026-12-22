@@ -361,9 +361,10 @@ function Clip({
           changed = true
           s.edit(replaceItems(d, shifted), 'Roll cut')
         },
-        () => {
+        (_, canceled) => {
+          if (canceled) s.abandon()
           s.end()
-          if (!changed) s.tell('Drag the cut where both clips have enough media.')
+          if (!changed && !canceled) s.tell('Drag the cut where both clips have enough media.')
         },
       )
       return
@@ -435,7 +436,10 @@ function Clip({
           if (ev.clientX < r.left + 60) scroll.scrollLeft -= 10
         }
       },
-      () => s.end(),
+      (_, canceled) => {
+        if (canceled) s.abandon()
+        s.end()
+      },
     )
   }
   const blocks = Math.max(1, Math.min(32, Math.ceil(width / 75)))

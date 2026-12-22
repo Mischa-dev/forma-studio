@@ -580,8 +580,9 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         }
         setPreview(edits)
       },
-      () => {
+      (canceled) => {
         sound()
+        if (canceled) edits = new Map()
         if (!commit(edits) && copies && edits.size) select(selected)
         setPreview(undefined)
       },
