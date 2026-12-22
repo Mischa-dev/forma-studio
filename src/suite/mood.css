@@ -1,0 +1,139 @@
+.mood {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.mood > .s-strip select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+}
+.mood a.s-chip {
+  text-decoration: none;
+  color: inherit;
+}
+.mood > [role='status']:empty {
+  display: none;
+}
+.mood section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.mood h3 {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mood-palette {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mood-palette > span {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.mood-palette > span button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.mood-palette > span button:hover {
+  flex: 1.5;
+}
+.mood-palette > span button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.mood-fonts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mood-fonts button {
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid #ffffff1a;
+  border-radius: 8px;
+  background: #ffffff08;
+  font-size: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mood-fonts button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.mood-media {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  max-height: 38dvh;
+  overflow: auto;
+}
+.mood-media button {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #121418;
+}
+.mood-media img,
+.mood-media video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mood-media svg {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #15171cd9;
+  color: #fff;
+}
+.mood-rows {
+  display: grid;
+  gap: 4px;
+}
+.mood-rows > * {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: #ffffff08;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+}
+.mood-rows > *:hover {
+  background: #ffffff12;
+}
+.mood-rows span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mood-rows small {
+  font-size: 11px;
+  color: #b0b4bd;
+}

@@ -3,6 +3,10 @@ export { reduceColors } from '../suite/palette'
 import { taskY } from './planner/jobs'
 export { taskY } from './planner/jobs'
 import { mediaCard, isClip, loadPosters } from './media'
+import { loadProjects, paintLink, paintProject } from './live'
+import { contrast, domainOf } from './cards'
+export { contrast, webURL } from './cards'
+import { fontLabel } from '../suite/fonts'
 import { type Doc, type Item, type Point, round, fit } from '../suite/model'
 import { type Workbench } from '../suite/workbench'
 import { type Box, bounds, enclose, overlap } from '../suite/geometry'
@@ -12,10 +16,6 @@ import { toShelf } from '../suite/storage'
 
 export const tones = ['#ffb997', '#d9e78e', '#acc8ff', '#b6a0f2', '#ffa6c2', '#8be5d0', '#f5e6b5', '#32353e']
 export const fallback = ['#1b202a', '#7a8291', '#79d4f6', '#c1fc74', '#f6ad81']
-export function contrast(c: string) {
-  const [r, g, b] = rgb(c)
-  return 0.299 * r + 0.587 * g + 0.114 * b > 148 ? '#212027' : '#eef1f8'
-}
 export async function extract(w: Workbench, i: Item, n = 5) {
   const src = w.d.sources.find((a) => a.id === i.source)
   if (!src) throw Error('Select an image to sample its colors.')
@@ -181,6 +181,20 @@ export function card(c: Ctx, i: Item) {
     }
     return
   }
+  if (i.specimen) {
+    const font = i.font || 'Inter Variable',
+      weight = i.weight || 500,
+      big = Math.min(h * 0.42, w * 0.32)
+    text(c, 'Aa', pad, pad + big * 0.55, big, fg, weight, font, w - 2 * pad)
+    text(c, fontLabel(font), pad, h - pad - size * 0.4, size * 0.66, fg + 'b8', 500, 'IBM Plex Mono', w - 2 * pad)
+    c.font = weight + ' ' + size + 'px "' + font + '","Inter Variable",sans-serif'
+    const top = pad + big * 1.2 + size * 0.6,
+      count = Math.max(0, Math.floor((h - pad - size * 1.5 - top) / (size * 1.3)) + 1)
+    wrap(c, i.text || '', w - 2 * pad)
+      .slice(0, count)
+      .forEach((line, n) => text(c, line, pad, top + n * size * 1.3, size, fg, weight, font, w - 2 * pad))
+    return
+  }
   const link = i.type === 'link'
   text(c, i.name, pad, pad + heading / 2, heading, fg, 660, 'Space Grotesk Variable', w - 2 * pad)
   c.font = '440 ' + size + 'px "Inter Variable",sans-serif'
@@ -198,16 +212,8 @@ export function card(c: Ctx, i: Item) {
       w - 2 * pad,
     )
   if (link && i.url) {
-    const domain = webURL(i.url)?.hostname || 'Add a website'
+    const domain = domainOf(i) || 'Add a website'
     text(c, '↗   ' + domain, pad, h - pad, size * 0.75, fg + 'cd', 500, 'IBM Plex Mono', w - 2 * pad)
-  }
-}
-export function webURL(v: string) {
-  try {
-    const u = new URL(v)
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u : undefined
-  } catch {
-    return
   }
 }
 import { story, shotName, shotNo, sequence } from '../suite/shotPlan'
@@ -220,10 +226,18 @@ export function boardBounds(d: Doc) {
   return { x: b.x - p, y: b.y - p, w: b.w + 2 * p, h: b.h + 2 * p }
 }
 import { songStamps } from './songMap'
-export function paintBoard(ctx: Ctx, d: Doc, painter: Painter, view?: Box, z = 1, screen = true) {
+/** `screen` shows frames and controls, 'show' only the controls, and false neither. */
+export function paintBoard(
+  ctx: Ctx,
+  d: Doc,
+  painter: Painter,
+  view?: Box,
+  z = 1,
+  screen: boolean | 'show' = true,
+) {
   ctx.save()
   const visible = d.items.filter((i) => !i.hidden && (!view || i.from || overlap(bounds(i), view)))
-  if (screen) {
+  if (screen === true) {
     for (const [index, i] of story(d).entries()) {
       const b = bounds(i)
       ctx.save()
@@ -277,12 +291,23 @@ export function paintBoard(ctx: Ctx, d: Doc, painter: Painter, view?: Box, z = 1
         painter.single(
           ctx,
           { ...live, type: 'link' },
-          { special: (g) => mediaCard(g, live, d, painter.resources, screen), preview: screen },
+          { special: (g) => mediaCard(g, live, d, painter.resources, !!screen), preview: !!screen },
         )
-      else painter.single(ctx, live, { special: card, preview: screen })
+      else
+        painter.single(ctx, live, {
+          special: live.opens
+            ? (g) => paintProject(g, live, !!screen)
+            : live.type === 'link' && live.source
+              ? (g) => paintLink(g, live, painter.resources)
+              : card,
+          preview: !!screen,
+        })
     }
   ctx.restore()
 }
+/** Everything a board needs before it can be drawn. */
+export const loadBoard = (media: Workbench['media'], d: Doc) =>
+  Promise.all([media.ready(d), loadPosters(media, d), loadProjects(d)])
 export async function boardImage(
   w: Pick<Workbench, 'media' | 'paint'>,
   d: Doc,
@@ -294,7 +319,7 @@ export async function boardImage(
     height = Math.ceil(b.h * scale)
   if (width > 16384 || height > 16384 || width * height > 64 * 1024 ** 2)
     throw Error('This view is too large. Choose a smaller scale or export a single frame.')
-  await Promise.all([w.media.ready(d), loadPosters(w.media, d)])
+  await loadBoard(w.media, d)
   const c = canvas(width, height),
     ctx = draw(c)
   const color = bg || d.background
@@ -335,25 +360,39 @@ export async function storyStills(
   const ids: string[] = []
   for (const [n, frame] of frames.entries()) {
     w.s.setBusy('Rendering frame ' + (n + 1) + ' of ' + frames.length + '…')
-    const box = bounds(frame)
-    const k = Math.min(width / box.w, height / box.h)
-    const raw = await boardImage(w, d, box, k)
-    const c = canvas(width, height),
-      ctx = draw(c)
-    ctx.fillStyle = d.background === 'transparent' ? '#151619' : d.background
-    ctx.fillRect(0, 0, width, height)
-    ctx.drawImage(raw, (width - raw.width) / 2, (height - raw.height) / 2)
-    const file = await encode(c, lossless ? 'image/png' : 'image/jpeg', 0.95)
+    const { file, thumb } = await storyStill(w, d, frame, width, height, lossless)
     const entry = await toShelf(
       file,
       safeFilename(d.name + ' ' + (n + 1) + ' ' + frame.name).slice(0, 110) + (lossless ? '.png' : '.jpg'),
       'board',
       undefined,
-      mini(c, width, height),
+      thumb,
     )
     ids.push(entry.id)
   }
   return ids
+}
+/** One shot at the size of the movie. A clear one keeps its background transparent. */
+export async function storyStill(
+  w: Workbench,
+  d: Doc,
+  frame: Item,
+  width: number,
+  height: number,
+  lossless = false,
+  clear = false,
+) {
+  const box = bounds(frame)
+  const k = Math.min(width / box.w, height / box.h)
+  const raw = await boardImage(w, d, box, k)
+  const c = canvas(width, height),
+    ctx = draw(c)
+  if (!clear) {
+    ctx.fillStyle = d.background === 'transparent' ? '#151619' : d.background
+    ctx.fillRect(0, 0, width, height)
+  }
+  ctx.drawImage(raw, (width - raw.width) / 2, (height - raw.height) / 2)
+  return { file: await encode(c, lossless ? 'image/png' : 'image/jpeg', 0.95), thumb: mini(c, width, height) }
 }
 // Find the closest free spot for audio pins. They carry no picture, and
 // placing a memo directly over the selected frame makes it hard to edit.

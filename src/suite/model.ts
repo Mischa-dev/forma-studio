@@ -150,6 +150,15 @@ const coordinate = num(-1000000, 1000000)
 export const itemDimensions = { min: 0.001, max: 1000000 } as const
 const length = num(itemDimensions.min, itemDimensions.max)
 const hex = z.string().regex(/^#[a-fA-F0-9]{6}$/)
+/** Read a color written as #rgb, #rrggbb or rgb(…). */
+export function colorHexOf(value: string) {
+  const v = value.trim().toLowerCase()
+  if (/^#[\da-f]{6}$/.test(v)) return v
+  if (/^#[\da-f]{3}$/.test(v)) return '#' + [...v.slice(1)].map((c) => c + c).join('')
+  const m = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/.exec(v)
+  const parts = m?.slice(1).map(Number)
+  if (parts?.every((n) => n <= 255)) return '#' + parts.map((n) => n.toString(16).padStart(2, '0')).join('')
+}
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const name = z.string().max(256)
 const point = z.object({ x: coordinate, y: coordinate, p: unit.optional() })
@@ -741,6 +750,10 @@ const layerSchema = z.object({
   colors: z.array(hex).max(64).optional(),
   checks: z.array(z.boolean()).max(1000).optional(),
   url: z.string().max(2048).optional(),
+  /** A link card that stands for another Forma project. */
+  opens: z.object({ id: z.string().regex(/^[a-f0-9]{32}$/), kind: z.enum(['studio', ...kinds]) }).optional(),
+  /** A note that shows its font. */
+  specimen: z.boolean().optional(),
   shotLabel: z
     .object({ frame: id, field: z.enum(['time', 'title', 'camera', 'divider', 'shade']) })
     .optional(),
