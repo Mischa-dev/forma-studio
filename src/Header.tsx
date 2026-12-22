@@ -202,6 +202,12 @@ export default function Header({ s }: S) {
       },
     ],
     Tools: [
+      {
+        name: 'Library',
+        icon: LibraryBig,
+        run: () => s.show('library'),
+        hint: 'Sounds, pictures, fonts, colors and presets in one place',
+      },
       { name: 'Media shelf', icon: HardDrive, run: () => s.show('shelf') },
       {
         name: 'Moodboards',

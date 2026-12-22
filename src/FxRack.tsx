@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { type Chain, chainKey, savedChains } from './chains'
 import { createPortal } from 'react-dom'
 import {
   Play,
@@ -38,7 +39,6 @@ import {
   type FxType,
 } from './fx'
 import { fxMonitor } from './fxGraph'
-import { fxSchema } from './fxSchema'
 import './fx.css'
 
 const mix: FxParam = { name: 'Mix', min: 0, max: 1, unit: 'mix', initial: 1 }
@@ -460,31 +460,12 @@ function PatchSwatch({ types }: { types: FxType[] }) {
     </span>
   )
 }
-type Saved = { id: string; name: string; list: Fx[] }
-const bank = 'forma:insert-presets'
-function saved() {
-  try {
-    const data = JSON.parse(localStorage.getItem(bank) || '[]') as Saved[]
-    return data.filter(
-      (d) =>
-        typeof d.name === 'string' &&
-        typeof d.id === 'string' &&
-        Array.isArray(d.list) &&
-        d.list.length > 0 &&
-        d.list.length <= 16 &&
-        d.list.every((f) => fxSchema.safeParse(f).success),
-    )
-  } catch {
-    return []
-  }
-}
-
 export default function FxRack({ s, onChannel }: S & { onChannel?: () => void }) {
   const master = s.masterTarget
   const bus = s.mixBus
   const [selected, select] = useState('')
   const [dialog, open] = useState<'' | 'add' | 'presets'>('')
-  const [custom, remember] = useState(saved)
+  const [custom, remember] = useState(savedChains)
   const [name, setName] = useState('')
   const [macro, setMacro] = useState(false)
   const [moving, dragging] = useState('')
@@ -548,9 +529,9 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
     select(chain[0].id)
     open('')
   }
-  function store(next: Saved[]) {
+  function store(next: Chain[]) {
     try {
-      localStorage.setItem(bank, JSON.stringify(next))
+      localStorage.setItem(chainKey, JSON.stringify(next))
       remember(next)
       setName('')
     } catch {

@@ -29,6 +29,7 @@ import {
   History,
   Search,
   HardDrive,
+  LibraryBig,
   Users,
   MessageSquare,
   Command as Keys,
@@ -50,6 +51,7 @@ import {
   Search as Find,
   Sparkles,
 } from 'lucide-react'
+import { colorSelection, fontSelection } from './applyTo'
 import { home } from '../home'
 import SpaceNotice from '../SpaceNotice'
 import { describeProject, openReport } from '../report/report'
@@ -98,6 +100,7 @@ const Elsewhere = lazy(() => import('./Elsewhere'))
 const Artboards = lazy(() => import('../photo/Artboards'))
 const Silence = lazy(() => import('../video/Silence'))
 const Creative = lazy(() => import('./CreativePanel'))
+const SuiteLibrary = lazy(() => import('./SuiteLibrary'))
 const MoodPanel = lazy(() => import('./MoodPanel'))
 const StylePanel = lazy(() => import('./Styles'))
 const FolderPanel = lazy(() => import('./FolderPanel'))
@@ -435,6 +438,12 @@ function Editor({
       { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
     ],
     Tools: [
+      {
+        name: 'Library',
+        icon: LibraryBig,
+        run: () => show('library'),
+        hint: 'Sounds, pictures, fonts, colors and presets in one place',
+      },
       { name: 'Media shelf', icon: HardDrive, run: () => show('shelf') },
       ...(kind === 'photo'
         ? [
@@ -555,6 +564,7 @@ function Editor({
       silence: 'Remove silence',
       creative: 'Creative library',
       mood: 'Moodboards',
+      library: 'Library',
       styles: 'Style kits',
       cutout: 'Cut out subject',
       warp: 'Warp & liquify',
@@ -652,6 +662,7 @@ function Editor({
             label="Find a command (Ctrl / ⌘ K)"
             run={() => show('find')}
           />
+          <IconButton cls="s-optional" icon={LibraryBig} label="Library" run={() => show('library')} />
           <IconButton cls="s-optional" icon={HardDrive} label="Media shelf" run={() => show('shelf')} />
           <IconButton cls="s-optional" icon={Link2} label="Project links" run={() => show('links')} />
           <IconButton cls="s-optional" icon={History} label="Version history" run={() => show('versions')} />
@@ -735,7 +746,7 @@ function Editor({
               ? 1040
               : dialog === 'cutout' || dialog === 'warp'
                 ? 950
-                : dialog === 'links' || dialog === 'mood' || dialog === 'creative' || dialog === 'replace'
+                : dialog === 'links' || dialog === 'library' || dialog === 'mood' || dialog === 'creative' || dialog === 'replace'
                   ? 720
                   : dialog === 'assistant'
                     ? 590
@@ -799,6 +810,11 @@ function Editor({
           {dialog === 'mood' && (
             <Suspense fallback={<Help>Opening your boards…</Help>}>
               <SuiteMood w={w} />
+            </Suspense>
+          )}
+          {dialog === 'library' && (
+            <Suspense fallback={<Help>Opening your library…</Help>}>
+              <SuiteLibrary w={w} />
             </Suspense>
           )}
           {dialog === 'styles' && (
@@ -879,10 +895,6 @@ function Editor({
 }
 /** Put what someone picks from a board to work in this project. */
 function SuiteMood({ w }: WorkProps) {
-  const text = w.movable.filter((i) => i.type === 'text' || i.type === 'caption' || i.specimen),
-    painted = w.movable.filter(
-      (i) => !['image', 'video', 'audio', 'smart', 'adjust', 'frame'].includes(i.type) && !i.opens,
-    )
   return (
     <MoodPanel
       app={w.d.kind}
@@ -891,32 +903,8 @@ function SuiteMood({ w }: WorkProps) {
         w.close()
         await w.bring([file])
       }}
-      color={
-        painted.length
-          ? (color) => {
-              const ids = new Set(painted.map((i) => i.id))
-              w.s.update(
-                { items: w.d.items.map((i) => (ids.has(i.id) ? { ...i, color } : i)) },
-                'Color from moodboard',
-              )
-            }
-          : undefined
-      }
-      font={
-        text.length
-          ? (font, weight) => {
-              const ids = new Set(text.map((i) => i.id))
-              w.s.update(
-                {
-                  items: w.d.items.map((i) =>
-                    ids.has(i.id) ? { ...i, font, weight: weight ?? i.weight } : i,
-                  ),
-                },
-                'Font from moodboard',
-              )
-            }
-          : undefined
-      }
+      color={colorSelection(w, 'Color from moodboard')}
+      font={fontSelection(w, 'Font from moodboard')}
     />
   )
 }

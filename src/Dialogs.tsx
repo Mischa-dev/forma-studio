@@ -521,6 +521,7 @@ const titles: Record<Dialog, string> = {
   linkVideo: 'Score to picture',
   shelf: 'Media shelf',
   mood: 'Moodboards',
+  library: 'Library',
   send: 'Send to a workspace',
   transfer: 'Media transfer',
   find: 'Find a command',

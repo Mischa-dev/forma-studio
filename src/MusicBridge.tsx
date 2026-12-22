@@ -2,6 +2,7 @@ import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 const MoodPanel = lazy(() => import('./suite/MoodPanel'))
+const MusicLibrary = lazy(() => import('./MusicLibrary'))
 const FolderPanel = lazy(() => import('./suite/FolderPanel'))
 const ShelfSounds = lazy(() => import('./ShelfSounds'))
 import { midiMarkers } from './videoCues'
@@ -95,6 +96,7 @@ function commands(s: S['s']): Command[] {
     dialog('Share project', 'share'),
     dialog('Version history', 'versions'),
     dialog('Project folder', 'folder'),
+    dialog('Library · sounds, pictures, fonts, colors and presets', 'library'),
     dialog('Media shelf', 'shelf'),
     dialog('Moodboards', 'mood'),
     action('Open project', () => s.pickFile('project'), s.keyFor('open'), 'Project'),
@@ -732,6 +734,14 @@ export default function MusicBridge({ s }: S) {
               close()
             }}
           />
+        </Suspense>
+      </Modal>
+    )
+  if (s.dialog === 'library')
+    return (
+      <Modal title="Library" subtitle="FORMA  /  MUSIC" width={720} close={close}>
+        <Suspense fallback={<Help>Opening your library…</Help>}>
+          <MusicLibrary s={s} attach={(data) => attach(s, data, 'add')} close={close} />
         </Suspense>
       </Modal>
     )

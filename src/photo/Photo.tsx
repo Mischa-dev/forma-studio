@@ -754,6 +754,11 @@ export default function Photo({ w }: WorkProps) {
     },
   ]
   useTools(w, {
+    brush: (b) => {
+      choose(b.id)
+      retune(b)
+      select('brush')
+    },
     cover: async () => {
       await w.media.ready(d)
       const scale = Math.min(1, 640 / d.width, 448 / d.height)

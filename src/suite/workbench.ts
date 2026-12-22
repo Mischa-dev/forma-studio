@@ -30,6 +30,7 @@ export type DialogName =
   | 'creative'
   | 'styles'
   | 'mood'
+  | 'library'
   | 'cutout'
   | 'warp'
   | 'replace'
@@ -68,6 +69,8 @@ export type Toolset = {
   export: () => ReactNode
   send?: () => ReactNode
   resize?: () => ReactNode
+  /** Start painting with a brush, in a workspace that has them. */
+  brush?: (b: import('../photo/brushes').Brush) => void
   extra?: () => ReactNode
   beforeLeave?: () => void
   /** True while something is playing that a new render would interrupt. */
