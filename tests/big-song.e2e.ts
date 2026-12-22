@@ -66,7 +66,7 @@ try {
   await page.mouse.move(x(218), lane.y + 60, { steps: 3 })
   await page.mouse.wheel(0, 9000)
   await region('Track 100 · Part 100-15').waitFor()
-  assert.equal(await region('Track 1 · Part 1-1').count(), 0)
+  await region('Track 1 · Part 1-1').waitFor({ state: 'detached' })
   await page.mouse.move(x(214), box.y + box.height - 12, { steps: 3 })
   await page.mouse.up()
   await page.locator('.arrange-tag', { hasText: '100 regions' }).waitFor()
@@ -88,7 +88,7 @@ try {
   await region('Track 1 · Part 1-15').waitFor({ state: 'detached' })
   await scroller.evaluate((el) => (el.scrollLeft = el.scrollWidth))
   await region('Track 1 · Part 1-15').waitFor()
-  assert.equal(await region('Track 1 · Part 1-1').count(), 0)
+  await region('Track 1 · Part 1-1').waitFor({ state: 'detached' })
 
   // The piano roll holds every note, but only draws the rows near the screen.
   await region('Track 1 · Part 1-15').dblclick({ position: { x: 40, y: 20 } })
