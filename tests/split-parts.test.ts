@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { encodeFlac } from '../src/parts/flac'
 import { inputShape, separate, sound, spectrum } from '../src/parts/separate'
 import { addParts, type Split, type SplitPart } from '../src/parts/split'
@@ -68,7 +68,8 @@ test('Silence is not sent to the network', async () => {
   const parts = await separate([quiet, quiet], () => assert.fail('No need to listen'))
   assert.ok(parts.rest[0].every((v) => v === 0))
 })
-test('FLAC files hold every sample', () => {
+const hasFfmpeg = !spawnSync('ffmpeg', ['-version']).error
+test('FLAC files hold every sample', { skip: hasFfmpeg ? false : 'FFmpeg is required' }, () => {
   const pcm = (x: Float32Array) => Int16Array.from(x, (v) => Math.round(v * 32767))
   const full = Int16Array.from({ length: 5000 }, (_, i) => (i % 2 ? 32767 : -32768))
   for (const [left, right] of [
