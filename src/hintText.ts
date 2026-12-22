@@ -27,9 +27,21 @@ const known: Record<string, Omit<Hint, 'title'>> = {
     command: 'automation',
   },
   'Arrange regions': { text: 'Copy, split, loop and move parts of the song.' },
+  'Step recording': {
+    text: 'Add notes one at a time, without keeping time. Each one moves the playhead on.',
+    command: 'stepRecord',
+  },
+  'Show other tracks': { text: 'See what other tracks play here, faintly, behind these notes.' },
+  'Open folder': { text: 'Show the tracks inside.', command: 'toggleFolder' },
+  'Close folder': { text: 'Hide the tracks inside. They keep playing.', command: 'toggleFolder' },
   'Add marker': { text: 'Name a place in the song, such as Chorus.', command: 'marker' },
-  'Snap to grid': { text: 'Clips line up with this note length when you drag them.' },
-  'Zoom in': { text: 'You can also pinch, or hold Alt and scroll.', command: 'zoomIn' },
+  'Snap to grid': {
+    text: 'Clips line up with this note length when you drag them. Zoomed far in, they line up with the finer lines.',
+  },
+  'Zoom in': {
+    text: 'All the way in to single waves. You can also pinch, or hold Alt and scroll.',
+    command: 'zoomIn',
+  },
   'Zoom out': { text: 'You can also pinch, or hold Alt and scroll.', command: 'zoomOut' },
   'Add track': { text: 'Add an instrument, drums or a recording.', command: 'add' },
   'More track tools': { text: 'Live grid, session players and importing.' },
@@ -52,6 +64,7 @@ const known: Record<string, Omit<Hint, 'title'>> = {
   'Choose instrument': { text: 'Swap this sound for another one.' },
 }
 const patterns: [RegExp, Omit<Hint, 'title'>][] = [
+  [/ folder options$/, { text: 'Rename the folder, mix its tracks together or take it away.' }],
   [/^Mute /, { text: 'Silence this track. Drag across tracks to mute several.', command: 'mute' }],
   [
     /^Solo /,

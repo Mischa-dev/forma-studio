@@ -1,5 +1,6 @@
 import { loopTo, separateLoops as separate } from './regionLoops'
 import { routeSelection } from './routing'
+import { makeFolder, shownTracks, stepTrack, tidyFolders } from './folders'
 import {
   readPrefs,
   keyIndex,
@@ -409,6 +410,7 @@ export function useStudio() {
         ...makeTrack('audio', p.tracks.length),
         name: c.name,
         solo: t.solo,
+        folder: t.folder,
         clips: [{ ...c, gain: 1.25 }], // Newly imported audio has a 0.8 input trim.
         volume: t.volume,
         output: t.output,
@@ -447,6 +449,9 @@ export function useStudio() {
         : t.name + ' is frozen. It plays from a recording that updates when you edit the track.',
     )
   }
+  const [stepping, setStepping] = useState(false)
+  /** Set while the piano roll is open for step recording. */
+  const stepNote = useRef<((pitch: number, velocity: number) => void) | null>(null)
   const [tool, setTool] = useState<Tool>('Select')
   const [dialog, show] = useState<Dialog>('')
   const [toast, setToast] = useState('')
@@ -458,7 +463,12 @@ export function useStudio() {
     [metro, setMetro] = useState(prefs.metro)
   const [octave, setOct] = useState(prefs.octave)
   const [snap, setSnap] = useState(prefs.snap),
-    [zoom, setZoom] = useState(prefs.zoom)
+    [zoom, setScale] = useState(prefs.zoom)
+  /** How far this song can be zoomed in. The timeline measures it. */
+  const zoomLimit = useRef(6)
+  function setZoom(next: number | ((zoom: number) => number)) {
+    setScale((z) => clamp(typeof next === 'number' ? next : next(z), 1, zoomLimit.current))
+  }
   const guest = useRef(validRoom(initRoom))
   const [room, setRoom] = useState(validRoom(initRoom) ? initRoom : '')
   const [name, setName] = useState(
@@ -614,7 +624,7 @@ export function useStudio() {
   function edit(p: Project, group?: string) {
     if (current.current === p) return true
     const previous = current.current
-    p = refreshPlayers(p, previous)
+    p = tidyFolders(refreshPlayers(p, previous))
     const reason = editSizeError(previous.tracks, p.tracks)
     if (reason) {
       tell(reason)
@@ -662,6 +672,15 @@ export function useStudio() {
   }
   function patch(v: Partial<Project>, group?: string) {
     return edit({ ...current.current, ...v }, group)
+  }
+  /** Change the whole song at once. The change can refuse with a message. */
+  function rework(change: (p: Project) => Project, group?: string) {
+    try {
+      return edit(change(current.current), group)
+    } catch (e) {
+      tell(errorText(e))
+      return false
+    }
   }
   function modTrack(t: Track, v: Partial<Track>, group?: string) {
     return patch({ tracks: current.current.tracks.map((x) => (x.id === t.id ? { ...x, ...v } : x)) }, group)
@@ -748,6 +767,45 @@ export function useStudio() {
     }
     show('monk')
   }
+  // Track headers picked with Shift or Command, on top of the current track.
+  const [marks, setMarks] = useState<string[]>([])
+  const marked = useMemo(() => {
+    const list = marks.filter((id) => project.tracks.some((t) => t.id === id))
+    return list.length > 1 && list.includes(track.id) ? list : []
+  }, [marks, project.tracks, track.id])
+  function markTrack(t: Track, range: boolean) {
+    const before = marked.length ? marked : [track.id]
+    if (range) {
+      const ids = shownTracks(current.current).map((x) => x.id)
+      const [a, b] = [ids.indexOf(track.id), ids.indexOf(t.id)].sort((x, y) => x - y)
+      setMarks(a < 0 ? [track.id, t.id] : ids.slice(a, b + 1))
+    } else if (before.includes(t.id)) {
+      const rest = before.filter((id) => id !== t.id)
+      setMarks(rest)
+      const next = t.id === track.id && project.tracks.find((x) => x.id === rest[0])
+      if (next) choose(next, next.clips[0])
+    } else setMarks([...before, t.id])
+  }
+  /** The tracks a folder is made from: marked headers, then selected regions, then this track. */
+  function pickedTracks() {
+    if (marked.length) return marked
+    const rows = new Set(selected.map((r) => r.track.id))
+    return rows.size > 1 ? [...rows] : [track.id]
+  }
+  function folderTracks(mixed = false, ids = pickedTracks()) {
+    if (!rework((p) => makeFolder(p, ids, mixed))) return
+    setMarks([])
+    tell(
+      ids.length === 1
+        ? 'Folder made. Drag more tracks onto it to add them.'
+        : ids.length + ' tracks are in a folder. Click its arrow to close it.',
+    )
+  }
+  // Opening a folder changes the view, so it is saved but is not an undo step.
+  function toggleFolder(f: { id: string }) {
+    const p = current.current
+    apply({ ...p, folders: p.folders?.map((x) => (x.id === f.id ? { ...x, closed: !x.closed } : x)) })
+  }
   const [insertEditor, focusInsert] = useState({ track: '', id: '' })
   function addTrack(i: Instrument, pattern = false) {
     const p = current.current,
@@ -772,22 +830,17 @@ export function useStudio() {
       40,
     )
   }
-  function removeTrack(t: Track) {
+  function removeTracks(ids: string[]) {
     const tracks = project.tracks
-      .filter((x) => x.id !== t.id)
-      .map((x) => (x.duck?.source === t.id ? { ...x, duck: undefined } : x))
+      .filter((x) => !ids.includes(x.id))
+      .map((x) => (x.duck && ids.includes(x.duck.source) ? { ...x, duck: undefined } : x))
     if (!tracks.length) tracks.push(makeTrack('lead'))
     patch({ tracks })
     choose(tracks[0])
     show('')
   }
   function moveTrack(t: Track, delta: number) {
-    const tracks = [...current.current.tracks]
-    const at = tracks.findIndex((x) => x.id === t.id)
-    if (at < 0 || !tracks[at + delta]) return
-    tracks.splice(at, 1)
-    tracks.splice(at + delta, 0, t)
-    patch({ tracks })
+    rework((p) => stepTrack(p, t, delta < 0 ? -1 : 1))
     scrollTrack(t.id)
   }
   function duplicateTrack(t: Track) {
@@ -1143,6 +1196,7 @@ export function useStudio() {
       engine.noteOff(t.id, pitch)
     }
     socket.current?.note(t.id, pitch, velocity)
+    if (!r && !running.current) stepNote.current?.(pitch, velocity)
     setHeld([...active.current.keys()])
     if (r?.started && !r.mic) {
       const rel = Math.max(0, engine.position() - r.from)
@@ -1794,7 +1848,12 @@ export function useStudio() {
   function keyAction(id: string) {
     const jump = (x: number) => seek(Math.min(32768, Math.max(0, x)))
     const go = (delta: number) => {
-      const target = project.tracks[project.tracks.indexOf(track) + delta]
+      const list = shownTracks(project)
+      const here = list.indexOf(track)
+      // From inside a closed folder, go on to the nearest track in view.
+      const at = project.tracks.indexOf(track)
+      const beyond = list.filter((t) => Math.sign(project.tracks.indexOf(t) - at) === Math.sign(delta))
+      const target = here < 0 ? beyond.at(delta > 0 ? 0 : -1) : list[here + delta]
       if (target) {
         choose(target, target.clips[0])
         scrollTrack(target.id)
@@ -2060,23 +2119,23 @@ export function useStudio() {
         setSounds(null)
         break
       case 'zoomIn':
-        setZoom((z) => Math.min(6, z * 1.5))
+        setZoom((z) => z * 1.5)
         break
       case 'zoomOut':
-        setZoom((z) => Math.max(1, z / 1.5))
+        setZoom((z) => z / 1.5)
         break
       case 'zoomFit':
         if (selected.length && zoom === 1) {
           const { start, end } = bounds(selected)
           const total = bar.start(Math.max(16, Math.ceil(bar.barsAt(endBeat(project)))))
-          const z = Math.max(1, Math.min(6, (total / Math.max(0.25, end - start)) * 0.88))
-          setZoom(z)
+          setZoom((total / Math.max(1e-6, end - start)) * 0.88)
           requestAnimationFrame(() => {
-            const el = document.querySelector('.arrange-scroll')
-            if (el)
-              el.scrollLeft =
-                (el.scrollWidth - el.clientWidth) *
-                Math.max(0, (((start + end) / 2 / total) * z - 0.5) / Math.max(0.01, z - 1))
+            const el = document.querySelector('.arrange-scroll'),
+              lane = el?.querySelector('.ruler')
+            if (!el || !lane) return
+            const side = el.scrollWidth - lane.clientWidth
+            el.scrollLeft =
+              ((start + end) / 2 / total) * lane.clientWidth - (el.clientWidth - side) / 2
           })
         } else setZoom(1)
         break
@@ -2108,7 +2167,26 @@ export function useStudio() {
       case 'next':
         go(1)
         break
+      case 'folder':
+        folderTracks()
+        break
       case 'groupTracks':
+        folderTracks(true)
+        break
+      case 'toggleFolder': {
+        const f = project.folders?.find((f) => f.id === track.folder)
+        if (f) toggleFolder(f)
+        else tell('This track is not in a folder.')
+        break
+      }
+      case 'stepRecord':
+        if (!stepping && (!clip || clip.audio)) {
+          tell('Choose a MIDI clip to step record into.')
+          break
+        }
+        setStepping(!stepping)
+        if (!stepping) openPanel('Piano Roll')
+        break
       case 'sharedPlate':
       case 'sharedDelay': {
         try {
@@ -2116,7 +2194,7 @@ export function useStudio() {
             ? selected.map((r) => project.tracks.indexOf(r.track) + 1)
             : [project.tracks.indexOf(track) + 1]
           const next = routeSelection(project, tracks, {
-            effect: id === 'sharedPlate' ? 'plate' : id === 'sharedDelay' ? 'delay' : undefined,
+            effect: id === 'sharedPlate' ? 'plate' : 'delay',
           })
           if (edit(next)) {
             openPanel('Mixer')
@@ -2159,7 +2237,7 @@ export function useStudio() {
         duplicateTrack({ ...track, clips: [], mute: false, solo: false })
         break
       case 'delTrack':
-        removeTrack(track)
+        removeTracks([track.id])
         break
       case 'bounce':
         void bounce(track)
@@ -2635,7 +2713,19 @@ export function useStudio() {
     monk,
     express,
     openRides,
-    removeTrack,
+    removeTrack: (t: Track) => removeTracks([t.id]),
+    removeTracks,
+    rework,
+    marked,
+    markTrack,
+    pickedTracks,
+    clearMarks: () => setMarks([]),
+    folderTracks,
+    toggleFolder,
+    stepping,
+    setStepping,
+    stepNote,
+    zoomLimit,
     moveTrack,
     duplicateTrack,
     addClip,

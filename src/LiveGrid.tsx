@@ -1,3 +1,4 @@
+import { mixFolders } from './folderMix'
 import { passLength } from './regionLoops'
 import { useState, useMemo, memo, lazy, Suspense, type DragEvent } from 'react'
 import {
@@ -326,7 +327,8 @@ export function LiveGrid({ s }: S) {
   const slots = useMemo(() => list.map((sc) => new Map(sc.slots.map((x) => [x.id, x]))), [list])
   const [editing, open] = useState<{ scene: Scene; t?: Track; create?: boolean }>()
   const edit: Edit = (scene, t) => open({ scene, t })
-  const solo = p.tracks.some((t) => t.solo)
+  const heard = mixFolders(p).tracks
+  const solo = heard.some((t) => t.solo)
   return (
     <div className="arrange-scroll">
       <div
@@ -358,7 +360,7 @@ export function LiveGrid({ s }: S) {
             key={t.id}
             style={css({ '--color': t.color })}
             className={
-              'track ' + (s.track === t ? 'current ' : '') + (t.mute || (solo && !t.solo) ? 'quiet' : '')
+              'track ' + (s.track === t ? 'current ' : '') + (heard[i].mute || (solo && !heard[i].solo) ? 'quiet' : '')
             }
           >
             <TrackHeader s={s} t={t} i={i} />

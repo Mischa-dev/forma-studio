@@ -251,6 +251,7 @@ export function copyTracks(input: Project, dest: Project, options: TrackCopy) {
   const tracks = list.map((t): Track => ({
     ...t,
     id: imported.get(t.id)!,
+    folder: undefined,
     solo: false,
     ...(options.mix
       ? { ...cloneRack(t) }

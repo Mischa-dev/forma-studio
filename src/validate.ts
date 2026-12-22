@@ -180,7 +180,18 @@ const bus = z.object({
   eqOff: z.boolean().optional(),
   fx,
 })
+const folder = z.object({
+  id,
+  name,
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  closed: z.boolean().optional(),
+  volume: unit,
+  mute: z.boolean(),
+  solo: z.boolean(),
+  bus: id.optional(),
+})
 const track = z.object({
+  folder: id.optional(),
   orbit: orbitSchema.optional(),
   monk: monkSchema.optional(),
   macroX: unit.optional(),
@@ -278,6 +289,7 @@ const project = z.object({
   scenes: z.array(scene).max(64).refine(uniqueIds).optional(),
   masterMode: z.enum(['studio', 'clean']).optional(),
   buses: z.array(bus).max(16).refine(uniqueIds).optional(),
+  folders: z.array(folder).max(songLimits.tracks).refine(uniqueIds).optional(),
   eq,
   eqOff: z.boolean().optional(),
   picture: z
@@ -338,11 +350,14 @@ export function validateProject(
   // A concurrent route edit can arrive after its destination has been removed.
   const groups = new Set(value.buses?.filter((b) => b.kind === 'group').map((b) => b.id))
   const returns = new Set(value.buses?.filter((b) => b.kind === 'aux').map((b) => b.id))
+  const folders = new Set(value.folders?.map((f) => f.id))
+  for (const f of value.folders || []) if (f.bus && !groups.has(f.bus)) delete f.bus
   const included = new Set<string>()
   let audioBytes = 0
   let notes = 0
   let clips = 0
   for (const track of value.tracks) {
+    if (track.folder && !folders.has(track.folder)) delete track.folder
     if (track.output && !groups.has(track.output)) delete track.output
     if (track.sends) track.sends = track.sends.filter((s) => returns.has(s.id))
     if (

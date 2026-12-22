@@ -1,12 +1,26 @@
 import { points } from './automation'
 import { chordName, songChords, chordEnd } from './chords'
-import { lazy, memo, Suspense, useId, useState, useRef, useEffect, useLayoutEffect, useMemo, type PointerEvent } from 'react'
+import {
+  lazy,
+  memo,
+  Suspense,
+  useId,
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  type PointerEvent,
+} from 'react'
 import {
   Piano,
   Repeat2,
   LayoutGrid,
   Rows3,
   Flag,
+  Folder,
+  FolderInput,
+  FolderOutput,
   AudioLines,
   MousePointer2,
   Paintbrush,
@@ -56,6 +70,13 @@ import { sourceExtent, type Extent } from './sourceExtent'
 import { live } from './view'
 import { soloAlone, swipeSwitches } from './gestures'
 import { nearby, nearbyRows, overlaps, useDrawn } from './visible'
+import { FolderRow, headerDrag } from './TrackFolders'
+import { mixFolders } from './folderMix'
+import { folderView, moveTracks, trackRows } from './folders'
+import { CloseGrid, CloseRuler, closeScale, CloseUp } from './CloseUp'
+import { deepestZoom, fineSnap } from './zoom'
+import { timing } from './conductor'
+import './closeUp.css'
 
 const tools: [Tool, LucideIcon, string, string][] = [
   ['Select', MousePointer2, 'Move and choose clips', 'select'],
@@ -121,6 +142,10 @@ function Toolbar({ s }: S) {
             <UsersRound />
             Session players
           </button>
+          <button onClick={() => s.folderTracks()}>
+            <Folder />
+            New folder {s.keyFor('folder') && <kbd>{s.keyFor('folder')}</kbd>}
+          </button>
           <button onClick={() => s.pickFile()}>
             <ArrowUpFromLine />
             Import files…
@@ -147,12 +172,7 @@ function Toolbar({ s }: S) {
             <span className="lbl">Automation</span>
           </Btn>
           <ArrangeMenu s={s} />
-          <Btn
-            label="Add marker"
-            icon={Flag}
-            size={15}
-            onClick={() => s.marker()}
-          >
+          <Btn label="Add marker" icon={Flag} size={15} onClick={() => s.marker()}>
             <span className="lbl">Marker</span>
           </Btn>
           <div className="grow" />
@@ -180,23 +200,20 @@ function Toolbar({ s }: S) {
           </Menu>
           <i />
           <div className="zoom">
-            <Btn
-              label="Zoom out"
-              icon={Minus}
-              size={15}
-              onClick={() => s.setZoom(Math.max(1, s.zoom / 1.5))}
-            />
+            <Btn label="Zoom out" icon={Minus} size={15} onClick={() => s.setZoom((z) => z / 1.5)} />
             <input
               type="range"
               aria-label="Timeline zoom"
               min={1}
-              max={6}
-              step={0.1}
-              value={s.zoom}
-              onChange={(e) => s.setZoom(Number(e.target.value))}
+              max={1 + Math.log2(Math.max(s.zoom, s.zoomLimit.current))}
+              step={0.05}
+              // Each step to the right doubles the size, from the whole song to single waves.
+              value={1 + Math.log2(s.zoom)}
+              aria-valuetext={Math.round(s.zoom * 10) / 10 + ' times'}
+              onChange={(e) => s.setZoom(2 ** (Number(e.target.value) - 1))}
               onDoubleClick={() => s.setZoom(1)}
             />
-            <Btn label="Zoom in" icon={Plus} size={15} onClick={() => s.setZoom(Math.min(6, s.zoom * 1.5))} />
+            <Btn label="Zoom in" icon={Plus} size={15} onClick={() => s.setZoom((z) => z * 1.5)} />
           </div>
         </div>
       )}
@@ -456,9 +473,18 @@ export function TrackHeader({
   }
   return (
     <div
-      className="track-head"
+      className={'track-head' + (s.marked.includes(t.id) ? ' marked' : '')}
       id={'t-' + t.id}
-      onClick={() => {
+      onPointerDown={(e) => headerDrag(e, s, t)}
+      onClick={(e) => {
+        // Shift picks everything up to here and Command adds one, as in Logic.
+        if ((e.shiftKey || e.metaKey || e.ctrlKey) && !(e.target as Element).closest('button,input')) {
+          if (!s.recording) s.markTrack(t, e.shiftKey)
+          return
+        }
+        // Its own buttons and menu act on the marked tracks, so they stay marked.
+        const control = (e.target as Element).closest('button,input') && s.marked.includes(t.id)
+        if (s.marked.length && !control) s.clearMarks()
         if (t.id !== s.track.id || (s.recording && t.id !== s.arm)) s.choose(t, t.clips[0])
       }}
       onContextMenu={(e) => {
@@ -539,14 +565,50 @@ export function TrackHeader({
               <Settings2 />
               Track settings
             </button>
-            <button disabled={i === 0} onClick={() => s.moveTrack(t, -1)}>
+            <button disabled={i === 0 && !t.folder} onClick={() => s.moveTrack(t, -1)}>
               <ArrowUp />
               Move up
             </button>
-            <button disabled={i === count - 1} onClick={() => s.moveTrack(t, 1)}>
+            <button disabled={i === count - 1 && !t.folder} onClick={() => s.moveTrack(t, 1)}>
               <ArrowDown />
               Move down
             </button>
+            <button onClick={() => s.folderTracks(false, s.marked.includes(t.id) ? s.marked : [t.id])}>
+              <Folder />
+              {s.marked.includes(t.id)
+                ? 'Put ' + s.marked.length + ' tracks in a folder'
+                : 'Put in a new folder'}
+            </button>
+            {s.project.folders
+              ?.filter((f) => f.id !== t.folder)
+              .map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() =>
+                    s.rework((p) => {
+                      const last = p.tracks.findLastIndex((x) => x.folder === f.id)
+                      const ids = s.marked.includes(t.id) ? s.marked : [t.id]
+                      return moveTracks(p, ids, { before: p.tracks[last + 1]?.id, folder: f.id })
+                    })
+                  }
+                >
+                  <FolderInput />
+                  Move to {folderView(s.project, f).name}
+                </button>
+              ))}
+            {t.folder && (
+              <button
+                onClick={() =>
+                  s.rework((p) => {
+                    const last = p.tracks.findLastIndex((x) => x.folder === t.folder)
+                    return moveTracks(p, [t.id], { before: p.tracks[last + 1]?.id })
+                  })
+                }
+              >
+                <FolderOutput />
+                Take out of folder
+              </button>
+            )}
             <button disabled={!t.clips.length} onClick={() => s.bounce(t)}>
               <AudioLines /> Bounce to audio
             </button>
@@ -594,9 +656,17 @@ type RegionProps = S & {
   total: number
   level: { row: number; rows: number }
   selected: boolean
+  /** Far zoomed in, the beats of the song that get drawn. */
+  from?: number
+  to?: number
 }
-const Region = live(function Region({ s, t, c, total, level, selected }: RegionProps) {
+const Region = live(function Region({ s, t, c, total, level, selected, from, to }: RegionProps) {
   const key = keyOf(t.id, c.id)
+  const close = from !== undefined && to !== undefined
+  const first = close ? from : c.start,
+    last = close ? to : c.start + c.duration
+  const atStart = first <= c.start,
+    atEnd = last >= c.start + c.duration
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button) return
     e.stopPropagation()
@@ -637,11 +707,11 @@ const Region = live(function Region({ s, t, c, total, level, selected }: RegionP
       return
     }
     const id = uid()
-    const snap = s.snap
+    const snap = fineSnap(s.snap, total, width)
     const { bpm } = s.project
     const pass = passLength(c),
       end = c.start + c.duration
-    const min = Math.min(0.0625, pass)
+    const min = Math.min(0.0625, snap, pass)
     // Loops stop where the next region on this track starts, as in Logic.
     const wall = Math.min(
       32768,
@@ -658,7 +728,7 @@ const Region = live(function Region({ s, t, c, total, level, selected }: RegionP
     drag(
       e,
       (x, _, e) => {
-        const grid = e.shiftKey ? 0.01 : snap
+        const grid = e.shiftKey ? fineSnap(0.01, total, width) : snap
         const d = Math.round((x * total) / width / grid) * grid
         const wanted = pass + d
         const limit = c.audio ? pass + (extent?.room ?? 0) : 32768 - c.start
@@ -719,12 +789,13 @@ const Region = live(function Region({ s, t, c, total, level, selected }: RegionP
       className={
         'region ' +
         (level.rows > 1 ? 'stacked ' : '') +
+        (close ? 'cut ' + (atStart ? '' : 'cut-start ') + (atEnd ? '' : 'cut-end ') : '') +
         (selected ? 'chosen ' : '') +
         (c.muted ? 'muted' : '')
       }
       style={{
-        left: (c.start / total) * 100 + '%',
-        width: (c.duration / total) * 100 + '%',
+        left: (first / total) * 100 + '%',
+        width: ((last - first) / total) * 100 + '%',
         ...(level.rows > 1
           ? {
               top: 'calc(' + (level.row * 100) / level.rows + '% + 1px)',
@@ -750,27 +821,35 @@ const Region = live(function Region({ s, t, c, total, level, selected }: RegionP
           {c.player && <UserRound size={11} aria-label="Session player" />}
           {c.name}
         </div>
-        <div
-          className="region-pass"
-          style={c.loop ? { width: (c.loop / c.duration) * 100 + '%' } : undefined}
-        >
-          {c.audio ? (
-            <Waveform peaks={c.peaks || []} reverse={c.reverse} />
-          ) : (
-            <Pattern notes={loopCore(c).notes} duration={passLength(c)} />
-          )}
-        </div>
-        {c.loop && <Passes c={c} />}
-        <div className="trim" data-trim="left" title="Drag to move the start" />
-        <div
-          className="trim right"
-          data-trim="right"
-          title="Drag to make longer or shorter"
-          style={c.loop ? { right: (1 - c.loop / c.duration) * 100 + '%' } : undefined}
-        />
-        <div className="trim loop" data-trim="loop" title="Drag to loop">
-          <Repeat2 size={11} />
-        </div>
+        {close ? (
+          <CloseUp s={s} c={c} from={first - c.start} to={last - c.start} />
+        ) : (
+          <div
+            className="region-pass"
+            style={c.loop ? { width: (c.loop / c.duration) * 100 + '%' } : undefined}
+          >
+            {c.audio ? (
+              <Waveform peaks={c.peaks || []} reverse={c.reverse} />
+            ) : (
+              <Pattern notes={loopCore(c).notes} duration={passLength(c)} />
+            )}
+          </div>
+        )}
+        {c.loop && !close && <Passes c={c} />}
+        {atStart && <div className="trim" data-trim="left" title="Drag to move the start" />}
+        {(c.loop ? c.start + c.loop > first && c.start + c.loop <= last : atEnd) && (
+          <div
+            className="trim right"
+            data-trim="right"
+            title="Drag to make longer or shorter"
+            style={c.loop ? { right: ((last - c.start - c.loop) / (last - first)) * 100 + '%' } : undefined}
+          />
+        )}
+        {atEnd && (
+          <div className="trim loop" data-trim="loop" title="Drag to loop">
+            <Repeat2 size={11} />
+          </div>
+        )}
       </div>
     </div>
   )
@@ -839,8 +918,24 @@ type RowProps = S & {
   near: boolean
   from: number
   to: number
+  /** Width of the whole timeline, once it is wide enough for clips to be cut. */
+  width: number
+  rail?: string
 }
-const TrackRow = live(function TrackRow({ s, t, i, count, total, current, quiet, near, from, to }: RowProps) {
+const TrackRow = live(function TrackRow({
+  s,
+  t,
+  i,
+  count,
+  total,
+  current,
+  quiet,
+  near,
+  from,
+  to,
+  width,
+  rail,
+}: RowProps) {
   const preview = s.midiPreview
   const take = preview?.notes.get(t.id)
   const levels = placements(t.clips)
@@ -848,12 +943,13 @@ const TrackRow = live(function TrackRow({ s, t, i, count, total, current, quiet,
   const clips = near ? t.clips.filter((c) => overlaps(c.start, c.duration, from * total, to * total)) : []
   return (
     <div
-      className={'track ' + (current ? 'current ' : '') + (quiet ? 'quiet' : '')}
-      style={css({ '--color': t.color })}
+      className={'track ' + (rail ? 'in-folder ' : '') + (current ? 'current ' : '') + (quiet ? 'quiet' : '')}
+      style={css({ '--color': t.color, ...(rail ? { '--rail': rail } : {}) })}
     >
       <TrackHeader s={s} t={t} i={i} count={count} />
       <div
         className="lane"
+        data-lane={t.id}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.some((t) => t === 'application/x-forma' || t === 'Files')) return
           e.preventDefault()
@@ -929,6 +1025,9 @@ const TrackRow = live(function TrackRow({ s, t, i, count, total, current, quiet,
             total={total}
             level={levels.get(c)!}
             selected={selected.has(keyOf(t.id, c.id))}
+            {...((c.duration / total) * width > (c.audio ? 1500 : 8000)
+              ? { from: Math.max(c.start, from * total), to: Math.min(c.start + c.duration, to * total) }
+              : {})}
           />
         ))}
         {near && s.tool === 'Automate' && <Automation s={s} t={t} total={total} />}
@@ -963,26 +1062,34 @@ function Arrangement({ s }: S) {
   const extent = useRecordingExtent(!!s.midiPreview, grid.start(songBars))
   const bars = extent ? Math.ceil(grid.barsAt(extent)) : songBars
   const total = grid.start(bars)
-  const solo = p.tracks.some((t) => t.solo)
+  const rows = useMemo(() => trackRows(p), [p.tracks, p.folders])
+  // A folder's mute and solo dim its tracks too.
+  const heard = mixFolders(p).tracks
+  const solo = heard.some((t) => t.solo) || !!p.buses?.some((b) => b.kind === 'group' && b.solo)
+  const silent = (i: number) => {
+    const t = heard[i],
+      group = t.output && p.buses?.find((b) => b.id === t.output)
+    return t.mute || !!(group && group.mute) || (solo && !t.solo && !(group && group.solo))
+  }
   const drawn = useDrawn(
     scroll,
     (el) => {
       const row = el.querySelector<HTMLElement>('.track'),
-        lane = row?.querySelector<HTMLElement>('.lane')
+        lane = el.querySelector<HTMLElement>('.ruler')
       if (!row || !lane) return
       const side = row.clientWidth - lane.clientWidth
       const [from, to] = nearby(el.scrollLeft, el.clientWidth - side, lane.clientWidth)
       const [first, last] = nearbyRows(el.scrollTop - row.offsetTop, el.clientHeight, row.offsetHeight)
       return { from, to, first, last, width: lane.clientWidth }
     },
-    [s.zoom, s.grid, p.tracks.length, hasMap, harmony, !!p.markers?.length],
+    [s.zoom, s.grid, rows.length, hasMap, harmony, !!p.markers?.length],
   )
   // The top edge of the ruler is the cycle area, as in Logic. Drag to draw it,
   // drag its middle to move it or its ends to resize it, and click to switch it.
   function cycleDown(e: PointerEvent) {
     const el = e.currentTarget,
-      snap = s.snap,
-      width = el.getBoundingClientRect().width
+      width = el.getBoundingClientRect().width,
+      snap = fineSnap(s.snap, total, width)
     const part = (e.target as HTMLElement).closest<HTMLElement>('[data-cycle]')?.dataset.cycle
     const { loopStart: a, loopEnd: b } = p
     const from = beatAt(e, el, total, snap)
@@ -1046,20 +1153,52 @@ function Arrangement({ s }: S) {
       const lane = el.querySelector('.ruler')!.getBoundingClientRect()
       const by = (e.deltaY || e.deltaX) * (e.deltaMode ? 16 : 1)
       hold.current = { part: clamp((e.clientX - lane.x) / lane.width, 0, 1), x: e.clientX }
-      view.current.setZoom((z) => clamp(z * Math.exp(-clamp(by, -60, 60) * 0.008), 1, 6))
+      view.current.setZoom((z) => z * Math.exp(-clamp(by, -60, 60) * 0.008))
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [s.grid])
+  const seen = useRef<{ left: number; width: number } | null>(null)
   // Keep the beat under the pointer where it was.
   useLayoutEffect(() => {
     const el = scroll.current,
       at = hold.current
     hold.current = null
-    if (!el || !at) return
-    const lane = el.querySelector('.ruler')!.getBoundingClientRect()
-    el.scrollLeft += lane.x + at.part * lane.width - at.x
+    const ruler = el?.querySelector('.ruler')
+    if (!el || !ruler) return
+    const lane = ruler.getBoundingClientRect()
+    if (at) el.scrollLeft += lane.x + at.part * lane.width - at.x
+    else if (seen.current && Math.abs(seen.current.width - lane.width) > 1) {
+      // The buttons and keys zoom around the playhead, or the middle if it is out of view.
+      const { left, width } = seen.current
+      const view = el.clientWidth - (el.scrollWidth - ruler.clientWidth)
+      const head = (s.beat() / total) * width - left
+      const x = head >= 0 && head <= view ? head : view / 2
+      el.scrollLeft = ((left + x) / width) * lane.width - x
+    }
+    seen.current = { left: el.scrollLeft, width: lane.width }
   }, [s.zoom])
+  useEffect(() => {
+    const el = scroll.current
+    if (!el) return
+    const note = () => {
+      const width = el.querySelector('.ruler')?.getBoundingClientRect().width
+      if (width) seen.current = { left: el.scrollLeft, width }
+    }
+    note()
+    el.addEventListener('scroll', note, { passive: true })
+    return () => el.removeEventListener('scroll', note)
+  }, [s.grid])
+  // Longer songs and bigger windows change how far in there is to go.
+  useLayoutEffect(() => {
+    const width = scroll.current?.querySelector('.ruler')?.clientWidth
+    if (!width) return
+    s.zoomLimit.current = deepestZoom(width / s.zoom, timing(p).seconds(total))
+    if (s.zoom > s.zoomLimit.current * 1.001) s.setZoom(s.zoomLimit.current)
+  })
+  const scale = drawn.width / total
+  const close = scale > closeScale
+  const part = { from: drawn.from * total, to: drawn.to * total }
   return (
     <section className="arrangement">
       <Toolbar s={s} />
@@ -1073,6 +1212,7 @@ function Arrangement({ s }: S) {
               'lines tool-' +
               s.tool +
               (p.markers?.length ? ' marked' : '') +
+              (close ? ' close' : '') +
               (hasMap || harmony ? ' with-map' : '') +
               (p.meters?.length ? ' var-meter' : '')
             }
@@ -1082,7 +1222,7 @@ function Arrangement({ s }: S) {
               '--marktop': (hasMap ? 29 : 0) + (harmony ? 23 : 0) + 'px',
               '--bars': bars,
               '--beats': p.beats,
-              '--length': Math.max(p.tracks.length, 6),
+              '--length': Math.max(rows.length, 6),
               width: 'calc(var(--side) + (100% - var(--side)) * ' + s.zoom + ')',
             })}
             // Dragging stops the browser from moving the focus here. Without this
@@ -1092,6 +1232,7 @@ function Arrangement({ s }: S) {
               if (focus instanceof HTMLElement && (e.target as Element).closest('.lane,.ruler')) focus.blur()
             }}
           >
+            {close && <CloseGrid s={s} grid={grid} total={total} scale={scale} {...part} />}
             {hasMap && <MapStrip s={s} total={total} />}
             {!!p.meters?.length && <BarGrid grid={grid} to={total} />}
             {harmony && <ChordStrip s={s} total={total} />}
@@ -1112,6 +1253,7 @@ function Arrangement({ s }: S) {
                 onPointerDown={rulerDown}
               >
                 <BarNumbers bars={bars} total={total} grid={grid} zoom={s.zoom} />
+                {close && <CloseRuler s={s} grid={grid} total={total} scale={scale} {...part} />}
                 <span
                   className="cycle-strip"
                   title="Drag to choose a part to repeat · Click to turn repeat on or off"
@@ -1130,22 +1272,37 @@ function Arrangement({ s }: S) {
                 </span>
               </div>
             </div>
-            {p.tracks.map((t, i) => (
-              <TrackRow
-                key={t.id}
-                s={s}
-                t={t}
-                i={i}
-                count={p.tracks.length}
-                total={total}
-                current={s.track === t}
-                quiet={t.mute || (solo && !t.solo)}
-                near={i >= drawn.first && i < drawn.last}
-                from={drawn.from}
-                to={drawn.to}
-              />
-            ))}
-            {p.tracks.length < 6 && (
+            {rows.map((row, k) =>
+              'folder' in row ? (
+                <FolderRow
+                  key={'folder-' + row.folder.id}
+                  s={s}
+                  f={row.folder}
+                  tracks={row.tracks}
+                  total={total}
+                  near={k >= drawn.first && k < drawn.last}
+                  from={drawn.from}
+                  to={drawn.to}
+                />
+              ) : (
+                <TrackRow
+                  key={row.track.id}
+                  s={s}
+                  t={row.track}
+                  i={row.index}
+                  rail={row.inside?.color}
+                  count={p.tracks.length}
+                  total={total}
+                  current={s.track === row.track}
+                  quiet={silent(row.index)}
+                  near={k >= drawn.first && k < drawn.last}
+                  width={drawn.width > 1500 ? drawn.width : 0}
+                  from={drawn.from}
+                  to={drawn.to}
+                />
+              ),
+            )}
+            {rows.length < 6 && (
               <div className="filler">
                 <button onClick={() => s.show('players')}>
                   <UsersRound size={15} /> Session players

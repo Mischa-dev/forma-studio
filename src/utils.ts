@@ -1,6 +1,7 @@
 import { sliceEdits } from './players/model'
 import { trimSource } from './tempoEdits'
 import { clamp, type Clip } from './model'
+import { fineSnap } from './zoom'
 
 export function download(file: Blob, name: string) {
   const a = document.createElement('a')
@@ -74,6 +75,7 @@ export function sliceClip(c: Clip, offset: number, duration: number, bpm: number
 }
 export function beatAt(e: { clientX: number }, el: Element, total: number, snap: number) {
   const r = el.getBoundingClientRect()
+  snap = fineSnap(snap, total, r.width)
   return clamp(Math.round(((e.clientX - r.x) * total) / r.width / snap) * snap, 0, total)
 }
 export function persist<T>(id: string, data?: T): Promise<T | undefined> {

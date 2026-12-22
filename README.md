@@ -71,6 +71,10 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 | Save now | Ctrl or Cmd + S. Projects also save themselves |
 | Download a project file | Ctrl or Cmd + Shift + S |
 | Open a project or import files | Ctrl or Cmd + O or I |
+| Put tracks in a folder | Shift-click track names, then **Put tracks in a folder** in a track's options. Drag names to reorder tracks or move them in and out. Its arrow closes it. Mute, solo and level act on everything inside. **Mix together** sends the tracks through one set of effects |
+| Zoom in to single waves | Pinch, hold Alt and scroll, or drag the zoom slider. The ruler and snap get finer as you go |
+| Write notes one at a time | Select **Step in** in the piano roll and play. Each note or chord moves the playhead on by the grid. → adds a rest, or a longer note while you hold one. ← goes back and Backspace removes the last |
+| See other tracks behind your notes | The ghost menu in the piano roll shows all tracks, the folder or the ones you pick |
 | Select multiple notes | Shift-click or Shift-drag in the piano roll |
 | Follow a groove | Select a phrase in Piano Roll and open **Groove**. Pick a drum or instrument clip on another track at the same time. Listen to **Original** and **Matched** against that guide. Choose 50% to keep some of your timing or 100% to land on its hits. Apply is one undo. |
 | Shape velocities | Open **Velocity → Shape** in the piano roll. Compare the original phrase with Build, Fade or Swell. Apply once to the selected notes, or all visible notes if none are selected. |

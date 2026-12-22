@@ -1,0 +1,81 @@
+.track.folder .track-head {
+  background: #24262a;
+  gap: 7px;
+  padding-left: 9px;
+}
+.track.folder.current .track-head {
+  background: #30333a;
+}
+.folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  flex: none;
+  color: var(--color);
+}
+.folder-toggle svg:first-child {
+  color: #a9acb3;
+}
+.folder-count {
+  margin-right: auto;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #ffffff14;
+  color: #b4b7bd;
+}
+.folder-lane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: #1b1d20;
+}
+.folder-overview {
+  position: absolute;
+  top: 6px;
+  height: calc(100% - 12px);
+  pointer-events: none;
+  opacity: 0.8;
+}
+.track.folder:not(.closed) .folder-overview {
+  opacity: 0.45;
+}
+.track.folder.quiet .folder-overview {
+  opacity: 0.25;
+}
+/* Members step in behind a rail in the folder's colour. */
+.track.in-folder .track-head {
+  padding-left: 24px;
+  box-shadow: inset 10px 0 color-mix(in srgb, var(--rail) 45%, #1c1d20);
+}
+.track.in-folder .track-head:before {
+  left: 10px;
+}
+.track-head.marked {
+  background: #343842;
+}
+.track.lifted {
+  opacity: 0.5;
+}
+.track-drop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  z-index: 8;
+  pointer-events: none;
+  background: var(--lime);
+}
+.track-drop.into {
+  left: 12px;
+}
+@media (max-width: 760px) {
+  .track.in-folder .track-head {
+    padding-left: 15px;
+    box-shadow: inset 6px 0 color-mix(in srgb, var(--rail) 45%, #1c1d20);
+  }
+  .track.in-folder .track-head:before {
+    left: 6px;
+  }
+}

@@ -97,6 +97,8 @@ export function isolate(p: Project, stem: Stem): Project {
   return {
     ...p,
     tracks,
+    // Mute and solo are ignored here for folders too. Their level still counts.
+    folders: p.folders?.map((f) => ({ ...f, mute: false, solo: false })),
     buses: bus ? [{ ...bus, solo: false, mute: false }] : [],
     masterMode: 'clean',
     master: 1,

@@ -1211,7 +1211,8 @@ export default function Dialogs({ s }: S) {
               Double-click an empty lane to write notes. Double-click a clip to edit it. At its right end,
               drag the bottom corner to change the length or the top corner to loop it. Alt-drag to copy.
               Right-click for clip actions. Drag along the top edge of the ruler to choose a part to repeat,
-              and click it to turn repeating on or off. Pinch, or hold Alt and scroll, to zoom.
+              and click it to turn repeating on or off. Pinch, or hold Alt and scroll, to zoom, all the way in
+              to single waves. In the piano roll, Step in adds notes one at a time as you play them.
             </p>
             <b>Find sounds</b>
             <p>
@@ -1219,6 +1220,10 @@ export default function Dialogs({ s }: S) {
               sample name and Play as instrument to map it to your keys.
             </p>
             <b>Arrange and mix</b>
+            <p>
+              Shift-click track names, then put them in a folder from the menu beside a name. Its arrow hides
+              the tracks, and its mute, solo and level act on all of them.
+            </p>
             <p>
               Press {s.keyFor('marker')} for a marker. Use the grid beside Tracks to launch cells on the next bar. Append scene
               writes your picks to the song. In Effects, stack inserts on a track or the master.
