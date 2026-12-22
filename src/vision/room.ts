@@ -36,7 +36,14 @@ export async function openRoom(worker: string, signal?: AbortSignal) {
   }
   const { port1, port2 } = new MessageChannel()
   frame.contentWindow!.postMessage({ worker }, location.origin, [port2])
+  // A worker that can't start never answers, so its page says so instead.
+  const failed = (e: MessageEvent) => {
+    if (e.source === frame.contentWindow && e.data?.failed)
+      port1.dispatchEvent(new MessageEvent('message', { data: { id: 0, error: '' } }))
+  }
+  window.addEventListener('message', failed)
   const close = () => {
+    window.removeEventListener('message', failed)
     port1.close()
     // Its worker ends with it.
     frame.remove()

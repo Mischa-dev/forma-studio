@@ -10,7 +10,7 @@
     if (url.origin !== location.origin) return
     const work = new Worker(url, { type: 'module' })
     const port = event.ports[0]
-    work.onerror = () => port.postMessage({ id: 0, error: '' })
+    work.onerror = () => parent.postMessage({ failed: true }, location.origin)
     work.postMessage({ port }, [port])
   })
   parent.postMessage({ room: true }, location.origin)
