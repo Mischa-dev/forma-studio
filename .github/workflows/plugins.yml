@@ -1,0 +1,83 @@
+name: Forma Plugins
+
+# The Mac app that plays installed plugins. Forma itself is tested in tests.yml.
+on:
+  pull_request:
+    paths: ['helper/**', 'src/plugins/wire.ts', '.github/workflows/plugins.yml']
+  push:
+    branches: [main]
+    paths: ['helper/**', 'src/plugins/wire.ts', '.github/workflows/plugins.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugins-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac app
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build for Apple silicon and Intel
+        run: |
+          cmake -S helper -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build build --config Release --parallel -- -quiet
+      - name: Sign for this computer
+        run: |
+          APP="build/FormaPlugins_artefacts/Release/Forma Plugins.app"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --strict "$APP"
+          lipo -archs "$APP/Contents/MacOS/Forma Plugins"
+          mkdir -p out
+          ditto -c -k --keepParent "$APP" out/Forma-Plugins-Mac.zip
+      - name: Install the test instrument
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/{VST3,Components}
+          cp -R "build/FormaProbe_artefacts/Release/VST3/Forma Probe.vst3" ~/Library/Audio/Plug-Ins/VST3/
+          cp -R "build/FormaProbe_artefacts/Release/AU/Forma Probe.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Prb1 Frma | tail -5
+      # DLSMusicDevice is the instrument Apple ships with every Mac.
+      - name: Test the app
+        run: npx tsx --test --test-reporter=spec helper/tests/helper.test.ts
+        env:
+          FORMA_HELPER: build/FormaPlugins_artefacts/Release/Forma Plugins.app/Contents/MacOS/Forma Plugins
+          FORMA_TRY: DLSMusicDevice
+          FORMA_SHOT: screencapture -x out/window.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: forma-plugins-mac
+          path: out
+          if-no-files-found: ignore
+
+  # The address in src/plugins/Panel.tsx always serves the newest build of main.
+  publish:
+    name: Publish the download
+    needs: mac
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: forma-plugins-mac
+      - run: |
+          NOTES="Plays the plugins on your computer inside Forma. Unzip it, move it to Applications and open it. Source code: helper/ at $GITHUB_SHA. Licensed under the GNU AGPL v3."
+          gh release view forma-plugins >/dev/null 2>&1 || gh release create forma-plugins --target "$GITHUB_SHA" --title "Forma Plugins" --notes "$NOTES"
+          gh release edit forma-plugins --notes "$NOTES"
+          gh release upload forma-plugins Forma-Plugins-Mac.zip --clobber

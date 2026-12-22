@@ -738,6 +738,11 @@ function Editor({
           <span>
             <LoaderCircle size={19} />
             {busy}
+            {w.abort && (
+              <button className="s-chip" onClick={() => w.abort?.abort()}>
+                Cancel
+              </button>
+            )}
           </span>
         </div>
       )}

@@ -259,6 +259,7 @@ export async function insert(
         clips,
         orbit: track.orbit,
         monk: track.monk,
+        plugin: undefined,
         macroX: track.macroX,
         macroY: track.macroY,
         program: track.program,

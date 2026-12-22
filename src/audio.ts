@@ -13,6 +13,8 @@ import { fxTail } from './fx'
 import { loadClips, lookup, previewSource, type AudioPool } from './audioBuffers'
 import { engineFor, prepareOrbit, orbitOutput } from './orbit/output'
 import { prepareSidechain } from './sidechain'
+import { pluginLead } from './plugins/session'
+import { printPlugins } from './plugins/print'
 import { Mixer } from './mixer'
 import { click, strain, voice } from './synthesis'
 import { sounding } from './activity'
@@ -316,7 +318,7 @@ export class AudioEngine {
     this.loop = loop && project.loopEnd - project.loopStart >= 0.01
     this.metro = metro
     this.anchor = beat >= project.loopEnd && this.loop ? project.loopStart : beat
-    const cue = this.context.currentTime + 0.014
+    const cue = this.context.currentTime + Math.max(0.014, pluginLead(project.tracks))
     const sig = meter(project).at(this.anchor),
       tick = (sig.tick * 60) / timing(project).tempo(this.anchor)
     for (let i = 0; i < preRoll; i++) click(this.mixer.metro, cue + i * tick, i % sig.beats === 0)
@@ -370,6 +372,7 @@ export class AudioEngine {
         old.wave !== t.wave ||
         !!old.orbit !== !!t.orbit ||
         !!old.monk !== !!t.monk ||
+        old.plugin?.id !== t.plugin?.id ||
         old.program !== t.program ||
         old.sampler !== t.sampler ||
         old.zones !== t.zones ||
@@ -748,6 +751,17 @@ export class AudioEngine {
       prepareSidechain(ctx, project),
       prepareOrbit(ctx, project),
     ])
+    const prints = await printPlugins(
+      project,
+      {
+        rate,
+        length: ctx.length,
+        from: options?.audition?.from ?? 0,
+        to: options?.audition?.to ?? (options?.fixed ? project.loopEnd : undefined),
+        signal: options?.signal,
+      },
+      options?.onProgress,
+    )
     options?.signal?.throwIfAborted()
     const mixer = new Mixer(ctx)
     mixer.set(project)
@@ -762,6 +776,12 @@ export class AudioEngine {
     const limit = options?.audition?.to ?? (options?.fixed ? project.loopEnd : Infinity)
     for (const strip of mixer.channels.values())
       orbitOutput(strip.sequence)?.prequeue(map, start, options?.audition?.to)
+    for (const [id, buffer] of prints) {
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+      src.connect(mixer.channels.get(id)!.sequence)
+      src.start()
+    }
     const span = map.span(start, Math.min(end, limit))
     const step = typeof ctx.suspend === 'function' ? 3 : Math.max(span, 1)
     const chunk = (time: number) =>

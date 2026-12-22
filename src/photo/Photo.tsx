@@ -7,6 +7,7 @@ import { usePixels } from './Selection'
 import { useDetail } from './useDetail'
 import {
   Camera,
+  UserRound,
   Package,
   PackageOpen,
   Replace,
@@ -100,6 +101,8 @@ import { visibleBounds } from './trim'
 import { BrushPanel, PenPanel, useHand } from './BrushPanel'
 import { type BrushSetup, brushes, strokeOf } from './brushes'
 import { feel, SpeedPressure, Steady } from '../suite/pen'
+import { beyond, extendPicture, findSubject, patiently, refineHair, hairReach } from './assist'
+import { applySelection, selectedArea } from './pixels'
 import { startCrop, CropOptions, cropOverlay, changeCrop, type Ratio } from './Crop'
 import { addPictures, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
 
@@ -116,7 +119,7 @@ const choices = [
   ['brush', 'Brush', 'B', Brush],
   ['erase', 'Eraser', 'E', Eraser],
   ['clone', 'Clone stamp', 'S', Stamp],
-  ['heal', 'Spot repair', 'R', Bandage],
+  ['heal', 'Remove and repair', 'R', Bandage],
   ['mask', 'Mask', 'M', CircleDashed],
   ['bucket', 'Color selection', 'G', PaintBucket],
   ['text', 'Text', 'T', Type],
@@ -166,7 +169,8 @@ export default function Photo({ w }: WorkProps) {
     [keying, key] = useState(false)
   const [trimmed, trimFrom] = useState<{ doc: typeof d; edges: Box }>()
   const [crop, box] = useState<Box>(() => startCrop(d)),
-    [ratio, aspect] = useState<Ratio>('Free')
+    [ratio, aspect] = useState<Ratio>('Free'),
+    [extending, extend] = useState(false)
   const [success, refresh] = useReducer((n) => n + 1, 0)
   const sketch = useRef<Box | undefined>(undefined)
   const current = useRef<HTMLCanvasElement>(canvas())
@@ -283,6 +287,7 @@ export default function Photo({ w }: WorkProps) {
     trimFrom(undefined)
     if (t === 'crop') {
       box(startCrop(d))
+      extend(false)
       aspect('Free')
     }
     if (isBrush(t) && t !== 'brush' && (!i || i.locked || (i.type === 'adjust' && t !== 'mask'))) {
@@ -359,6 +364,28 @@ export default function Photo({ w }: WorkProps) {
     )
     select('move')
   }
+  /** One step for the most common wish: the subject alone, with the background still there to bring back. */
+  function removeBackground() {
+    const layer = i
+    if (layer?.type !== 'image' || layer.locked) {
+      s.tell('Select an unlocked image.')
+      return
+    }
+    void patiently(w, 'Removing the background', async (say, signal) => {
+      const found = selectedArea(d, await findSubject(w, layer, say, signal))
+      const fine = found && (await refineHair(w, found, hairReach(found, 0), layer, say, signal))
+      signal.throwIfAborted()
+      if (w.d !== d || w.record?.id !== layer.id) throw Error('The project changed. Please try that again.')
+      if (!fine) return
+      s.begin()
+      try {
+        await applySelection(w, fine, 'copy', color, say, signal)
+        s.patch(layer.id, { hidden: true }, 'Remove background')
+      } finally {
+        s.end()
+      }
+    })
+  }
   function trim() {
     void s.task('Finding visible pixels…', async () => {
       await w.media.ready(d)
@@ -377,6 +404,14 @@ export default function Photo({ w }: WorkProps) {
   function applyCrop() {
     if (trimmed && trimmed.doc !== w.d) {
       s.tell('The image changed. Try Trim again.')
+      return
+    }
+    if (beyond(d, crop)) {
+      void patiently(w, 'Continuing the picture', async (say, signal) => {
+        await extendPicture(w, crop, say, signal)
+        select('move')
+        v.show()
+      })
       return
     }
     try {
@@ -521,7 +556,7 @@ export default function Photo({ w }: WorkProps) {
   function gesture(p: StagePoint): Gesture | true | void {
     const q = { x: round(p.x), y: round(p.y) }
     if (tool === 'pixels' || tool === 'heal') return pixels.begin(p)
-    if (tool === 'crop') return changeCrop(p, d, crop, box, ratio)
+    if (tool === 'crop') return changeCrop(p, d, crop, box, ratio, extending)
     if (tool === 'shape') {
       sketch.current = { ...q, w: 0, h: 0 }
       return {
@@ -672,6 +707,13 @@ export default function Photo({ w }: WorkProps) {
   const canCut = i?.type === 'image' && !i.locked
   const canWarp = !!i && !i.locked && ['image', 'text', 'shape', 'path', 'smart'].includes(i.type)
   const extra: Command[] = [
+    {
+      name: 'Remove background',
+      icon: UserRound,
+      disabled: !canCut,
+      hint: 'Puts the subject on its own layer. The original stays underneath, hidden.',
+      run: removeBackground,
+    },
     { name: 'Develop photo', icon: Camera, keys: 'Shift D', run: develop },
     {
       name: 'Cut out subject',
@@ -807,6 +849,10 @@ export default function Photo({ w }: WorkProps) {
     send: () => <ImageOutput w={w} send />,
   })
   useHotkeys((k, e) => {
+    if (k === 'escape' && w.abort) {
+      w.abort.abort()
+      return true
+    }
     if (vector.key(k, e)) return true
     if (pixels.keys(k)) return true
     if (k === 'escape' && tool !== 'move') {
@@ -932,6 +978,22 @@ export default function Photo({ w }: WorkProps) {
               box={crop}
               trim={trim}
               preview={trimmed?.doc === d ? trimmed.edges : undefined}
+              extend={extending}
+              setExtend={(on) => {
+                trimFrom(undefined)
+                extend(on)
+                if (!on) {
+                  box(startCrop(d, ratio))
+                  v.show()
+                  return
+                }
+                // Leave room around the picture to drag into.
+                const { width, height } = v.size
+                const zoom = Math.min(width / d.width, height / d.height) * 0.6
+                v.camera({ zoom, x: (width - d.width * zoom) / 2, y: (height - d.height * zoom) / 2 })
+                s.tell('Drag an edge outward. Forma continues the picture into the new space.')
+              }}
+              grows={beyond(d, crop)}
               apply={applyCrop}
               exit={() => select('move')}
             />
