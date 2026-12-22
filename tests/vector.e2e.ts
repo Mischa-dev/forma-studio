@@ -195,7 +195,7 @@ async function draw() {
   assert.ok(final.items.at(-1)?.lettering?.fit)
   assert.equal(final.items.at(-1)?.lettering?.offset, 0.2)
   await click('Convert type to outlines')
-  await page.waitForFunction(() => !!document.querySelector('.ve-ink,.s-toast'))
+  await page.locator('textarea[aria-label="Edit text"]').waitFor({ state: 'detached' })
   const outlined = (await archive()).items.at(-1)!
   assert.ok(outlined.type === 'path' && outlined.contours!.length > 18)
   await shot('outlined')
