@@ -94,9 +94,10 @@ try {
   await region('Track 1 · Part 1-15').dblclick({ position: { x: 40, y: 20 } })
   const notes = page.locator('.pr-note')
   await notes.first().waitFor()
+  // The roll centers itself on the notes first, then drops the rows that leaves far away.
+  await page.getByRole('button', { name: 'C1 note' }).waitFor({ state: 'detached' })
   const drawn = await notes.count()
   assert.ok(drawn > 0 && drawn < 24, String(drawn))
-  assert.equal(await page.getByRole('button', { name: 'C1 note' }).count(), 0)
   await page.locator('.pr-viewport').evaluate((el) => (el.scrollTop = el.scrollHeight * 0.78))
   await page.getByRole('button', { name: 'C1 note' }).waitFor()
   await notes.first().click()
