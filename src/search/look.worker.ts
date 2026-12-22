@@ -60,15 +60,17 @@ async function answer(ask: Ask) {
   return unit(image_embeds.data as Float32Array)
 }
 let queue = Promise.resolve()
-self.onmessage = ({ data }: MessageEvent<{ port: MessagePort }>) => {
-  const { port } = data
-  port.onmessage = ({ data }: MessageEvent<{ id: number; ask: Ask }>) => {
-    queue = queue.then(async () => {
-      try {
-        port.postMessage({ id: data.id, result: await answer(data.ask) })
-      } catch (e) {
-        port.postMessage({ id: data.id, error: e instanceof Error ? e.message : String(e) })
-      }
-    })
+// The model starts this same file again for its helper threads, which take other messages.
+if (!self.name.startsWith('em-pthread'))
+  self.onmessage = ({ data }: MessageEvent<{ port: MessagePort }>) => {
+    const { port } = data
+    port.onmessage = ({ data }: MessageEvent<{ id: number; ask: Ask }>) => {
+      queue = queue.then(async () => {
+        try {
+          port.postMessage({ id: data.id, result: await answer(data.ask) })
+        } catch (e) {
+          port.postMessage({ id: data.id, error: e instanceof Error ? e.message : String(e) })
+        }
+      })
+    }
   }
-}

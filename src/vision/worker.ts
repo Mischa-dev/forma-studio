@@ -342,4 +342,6 @@ function listen(port: MessagePort) {
     })
   }
 }
-self.onmessage = ({ data }: MessageEvent<{ port: MessagePort }>) => listen(data.port)
+// The model starts this same file again for its helper threads, which take other messages.
+if (!self.name.startsWith('em-pthread'))
+  self.onmessage = ({ data }: MessageEvent<{ port: MessagePort }>) => listen(data.port)
