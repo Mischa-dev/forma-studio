@@ -112,3 +112,14 @@ test('Silence and very short sounds find nothing, without trouble', () => {
     assert.deepEqual(heard.chords, [])
   }
 })
+test('A reversed region with its own speed changes is heard from its far end', () => {
+  const clip: Clip = {
+    ...take(),
+    duration: 8,
+    sourceBpm: 60,
+    sourceTempos: [{ id: 'faster', beat: 4, bpm: 120 }],
+  }
+  const seconds = (c: Clip) => songGrid(songOf(c), c).grid!.map((t) => +t.toFixed(6))
+  assert.deepEqual(seconds(clip), [0, 1, 2, 3, 4, 4.5, 5, 5.5, 6])
+  assert.deepEqual(seconds({ ...clip, reverse: true }), [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6])
+})

@@ -29,8 +29,11 @@ export function songGrid(p: Project, region: Clip): Ask {
     map = meter(p)
   const first = Math.ceil(clip.start - 1e-6),
     end = clip.start + clip.duration
+  const total = clock.seconds(clip.duration)
+  const heardAt = (beat: number) =>
+    clip.reverse ? total - clock.seconds(clip.duration - beat) : clock.seconds(beat)
   const grid: number[] = []
-  for (let b = first; b <= end + 1e-6; b++) grid.push(clock.seconds(Math.min(clip.duration, b - clip.start)))
+  for (let b = first; b <= end + 1e-6; b++) grid.push(heardAt(Math.min(clip.duration, b - clip.start)))
   const bar = map.at(clip.start).size
   const next = map.start(Math.ceil(map.barsAt(first) - 1e-6))
   return { bar, grid, pickup: Math.round(next - first) }

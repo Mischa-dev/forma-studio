@@ -40,17 +40,21 @@ function useListening(p: Project, clip: Clip, ask: Ask) {
   const [heard, hear] = useState<Listening>()
   const [error, fail] = useState('')
   const worker = useRef<Worker>(null)
+  const waiting = useRef(0)
   const [ready, loaded] = useState(false)
   useEffect(() => {
     let closed = false
+    waiting.current = 0
     const w = (worker.current = new Worker(new URL('./listen.worker.ts', import.meta.url), {
       type: 'module',
     }))
     const broken = () => !closed && fail('This recording couldn’t be read. Try a shorter section.')
     w.onerror = broken
     w.onmessage = ({ data }: MessageEvent<FromListener>) => {
+      // Answers come in order, so only the last one still fits the question.
+      waiting.current--
       if ('error' in data) broken()
-      else hear(data.heard)
+      else if (!waiting.current) hear(data.heard)
     }
     const load = async (): Promise<ToListener> => {
       let sound: Extract<ToListener, { whole: Float32Array }> | undefined = hearingOf(p, clip)
@@ -77,6 +81,7 @@ function useListening(p: Project, clip: Clip, ask: Ask) {
   useEffect(() => {
     if (!ready) return
     hear(undefined)
+    waiting.current++
     worker.current?.postMessage(ask satisfies ToListener)
   }, [ready, ask])
   return { heard, error }
