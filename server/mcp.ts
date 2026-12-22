@@ -15,6 +15,7 @@ import {
 } from '../src/assistant'
 import { fxTypes, fxCatalog, fxPresets, type FxType } from '../src/fx'
 import { catalog } from '../src/instruments'
+import { lastProgram } from '../src/studioPatches'
 import { makeTrack } from '../src/music'
 import { uid, type Project } from '../src/model'
 import { connect, validRoom } from '../src/sync'
@@ -318,9 +319,11 @@ if (!readOnly) {
         program: z
           .int()
           .min(0)
-          .max(127)
+          .max(lastProgram)
           .optional()
-          .describe('Optional zero-based sampled instrument for a new track.'),
+          .describe(
+            'Optional sampled instrument for a new track. 0-127 is zero-based General MIDI, 128 and up are the richer Studio Instruments (128 grand piano, 130 string section, 141 acoustic guitar, 144 finger bass, 147 brass section).',
+          ),
         notes: z
           .array(
             z.object({

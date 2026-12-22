@@ -8,6 +8,7 @@ import * as Tone from '@tonejs/midi'
 import { parseMidi, writeMidi } from 'midi-file'
 import { orderedPoints } from './automation'
 import { clamp, uid, type Clip, type Instrument, type Project, type Track } from './model'
+import { gmProgram } from './studioPatches'
 import { makeTrack } from './music'
 import { unroll } from './regionLoops'
 import { LOCAL_LIMIT, validateProject } from './validate'
@@ -486,7 +487,7 @@ export function exportMidi(project: Project): Blob {
     part.name = track.name
     part.channel = track.instrument === 'drums' ? 9 : channel
     if (track.instrument !== 'drums') channel = channel === 8 ? 10 : (channel + 1) % 16
-    part.instrument.number = track.program ?? programs[track.instrument]
+    part.instrument.number = gmProgram(track.program ?? programs[track.instrument])
     part.addCC({ ticks: 0, number: 7, value: Math.round(track.volume * 127) / 127 })
     part.addCC({ ticks: 0, number: 10, value: Math.round((track.pan + 1) * 63.5) / 127 })
     // Tone MIDI's decoder returns normalised bends but its encoder forwards

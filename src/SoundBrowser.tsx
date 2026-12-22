@@ -27,6 +27,7 @@ import { type S, LogoIcon, Btn, css } from './ui'
 import type { LibraryPage } from './studio'
 import {
   instrumentEntries,
+  studioPack,
   loopEntries,
   presetEntries,
   sampleEntry,
@@ -258,13 +259,22 @@ function SoundBrowser({ s }: S) {
       presetEntries[0],
       bank.find((x) => x.category === 'Kick'),
       loopEntries[2],
-      instrumentEntries[40],
+      instrumentEntries.find((x) => x.name === 'Studio Solo Violin'),
       loopEntries[4],
       presetEntries[3],
       bank.find((x) => x.category === 'Snare'),
     ].filter(Boolean) as Entry[]
     return [
-      ...new Set([...starters, ...locals, ...loopEntries, ...presetEntries, ...instrumentEntries, ...bank]),
+      ...new Set([
+        ...starters,
+        ...locals,
+        ...loopEntries,
+        // Recorded instruments, then synth presets, then the General MIDI bank.
+        ...instrumentEntries.filter((x) => x.pack === studioPack),
+        ...presetEntries,
+        ...instrumentEntries,
+        ...bank,
+      ]),
     ]
   }, [locals, bank])
   const pool = useMemo(

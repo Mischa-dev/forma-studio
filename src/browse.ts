@@ -1,6 +1,7 @@
 import { meter, timing } from './conductor'
 import { captureTiming } from './tempoEdits'
 import { catalog } from './instruments'
+import { firstStudio, naturalSound, studioPatch } from './studioPatches'
 import { loops, presets, loopTrack, presetTrack, type Loop, type Preset } from './packs'
 import { fetchSound, type Sound } from './soundSources'
 import { blank, makeTrack, makePattern } from './music'
@@ -27,15 +28,23 @@ export interface Entry {
   sample?: Sound
   local?: File
 }
-export const instrumentEntries: Entry[] = catalog.map((p) => ({
-  kind: 'Instruments',
-  id: 'fluid-' + p.program,
-  name: p.name,
-  category: p.family,
-  pack: 'FluidR3 GM',
-  patch: p.program,
-  tags: [p.family, p.instrument, 'sampled', 'gm'],
-}))
+export const studioPack = 'Studio Instruments'
+// The recorded instruments come first. The General MIDI bank fills in everything else.
+export const instrumentEntries: Entry[] = [
+  ...catalog.slice(firstStudio),
+  ...catalog.slice(0, firstStudio),
+].map((p) => {
+  const studio = studioPatch(p.program)
+  return {
+    kind: 'Instruments',
+    id: (studio ? 'studio-' : 'fluid-') + p.program,
+    name: p.name,
+    category: p.family,
+    pack: studio ? studioPack : 'FluidR3 GM',
+    patch: p.program,
+    tags: [p.family, p.instrument, 'sampled', ...(studio ? ['recorded', ...studio.tags] : ['gm'])],
+  }
+})
 export const presetEntries: Entry[] = presets.map((p) => ({ ...p, preset: p, kind: 'Instruments' }))
 export const loopEntries: Entry[] = loops.map((l) => ({ ...l, phrase: l, kind: 'Loops' }))
 export function sampleEntry(sound: Sound): Entry {
@@ -121,17 +130,7 @@ export function createInstrument(entry: Entry, index: number) {
     ...makeTrack(patch.instrument, index),
     name: patch.name,
     program: patch.program,
-    cutoff: 19000,
-    resonance: 0.02,
-    detune: 0,
-    attack: 0.003,
-    decay: 0.1,
-    sustain: 1,
-    release: 0.23,
-    delay: 0,
-    reverb: 0.11,
-    drive: 0,
-    volume: 0.74,
+    ...naturalSound(patch.program),
   }
 }
 export function pitchDistance(start: string, goal: string) {

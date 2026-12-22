@@ -1,6 +1,7 @@
 import { type Project, type Track } from '../model'
 import { meter, timing } from '../conductor'
 import { programs } from '../media'
+import { gmProgram } from '../studioPatches'
 import { type Quality } from '../chords'
 import { drumName } from '../rhythm'
 import {
@@ -48,7 +49,7 @@ export const kinds: Partial<Record<Quality, string>> = {
   m11: 'minor-11th',
 }
 function instrument(id: string, t: Track, drum?: number) {
-  const program = t.instrument === 'audio' ? 1 : (t.program ?? programs[t.instrument]) + 1
+  const program = t.instrument === 'audio' ? 1 : gmProgram(t.program ?? programs[t.instrument]) + 1
   return {
     name:
       '<score-instrument id="' +
