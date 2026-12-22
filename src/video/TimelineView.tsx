@@ -591,15 +591,7 @@ export default function Timeline({ desk }: { desk: Desk }) {
     [d.lanes, d.items],
   )
   const joints = useMemo(
-    () =>
-      d.lanes.map((l) =>
-        l.type === 'audio' || l.locked
-          ? []
-          : // Clips that overlap without a transition are layers, not a cut.
-            cuts(d, l.id).filter(
-              ([a, b]) => end(a) - b.start < 1 / d.fps || (b.transitionIn && b.transitionIn !== 'none'),
-            ),
-      ),
+    () => d.lanes.map((l) => (l.type === 'audio' || l.locked ? [] : cuts(d, l.id))),
     [d.lanes, d.items, d.fps],
   )
   const grid = state.beat ? 60 / d.bpm : rulerStep(scale, d.fps)

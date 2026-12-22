@@ -102,6 +102,20 @@ test('Finds cuts and neighbours, and leaves locked or separate clips alone', () 
   assert.equal(neighbours(d, d.items[1]).before, undefined)
   assert.equal(kindOf('fade'), 'over')
 })
+test('Clips layered on one track keep their lengths and get their own entrances', () => {
+  const d = movie(5)
+  d.items = [
+    { ...d.items[0], duration: 10 },
+    { ...d.items[1], start: 5, duration: 7 },
+  ]
+  const [a, b] = d.items
+  assert.equal(cuts(d, b.lane!).length, 0)
+  assert.equal(neighbours(d, b).before, undefined)
+  assert.throws(() => join(d, a.id, b.id, 'fade', 0.6), /follow each other/)
+  // Still layers once the upper clip has an entrance of its own.
+  d.items[1] = { ...b, transitionIn: 'fade', fadeIn: 0.6 }
+  assert.equal(neighbours(d, d.items[1]).before, undefined)
+})
 test('Titles fit wide, tall and square movies', () => {
   for (const [w, h] of [
     [1920, 1080],

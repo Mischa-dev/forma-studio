@@ -5,9 +5,17 @@ import { type Transition, kindOf } from './transitions'
 
 const eps = 1e-4
 const visual = (i: Item) => i.type !== 'audio' && i.type !== 'adjust' && !i.hidden
-/** Whether b follows a without a gap. They may overlap already. */
-const meet = (a: Item, b: Item, fps: number) =>
-  a.start < b.start - eps && end(a) >= b.start - 0.5 / fps && end(a) < end(b) + eps
+/**
+ * Whether b follows a without a gap. They may overlap for as long as their
+ * transition lasts. Clips that overlap for longer are layers, not a cut.
+ */
+const meet = (a: Item, b: Item, fps: number) => {
+  const shared = end(a) - b.start,
+    entrance = b.transitionIn && b.transitionIn !== 'none' ? b.fadeIn || 0 : 0
+  return (
+    a.start < b.start - eps && shared >= -0.5 / fps && shared < entrance + 1 / fps && end(a) < end(b) + eps
+  )
+}
 export function neighbours(d: Doc, i: Item): { before?: Item; after?: Item } {
   if (!visual(i)) return {}
   const row = d.items.filter((q) => q !== i && q.lane === i.lane && visual(q) && unlocked(d, q))
