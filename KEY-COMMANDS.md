@@ -1,12 +1,12 @@
 # Music key commands
 
-Open Project → Studio settings or press Mod + comma. Search by command, category or keys. Choose a preset, then click any binding to record a replacement. Escape cancels. Changes are local to this profile on this device. Each layout keeps its own changes. Use Export settings or Import settings in Playback & editing to move all layouts and playback defaults between devices. Playback & editing includes count-in, grid, keyboard velocity, octave, metronome, cycle, zoom and local checkpoints.
+Open File → Studio settings or press Mod + comma. Search by command, category or keys. Choose a preset, then click any binding to record a replacement. Escape cancels. Changes are local to this profile on this device. Each layout keeps its own changes. Use Export settings or Import settings in Playback & editing to move all layouts and playback defaults between devices. Playback & editing includes count-in, grid, keyboard velocity, octave, metronome, cycle, zoom and local checkpoints.
 
 Mod means Command on Mac and Control elsewhere. Ctrl means Control on Mac. On other platforms Ctrl maps to Mod and Mod+Ctrl maps to Mod+Alt. Go to loop start and end use Alt+Shift+comma and period outside macOS to keep cycle movement separate. Physical positions use a US keyboard. Some browsers and operating systems capture combinations such as Mod+T, Mod+R, Mod+N, F1, F5 and F11 before the app receives them. Rebind these for reliable use. Inputs keep normal editing keys. The typing piano takes priority on its note keys when enabled.
 
 ## Scope
 
-The three presets share 157 commands. Forma binds 38, Logic Pro binds 112, FL Studio binds 85. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
+The three presets share 159 commands. Forma binds 42, Logic Pro binds 114, FL Studio binds 87. A dash means the action is available to assign. Presets adapt the desktop workflows to a single browser window. Some assignments are Forma shortcuts or approximate equivalents. FL uses Playlist priority for 5, 7, 8 and 9. Shift plus those digits mutes the corresponding channel. Logic T opens tool choices, then T selects, I splits, P draws and M mutes.
 
 ### Focused Piano Roll
 
@@ -71,14 +71,16 @@ References checked against the [Logic Pro for Mac user guide](https://help.apple
 | Key commands | — | Alt+K | — |
 | Command palette | Mod+K | Mod+Shift+K | Mod+K |
 | Project notes | Mod+Alt+M | Mod+Alt+M | Mod+Alt+M |
-| Studio guide | Shift+/ | Shift+/ | F1 |
-| Save a copy | Mod+S | Mod+S | Mod+S |
+| Workspace guide | Shift+/ | Shift+/ | F1 |
+| Save | Mod+S | Mod+S | Mod+S |
+| Download project | Mod+Shift+S | Mod+Shift+S | Mod+Shift+S |
 | New project | — | Mod+N | — |
-| Import file | — | Mod+O | Mod+O |
+| Open project | Mod+O | Mod+O | Mod+O |
+| Import files | Mod+I | Mod+Shift+I | Mod+I |
 | Save a snapshot | — | — | Mod+N |
-| Project versions | — | — | — |
+| Version history | — | — | — |
 | Project settings | — | — | F11 |
-| Export mix or stems | — | Mod+B | Mod+R |
+| Export | Mod+E | Mod+B | Mod+R |
 | Export MIDI | — | — | Mod+Shift+M |
 | Undo | Mod+Z | Mod+Z | Mod+Z |
 | Redo | Mod+Shift+Z | Mod+Shift+Z | Mod+Shift+Z |

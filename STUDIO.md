@@ -43,7 +43,7 @@ Drag a region’s right edge to have the player keep going. Double-click an empt
 
 Use the instrument icon in the track header to open the instrument, pads, sampler or audio editor. Click **FX** to audition [insert effects](FX.md) from the same header.
 
-Save an arrangement with **Project menu → Project versions**. Later, use **Recover part**, choose a track or a single region and click **Copy as muted track**. The copy keeps its original beat. Unmute or solo to listen. Undo removes the copy. Music snapshots are local to this browser.
+Save an arrangement with **File → Version history**. Later, use **Recover part**, choose a track or a single region and click **Copy as muted track**. The copy keeps its original beat. Unmute or solo to listen. Undo removes the copy. Music snapshots are local to this browser.
 
 ## Make an instrument from a clip
 

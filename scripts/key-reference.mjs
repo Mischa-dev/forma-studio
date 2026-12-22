@@ -4,7 +4,7 @@ import { commands, layouts } from '../src/keymap.ts'
 const lines = [
   '# Music key commands',
   '',
-  'Open Project → Studio settings or press Mod + comma. Search by command, category or keys. Choose a preset, then click any binding to record a replacement. Escape cancels. Changes are local to this profile on this device. Each layout keeps its own changes. Use Export settings or Import settings in Playback & editing to move all layouts and playback defaults between devices. Playback & editing includes count-in, grid, keyboard velocity, octave, metronome, cycle, zoom and local checkpoints.',
+  'Open File → Studio settings or press Mod + comma. Search by command, category or keys. Choose a preset, then click any binding to record a replacement. Escape cancels. Changes are local to this profile on this device. Each layout keeps its own changes. Use Export settings or Import settings in Playback & editing to move all layouts and playback defaults between devices. Playback & editing includes count-in, grid, keyboard velocity, octave, metronome, cycle, zoom and local checkpoints.',
   '',
   'Mod means Command on Mac and Control elsewhere. Ctrl means Control on Mac. On other platforms Ctrl maps to Mod and Mod+Ctrl maps to Mod+Alt. Go to loop start and end use Alt+Shift+comma and period outside macOS to keep cycle movement separate. Physical positions use a US keyboard. Some browsers and operating systems capture combinations such as Mod+T, Mod+R, Mod+N, F1, F5 and F11 before the app receives them. Rebind these for reliable use. Inputs keep normal editing keys. The typing piano takes priority on its note keys when enabled.',
   '',

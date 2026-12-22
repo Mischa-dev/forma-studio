@@ -18,7 +18,7 @@ export async function readLayers(file: File, r: Resources, flatten = false) {
   const w = header.getUint32(18),
     h = header.getUint32(14)
   if (!w || !h || w > 16384 || h > 16384 || w * h > 64 * 1024 * 1024)
-    throw Error('This PSD exceeds 64 megapixels or 16,384 pixels per side.')
+    throw Error('This Photoshop file is over 64 megapixels or 16,384 pixels on one side. Save a smaller copy, then try again.')
   const psd = readPsd(await file.arrayBuffer(), { skipThumbnail: true, skipLayerImageData: flatten })
   await prepareType(psd.children)
   const doc = blank('photo', psd.width, psd.height)
@@ -28,7 +28,7 @@ export async function readLayers(file: File, r: Resources, flatten = false) {
     masks = 0
   async function source(c: HTMLCanvasElement, label: string) {
     if (doc.sources.length >= 500)
-      throw Error('PSD layers and masks exceed 500 files. Import the flattened preview.')
+      throw Error('This Photoshop file has over 500 layers and masks. Use “Open PSD as one layer” instead.')
     const src = await r.add(new File([await encode(c)], label + '.png', { type: 'image/png' }))
     doc.sources.push(src)
     return src

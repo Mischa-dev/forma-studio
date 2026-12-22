@@ -144,7 +144,7 @@ export async function buildKit(name: string) {
     )
     pads.push(...batch)
   }
-  if (!pads.length) throw Error('This sample pack is unavailable.')
+  if (!pads.length) throw Error('This sound pack couldn’t be loaded. Check your connection, or choose another pack.')
   return { pads, kitName: name }
 }
 export function kitProject(track: Track) {

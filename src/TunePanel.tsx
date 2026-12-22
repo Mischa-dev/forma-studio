@@ -1,3 +1,4 @@
+import { errorText } from './explain'
 import { loopCore } from './regionLoops'
 import { timing, meter } from './conductor'
 import { sourceMap } from './tempoEdits'
@@ -24,7 +25,7 @@ import './tune.css'
 
 type Mode = 'Original' | 'Tuned'
 type SetTune = (change: Partial<Tuning>, group?: string) => void
-const mismatch = (e: unknown) => (e instanceof Error ? e.message : 'Pitch processing failed.')
+const mismatch = (e: unknown) => errorText(e, 'Pitch processing failed.')
 const stamp = (midi: number) => (midi ? noteName(Math.round(midi)) : '–')
 
 function HeadphoneMonitor({ settings, tell }: { settings: Tuning; tell: (message: string) => void }) {
@@ -623,7 +624,7 @@ function TuneEditor({ s }: S) {
           <strong>Choose a solo vocal clip</strong>
           <span>Record a melody or import a single-note instrument.</span>
           <div>
-            <button onClick={() => s.fileInput.current?.click()}>Import audio</button>
+            <button onClick={() => s.pickFile()}>Import audio</button>
             <button onClick={() => s.record(true)} disabled={s.recording}>
               Record microphone
             </button>

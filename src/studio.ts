@@ -90,6 +90,10 @@ import { refreshPlayers } from './players/refresh'
 import { demo, blank, makeTrack, makePattern } from './music'
 import { applyDelta, projectDelta } from './delta'
 import { checkpoint, saveVersion } from './library'
+import { errorText, readingTime } from './explain'
+import { anyFile, type Sorted } from './fileKinds'
+import { importProject, planFiles, prepareFile, sortFiles } from './openFiles'
+import { safeFilename } from './suite/media'
 import { openDraft, saveDraft } from './songDraft'
 import { makeSampler } from './samplerVoice'
 import { takeDestination } from './takePlacement'
@@ -145,6 +149,7 @@ export type Panel =
   | 'Takes'
 export type LibraryPage = 'All' | 'Loops' | 'Samples' | 'Instruments'
 export type Dialog =
+  | 'elsewhere'
   | 'preferences'
   | 'tools'
   | 'position'
@@ -187,7 +192,6 @@ export const keyboardNotes = keys
 /** Tracks whose notes pick drum sounds. Samplers and synths on a drum track stay melodic. */
 export const playsKit = (t: Track) =>
   t.instrument === 'drums' && !t.sampler && t.program === undefined && !isOrbit(t)
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const browserKey = 'forma:music:sounds'
 function browserClosed() {
   try {
@@ -525,7 +529,7 @@ export function useStudio() {
   function tell(msg: string) {
     setToast(msg)
     clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setToast(''), 3400)
+    timer.current = window.setTimeout(() => setToast(''), readingTime(msg))
   }
   function choose(t: Track, c?: Clip) {
     const r = recordingRef.current
@@ -602,10 +606,10 @@ export function useStudio() {
         () => {
           if (home.hosted && socket.current === active && sequence.current === order) setStatus('Live')
         },
-        () => tell('Could not sync. Save a project copy before leaving.'),
+        () => tell('Forma couldn’t reach the others. Use File → Download project to keep a copy before you leave.'),
       )
     }
-    if (running.current && !inGrid.current) engine.load(p).catch(() => tell('Unable to load a sample'))
+    if (running.current && !inGrid.current) engine.load(p).catch(() => tell('One of this song’s sounds couldn’t be loaded. Check your connection, then press Play again.'))
   }
   function edit(p: Project, group?: string) {
     if (current.current === p) return true
@@ -1108,7 +1112,7 @@ export function useStudio() {
       }
       tick()
     } catch (e) {
-      tell('Audio could not start. ' + errorText(e))
+      tell('Sound couldn’t start. ' + errorText(e))
       recordingRef.current?.mic?.cancel()
       recordingRef.current = null
       setMidiPreview(null)
@@ -1123,7 +1127,7 @@ export function useStudio() {
   useEffect(() => {
     const p = grid ? liveProject(project, setList) : project
     engine.update(p, !grid && loop && !recordingRef.current, metro)
-    if (grid && running.current) engine.load(p).catch(() => tell('Could not prepare a sound for playback.'))
+    if (grid && running.current) engine.load(p).catch(() => tell('One of this song’s sounds couldn’t be loaded. Check your connection, then try again.'))
   }, [project, loop, metro, grid, setList])
   function note(pitch: number, velocity: number) {
     const r = recordingRef.current
@@ -1525,14 +1529,14 @@ export function useStudio() {
     if (room) leave(false)
     else if (!prepare && current.current.tracks.some((t) => t.clips.length))
       saveVersion(current.current, 'Autosave').catch(() =>
-        tell('Could not save a version of the previous song. Check browser storage.'),
+        tell('A version of the previous song couldn’t be saved. This device may be low on space.'),
       )
     if (!home.hosted) {
       const old = device.current
       if (!room && old)
         old
           .save(current.current)
-          .catch(() => tell('Could not save the previous song. Check browser storage.'))
+          .catch(() => tell('The previous song couldn’t be saved. This device may be low on space.'))
       device.current = new DeviceSong()
       window.history.replaceState(null, '', deviceURL(device.current.id))
     }
@@ -1553,84 +1557,145 @@ export function useStudio() {
     openPanel('Instrument')
     return true
   }
-  async function importFile(file: File) {
+  /** Files that belong in another workspace, waiting for a choice. */
+  const [away, setAway] = useState<Sorted[]>([])
+  function pickFile(what: 'project' | 'any' = 'any') {
+    const input = fileInput.current
+    if (!input) return
+    input.accept = what === 'project' ? '.forma,.json,.zip' : anyFile
+    input.click()
+  }
+  // Every drop and picker comes through here, whatever the files are.
+  async function importFiles(files: File[], place: { at?: number; track?: Track; fresh?: boolean } = {}) {
+    if (!files.length) return
     if (busy) return tell('Wait for the current operation before importing another file.')
     if (recordingRef.current || preparing.current || finishing.current || unplaced)
       return tell('Finish recording before importing a file.')
-    const song = history.current
     show('')
-    setBusy('Importing ' + file.name)
+    setBusy('Reading ' + files[0].name)
     try {
-      if (/\.(json|forma)$/i.test(file.name)) {
-        await load(readProject(await file.text()))
-        return
+      const plan = planFiles('studio', await sortFiles(files, setBusy))
+      if (plan.project?.kind === 'song') {
+        return await load(readProject(await plan.project.file.text()))
       }
-      const p = current.current
-      const notation = /\.(?:mxl|musicxml|xml)$/i.test(file.name)
-      if (notation || /\.midi?$/i.test(file.name)) {
-        const score = notation ? await (await import('./notation/read')).importScore(file) : undefined
-        const { tracks, bpm, beats, tempos, beatUnit, meters, markers, chords } =
-          score || (await importMidi(file))
-        if (current.current !== p) throw Error('The project changed during import. Please try again.')
-        if (score) {
-          const { validateProject } = await import('./validate')
-          validateProject(
-            { ...p, ...score, key: score.key || p.key, bpm: bpm || p.bpm, beats: beats || p.beats },
-            Infinity,
-          )
-        }
-        // A recorded controller pass is an edit, even before the first clip.
-        // Keep the instrument and its lanes when adding MIDI or a score.
-        const empty = p.tracks.every(
-          (t) =>
-            !t.clips.length &&
-            !t.automation?.length &&
-            !Object.values(t.curves ?? {}).some((row) => row?.length),
-        )
-        if (empty) {
-          const imported = {
-            ...(score ? { name: score.name || p.name, key: score.key || p.key } : {}),
-            tracks,
-            bpm: bpm || p.bpm,
-            beats: beats || p.beats,
-            beatUnit,
-            meters,
-            tempos,
-            chords: chords || p.chords,
-            markers: markers || p.markers,
-          }
-          if (!patch({ ...imported, loopStart: 0, loopEnd: Math.min(32768, endBeat({ ...p, ...imported })) }))
-            return
-        } else {
-          if (tracks.length + p.tracks.length > 128)
-            throw Error('Choose fewer parts or an empty song for this import.')
-          if (current.current !== p) throw Error('The project changed during import. Please try again.')
-          if (!patch({ tracks: [...p.tracks, ...tracks] })) return
-          if (tempos || meters || score)
-            tell(
-              'Added tracks at this project’s timing. Import into an empty song to keep the original tempo and meter map.',
-            )
-        }
-        const first = tracks.find((t) => t.clips.length) ?? tracks[0]
-        choose(first, first.clips[0])
-        if (!notation && !first.clips.length) {
-          setGrid(false)
-          setLane(first.curves?.bend?.length ? 'bend' : 'volume')
-          setTool('Automate')
-          openPanel('Instrument')
-        } else openPanel(notation ? 'Score' : 'Piano Roll')
-        scrollTrack(first.id)
-      } else {
-        const c = await importAudio(file, file.name, p, clock.value)
-        if (history.current !== song) throw Error('The song changed during import. Please try again.')
-        placeAudio(track, c, 'import')
+      if (plan.project) {
+        allowNavigation()
+        const url = await importProject(plan.project, setBusy)
+        stop()
+        location.assign(url)
+        return true
       }
+      if (place.fresh && plan.use.length && !(await load(blank()))) return false
+      const at = place.at ?? clock.value
+      for (const s of plan.use) {
+        setBusy('Importing ' + s.file.name)
+        await importOne(await prepareFile('studio', s), s.kind, at, place.track)
+      }
+      const notes = [...plan.problems]
+      if (plan.fonts.length) {
+        setBusy('Adding fonts…')
+        const { fontMessage, installFonts } = await import('./suite/fonts')
+        const result = await installFonts(plan.fonts.map((s) => s.file))
+        notes.unshift(fontMessage(result) + (result.families.length ? ' Fonts work in Photo, Video and Boards.' : ''))
+      }
+      if (notes.length) tell(notes.join(' '))
+      if (plan.away.length) {
+        setAway(plan.away)
+        show('elsewhere')
+      }
+      return plan.use.length + plan.fonts.length > 0
     } catch (e) {
       tell(errorText(e))
+      return false
     } finally {
       setBusy('')
     }
   }
+  async function importOne(file: File, kind: Sorted['kind'], at: number, target = now.current.track) {
+    const song = history.current
+    const p = current.current
+    const notation = kind === 'score'
+    if (notation || kind === 'midi') {
+      const score = notation ? await (await import('./notation/read')).importScore(file) : undefined
+      const { tracks, bpm, beats, tempos, beatUnit, meters, markers, chords } =
+        score || (await importMidi(file))
+      if (current.current !== p) throw Error('The project changed during import. Please try again.')
+      if (score) {
+        const { validateProject } = await import('./validate')
+        validateProject(
+          { ...p, ...score, key: score.key || p.key, bpm: bpm || p.bpm, beats: beats || p.beats },
+          Infinity,
+        )
+      }
+      // A recorded controller pass is an edit, even before the first clip.
+      // Keep the instrument and its lanes when adding MIDI or a score.
+      const empty = p.tracks.every(
+        (t) =>
+          !t.clips.length &&
+          !t.automation?.length &&
+          !Object.values(t.curves ?? {}).some((row) => row?.length),
+      )
+      if (empty) {
+        const imported = {
+          ...(score ? { name: score.name || p.name, key: score.key || p.key } : {}),
+          tracks,
+          bpm: bpm || p.bpm,
+          beats: beats || p.beats,
+          beatUnit,
+          meters,
+          tempos,
+          chords: chords || p.chords,
+          markers: markers || p.markers,
+        }
+        if (!patch({ ...imported, loopStart: 0, loopEnd: Math.min(32768, endBeat({ ...p, ...imported })) }))
+          return
+      } else {
+        if (tracks.length + p.tracks.length > 128)
+          throw Error('Choose fewer parts or an empty song for this import.')
+        if (current.current !== p) throw Error('The project changed during import. Please try again.')
+        if (!patch({ tracks: [...p.tracks, ...tracks] })) return
+        if (tempos || meters || score)
+          tell(
+            'Added tracks at this project’s timing. Import into an empty song to keep the original tempo and meter map.',
+          )
+      }
+      const first = tracks.find((t) => t.clips.length) ?? tracks[0]
+      choose(first, first.clips[0])
+      if (!notation && !first.clips.length) {
+        setGrid(false)
+        setLane(first.curves?.bend?.length ? 'bend' : 'volume')
+        setTool('Automate')
+        openPanel('Instrument')
+      } else openPanel(notation ? 'Score' : 'Piano Roll')
+      scrollTrack(first.id)
+    } else {
+      const c = await importAudio(file, file.name, p, at)
+      if (history.current !== song) throw Error('The song changed during import. Please try again.')
+      placeAudio(target, c, 'import')
+    }
+  }
+  const announceSave = useRef(false)
+  /** Songs save themselves. This saves right away and says where. */
+  function saveNow() {
+    if (room)
+      return tell(
+        !home.hosted
+          ? 'Everyone in this session has the latest song. Use Download project to keep a copy.'
+          : status === 'Live'
+            ? 'Saved to your library'
+            : 'Not saved yet. Forma is reconnecting and will save as soon as it can.',
+      )
+    if (saved === 'Saved') return tell('Saved on this device')
+    announceSave.current = true
+    history.current.last = undefined
+    setSaved('Saving')
+    setRetry((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!announceSave.current || (saved !== 'Saved' && saved !== 'Save failed')) return
+    announceSave.current = false
+    if (saved === 'Saved') tell('Saved on this device')
+  }, [saved])
   async function saveFile(type: 'wav' | 'midi' | 'forma' | 'stems', options?: MasterOptions & StemOptions) {
     show('')
     const abort = new AbortController()
@@ -1670,7 +1735,8 @@ export function useStudio() {
       signal.throwIfAborted()
       download(
         blob,
-        project.name + (type === 'stems' ? '-stems.zip' : '.' + (type === 'midi' ? 'mid' : type)),
+        safeFilename(project.name) +
+          (type === 'stems' ? ' stems.zip' : '.' + (type === 'midi' ? 'mid' : type)),
       )
     } catch (e) {
       tell(signal.aborted ? 'Export cancelled' : errorText(e))
@@ -1687,7 +1753,7 @@ export function useStudio() {
       if (song === previous || recordingRef.current) return
       previous = song
       void checkpoint(song, device.current?.id ?? localKey()).catch(() => {
-        tell('Could not save an automatic checkpoint. Check browser storage.')
+        tell('An automatic version couldn’t be saved. This device may be low on space.')
       })
     }, prefs.checkpoint * 60000)
     return () => clearInterval(timer)
@@ -1899,15 +1965,21 @@ export function useStudio() {
         show('help')
         break
       case 'save':
+        saveNow()
+        break
+      case 'download':
         void saveFile('forma')
         break
       case 'open':
-        fileInput.current?.click()
+        pickFile('project')
+        break
+      case 'import':
+        pickFile()
         break
       case 'version':
         void saveVersion(project, 'Snapshot · ' + project.name)
-          .then(() => tell('Saved in Project versions'))
-          .catch(() => tell('Snapshot unavailable. Check browser storage.'))
+          .then(() => tell('Saved in Version history'))
+          .catch(() => tell('That version couldn’t be saved. This device may be low on space.'))
         break
       case 'history':
         show('versions')
@@ -2260,7 +2332,14 @@ export function useStudio() {
     }
   }
   function hotkey(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
+    if (e.defaultPrevented || e.isComposing) return
+    // Saving works during an import or in a dialog too. Otherwise the browser offers to save the web page.
+    if (ready && commandKeys.get(chord(e)) === 'save') {
+      e.preventDefault()
+      if (!e.repeat) saveNow()
+      return
+    }
+    if (document.querySelector('dialog[open]')) return
     if (e.key === 'Escape') {
       if (!dialog && !busy && !grid) {
         if (multi) selectMode(false)
@@ -2408,7 +2487,7 @@ export function useStudio() {
         })
         .catch((e) => {
           if (!home.hosted && new URLSearchParams(location.hash.slice(1)).has('song')) failBoot(errorText(e))
-          else tell('Local storage unavailable. Export a project copy to save.')
+          else tell('This browser is blocking storage, so songs can’t save here. Use File → Download project to keep your work.')
         })
         .finally(() => {
           setReady(true)
@@ -2489,7 +2568,7 @@ export function useStudio() {
       throw Error('Finish recording before switching workspaces.')
     if (room && status !== 'Live') throw Error('Wait for this session to reconnect and save first.')
     if (!room && saved === 'Save failed')
-      throw Error('Autosave failed. Retry or download a copy before leaving.')
+      throw Error('This song hasn’t saved. Try saving again, or use Download project before you leave.')
     if (!room && saved !== 'Saved') throw Error('Wait a moment for this project to save.')
   }
   function navigate(url: string) {
@@ -2581,7 +2660,10 @@ export function useStudio() {
       setSaved('Saving')
       setRetry((n) => n + 1)
     },
-    importFile,
+    importFiles,
+    pickFile,
+    away,
+    saveNow,
     fileInput,
     saveFile,
     load,

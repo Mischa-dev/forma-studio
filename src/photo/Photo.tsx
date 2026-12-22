@@ -56,7 +56,8 @@ import {
 import { type WorkProps, useTools, editKey, editCommands } from '../suite/workbench'
 import { useFontVersion } from '../suite/fonts'
 import { useDoc } from '../suite/session'
-import { photoAccept, canvas, draw, sample } from '../suite/media'
+import { anyFile } from '../fileKinds'
+import { canvas, draw, sample } from '../suite/media'
 import { type Ctx } from '../suite/render'
 import { type Box, type View, area, bounds, enclose, dist, toLocal, toWorld } from '../suite/geometry'
 import { type Gesture, type StagePoint, Stage, useViewport, ZoomControls } from '../suite/Stage'
@@ -88,7 +89,7 @@ import { ImageOutput } from '../suite/ImageOutput'
 import { Layers } from '../suite/Layers'
 import { visibleBounds } from './trim'
 import { startCrop, CropOptions, cropOverlay, changeCrop, type Ratio } from './Crop'
-import { addPictures, isPsd, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
+import { addPictures, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
 
 import { isRaw, rawExtensions } from './develop/profile'
 import type { OpenSource } from './develop/place'
@@ -636,15 +637,19 @@ export default function Photo({ w }: WorkProps) {
       ...pixels.commands.map((c) => ({ ...c, group: 'Selection' })),
       ...editCommands(w),
     ],
-    accept: photoAccept + ',' + rawExtensions,
+    accept: anyFile,
     bring: async (files, at) => {
       try {
         if (files.some(isRaw)) {
-          if (files.length > 1) throw Error('Open one camera RAW file at a time.')
+          if (files.length > 1) throw Error('Camera RAW photos open one at a time. Drop in just one.')
           openDeveloper({ file: files[0], position: at })
           return
         }
-        await addPictures(w, files, at, unscaled && (await isPsd(files[0])))
+        // Layered and vector files each arrive as their own group.
+        const whole = files.filter((f) => /\.(psd|svg)$/i.test(f.name)),
+          pictures = files.filter((f) => !whole.includes(f))
+        for (const f of whole) await addPictures(w, [f], at, unscaled && /\.psd$/i.test(f.name))
+        if (pictures.length) await addPictures(w, pictures, at)
       } finally {
         sourceSize(false)
       }

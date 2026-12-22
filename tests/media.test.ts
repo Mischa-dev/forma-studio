@@ -337,12 +337,12 @@ test('project file stores a split recording once and restores independent trims'
   const json = await writeProject(p).text()
   assert.equal(json.split(audio).length, 2)
   assert.deepEqual(readProject(json), p)
-  assert.throws(() => readProject(json.replace('sample:0', 'sample:4')), /Missing audio/)
+  assert.throws(() => readProject(json.replace('sample:0', 'sample:4')), /recordings are missing/)
   assert.throws(() => readProject(json.replace(audio, 'https://example.com')), /audio/)
 })
 
 test('invalid projects fail before use in the audio engine or session', () => {
-  assert.throws(() => readProject('{'), /valid Forma/)
+  assert.throws(() => readProject('{'), /isn’t a Forma song/)
   const p = projectWithNotes()
   for (const data of [
     { tracks: [] },
