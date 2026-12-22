@@ -4,7 +4,7 @@ import { Resources } from './media'
 import { fontMessage, installFonts } from './fonts'
 import { Painter } from './render'
 import { warmGrade } from './grade'
-import { type Item, type Doc, type Point, nano } from './model'
+import { type Item, type Doc, type Point, nano, mediaOf } from './model'
 import {
   alignItems,
   copyItems,
@@ -78,9 +78,18 @@ export class Workbench {
   abort?: AbortController
   tools?: Toolset
   clipboard: Item[] = []
-  constructor(readonly s: Session) {
-    this.media = new Resources(s.files)
-    this.paint = new Painter(this.media)
+  /** Effects copied from one layer to put on others. */
+  effects?: Item['effects']
+  /** Edit what is inside a smart object. Set by the workspace that shows it. */
+  open?: (i: Item) => void
+  constructor(
+    readonly s: Session,
+    /** The project around it, while editing the contents of a smart object. */
+    readonly outer?: Workbench,
+  ) {
+    this.media = outer?.media ?? new Resources(s.files)
+    this.paint = outer?.paint ?? new Painter(this.media)
+    if (outer) return
     if (typeof requestIdleCallback === 'function') requestIdleCallback(() => warmGrade())
     else setTimeout(warmGrade, 500)
   }
@@ -205,9 +214,7 @@ export class Workbench {
   paste = (dx = 28, dy = 28) => {
     const items = copyItems(this.clipboard, dx, dy).filter(
       (i) =>
-        (!i.source || this.d.sources.some((s) => s.id === i.source)) &&
-        (!i.maskSource || this.d.sources.some((s) => s.id === i.maskSource)) &&
-        (!i.develop || this.d.sources.some((s) => s.id === i.develop?.negative)),
+        mediaOf(i).every((id) => this.d.sources.some((s) => s.id === id)),
     )
     if (!items.length) {
       this.s.tell('Copy an item in this project first.')
