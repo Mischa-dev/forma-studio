@@ -17,12 +17,14 @@ import {
 } from 'lucide-react'
 import { type Workbench, type WorkProps } from '../workbench'
 import { type Doc, getTime, timecode, errorText } from '../model'
-import { Help, Tabs } from '../widgets'
+import { type Command, Help, Tabs } from '../widgets'
 import { home } from '../../home'
 import { Budget, ToolChoice, useBudget, type SendPlan } from '../../sdk/Budget'
-import { type Plan, contextFor, visualPlan } from './protocol'
+import { type Operation, type Plan, contextFor, visualPlan } from './protocol'
 import { prompts, localPlan } from './local'
 import { type Change, planChanges } from './actions'
+import { repeatLast } from './again'
+import { findTools, followUp, plainly, redoing, undoing } from './words'
 import './ask.css'
 
 type Proposal = {
@@ -30,6 +32,7 @@ type Proposal = {
   answer: string
   input: string
   original: Doc
+  actions?: Operation[]
   channels?: Channels
   isolated?: string[]
 }
@@ -142,7 +145,7 @@ async function ask(
       reply?.error ||
         (res.status === 429
           ? 'The model is busy. Try again shortly.'
-          : 'Could not reach this model. Check the server configuration or choose local commands.'),
+          : 'Could not reach this model. Check the server configuration or choose the built-in helper.'),
     )
   const parsed = visualPlan.safeParse(reply)
   if (!parsed.success) throw Error('This response doesn’t match the editor. Try asking for a smaller change.')
@@ -156,7 +159,8 @@ export default function Ask({ w }: WorkProps) {
     [ollama, available] = useState(model === 'ollama')
   const [prompt, type] = useState(''),
     [warning, warn] = useState(''),
-    [answer, reply] = useState('')
+    [answer, reply] = useState(''),
+    [tools, offer] = useState<Command[]>([])
   const [proposal, draft] = useState<Proposal>()
   const budget = useBudget()
   const paid = !!model && model !== 'ollama'
@@ -194,9 +198,35 @@ export default function Ask({ w }: WorkProps) {
       check.abort()
     }
   }, [])
+  const tooling = () => [...(w.tools?.commands || []), ...w.utilities].filter((c) => c.name !== 'Ask Forma')
   async function run(text: string) {
     text = text.trim()
-    if (!text || pending || (paid && budget.exhausted)) return
+    if (!text || pending) return
+    // Undo, “a bit more” and tools that need a hand never need a model.
+    const said = plainly(text)
+      .toLowerCase()
+      .replace(/[.!?]+$/, '')
+    offer([])
+    if (undoing.test(said) || redoing.test(said)) {
+      const back = undoing.test(said),
+        { undo, redo } = s.snapshot(),
+        label = back ? undo : redo
+      warn('')
+      draft(undefined)
+      if (label) {
+        if (back) s.undo()
+        else s.redo()
+      }
+      reply(
+        label
+          ? (back ? 'Undid' : 'Redid') + ' “' + label + '”.'
+          : 'There is nothing to ' + (back ? 'undo.' : 'redo.'),
+      )
+      return
+    }
+    const again = followUp(text),
+      repeated = again && repeatLast(w.asked, again)
+    if (paid && !repeated && budget.exhausted) return
     const abort = (ctrl.current = new AbortController())
     const timeout = window.setTimeout(() => abort.abort(), 100000)
     const ids = [...s.ids]
@@ -216,11 +246,19 @@ export default function Ask({ w }: WorkProps) {
           ? await capture(w, preview, ids, time, choice)
           : undefined
       if (s.doc !== d || abort.signal.aborted) throw Error('The project changed. Try again.')
-      const plan = await ask(model, w, d, ids, time, text, include, abort.signal, budget.post, media)
+      const plan: Plan = repeated
+        ? { answer: '', actions: repeated }
+        : await ask(model, w, d, ids, time, text, include, abort.signal, budget.post, media)
       if (media) sent(media.map((m) => m.label).join(' · '))
       if (abort.signal.aborted) return
       if (!plan.actions.length) {
-        reply(plan.answer || 'Choose an item and describe one change.')
+        const found = findTools(text, tooling())
+        offer(found)
+        reply(
+          found.length && !model
+            ? 'This one needs a tool where you can choose and check the result.'
+            : plan.answer || 'Choose an item and describe one change.',
+        )
         return
       }
       const change = planChanges(d, ids, time, plan)
@@ -228,12 +266,14 @@ export default function Ask({ w }: WorkProps) {
         change,
         answer: plan.answer,
         original: d,
+        actions: plan.actions,
         input: text,
         channels: media ? choice : undefined,
         isolated: only ? ids : undefined,
       })
     } catch (e) {
       warn(abort.signal.aborted ? 'Request cancelled.' : errorText(e))
+      if (!abort.signal.aborted) offer(findTools(text, tooling(), 2))
     } finally {
       clearTimeout(timeout)
       wait(false)
@@ -297,16 +337,19 @@ export default function Ask({ w }: WorkProps) {
       return
     }
     const { change } = proposal
-    s.edit(change.doc, 'Ask Forma')
+    s.edit(
+      change.doc,
+      change.steps.length === 1
+        ? change.steps[0].slice(0, 70)
+        : 'Ask Forma · ' + change.steps.length + ' edits',
+    )
     s.select(change.selection)
     w.close()
     w.tools?.afterPlan?.(change)
-    s.tell(
-      'Applied ' +
-        change.steps.length +
-        (change.steps.length === 1 ? ' edit' : ' edits') +
-        ' · Undo with Ctrl / ⌘ Z',
-    )
+    w.asked = { actions: proposal.actions || [], selection: change.selection }
+    w.applied = { doc: s.doc, steps: change.steps }
+    // Shows the bar that says what changed, with its Undo button.
+    s.tell('')
   }
   if (proposal)
     return (
@@ -394,7 +437,7 @@ export default function Ask({ w }: WorkProps) {
             reply('')
           }}
         >
-          <option value="">Local commands</option>
+          <option value="">Built-in helper</option>
           {ollama && <option value="ollama">Ollama · self-hosted</option>}
           {home.models.map((value) => (
             <option key={value}>{value}</option>
@@ -447,10 +490,10 @@ export default function Ask({ w }: WorkProps) {
           onChange={(e) => type(e.target.value)}
           placeholder={
             d.kind === 'video'
-              ? 'Describe a cut, title or move…'
+              ? 'What should change? For example, dissolve between all the clips'
               : d.kind === 'board'
-                ? 'Describe a card, plan or storyboard…'
-                : 'Describe a layer or color change…'
+                ? 'What should change? For example, make a checklist: film, edit, post'
+                : 'What should change? For example, the title is too small'
           }
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -493,6 +536,25 @@ export default function Ask({ w }: WorkProps) {
       </div>
       {warning && <p role="alert">{warning}</p>}
       {answer && <p role="status">{answer}</p>}
+      {tools.length > 0 && (
+        <div className="ask-tools">
+          {tools.map((tool) => (
+            <button
+              type="button"
+              className="s-secondary"
+              key={tool.name}
+              onClick={() => {
+                w.close()
+                // The dialog has to leave first, because the tool may open its own.
+                setTimeout(tool.run)
+              }}
+            >
+              {tool.icon && <tool.icon size={15} />}
+              {tool.name.replace(/…$/, '')}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="ask-suggestions">
         {prompts[d.kind].map((q) => (
           <button
@@ -531,10 +593,8 @@ export default function Ask({ w }: WorkProps) {
         </div>
       ) : (
         <Help>
-          Local commands use built-in rules. Combine simple edits with “then”.{' '}
-          {home.models.length || ollama
-            ? 'Choose a model for open-ended questions.'
-            : 'Connect a model on your server for open-ended questions.'}
+          Say it your way. Join several changes with “then”, and follow up with “a bit more” or “undo that”.
+          {home.models.length || ollama ? ' Choose a model for bigger, open-ended requests.' : ''}
         </Help>
       )}
       {!pending && (

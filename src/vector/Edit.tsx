@@ -48,10 +48,16 @@ import {
   curvesOf,
   makeVector,
   pathText,
+  textInside,
+  bendText,
+  bends,
 } from './shapes'
 import { combine, canCombine, canSeparate, canOutline, type Operation } from './commands'
 import { InkTools, StrokeTools } from './InkTools'
 import { inkCoords } from './paint'
+import { canvas, draw } from '../suite/media'
+import { dressed, stretches } from '../suite/richText'
+import { typeset } from '../suite/textLayout'
 import './vector.css'
 
 type Mode = 'anchors' | 'pen' | 'move'
@@ -599,6 +605,16 @@ export function useVector({ w, v, tool, pick, type, color, paint }: Props) {
     pick('move')
     type()
   }
+  const closed = !!layer && isVector(layer) && curvesOf(layer).some((c) => c.closed)
+  function fillShape() {
+    if (!layer || !closed) return
+    w.add(
+      [textInside(layer, color.toLowerCase() === layer.color.toLowerCase() ? '#ffffff' : color)],
+      'Text inside shape',
+    )
+    pick('move')
+    type()
+  }
   const toPath = () => {
     if (i)
       void s.task('Outlining type…', async () => {
@@ -621,6 +637,7 @@ export function useVector({ w, v, tool, pick, type, color, paint }: Props) {
       },
     },
     { name: 'Type on path', disabled: !layer || !isVector(layer), icon: Type, run: lettering },
+    { name: 'Text inside shape', disabled: !closed, icon: Type, run: fillShape },
     { name: 'Outline stroke', disabled: !canOutline(layer), icon: Route, run: action('Outline') },
     { name: 'Separate paths', disabled: !canSeparate(layer), icon: Split, run: action('Separate') },
     {
@@ -797,6 +814,10 @@ export function useVector({ w, v, tool, pick, type, color, paint }: Props) {
             <Type size={13} />
             Type on path
           </button>
+          <button className="s-chip" disabled={!closed} onClick={fillShape}>
+            <Type size={13} />
+            Text inside
+          </button>
         </div>
         <InkTools
           i={i}
@@ -830,7 +851,11 @@ export function useVector({ w, v, tool, pick, type, color, paint }: Props) {
   const text =
     i?.type === 'text' ? (
       <>
-        {i.lettering && i.contours && <Lettering i={i} set={set} edit={start} />}
+        {i.inside && i.contours ? (
+          <Inside i={i} set={set} edit={start} />
+        ) : (
+          <Lettering i={i} set={set} edit={start} />
+        )}
         <div className="s-strip s-pad">
           <button type="button" className="s-chip grow" onClick={toPath}>
             <PenTool size={14} /> Convert type to outlines
@@ -869,14 +894,61 @@ export function useVector({ w, v, tool, pick, type, color, paint }: Props) {
   }
 }
 
+function Inside({ i, set, edit }: { i: Item; set: Update; edit: () => void }) {
+  return (
+    <Group title="Text inside shape" always>
+      <Slider
+        label="Margin"
+        unit="px"
+        max={Math.max(100, i.inside!.pad)}
+        value={i.inside!.pad}
+        set={(pad) => set({ inside: { pad } }, 'Text margin', 'pad')}
+        reset={0}
+      />
+      <div className="s-grid2">
+        <button className="s-chip" onClick={edit}>
+          <PenTool size={13} />
+          Edit shape
+        </button>
+        <button
+          className="s-chip"
+          onClick={() =>
+            set({ inside: undefined, contours: undefined, closed: undefined }, 'Straighten text')
+          }
+        >
+          Use a plain box
+        </button>
+      </div>
+    </Group>
+  )
+}
+function lengthOf(i: Item) {
+  const ctx = draw(canvas())
+  return stretches(i).reduce((n, s) => {
+    typeset(ctx, dressed(i, s))
+    return n + ctx.measureText(i.text!.slice(s.from, s.to).replace(/\s*\n\s*/g, ' ')).width
+  }, 0)
+}
 function Lettering({ i, set, edit }: { i: Item; set: Update; edit: () => void }) {
-  const data = i.lettering!
-  function change(p: Partial<typeof data>, key = '') {
+  const data = i.lettering && i.contours && i.lettering
+  const bend = (
+    <div className="s-grid2" role="group" aria-label="Bend text">
+      {bends.map((b) => (
+        <button key={b} className="s-chip" onClick={() => set(bendText(i, b, lengthOf(i)), 'Bend text')}>
+          {b}
+        </button>
+      ))}
+    </div>
+  )
+  if (!data) return <Group title="Bend text">{bend}</Group>
+  function change(p: Partial<NonNullable<typeof data>>, key = '') {
+    if (!data) return
     const lettering = { ...data, ...p }
     set({ lettering, ...fitCurves({ ...i, lettering }, i.contours!) }, 'Type on path', key)
   }
   return (
     <Group title="Type on path" always>
+      {bend}
       <div className="s-grid2">
         <button className="s-chip" onClick={edit}>
           <PenTool size={13} />

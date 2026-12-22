@@ -1,6 +1,7 @@
 import { scaleCurves } from '../video/animation/curves'
 import { mapCurves, vectorHit } from '../vector/curves'
 import { type Point, type Item, type Doc, nano, clamp } from './model'
+import { freshGroups, pathOf, withPath } from './groups'
 import { effectReach, scaleEffects } from './effectModel'
 
 export type Box = { x: number; y: number; w: number; h: number }
@@ -140,6 +141,12 @@ export function sized(i: Item, w: number, h: number, content = true): Item {
       ? {
           size: i.size && clamp(i.size * k, 1, 8192),
           tracking: i.tracking && clamp(i.tracking * k, -1024, 1024),
+          styles: i.styles?.map((s) => ({
+            ...s,
+            ...(s.size ? { size: clamp(s.size * k, 1, 8192) } : {}),
+            ...(s.tracking ? { tracking: clamp(s.tracking * k, -1024, 1024) } : {}),
+          })),
+          inside: i.inside && { pad: clamp(i.inside.pad * k, 0, 32768) },
           outline: i.outline && clamp(i.outline * k, 0, 1024),
           radius: i.radius && clamp(i.radius * k, 0, 10000),
           shadow: i.shadow && clamp(i.shadow * k, 0, 1000),
@@ -229,15 +236,14 @@ export function copyItems(items: Item[], dx = 24, dy = 24): Item[] {
   const ids = new Map(items.map((i) => [i.id, nano()]))
   const section = copySections(items, ids)
   const nests = new Map(items.flatMap((i) => (i.sequence || []).map((q) => [q.id, nano()] as const)))
-  const groups = new Map(items.filter((i) => i.group).map((i) => [i.group, nano()]))
+  const regroup = freshGroups()
   return items.map((i) => ({
-    ...move(i, dx, dy),
+    ...withPath(move(i, dx, dy), pathOf(i).map(regroup)),
     id: ids.get(i.id)!,
     section: section(i.section),
     ...(i.sequence ? { sequence: i.sequence.map((q) => ({ ...q, id: nests.get(q.id)! })) } : {}),
     name: (i.name + ' copy').slice(0, 255),
     locked: false,
-    group: groups.get(i.group),
     shotLabel:
       i.shotLabel && ids.has(i.shotLabel.frame)
         ? { ...i.shotLabel, frame: ids.get(i.shotLabel.frame)! }

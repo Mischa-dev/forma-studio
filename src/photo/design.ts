@@ -45,7 +45,10 @@ export function instance(doc: Doc, layer: Item) {
   const items = doc.items.map((i) => (i === layer ? { ...layer, component } : i))
   return check({
     ...doc,
-    items: [...items, { ...copy, component, group: undefined, groupName: undefined, clipBelow: false }],
+    items: [
+      ...items,
+      { ...copy, component, group: undefined, groupName: undefined, nest: undefined, clipBelow: false },
+    ],
   })
 }
 export function detach(doc: Doc, layer: Item) {
@@ -86,6 +89,8 @@ const style: (keyof Item)[] = [
 ]
 const content: (keyof Item)[] = [
   'text',
+  'styles',
+  'inside',
   'shape',
   'path',
   'closed',

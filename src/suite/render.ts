@@ -8,6 +8,8 @@ import { objectStencil } from './objects'
 import { distort } from './warp'
 import { radians } from './geometry'
 import { revealParts, revealing } from './reveal'
+import { isRich } from './richText'
+import { layoutText, typeset } from './textLayout'
 import { applyGrade, hasGrade } from './grade'
 import { graphicsCard } from './gpu'
 import { type Dressed, type EdgeCache, applyEffects, paintedArea } from './effects'
@@ -168,6 +170,11 @@ export function textLayer(ctx: Ctx, i: Item, time?: number) {
     ctx.restore()
     return
   }
+  if (isRich(i)) {
+    richLayer(ctx, i, time)
+    ctx.restore()
+    return
+  }
   if ('letterSpacing' in ctx) ctx.letterSpacing = (i.tracking || 0) + 'px'
   ctx.textAlign = i.align || 'center'
   ctx.textBaseline = 'alphabetic'
@@ -212,6 +219,42 @@ export function textLayer(ctx: Ctx, i: Item, time?: number) {
     }
   }
   ctx.restore()
+}
+/** Text that mixes styles or fills a shape. */
+function richLayer(ctx: Ctx, i: Item, time?: number) {
+  const lines = layoutText(ctx, i)
+  if (i.textBox) {
+    ctx.fillStyle = i.textBox
+    ctx.beginPath()
+    if (i.inside && i.contours) trace(ctx, i.contours)
+    else ctx.roundRect(0, 0, i.w, i.h, i.radius || 0)
+    ctx.fill(i.inside ? 'evenodd' : 'nonzero')
+  }
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = i.strokeColor || '#000000'
+  ctx.lineWidth = i.outline || 1
+  const pieces = lines.flatMap((l) => l.pieces.map((p) => p.text))
+  const parts = time === undefined ? undefined : revealParts(ctx, i, time, pieces)
+  const visible = lines.filter((l) => l.y >= 0 && l.y <= i.h + l.size)
+  // Outlines go under every letter, so one never cuts into its neighbor.
+  for (const pass of i.outline && !parts ? ['outline', 'fill'] : ['fill'])
+    for (const { y, pieces } of parts ? lines : visible)
+      for (const p of pieces) {
+        const size = p.look.size || 48
+        typeset(ctx, p.look)
+        if (pass === 'outline') {
+          ctx.strokeText(p.text, p.x, y)
+          continue
+        }
+        ctx.fillStyle = colorStyle(ctx, p.look)
+        if (parts) parts(p.text, p.x, y)
+        else {
+          ctx.fillText(p.text, p.x, y)
+          if (p.look.underline) ctx.fillRect(p.x, y + size * 0.09, p.width, size * 0.055)
+        }
+      }
 }
 export function mediaSize(src: Image) {
   if (src instanceof HTMLVideoElement) return { w: src.videoWidth, h: src.videoHeight }
@@ -299,6 +342,7 @@ const placing = new Set<string>([
   'hidden',
   'group',
   'groupName',
+  'nest',
   'clipBelow',
   'effects',
   'shadow',

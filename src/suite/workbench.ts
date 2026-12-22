@@ -3,6 +3,7 @@ import { type Session } from './session'
 import { Resources } from './media'
 import { fontMessage, installFonts } from './fonts'
 import { Painter } from './render'
+import { groupItems, pathOf, ungroupItems } from './groups'
 import { LiveLinks } from './live'
 import { warmGrade } from './grade'
 import { type Item, type Doc, type Point, nano, mediaOf } from './model'
@@ -83,6 +84,12 @@ export class Workbench {
     this.show('replace')
   }
   assistantModel = ''
+  /** The last request that was applied, so the helper can do more or less of it. */
+  asked?: import('./assist/again').Asked
+  /** What the helper just changed. Shown until the project changes again. */
+  applied?: { doc: Doc; steps: string[] }
+  /** Commands every workspace shares, for the helper to offer. */
+  utilities: Command[] = []
   readonly media: Resources
   readonly paint: Painter
   dialog: DialogName = ''
@@ -212,22 +219,13 @@ export class Workbench {
     )
   group = (release = false) => {
     const ids = new Set(this.movable.map((i) => i.id))
-    const groups = new Set(this.movable.flatMap((i) => (i.group ? [i.group] : [])))
     if (!ids.size || (!release && ids.size < 2)) return
     if (release) {
-      this.s.update(
-        {
-          items: this.d.items.map((i) =>
-            i.group && groups.has(i.group) ? { ...i, group: undefined, groupName: undefined } : i,
-          ),
-        },
-        'Ungroup',
-      )
+      this.s.update({ items: ungroupItems(this.d.items, ids) }, 'Ungroup')
       return
     }
-    const id = nano(),
-      groupName = 'Group ' + (new Set(this.d.items.flatMap((i) => (i.group ? [i.group] : []))).size + 1)
-    this.patch({ group: id, groupName }, 'Group')
+    const count = new Set(this.d.items.flatMap((i) => pathOf(i).map((g) => g.id))).size
+    this.s.update({ items: groupItems(this.d.items, ids, { id: nano(), name: 'Group ' + (count + 1) }) }, 'Group')
   }
   copy = () => {
     this.clipboard = withFrameContents(this.d.items, this.selected, true)

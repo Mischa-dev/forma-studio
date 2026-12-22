@@ -834,6 +834,10 @@
   }
 }
 @media (max-width: 370px) {
+  /* The same colors are under Appearance and size. */
+  .library nav .welcome-swatches {
+    display: none;
+  }
   .library .lib-heading {
     gap: 5px;
   }

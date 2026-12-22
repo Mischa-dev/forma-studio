@@ -58,6 +58,7 @@ export async function combine(w: Workbench, op: Operation) {
       fill: true,
       group: first.group,
       groupName: first.groupName,
+      nest: first.nest,
       blend: first.blend,
       opacity: first.opacity,
       grade: first.grade,

@@ -263,6 +263,18 @@ button,
       }
     }
   }
+  /* The crop bar holds five controls on the smallest phones. */
+  @media (max-width: 400px) {
+    .suite .photo-crop .s-btn {
+      min-width: 32px;
+      padding-inline: 2px;
+    }
+  }
+  @media (max-width: 340px) {
+    .suite .photo-crop small {
+      display: none;
+    }
+  }
   /* The home page. */
   @media (max-width: 560px) {
     .front nav .welcome-swatches {

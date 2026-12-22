@@ -274,7 +274,17 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       update(next)
     })
   }
+  const objects: Command = {
+    name: 'Select an object',
+    icon: BoxSelect,
+    run: () => {
+      if (!active) open()
+      choose('Object')
+    },
+    hint: 'Click something in the picture, then remove, move or recolor it',
+  }
   const refineCommands: Command[] = [
+    objects,
     {
       name: 'Select subject',
       icon: UserRound,
@@ -638,6 +648,6 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     quick,
     commands: active
       ? [...refineCommands, ...applyCommands.map((c) => ({ ...c, disabled: !area || c.disabled }))]
-      : [],
+      : [objects],
   }
 }

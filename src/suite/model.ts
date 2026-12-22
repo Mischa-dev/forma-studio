@@ -624,6 +624,20 @@ const effectsSchema = z
   })
   .partial()
 export type Effects = z.infer<typeof effectsSchema>
+/** A stretch of letters inside a text layer that looks different from the rest. */
+const textStyleSchema = z.object({
+  /** Where it starts and ends in the text. */
+  from: z.int().min(0).max(32000),
+  to: z.int().min(1).max(32000),
+  font: fontName.optional(),
+  size: num(1, 8192).optional(),
+  weight: num(100, 1000).optional(),
+  italic: z.boolean().optional(),
+  underline: z.boolean().optional(),
+  tracking: num(-1024, 1024).optional(),
+  color: hex.optional(),
+})
+export type TextStyle = z.infer<typeof textStyleSchema>
 const layerSchema = z.object({
   effects: effectsSchema.optional(),
   section: songSectionSchema.optional(),
@@ -647,6 +661,10 @@ const layerSchema = z.object({
   lettering: z
     .object({ offset: unit, rise: num(-32768, 32768), reverse: z.boolean(), fit: z.boolean() })
     .optional(),
+  /** Fill the closed `contours` with the text, this far from their edge. */
+  inside: z.object({ pad: num(0, 32768) }).optional(),
+  /** Letters that differ from the layer's own font, size and color. */
+  styles: z.array(textStyleSchema).max(4000).optional(),
   sequence: z
     .array(z.object({ id, name: z.string().trim().min(1).max(80) }))
     .min(1)
@@ -739,6 +757,8 @@ const layerSchema = z.object({
   grade: gradeSchema.optional(),
   group: id.optional(),
   groupName: name.optional(),
+  /** Groups inside that group which hold this layer, from the outermost in. */
+  nest: z.array(z.object({ id, name })).max(16).optional(),
   clipBelow: z.boolean().optional(),
   gradientAngle: num(-360, 360).optional(),
   start: seconds,
@@ -911,7 +931,8 @@ export const filesOf = (d: Pick<Doc, 'sources' | 'fonts'>): Stored[] => [...d.so
 /** Families in use that did not ship with Forma. */
 export function addedFonts(d: Pick<Doc, 'items' | 'style'>) {
   const used = new Set<string>()
-  for (const i of allItems(d.items)) if (i.font && !isBuiltinFont(i.font)) used.add(i.font)
+  for (const i of allItems(d.items))
+    for (const { font } of [i, ...(i.styles ?? [])]) if (font && !isBuiltinFont(font)) used.add(font)
   for (const f of [d.style?.display, d.style?.detail]) if (f && !isBuiltinFont(f)) used.add(f)
   return used
 }

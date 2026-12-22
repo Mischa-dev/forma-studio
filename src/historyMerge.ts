@@ -46,7 +46,7 @@ const visual = {
   Position: ['x', 'y'],
   Dimensions: ['w', 'h', 'scale', 'rotation'],
   Opacity: ['opacity'],
-  Text: ['text'],
+  Text: ['text', 'styles'],
   'Type style': ['font', 'weight', 'italic', 'align', 'size', 'tracking', 'leading', 'underline', 'textBox'],
   Fill: ['color', 'fill', 'ink', 'fillAlpha'],
   Grade: ['grade'],
