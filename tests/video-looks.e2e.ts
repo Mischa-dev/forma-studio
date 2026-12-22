@@ -137,7 +137,13 @@ async function reach(change: object, flat = false) {
         const c = document.createElement('canvas')
         c.width = 160
         c.height = 90
-        Forma.movieFrame(painter, { ...d, items }, 1, new Map([[film.id, picture]]), c)
+        Forma.movieFrame(
+          painter,
+          { ...d, items },
+          1,
+          new Map([film.id, over.id].map((id) => [id, picture])),
+          c,
+        )
         return c.getContext('2d')!.getImageData(0, 0, 160, 90).data
       }
       const before = pixels([film]),
@@ -177,6 +183,8 @@ try {
   })
   assert.ok(masked[0] < 0.25 && masked[1] > 0.4, 'its effects follow its mask: ' + masked)
 
+  const clipped = await reach({ type: 'image', clipBelow: true })
+  assert.ok(clipped[0] > 0.4 && clipped[1] > 0.4, 'a layer clipped to another keeps its effects: ' + clipped)
   // Mirroring flat gray changes nothing, so any difference is the blend mode, applied once.
   const grade = { exposure: 0.001 }
   const blend = { x: 120, w: 80, blend: 'multiply', grade }

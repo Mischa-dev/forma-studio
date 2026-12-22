@@ -670,24 +670,21 @@ export class Painter {
       ctx.scale(w / d.width, h / d.height)
       return { c, ctx }
     }
+    const composed = (ctx: Ctx, i: Item) =>
+      !!options.compose?.(ctx, i, (to, q = i) => {
+        if (q.type !== 'adjust' || hasGrade(q.grade)) this.single(to, q, options)
+      })
+    const alone = (ctx: Ctx, i: Item) => composed(ctx, i) || this.single(ctx, i, options)
     let base: Item | undefined
     for (const i of items) {
       if (!i.clipBelow) base = i
-      if (
-        options.compose &&
-        !i.hidden &&
-        !i.clipBelow &&
-        options.compose(ctx, i, (to, q = i) => {
-          if (q.type !== 'adjust' || hasGrade(q.grade)) this.single(to, q, options)
-        })
-      )
-        continue
+      if (!i.hidden && !i.clipBelow && composed(ctx, i)) continue
       if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
       if (i.clipBelow && base && base.type !== 'adjust') {
         const mask = apart()
-        this.single(mask.ctx, { ...base, blend: 'source-over', shadow: 0 }, options)
+        alone(mask.ctx, { ...base, blend: 'source-over', shadow: 0 })
         const content = apart()
-        this.single(content.ctx, { ...i, blend: 'source-over' }, options)
+        alone(content.ctx, { ...i, blend: 'source-over' })
         content.ctx.setTransform(1, 0, 0, 1, 0, 0)
         content.ctx.globalCompositeOperation = 'destination-in'
         content.ctx.drawImage(mask.c, 0, 0)
