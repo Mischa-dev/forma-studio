@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Forma</title>
+<script>
+  // A room of its own for splitting songs. The server marks this page as
+  // isolated, which lets its worker share memory between processor cores.
+  addEventListener('message', (event) => {
+    if (event.source !== parent || event.origin !== location.origin) return
+    const { worker, job } = event.data
+    const url = new URL(worker, location.href)
+    if (url.origin !== location.origin) return
+    const work = new Worker(url, { type: 'module' })
+    work.onmessage = ({ data }) => parent.postMessage(data, location.origin)
+    work.onerror = () => parent.postMessage({ error: '' }, location.origin)
+    work.postMessage(job, [job.left.buffer, job.right.buffer])
+  })
+  parent.postMessage({ ready: crossOriginIsolated }, location.origin)
+</script>

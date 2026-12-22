@@ -53,6 +53,8 @@ const known: Record<string, Omit<Hint, 'title'>> = {
   Audio: { text: 'Trim, fade and repair this recording.', command: 'audio' },
   Pitch: { text: 'Tune a voice or melody, note by note.' },
   Takes: { text: 'Combine the best moments of several recordings.' },
+  'Split into parts': { text: 'Pull the vocals, drums, bass and the rest onto their own tracks.' },
+  'Find chords': { text: 'Listen to this recording and write its chords above the tracks.' },
   Mixer: { text: 'Balance how loud every track is.', command: 'mixer' },
   Effects: { text: 'Add reverb, delay, distortion and more.', command: 'effects' },
   'More editors': { text: 'The rest of the editors for this track.' },

@@ -8,7 +8,7 @@ const files = []
 for (const path of readdirSync(root, { recursive: true }).sort()) {
   const relative = path.replaceAll('\\', '/')
   if (
-    !/^(?:(assets|instruments|loops|art|sounds)\/[\w./-]+|index\.html|logo\.svg|manifest\.json|credits\.txt)$/.test(
+    !/^(?:(assets|instruments|loops|art|sounds|models)\/[\w./-]+|index\.html|logo\.svg|manifest\.json|credits\.txt)$/.test(
       relative,
     )
   )
