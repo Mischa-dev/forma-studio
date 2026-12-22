@@ -175,6 +175,7 @@ export function programCut(doc: Doc, requests: Switch[], stop: number) {
       fadeOut: 0,
       group: undefined,
       groupName: undefined,
+      nest: undefined,
       sequence: undefined,
     }
   })

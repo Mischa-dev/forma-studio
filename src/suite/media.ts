@@ -2,6 +2,7 @@ import { creditOf } from './credit'
 import { ObjectMatte, matteMime } from './objectMatte'
 import type { Files } from './storage'
 import { adoptFonts } from './fonts'
+import { looksOf } from './richText'
 import { type Source, type Doc, type Item, nano, round, clamp, fit, item, isBuiltinFont, mediaMimes, allItems, mediaOf } from './model'
 
 export function canvas(w = 1, h = 1) {
@@ -288,7 +289,11 @@ export class Resources {
   }
   async loadFonts(d: Doc) {
     await adoptFonts(d, this.files)
-    const styles = new Map(allItems(d.items).filter((i) => i.text).map((i) => [fontFor(i), i.font]))
+    const styles = new Map(allItems(d.items)
+        .filter((i) => i.text)
+        .flatMap(looksOf)
+        .map((i) => [fontFor(i), i.font]),
+    )
     const fresh = [...styles].filter(([style]) => !this.typeset.has(style) || !document.fonts.check(style))
     if (!fresh.length) return
     await Promise.all(

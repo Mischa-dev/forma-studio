@@ -63,10 +63,12 @@ import {
 } from '../suite/model'
 import { type WorkProps, useTools, editKey, editCommands } from '../suite/workbench'
 import { useFontVersion } from '../suite/fonts'
+import { looksOf } from '../suite/richText'
+import { letterBoxes } from '../suite/textLayout'
 import { useDoc } from '../suite/session'
 import { anyFile } from '../fileKinds'
 import { pictureAccept, canvas, draw, sample } from '../suite/media'
-import { type Ctx } from '../suite/render'
+import { type Ctx, place } from '../suite/render'
 import { LayerEffects } from './Effects'
 import { canWrap, releaseItems, replaceContents, sharing, wrapItems } from './smart'
 import { type Box, type View, area, bounds, drawnBounds, enclose, dist, toLocal, toWorld } from '../suite/geometry'
@@ -172,6 +174,8 @@ export default function Photo({ w }: WorkProps) {
     [ratio, aspect] = useState<Ratio>('Free'),
     [extending, extend] = useState(false)
   const [success, refresh] = useReducer((n) => n + 1, 0)
+  /** Letters picked in the text field, to point them out on the canvas. */
+  const [letters, markLetters] = useState<{ id: string; from: number; to: number }>()
   const sketch = useRef<Box | undefined>(undefined)
   const current = useRef<HTMLCanvasElement>(canvas())
   const [loading, busy] = useState(false)
@@ -185,7 +189,7 @@ export default function Photo({ w }: WorkProps) {
   const info = choices.find((c) => c[0] === tool)!
   const set: Update = (patch, label = 'Edit layer', k = '') => {
     if (i) {
-      if (i.lettering && i.contours && patch.size && !patch.contours)
+      if (i.lettering && i.contours && (patch.size || patch.styles) && !patch.contours)
         patch = { ...patch, ...fitCurves({ ...i, ...patch }, i.contours) }
       s.patch(i.id, patch, label, k ? i.id + '-' + k : '')
     }
@@ -229,7 +233,7 @@ export default function Photo({ w }: WorkProps) {
       clearTimeout(timer)
       alive = false
     }
-  }, [d.sources, fonts, allItems(d.items).map((a) => a.font + '-' + a.weight + '-' + a.italic).join('/')])
+  }, [d.sources, fonts, allItems(d.items).flatMap(looksOf).map((a) => a.font + '-' + a.weight + '-' + a.italic).join('/')])
   useEffect(() => {
     stamp(undefined)
     panelBody.current?.scrollTo(0, 0)
@@ -632,6 +636,13 @@ export default function Photo({ w }: WorkProps) {
       }
     }
     vector.overlay(c, view, p)
+    if (letters && i?.id === letters.id && !i.hidden) {
+      c.save()
+      place(c, i)
+      c.fillStyle = accents.photo + '40'
+      for (const b of letterBoxes(c, i, letters.from, letters.to)) c.fillRect(b.x, b.y, b.w, b.h)
+      c.restore()
+    }
     if (sketch.current) {
       const { x, y, w, h } = sketch.current
       c.fillStyle = color + '55'
@@ -1320,7 +1331,7 @@ export default function Photo({ w }: WorkProps) {
                       <LinkedNote w={w} />
                       {isText && (
                         <>
-                          <TypeTools {...prop} />
+                          <TypeTools {...prop} range={markLetters} />
                           {vector.text}
                         </>
                       )}

@@ -35,6 +35,7 @@ import {
   Ungroup,
 } from 'lucide-react'
 import { type Item } from './model'
+import { type Row, inGroup, layerRows, renameGroup } from './groups'
 import { hasEffects } from './effectModel'
 import { type WorkProps, editCommands } from './workbench'
 import { InlineName, IconButton, Popup, Help, cx, type Command } from './widgets'
@@ -110,24 +111,22 @@ export function Layers({
     [over, mark] = useState('')
   const [all, expand] = useState(true)
   const [closed, collapse] = useState<string[]>([])
-  const groups = new Map<string, Item[]>()
-  for (const q of d.items)
-    if (q.group) {
-      const children = groups.get(q.group) || []
-      children.push(q)
-      groups.set(q.group, children)
-    }
-  const groupBar = (id: string, children: Item[]) => {
-    const hide = closed.includes(id),
-      text = children[0]?.groupName || 'Group'
+  const rows = layerRows(d.items, closed)
+  const groupBar = ({ id, name: text, depth }: Row['headings'][number]) => {
+    const children = d.items.filter((q) => inGroup(q, id))
+    const hide = closed.includes(id)
     const hidden = children.every((q) => q.hidden)
     const locked = children.every((q) => q.locked)
     const select = () => s.select(children.map((q) => q.id))
     const patch = (p: Partial<Item>, label: string) =>
-      s.update({ items: d.items.map((i) => (i.group === id ? { ...i, ...p } : i)) }, label)
+      s.update({ items: d.items.map((i) => (inGroup(i, id) ? { ...i, ...p } : i)) }, label)
     const editing = edit === 'group:' + id
     return (
-      <div className={cx('sl-folder', children.every((q) => s.ids.includes(q.id)) && 'selected')}>
+      <div
+        key={id}
+        className={cx('sl-folder', children.every((q) => s.ids.includes(q.id)) && 'selected')}
+        style={depth ? { paddingLeft: 5 + depth * 12 } : undefined}
+      >
         <IconButton
           label={(hide ? 'Expand ' : 'Collapse ') + text}
           icon={hide ? ChevronRight : ChevronDown}
@@ -147,7 +146,7 @@ export function Layers({
             value={text}
             maxLength={160}
             close={() => rename('')}
-            set={(groupName) => patch({ groupName }, 'Rename group')}
+            set={(name) => s.update({ items: d.items.map((i) => renameGroup(i, id, name)) }, 'Rename group')}
           />
         ) : (
           <button
@@ -243,11 +242,10 @@ export function Layers({
             </div>
           )}
           <div className="s-layer-rows" ref={root}>
-            {[...d.items].reverse().map((q) => {
+            {rows.map(({ item: q, depth, headings, hidden }) => {
               const on = s.ids.includes(q.id)
-              const family = q.group && groups.get(q.group)
-              const heading = q.group && family && family.at(-1) === q ? groupBar(q.group, family) : null
-              if (q.group && closed.includes(q.group)) return <Fragment key={q.id}>{heading}</Fragment>
+              const heading = headings.map(groupBar)
+              if (hidden) return <Fragment key={q.id}>{heading}</Fragment>
               return (
                 <Fragment key={q.id}>
                   {heading}
@@ -255,11 +253,12 @@ export function Layers({
                     data-id={q.id}
                     className={cx(
                       's-layer',
-                      family && 'sl-child',
+                      depth > 0 && 'sl-child',
                       on && 'selected',
                       over === q.id && 'over',
                       q.hidden && 'hidden-layer',
                     )}
+                    style={depth > 1 ? { paddingLeft: 12 + depth * 12 } : undefined}
                     draggable={edit !== q.id}
                     onDragStart={(e) => {
                       e.dataTransfer.setData('application/x-forma-layer', q.id)

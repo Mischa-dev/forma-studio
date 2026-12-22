@@ -34,6 +34,7 @@ import {
 } from '../geometry'
 import { type Target, type Operation, type Props, type Plan, visualPlan } from './protocol'
 import { looks } from '../grade'
+import { restyleAll, retext } from '../richText'
 import {
   caption,
   changeSpeed,
@@ -241,7 +242,7 @@ function gradeFor(i: Item, op: Extract<Operation, { op: 'look' }>) {
   return { ...i, grade }
 }
 
-function properties(d: Doc, i: Item, props: Props, time: number) {
+function properties(d: Doc, i: Item, props: Props & Pick<Item, 'styles'>, time: number) {
   if (props.text != null && !['text', 'caption', 'note', 'tasks'].includes(i.type))
     throw Error('Select editable text or ask to add a new title.')
   if (
@@ -272,6 +273,11 @@ function properties(d: Doc, i: Item, props: Props, time: number) {
       )
   }
   let out = i
+  if (i.styles && i.type === 'text') {
+    const { text, ...look } = props
+    props = { ...props, ...restyleAll(i, look as Partial<Item>) }
+    if (text !== undefined) props.styles = retext({ ...i, styles: props.styles }, text)
+  }
   if (props.w || props.h) out = sized(i, props.w || i.w, props.h || i.h, false)
   out = d.kind === 'video' ? modify(out, props, time, d.fps, false) : { ...out, ...props }
   if (props.text !== undefined && i.shotLabel) out.shotLabel = undefined

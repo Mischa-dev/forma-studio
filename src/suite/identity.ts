@@ -114,6 +114,7 @@ export function restyle(doc: Doc, style: Identity, mode: ApplyStyle, only?: stri
     for (const key of ['color', 'textBox', 'strokeColor', 'shadowColor'] as const)
       if (i[key]) next[key] = replace(i[key])
     if (i.colors) next.colors = i.colors.map(replace)
+    if (i.styles) next.styles = i.styles.map((s) => (s.color ? { ...s, color: replace(s.color) } : s))
     if (mode === 'Restyle') {
       if (i.type === 'palette') next.colors = swatches(style)
       if (i.type === 'text' || i.type === 'caption') {

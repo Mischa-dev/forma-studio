@@ -1,3 +1,4 @@
+import { freshGroups, pathOf, withPath } from './groups'
 import { scaleCurves } from '../video/animation/curves'
 import { type Doc, type Item, type Source, type Point, nano, lane, clamp, docSchema, allItems } from './model'
 import { enclose, bounds, middle, copySections } from './geometry'
@@ -111,7 +112,7 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
   const idMap = new Map(list.map((i) => [i.id, nano()]))
   const section = copySections(list, idMap)
   const together = options.group && list.length > 1 && d.kind !== 'video' ? nano() : undefined
-  const groups = new Map(list.map((i) => [i.group, nano()]))
+  const regroup = freshGroups()
   const components = new Map(list.map((i) => [i.component, nano()]))
   const develop = (i: Item) =>
     i.develop && masters ? { ...i.develop, negative: mapping.get(i.develop.negative)! } : undefined
@@ -131,13 +132,12 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
     }
   const items = origin.map((i, j): Item => {
     const next: Item = {
-      ...i,
+      ...withPath(i, pathOf(i).map(regroup)),
       id: idMap.get(i.id)!,
       component: d.kind === 'photo' && i.component ? components.get(i.component) : undefined,
       section: d.kind === 'board' ? section(i.section) : undefined,
       locked: false,
-      group: together || (i.group ? groups.get(i.group) : undefined),
-      groupName: together ? source.name : i.groupName,
+      ...(together ? withPath({}, [{ id: together, name: source.name }, ...pathOf(i).map(regroup)]) : {}),
       sequence: undefined,
       develop: develop(i),
       smart: inside(i.smart),

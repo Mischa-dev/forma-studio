@@ -5,6 +5,7 @@ import { type Painter } from '../suite/render'
 import { drawnBounds, resizeDoc, toWorld } from '../suite/geometry'
 import { hasEffects } from '../suite/effectModel'
 import { hasGrade } from '../suite/grade'
+import { type Folder, pathOf, withPath } from '../suite/groups'
 import { contentsOf } from './smart'
 import { formaBlend, psdBlend, readEffects, writeEffects } from './psdEffects'
 import { psdText, asText, prepareType } from './psdType'
@@ -82,12 +83,11 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
     doc.sources.push(src)
     return src
   }
-  async function add(l: Layer, hidden = false, group?: string, opacity = 1, groupName?: string) {
+  async function add(l: Layer, hidden = false, path: Folder[] = [], opacity = 1) {
     if (l.children) {
-      const id = group || nano()
-      const label = groupName || l.name?.slice(0, 180) || 'Group'
+      const folder = { id: nano(), name: l.name?.slice(0, 180) || 'Group' }
       for (const child of l.children)
-        await add(child, hidden || l.hidden, id, opacity * (l.opacity ?? 1), label)
+        await add(child, hidden || l.hidden, [...path, folder], opacity * (l.opacity ?? 1))
       return
     }
     if (doc.items.length >= 500) throw Error('Import up to 500 layers or open the flattened preview.')
@@ -121,10 +121,8 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
     effects += styled.count
     skippedEffects += styled.skipped
     doc.items.push({
-      ...i,
+      ...withPath(i, path),
       ...styled.patch,
-      group,
-      groupName,
       opacity: clamp(opacity * (l.opacity ?? 1), 0, 1),
       hidden: !!(hidden || l.hidden),
       blend: formaBlend(l.blendMode),
@@ -285,9 +283,9 @@ export async function writeLayers(d: Doc, painter: Painter, editable = true): Pr
       canvas: painter.render({ ...d, items: d.items.slice(0, through + 1) }),
     })
   }
-  let pixels = d.width * d.height,
-    group = '',
-    parent: Layer | undefined
+  let pixels = d.width * d.height
+  // The groups that the last layer went into, from the outermost in.
+  let open: { id: string; layers: Layer[] }[] = []
   for (const i of d.items.slice(through + 1)) {
     if (i.type === 'adjust') continue
     // Photoshop draws live effects itself, so the layer holds only its own pixels.
@@ -330,15 +328,16 @@ export async function writeLayers(d: Doc, painter: Painter, editable = true): Pr
     if (hasMask) layer.mask = writeMask(i, painter, x, y, width, height)
     // Only coalesce adjacent members. Changing stack order to build a PSD
     // group would change how layers blend.
-    if (i.group !== group) {
-      group = i.group || ''
-      parent = i.group
-        ? { name: i.groupName || 'Group', blendMode: 'pass through', opened: true, children: [] }
-        : undefined
-      if (parent) layers.push(parent)
+    const path = pathOf(i)
+    let depth = 0
+    while (open[depth] && open[depth].id === path[depth]?.id) depth++
+    open = open.slice(0, depth)
+    for (const g of path.slice(depth)) {
+      const children: Layer[] = []
+      ;(open.at(-1)?.layers || layers).push({ name: g.name, blendMode: 'pass through', opened: true, children })
+      open.push({ id: g.id, layers: children })
     }
-    if (parent?.children) parent.children.push(layer)
-    else layers.push(layer)
+    ;(open.at(-1)?.layers || layers).push(layer)
   }
   if (!layers.length) layers.push({ name: 'Canvas', canvas: composite })
   const bytes = writePsd(

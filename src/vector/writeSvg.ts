@@ -7,6 +7,8 @@ import { draw, canvas, fontFor } from '../suite/media'
 import { pathD, measureCurve, reverseCurve } from './curves'
 import { curvesOf, isVector, gradient } from './shapes'
 import { inkCoords } from './paint'
+import { isRich, lookOf } from '../suite/richText'
+import { type Piece, layoutText } from '../suite/textLayout'
 
 const esc = (s: string) =>
   s
@@ -47,7 +49,7 @@ function def(i: Item, ink: Ink, id: string) {
     '>'
   )
 }
-function vector(i: Item, index: number, defs: string[], outlines?: Contour[]) {
+function vector(i: Item, index: number | string, defs: string[], outlines?: Contour[]) {
   const id = 'layer' + index,
     ink = i.ink || (i.shape === 'gradient' ? gradient(i) : undefined)
   const text = i.type === 'text'
@@ -145,6 +147,37 @@ function vector(i: Item, index: number, defs: string[], outlines?: Contour[]) {
       '</textPath></text>'
     )
   }
+  if (isRich(i)) {
+    const base = lookOf(i)
+    const piece = (p: Piece) => {
+      const look = lookOf(p.look),
+        differs = <K extends keyof typeof look>(key: K) => (look[key] === base[key] ? undefined : look[key])
+      const own = attrs({
+        'font-family': differs('font'),
+        'font-size': differs('size'),
+        'font-weight': differs('weight'),
+        'font-style': differs('italic') === undefined ? undefined : look.italic ? 'italic' : 'normal',
+        'letter-spacing': differs('tracking'),
+        'text-decoration': differs('underline') ? 'underline' : undefined,
+        fill: differs('color'),
+      })
+      return '<tspan x="' + n(p.x) + '"' + (own && ' ' + own) + '>' + esc(p.text) + '</tspan>'
+    }
+    return (
+      '<text ' +
+      common +
+      ' ' +
+      props +
+      '>' +
+      layoutText(ctx, i)
+        .filter((l) => l.pieces.length && l.y >= 0 && l.y <= i.h + l.size)
+        .map(
+          (l) => '<tspan x="' + n(l.x) + '" y="' + n(l.y) + '">' + l.pieces.map(piece).join('') + '</tspan>',
+        )
+        .join('') +
+      '</text>'
+    )
+  }
   const x = i.align === 'left' ? 0 : i.align === 'right' ? i.w : i.w / 2
   const anchor = i.align === 'left' ? 'start' : i.align === 'right' ? 'end' : 'middle'
   const lines = wrap(ctx, i.text || '', i.w + 0.5)
@@ -221,13 +254,22 @@ export async function writeSvg(d: Doc, painter: Painter, outline = false) {
       if (outline && i.type === 'text') {
         try {
           const paths = await (await import('./typePaths')).outlines(i)
-          body.push(vector(i, j, defs, paths))
+          body.push(
+            ...paths.map((p, n) =>
+              vector(
+                { ...i, color: p.look.color, ink: p.look.ink },
+                j + (n ? '-' + n : ''),
+                defs,
+                p.contours,
+              ),
+            ),
+          )
           outlined++
           continue
         } catch {
           /* Unsupported fonts are embedded as pixels to preserve the design. */
         }
-      } else {
+      } else if (!i.lettering || !i.styles) {
         body.push(vector(i, j, defs))
         kept++
         continue
