@@ -18,6 +18,7 @@ import {
   unpack,
 } from '../src/folders'
 import { applyDelta, projectDelta } from '../src/delta'
+import { isolate } from '../src/stemPlan'
 import { validateProject } from '../src/validate'
 import type { Project } from '../src/model'
 
@@ -92,6 +93,17 @@ test('A folder that mixes together routes its tracks through one bus', () => {
   assert.equal(mixFolders(p), p, 'The bus does the work')
   p = setFolder(p, id, { volume: 0.7 })
   assert.equal(p.buses![0].volume, 0.7)
+  // A track sent past the bus still follows the folder.
+  const past = setFolder(
+    { ...p, tracks: p.tracks.map((t) => (t.id === 'c' ? { ...t, output: undefined } : t)) },
+    id,
+    { volume: 0.5, mute: true },
+  )
+  assert.deepEqual(
+    mixFolders(past).tracks.map((t) => [t.volume, t.mute]),
+    [0.8, 0.8, 0.4, 0.8, 0.8].map((v, i) => [v, i === 2]),
+  )
+  assert.ok(unpack(past, id).tracks.find((t) => t.id === 'c')!.mute)
   // Tracks that move in and out change their route.
   p = moveTracks(p, ['e'], { before: 'c', folder: id })
   assert.equal(p.tracks.find((t) => t.id === 'e')!.output, bus.id)
@@ -143,4 +155,18 @@ test('Folders are saved, repaired and merged', () => {
   const both = applyDelta(theirs, projectDelta(p, mine))
   assert.equal(both.folders![0].name, 'Keys')
   assert.ok(both.tracks.find((t) => t.id === 'c')!.mute)
+})
+test('A track stem keeps its folder level but not its mute, or the level of a shared channel', () => {
+  const plain = makeFolder(song(), ['b', 'c'])
+  const id = plain.folders![0].id
+  const stem = (p: Project) => {
+    const part = isolate(p, { tap: 'b', kind: 'track', name: 'b', color: '', members: ['b'] })
+    const [t] = mixFolders(part).tracks
+    return [t.volume, t.mute]
+  }
+  assert.deepEqual(stem(setFolder(plain, id, { volume: 0.5, mute: true })), [0.4, false])
+  assert.deepEqual(stem(setFolder(mixTogether(plain, id, true), id, { volume: 0.5, mute: true })), [
+    0.8,
+    false,
+  ])
 })

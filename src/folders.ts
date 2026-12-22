@@ -128,20 +128,21 @@ export function mixTogether(p: Project, id: string, on: boolean): Project {
 export function unpack(p: Project, id: string): Project {
   const f = p.folders?.find((f) => f.id === id)
   if (!f) return p
+  const { volume, mute, solo } = folderView(p, f)
   const next = {
     ...p,
     folders: p.folders!.filter((x) => x !== f),
     tracks: p.tracks.map((t) =>
       t.folder !== id
         ? t
-        : f.bus
+        : f.bus && t.output === f.bus
           ? { ...t, folder: undefined }
           : {
               ...t,
               folder: undefined,
-              volume: t.volume * f.volume,
-              mute: t.mute || f.mute,
-              solo: t.solo || f.solo,
+              volume: t.volume * volume,
+              mute: t.mute || mute,
+              solo: t.solo || solo,
             },
     ),
   }
