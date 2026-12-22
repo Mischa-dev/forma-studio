@@ -32,7 +32,8 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
-import { Btn, type S, instruments } from './ui'
+import { Btn, type S, instruments, studioStarters } from './ui'
+import { catalog } from './instruments'
 import { uid, type Instrument } from './model'
 import { deleteVersion, restoreVersion, saveVersion, listVersions, type Snapshot } from './library'
 import { type Dialog } from './studio'
@@ -780,6 +781,15 @@ export default function Dialogs({ s }: S) {
             <MicVocal size={16} /> MonkSynth singing voice
           </button>
           <div className="options">
+            {studioStarters.map(([program, label, icon, info]) => (
+              <Option
+                key={program}
+                label={label}
+                info={info}
+                icon={icon}
+                run={() => s.addTrack(catalog[program].instrument, pattern, program)}
+              />
+            ))}
             {Object.entries(instruments).map(([v, [label, icon, info]]) => (
               <Option
                 key={v}
