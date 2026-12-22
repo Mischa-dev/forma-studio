@@ -22,6 +22,7 @@ const types: Record<string, string> = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.bin': 'application/octet-stream',
   '.onnx': 'application/octet-stream',
+  '.icc': 'application/vnd.iccprofile',
   '.webm': 'video/webm',
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',

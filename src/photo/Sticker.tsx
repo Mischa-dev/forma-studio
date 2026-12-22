@@ -1,7 +1,8 @@
+import { tone } from '../suite/paper'
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { ArrowLeft, Download, HardDrive } from 'lucide-react'
 import { Color, Slider, Help } from '../suite/widgets'
-import { canvas, draw, download, encode, mini, rgb, safeFilename } from '../suite/media'
+import { canvas, draw, download, encode, mini, safeFilename } from '../suite/media'
 import { type Doc, errorText } from '../suite/model'
 import { type Workbench } from '../suite/workbench'
 import { toShelf } from '../suite/storage'
@@ -69,7 +70,7 @@ export function StickerOutput({ w, back }: { w: Workbench; back: () => void }) {
       const { source, field } = art
       const ctx = draw(output.current)
       const mask = ctx.createImageData(field.width, field.height)
-      outlinePixels(mask.data, field, border, rgb(color))
+      outlinePixels(mask.data, field, border, tone(color))
       ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
       ctx.putImageData(mask, space - maxBorder, space - maxBorder)
       ctx.drawImage(source, space, space)

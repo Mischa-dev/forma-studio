@@ -1,4 +1,6 @@
-import { readPsd, writePsd, type Layer, type LinkedFile, type PlacedLayer } from 'ag-psd'
+import { deepReady, paper } from '../suite/paper'
+import { fromPixels, spaceOf, toSixteen, wideProfile, widen } from './psdDeep'
+import { readPsd, writePsd, type Layer, type LinkedFile, type PlacedLayer, type Psd } from 'ag-psd'
 import { type Item, type Doc, type Smart, allItems, blank, nano, clamp, docSchema, item, smartDepth } from '../suite/model'
 import { canvas, draw, encode, sourceItem, type Resources } from '../suite/media'
 import { type Painter } from '../suite/render'
@@ -22,9 +24,18 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
     h = header.getUint32(14)
   if (!w || !h || w > 16384 || h > 16384 || w * h > 64 * 1024 * 1024)
     throw Error('This Photoshop file is over 64 megapixels or 16,384 pixels on one side. Save a smaller copy, then try again.')
-  const psd = readPsd(await file.arrayBuffer(), { skipThumbnail: true, skipLayerImageData: flatten })
+  const buffer = await file.arrayBuffer()
+  const look = readPsd(buffer, { skipThumbnail: true, skipLayerImageData: true, skipCompositeImageData: true })
+  const space = spaceOf(look.imageResources?.iccProfile),
+    deep = look.bitsPerChannel === 16 || space !== 'srgb'
+  const psd = readPsd(buffer, { skipThumbnail: true, skipLayerImageData: flatten, useImageData: deep })
+  if (deep) fromPixels(psd, space)
   await prepareType(psd.children)
   const doc = blank('photo', psd.width, psd.height)
+  if (deep && deepReady()) {
+    doc.depth = 16
+    if (space === 'display-p3') doc.gamut = space
+  }
   doc.name = file.name.replace(/\.psd$/i, '').slice(0, 200) || 'Imported PSD'
   let skipped = 0,
     type = 0,
@@ -120,9 +131,10 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
     const styled = readEffects(l, i)
     effects += styled.count
     skippedEffects += styled.skipped
+    const wide = <T extends Partial<Item>>(v: T) => (space === 'srgb' ? v : widen(v))
     doc.items.push({
-      ...withPath(i, path),
-      ...styled.patch,
+      ...withPath(wide(i), path),
+      ...wide(styled.patch),
       opacity: clamp(opacity * (l.opacity ?? 1), 0, 1),
       hidden: !!(hidden || l.hidden),
       blend: formaBlend(l.blendMode),
@@ -340,15 +352,21 @@ export async function writeLayers(d: Doc, painter: Painter, editable = true): Pr
     ;(open.at(-1)?.layers || layers).push(layer)
   }
   if (!layers.length) layers.push({ name: 'Canvas', canvas: composite })
-  const bytes = writePsd(
-    {
-      width: d.width,
-      height: d.height,
-      canvas: composite,
-      children: layers,
-      ...(linked.size ? { linkedFiles: [...linked.values()] } : {}),
-    },
-    { trimImageData: true },
-  )
+  const psd: Psd = {
+    width: d.width,
+    height: d.height,
+    canvas: composite,
+    children: layers,
+    ...(linked.size ? { linkedFiles: [...linked.values()] } : {}),
+  }
+  const { deep, space } = paper()
+  if (deep) {
+    if (space === 'display-p3') {
+      const iccProfile = await wideProfile()
+      if (iccProfile) psd.imageResources = { iccProfile }
+    }
+    toSixteen(psd)
+  }
+  const bytes = writePsd(psd, { trimImageData: true })
   return new Blob([bytes], { type: 'image/vnd.adobe.photoshop' })
 }

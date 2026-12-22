@@ -1,3 +1,5 @@
+import { PrintSetup, pressNames, usualPrint } from '../photo/print/Setup'
+import { paper } from './paper'
 import { useState, useEffect, useRef } from 'react'
 import { StickerOutput } from '../photo/Sticker'
 import { useFramePack } from './FramePack'
@@ -16,8 +18,8 @@ import {
   Copy,
 } from 'lucide-react'
 import { type WorkProps, type Workbench } from './workbench'
-import { type Workspace, clamp } from './model'
-import { draw, encode, mini, safeFilename, download } from './media'
+import { type PrintColors, type Workspace, clamp } from './model'
+import { canvas, draw, encode, mini, safeFilename, download } from './media'
 import { resizeDoc } from './geometry'
 import { linkTo } from './projectFolders'
 import { sendTo, toShelf } from './storage'
@@ -72,6 +74,13 @@ export function ImageOutput({
   const [preview, display] = useState(''),
     [error, warn] = useState('')
   const [bytes, size] = useState(0)
+  // Only pictures from a project with more colors have a choice here.
+  const [fine, refine] = useState(true),
+    [safe, tame] = useState(false)
+  const [press, setPress] = useState<PrintColors>(d.print || usualPrint),
+    [sheet, asFile] = useState<'PDF' | 'TIFF'>('PDF'),
+    [dpi, density] = useState(300)
+  const print = format === 'Print'
   const psd = format === 'PSD',
     svg = format === 'SVG'
   const [outline, shape] = useState(true)
@@ -90,7 +99,7 @@ export function ImageOutput({
     }
   }, [psd, d])
   const ext = format.toLowerCase().replace('jpeg', 'jpg')
-  const mime = 'image/' + format.toLowerCase()
+  const mime = print ? 'image/png' : 'image/' + format.toLowerCase()
   const targetW = Math.max(1, Math.round(width * scale)),
     targetH = Math.max(1, Math.round(height * scale))
   const fits = targetW <= 16384 && targetH <= 16384 && targetW * targetH <= 64 * 1024 * 1024
@@ -106,21 +115,62 @@ export function ImageOutput({
       ctx.fillRect(0, 0, c.width, c.height)
       ctx.restore()
     }
-    return c
+    return suited(c)
+  }
+  /** The colors chosen for the file, when the project keeps more than that. */
+  function suited(c: HTMLCanvasElement) {
+    const { deep, space } = paper()
+    if (!deep || print || (!safe && (fine || format !== 'PNG'))) return c
+    const out = canvas(c.width, c.height),
+      settings = {
+        colorSpace: safe ? 'srgb' : space,
+        colorType: fine && format === 'PNG' ? 'float16' : 'unorm8',
+      } as CanvasRenderingContext2DSettings
+    out.getContext('2d', settings)!.drawImage(c, 0, 0)
+    return out
   }
   useEffect(() => {
     let alive = true
     output(Math.min(1, 440 / Math.max(width, height)))
-      .then((c) => {
-        if (alive) display(c.toDataURL())
+      .then(async (c) => {
+        if (print) {
+          const { loadPress, proof, proofTable } = await import('../photo/print/print')
+          const { profile } = await loadPress(press.profile)
+          c = proof(c, proofTable(profile, press, paper().space, false))
+        }
+        if (!alive) return
+        display(c.toDataURL())
+        warn('')
       })
       .catch((e) => alive && warn(e.message))
     return () => {
       alive = false
     }
-  }, [format, matte])
+  }, [format, matte, safe, print && press])
   async function save(target: 'download' | 'shelf' | 'copy' | Workspace) {
-    await w.s.task('Rendering ' + format + '…', async () => {
+    await w.s.task('Rendering ' + (print ? sheet : format) + '…', async () => {
+      if (print) {
+        const { loadPress, inks } = await import('../photo/print/print')
+        const { writePdf, writeTiff } = await import('../photo/print/files')
+        const { bytes: icc, profile } = await loadPress(press.profile)
+        const c = await output(scale)
+        const file = {
+          inks: await inks(c, profile, press),
+          width: c.width,
+          height: c.height,
+          dpi,
+          profile: icc,
+          profileName: profile.name,
+        }
+        download(
+          await (sheet === 'PDF' ? writePdf : writeTiff)(file),
+          safeFilename(name) + (sheet === 'PDF' ? '.pdf' : '.tif'),
+        )
+        if (JSON.stringify(press) !== JSON.stringify(d.print)) w.s.update({ print: press }, 'Print colors')
+        w.s.tell('Saved for print on ' + pressNames[press.profile])
+        w.close()
+        return
+      }
       if (svg) {
         const { writeSvg } = await import('../vector/writeSvg')
         const { blob, embedded, outlined, kept } = await writeSvg(d, w.paint, outline)
@@ -213,7 +263,7 @@ export function ImageOutput({
         <>
           <Tabs
             label="Format"
-            options={d.kind === 'photo' ? ['PNG', 'JPEG', 'WebP', 'PSD', 'SVG'] : ['PNG', 'JPEG', 'WebP']}
+            options={d.kind === 'photo' ? ['PNG', 'JPEG', 'WebP', 'PSD', 'SVG', ...(render ? [] : ['Print'])] : ['PNG', 'JPEG', 'WebP']}
             value={format}
             set={(v) => {
               choose(v)
@@ -228,8 +278,51 @@ export function ImageOutput({
               </span>
             </div>
           )}
+          {print && (
+            <>
+              <PrintSetup value={press} set={setPress} />
+              <div className="s-grid2">
+                <Select
+                  label="File"
+                  value={sheet}
+                  values={['PDF', 'TIFF'] as const}
+                  set={asFile}
+                />
+                <Num
+                  label="Resolution"
+                  unit="dpi"
+                  value={dpi}
+                  min={36}
+                  max={2400}
+                  set={(n) => density(Math.round(n))}
+                />
+              </div>
+              <Help>
+                Prints at {((targetW / dpi) * 25.4).toFixed(0)} × {((targetH / dpi) * 25.4).toFixed(0)} mm (
+                {(targetW / dpi).toFixed(1)} × {(targetH / dpi).toFixed(1)} in). The file uses cyan, magenta,
+                yellow and black ink and flattens all layers. The preview shows the print colors. Vivid blues,
+                greens and reds look duller in ink.
+              </Help>
+            </>
+          )}
+          {!psd && !svg && !print && (d.depth || d.gamut) && (
+            <>
+              {format === 'PNG' && (
+                <label className="s-strip">
+                  <input type="checkbox" checked={fine} onChange={(e) => refine(e.target.checked)} />
+                  Keep 16 bits a color
+                </label>
+              )}
+              {d.gamut && (
+                <label className="s-strip">
+                  <input type="checkbox" checked={safe} onChange={(e) => tame(e.target.checked)} />
+                  Convert to sRGB for older apps and sites
+                </label>
+              )}
+            </>
+          )}
           {format === 'JPEG' && <Color label="Transparency matte" value={matte} set={color} />}
-          {format !== 'PNG' && !psd && !svg && (
+          {format !== 'PNG' && !psd && !svg && !print && (
             <Slider label="Quality" unit="%" min={1} max={100} reset={94} value={quality} set={adjust} />
           )}
           {svg && (
@@ -285,13 +378,13 @@ export function ImageOutput({
                 run={() => save('copy')}
               />
             )}
-            {!psd && !svg && (
+            {!psd && !svg && !print && (
               <button className="s-secondary" disabled={!fits} onClick={() => save('shelf')}>
                 <HardDrive size={16} /> Add to shelf
               </button>
             )}
             <button className="s-action grow" disabled={!fits} onClick={() => save('download')}>
-              <ArrowDownToLine size={16} /> Export {format}
+              <ArrowDownToLine size={16} /> Export {print ? sheet : format}
             </button>
           </div>
           {d.kind === 'photo' && !render && (

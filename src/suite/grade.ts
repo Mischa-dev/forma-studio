@@ -1,6 +1,7 @@
 import { type Grade, clamp, cubeSize, hueFamilies, toneBands } from './model'
 import { sampleRGB, unpackLUT } from './lut'
-import { draw, rgb, canvas } from './media'
+import { draw, canvas } from './media'
+import { type Paper, paper, readDeep, tone, writeDeep } from './paper'
 import { graphicsCard, type Card } from './gpu'
 import { gradeShader } from './shaders'
 
@@ -66,8 +67,8 @@ export const looks: Record<string, Grade> = {
   },
   Risograph: { posterize: 5, contrast: 24, grain: 30, split: 4, saturation: -24, warmth: 20 },
 }
-export function curveTable(points?: [number, number][]) {
-  const table = new Uint8ClampedArray(256)
+export function curveTable(points?: [number, number][], deep = false) {
+  const table = deep ? new Float32Array(256) : new Uint8ClampedArray(256)
   if (!points?.length) {
     for (let v = 0; v < 256; v++) table[v] = v
     return table
@@ -85,6 +86,13 @@ export function curveTable(points?: [number, number][]) {
   return table
 }
 const byte = (n: number) => (n <= 0 ? 0 : n >= 255 ? 255 : (n + 0.5) | 0)
+/** Read a table between its entries, so deep pictures keep their fine steps. */
+const between = (table: ArrayLike<number>, n: number, stride = 1, at = 0) => {
+  const v = n <= 0 ? 0 : n >= 255 ? 255 : n,
+    i = v | 0,
+    a = table[i * stride + at]
+  return i === 255 ? a : a + (table[(i + 1) * stride + at] - a) * (v - i)
+}
 const blend = (a: number, b: number, k: number) => a + (b - a) * k
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 export const hueCenters = [0, 30, 60, 120, 180, 240, 270, 315, 360]
@@ -142,15 +150,17 @@ export function hasGrade(g?: Grade) {
 export type Area = { x: number; y: number; width: number; height: number }
 // Every constant and table used by a grade. The processor and the graphics
 // card read the same numbers, so both give the same picture.
-export function gradeSetup(g: Grade, scale = 1) {
+export function gradeSetup(g: Grade, scale = 1, deep = false) {
   const exposure = 2 ** ((g.exposure || 0) * 0.55),
     brightness = (g.brightness || 0) * 1.5,
     contrast = 2 ** ((g.contrast || 0) / 55)
   const hue = ((g.hue || 0) * Math.PI) / 180
-  const tone = curveTable(g.curve),
+  const whole = curveTable(g.curve, deep),
     curves = [g.redCurve, g.greenCurve, g.blueCurve].map((points) => {
-      const channel = curveTable(points)
-      return Uint8ClampedArray.from(tone, (v) => channel[v])
+      const channel = curveTable(points, deep)
+      return deep
+        ? Float32Array.from(whole, (v) => between(channel, v))
+        : Uint8ClampedArray.from(whole, (v) => channel[v])
     })
   const base = new Float32Array(256),
     light = new Float32Array(256)
@@ -181,7 +191,7 @@ export function gradeSetup(g: Grade, scale = 1) {
     inv: (g.invert || 0) / 100,
     solarize: (g.solarize || 0) / 100,
     steps: g.posterize && g.posterize >= 2 ? 255 / (g.posterize - 1) : 0,
-    key: rgb(g.key || '#00ff00'),
+    key: tone(g.key || '#00ff00'),
     keyed: !!g.tolerance,
     tolerance: (g.tolerance || 0) * 4.42,
     softness: (g.softness ?? 20) * 1.6,
@@ -199,14 +209,15 @@ export function gradeSetup(g: Grade, scale = 1) {
 }
 export type GradeSetup = ReturnType<typeof gradeSetup>
 export function processPixels(
-  data: Uint8ClampedArray,
+  data: Uint8ClampedArray | Float32Array,
   width: number,
   height: number,
   g: Grade,
   scale = 1,
   area: Area = { x: 0, y: 0, width, height },
 ) {
-  const setup = gradeSetup(g, scale)
+  const deep = data instanceof Float32Array,
+    setup = gradeSetup(g, scale, deep)
   const { warm, tint, sepia, sat, vib, mono, hue, cs, sn, applyCurve, key, curves } = setup
   const { fade, grain, inv, solarize, steps, keyed, tolerance, softness, spill, vignette } = setup
   const { base, light, sharp, split, balance, mix, lut, lutMix } = setup
@@ -214,7 +225,7 @@ export function processPixels(
     [rr, gg, bb] = curves
   const output = new Float32Array(3),
     step = (cubeSize - 1) / 255
-  const original = sharp || split ? new Uint8ClampedArray(data) : data
+  const original = sharp || split ? data.slice() : data
   const stride = width * 4
   for (let y = 0, j = 0; y < height; y++) {
     const v = ((2 * (y + area.y)) / area.height - 1) ** 2
@@ -258,11 +269,17 @@ export function processPixels(
             original[j - stride + 2] -
             original[j + stride + 2])
       }
-      const l = light[byte(0.2126 * r + 0.7152 * green + 0.0722 * b)]
-      r = base[byte(r)] + l + warm + tint * 0.5
-      green = base[byte(green)] + l - tint
-      b = base[byte(b)] + l - warm + tint * 0.5
-      if (balance) {
+      const y709 = 0.2126 * r + 0.7152 * green + 0.0722 * b
+      const l = deep ? between(light, y709) : light[byte(y709)]
+      r = (deep ? between(base, r) : base[byte(r)]) + l + warm + tint * 0.5
+      green = (deep ? between(base, green) : base[byte(green)]) + l - tint
+      b = (deep ? between(base, b) : base[byte(b)]) + l - warm + tint * 0.5
+      if (balance && deep) {
+        const n = 0.2126 * r + 0.7152 * green + 0.0722 * b
+        r += between(balance, n, 3)
+        green += between(balance, n, 3, 1)
+        b += between(balance, n, 3, 2)
+      } else if (balance) {
         const j = byte(0.2126 * r + 0.7152 * green + 0.0722 * b) * 3
         r += balance[j]
         green += balance[j + 1]
@@ -311,7 +328,11 @@ export function processPixels(
         green = blend(green, luminance * 1.1 + 7, sepia)
         b = blend(b, luminance * 0.87, sepia)
       }
-      if (applyCurve) {
+      if (applyCurve && deep) {
+        r = between(rr, r)
+        green = between(gg, green)
+        b = between(bb, b)
+      } else if (applyCurve) {
         r = rr[byte(r)]
         green = gg[byte(green)]
         b = bb[byte(b)]
@@ -365,17 +386,18 @@ export function processPixels(
         green += d
         b += d
       }
-      data[j] = r
-      data[j + 1] = green
-      data[j + 2] = b
+      data[j] = deep ? clamp(r, 0, 255) : r
+      data[j + 1] = deep ? clamp(green, 0, 255) : green
+      data[j + 2] = deep ? clamp(b, 0, 255) : b
     }
   }
 }
 // Grades are replaced, never changed in place, so each one is prepared once.
-const setups = new WeakMap<Grade, { scale: number; setup: GradeSetup }>()
+const setups = new WeakMap<Grade, { scale: number; paper: Paper; setup: GradeSetup }>()
 function gradeOnCard(card: Card, c: HTMLCanvasElement, g: Grade, scale: number, area?: Area) {
   let entry = setups.get(g)
-  if (entry?.scale !== scale) setups.set(g, (entry = { scale, setup: gradeSetup(g, scale) }))
+  if (entry?.scale !== scale || entry.paper !== card.paper)
+    setups.set(g, (entry = { scale, paper: card.paper, setup: gradeSetup(g, scale, card.paper.deep) }))
   return card.run(gradeShader, c, entry.setup, area)
 }
 // Drivers differ. Grade a few known pixels both ways before trusting the card.
@@ -406,13 +428,23 @@ function trusted(card: Card) {
   }
   const c = canvas(n, n),
     ctx = draw(c, true)
-  ctx.putImageData(pixels, 0, 0)
-  const expected = ctx.getImageData(0, 0, n, n)
-  processPixels(expected.data, n, n, g)
-  ok = gradeOnCard(card, c, g, 1)
-  if (ok) {
-    const actual = ctx.getImageData(0, 0, n, n).data
-    ok = expected.data.every((v, j) => Math.abs(v - actual[j]) <= 5)
+  const reset = () => ctx.putImageData(pixels, 0, 0)
+  reset()
+  // A deep card must match far more closely than 8 bits can tell.
+  const { deep } = card.paper,
+    pixel = () => (deep ? readDeep(ctx, 0, 0, n, n) : ctx.getImageData(0, 0, n, n)).data,
+    expected = pixel()
+  processPixels(expected, n, n, g)
+  const check = () => {
+    if (!gradeOnCard(card, c, g, 1)) return false
+    const actual = pixel()
+    return expected.every((v, j) => Math.abs(v - actual[j]) <= (deep ? 1 : 5))
+  }
+  ok = check()
+  if (!ok && deep && !card.copies) {
+    card.copies = true
+    reset()
+    ok = check()
   }
   tested.set(card, ok)
   return ok
@@ -440,6 +472,12 @@ export function applyGrade(c: HTMLCanvasElement, g: Grade, scale = 1, area?: Are
   if (!hasGrade({ ...g, blur: 0, pixelate: 0 })) return
   const card = graphicsCard()
   if (card && trusted(card) && gradeOnCard(card, c, g, scale, area)) return
+  if (paper().deep) {
+    const a = readDeep(ctx, 0, 0, w, h)
+    processPixels(a.data, w, h, g, scale, area)
+    writeDeep(ctx, a)
+    return
+  }
   const a = ctx.getImageData(0, 0, w, h)
   processPixels(a.data, w, h, g, scale, area)
   ctx.putImageData(a, 0, 0)

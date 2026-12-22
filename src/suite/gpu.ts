@@ -1,4 +1,5 @@
 import type { Area } from './grade'
+import { type Paper, paper, paperSettings, writeDeep } from './paper'
 
 // Runs picture effects on the graphics card. Everything here is optional: any
 // failure returns false or undefined, and the caller uses the processor.
@@ -30,14 +31,23 @@ const tile = 4096
 const large = 12e6
 const software = /swiftshader|llvmpipe|softpipe|software|basic render/i
 
+type Deep = WebGL2RenderingContext & { drawingBufferStorage(format: number, w: number, h: number): void }
 export class Card {
   private programs = new Map<string, Program | undefined>()
   private tables = new Map<string, Table>()
   private picture: WebGLTexture
   private limit: number
+  private stored = false
+  /**
+   * Copy results through memory. Some computers cannot draw a deep picture
+   * from the card straight onto a canvas.
+   */
+  copies = false
+  private sheet?: { frame: WebGLFramebuffer; store: WebGLRenderbuffer; width: number; height: number }
   private constructor(
     private node: HTMLCanvasElement,
     readonly gl: WebGL2RenderingContext,
+    readonly paper: Paper,
   ) {
     this.limit = gl.getParameter(gl.MAX_TEXTURE_SIZE)
     this.picture = this.texture(gl.TEXTURE_2D)
@@ -45,7 +55,7 @@ export class Card {
     gl.disable(gl.BLEND)
     gl.disable(gl.DITHER)
   }
-  static open(any = false) {
+  static open(any = false, on: Paper = { deep: false, space: 'srgb' }) {
     const node = document.createElement('canvas')
     node.width = node.height = 1
     const gl = node.getContext('webgl2', {
@@ -68,7 +78,12 @@ export class Card {
     }
     const range = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)
     if (!range || range.precision < 23) return
-    return new Card(node, gl)
+    if (on.deep) {
+      if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return
+      if (!('drawingBufferStorage' in gl)) return
+      gl.drawingBufferColorSpace = gl.unpackColorSpace = on.space
+    }
+    return new Card(node, gl, on)
   }
   get lost() {
     return this.gl.isContextLost()
@@ -92,7 +107,7 @@ export class Card {
       [gl.FRAGMENT_SHADER, shader.fragment],
     ] as const) {
       const part = gl.createShader(kind)!
-      gl.shaderSource(part, text)
+      gl.shaderSource(part, this.paper.deep ? text.replace('\n', '\n#define DEEP\n') : text)
       gl.compileShader(part)
       gl.attachShader(program, part)
       gl.deleteShader(part)
@@ -117,8 +132,14 @@ export class Card {
       const tw = Math.min(tile, w),
         th = Math.min(tile, h)
       // Grow only. Resizing for every layer would allocate again each time.
-      if (node.width < tw) node.width = tw
-      if (node.height < th) node.height = th
+      const { deep } = this.paper
+      if (node.width < tw || node.height < th || (deep && !this.stored)) {
+        if (node.width < tw) node.width = tw
+        if (node.height < th) node.height = th
+        // Resizing goes back to 8 bits a color.
+        if (deep) (gl as Deep).drawingBufferStorage(gl.RGBA16F, node.width, node.height)
+        this.stored = true
+      }
       if (gl.drawingBufferWidth < tw || gl.drawingBufferHeight < th) return false
       const uniform = (name: string) => {
         if (!entry.uniforms.has(name)) entry.uniforms.set(name, gl.getUniformLocation(entry.program, name))
@@ -132,7 +153,8 @@ export class Card {
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, this.picture)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c)
+      if (deep) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, c)
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c)
       gl.uniform1i(uniform('picture'), 0)
       gl.uniform2i(uniform('size'), w, h)
       gl.uniform4i(uniform('area'), area?.x || 0, area?.y || 0, area?.width || w, area?.height || h)
@@ -146,7 +168,7 @@ export class Card {
         sheet.width = w
         sheet.height = h
       }
-      const out = single ? ctx : sheet.getContext('2d')
+      const out = single ? ctx : sheet.getContext('2d', paperSettings())
       if (!out) return false
       ctx.save()
       ctx.resetTransform()
@@ -158,12 +180,17 @@ export class Card {
           for (let x = 0; x < w; x += tile) {
             const a = Math.min(tile, w - x),
               b = Math.min(tile, h - y)
+            if (deep && this.copies) this.stage()
             gl.viewport(0, node.height - b, a, b)
             // Tile origin, and the height used to turn the output upside down.
             gl.uniform3i(uniform('origin'), x, y, node.height)
             gl.drawArrays(gl.TRIANGLES, 0, 3)
             // Reading a lost card gives an empty picture. Stop before copying.
             if (gl.isContextLost()) return false
+            if (deep && this.copies) {
+              this.collect(out, x, y, a, b)
+              continue
+            }
             out.clearRect(x, y, a, b)
             out.drawImage(node, 0, 0, a, b, x, y, a, b)
           }
@@ -172,6 +199,7 @@ export class Card {
           ctx.drawImage(sheet, 0, 0)
         }
       } finally {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
         ctx.restore()
         // Hand back the memory of an unusually large picture.
         if (w * h > large) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
@@ -180,6 +208,40 @@ export class Card {
     } catch (e) {
       console.warn('Graphics card effect failed', e)
       return false
+    }
+  }
+  /** Draw into memory of its own instead of the card's canvas. */
+  private stage() {
+    const { gl } = this,
+      { width, height } = this.node
+    this.sheet ??= { frame: gl.createFramebuffer(), store: gl.createRenderbuffer(), width: 0, height: 0 }
+    const { sheet } = this
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.frame)
+    if (sheet.width === width && sheet.height === height) return
+    gl.bindRenderbuffer(gl.RENDERBUFFER, sheet.store)
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA16F, width, height)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, sheet.store)
+    Object.assign(sheet, { width, height })
+  }
+  private collect(out: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+    const { gl } = this,
+      row = w * 4,
+      rows = Math.max(1, Math.floor(2e6 / w)),
+      flipped = new Float32Array(row * Math.min(h, rows))
+    for (let top = 0; top < h; top += rows) {
+      const n = Math.min(rows, h - top),
+        data = new Float32Array(row * n)
+      gl.readPixels(0, this.node.height - top - n, w, n, gl.RGBA, gl.FLOAT, flipped)
+      for (let r = 0; r < n; r++)
+        for (let j = 0, from = (n - 1 - r) * row, to = r * row; j < row; j += 4) {
+          const a = flipped[from + j + 3],
+            k = a > 0 ? 255 / a : 0
+          data[to + j] = flipped[from + j] * k
+          data[to + j + 1] = flipped[from + j + 1] * k
+          data[to + j + 2] = flipped[from + j + 2] * k
+          data[to + j + 3] = a * 255
+        }
+      writeDeep(out, { data, width: w, height: n }, x, y + top)
     }
   }
   private slot(name: string, kind: number, unit: number) {
@@ -214,9 +276,9 @@ export class Card {
     }
 }
 
-let card: Card | undefined,
-  asked = false,
-  failures = 0
+type Slot = { card?: Card; asked: boolean; failures: number }
+// One for ordinary pictures, and one for each kind of deep one.
+const slots = new Map<string, Slot>()
 // For support: set "forma-renderer" in this browser's storage to "processor"
 // to rule the card out, or "any" to accept a software one.
 function preference() {
@@ -227,19 +289,24 @@ function preference() {
   }
 }
 export function graphicsCard() {
-  if (card?.lost) {
+  const on = paper(),
+    key = on.deep ? on.space : ''
+  let slot = slots.get(key)
+  if (!slot) slots.set(key, (slot = { asked: false, failures: 0 }))
+  if (slot.card?.lost) {
     // The driver restarted or the computer slept. Try again, but not forever.
-    card = undefined
-    asked = ++failures > 3
+    slot.card = undefined
+    slot.asked = ++slot.failures > 3
   }
-  if (!asked) {
-    asked = true
+  if (!slot.asked) {
+    slot.asked = true
     const choice = preference()
     try {
-      if (typeof document !== 'undefined' && choice !== 'processor') card = Card.open(choice === 'any')
+      if (typeof document !== 'undefined' && choice !== 'processor')
+        slot.card = Card.open(choice === 'any', on)
     } catch {
-      card = undefined
+      slot.card = undefined
     }
   }
-  return card
+  return slot.card
 }

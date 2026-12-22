@@ -1,3 +1,4 @@
+import { calm, isWide, nearest, vivid } from './paper'
 import { isMac } from '../keymap'
 import {
   useState,
@@ -7,8 +8,7 @@ import {
   type ReactNode,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type CSSProperties,
-} from 'react'
+  type CSSProperties, createContext, useContext } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
 import { clamp, round } from './model'
@@ -210,6 +210,8 @@ export function Select<T extends string>({
     </label>
   )
 }
+/** Whether the open project can use colors beyond sRGB. */
+export const WideColors = createContext(false)
 export function Color({
   label,
   value,
@@ -222,15 +224,19 @@ export function Color({
   compact?: boolean
 }) {
   const [input, change] = useState<string>()
+  const wide = useContext(WideColors) || isWide(value),
+    on = isWide(value),
+    shown = on ? calm(value) : value,
+    give = (hex: string) => set(on ? vivid(hex) : hex)
   const validHex = /^#?[\da-f]{6}$/i
   const picker = (
     <input
       title={label}
       type="color"
       list="forma-mood-colors"
-      value={value}
+      value={shown}
       aria-label={label}
-      onChange={(e) => set(e.target.value)}
+      onChange={(e) => give(e.target.value)}
     />
   )
   if (compact) return picker
@@ -238,17 +244,32 @@ export function Color({
     <div className="s-property">
       <span>{label}</span>
       <div className="s-color">
+        {wide && (
+          <button
+            type="button"
+            className="s-chip s-vivid"
+            aria-pressed={on}
+            aria-label={label + ' vivid'}
+            title={
+              on ? 'Beyond sRGB. Click for the nearest usual color.' : 'Use the most vivid version of this color'
+            }
+            disabled={!on && !isWide(vivid(value))}
+            onClick={() => set(on ? nearest(value) : vivid(value))}
+          >
+            P3
+          </button>
+        )}
         {picker}
         <input
           className="s-hex"
           aria-invalid={input !== undefined && !validHex.test(input)}
-          value={input ?? value.toUpperCase()}
+          value={input ?? shown.toUpperCase()}
           maxLength={7}
           aria-label={label + ' hex'}
           onChange={(e) => {
             const v = e.target.value
             change(v)
-            if (validHex.test(v)) set('#' + v.replace('#', ''))
+            if (validHex.test(v)) give('#' + v.replace('#', ''))
           }}
           onBlur={() => change(undefined)}
           onKeyDown={(e) => {

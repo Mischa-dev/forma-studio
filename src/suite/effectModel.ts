@@ -1,3 +1,4 @@
+import { faded, isWide } from './paper'
 import { type Effects, type EffectName, type Item, effectNames, clamp } from './model'
 
 // Layer effects are drawn from the finished pixels of a layer each time, so
@@ -18,7 +19,7 @@ export function effect<K extends EffectName>(e: Effects | undefined, key: K) {
 export function shadowPaint(i: Item) {
   const color = i.shadowColor || '#000000',
     a = Math.round(clamp(i.shadowOpacity ?? 1, 0, 1) * 255)
-  return a === 255 ? color : color + a.toString(16).padStart(2, '0')
+  return a === 255 ? color : isWide(color) ? faded(color, a / 255) : color + a.toString(16).padStart(2, '0')
 }
 export const fillOf = (i: Item) => (i.effects?.hidden ? 1 : (i.effects?.fill ?? 1))
 export const hasEffects = (i: Item) =>

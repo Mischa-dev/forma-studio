@@ -205,6 +205,8 @@ export type StageProps = {
   noSpace?: boolean
   noSelection?: boolean
   noFrame?: boolean
+  /** Show Display P3 colors on screens that have them. */
+  wide?: boolean
   onDrop?: (p: Point, dt: DataTransfer) => void
   /** Set for tools that paint, where a finger may move the canvas instead. */
   fingers?: FingerMode
@@ -452,7 +454,7 @@ export function Stage(o: StageProps) {
       vh = Math.round(h * dpr)
     if (c.width !== vw) c.width = vw
     if (c.height !== vh) c.height = vh
-    const ctx = c.getContext('2d')!
+    const ctx = c.getContext('2d', o.wide ? { colorSpace: 'display-p3' } : undefined)!
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, vw, vh)
     const { x, y, zoom: z } = v.view
@@ -741,7 +743,7 @@ export function Stage(o: StageProps) {
       }}
     >
       {o.children}
-      <canvas ref={surface} className="s-surface" />
+      <canvas key={o.wide ? 'wide' : 'usual'} ref={surface} className="s-surface" />
       <PeerCursors s={s} view={v.view} />
     </div>
   )

@@ -15,13 +15,15 @@ type Props = {
   stamp: number
   // Only the untouched picture, for Compare.
   original?: Item[]
+  /** A last change to what is on screen, such as print colors. */
+  finish?: { stamp: string; show: (c: HTMLCanvasElement, stamp: unknown) => HTMLCanvasElement }
 }
 type Shown = Detail & { d: Doc; stamp: number; compared: boolean; scale: number }
 const wait = 140
 // Quick enough to follow a slider without waiting for a pause.
 const quick = 7
 
-export function useDetail({ w, v, preview, stamp, original }: Props) {
+export function useDetail({ w, v, preview, stamp, original, finish }: Props) {
   const d = w.d,
     compared = !!original
   const shown = useRef<Shown | undefined>(undefined),
@@ -75,7 +77,7 @@ export function useDetail({ w, v, preview, stamp, original }: Props) {
       ctx.clip('evenodd')
       whole()
       ctx.restore()
-      ctx.drawImage(s.canvas, x, y, width, height)
+      ctx.drawImage(finish ? finish.show(s.canvas, s) : s.canvas, x, y, width, height)
     },
   }
 }
