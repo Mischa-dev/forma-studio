@@ -137,6 +137,18 @@ try {
     ],
   )
 
+  // Stopping while a key is held down on screen really stops it.
+  await button('Step recording').click()
+  await page.locator('.pr-step-bar').waitFor()
+  await page.getByRole('button', { name: 'Play C4', exact: true }).hover()
+  await page.mouse.down()
+  await page.keyboard.press('Escape')
+  await page.locator('.pr-step-bar').waitFor({ state: 'detached' })
+  await page.mouse.up()
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('a')
+  assert.equal((await save()).tracks.find((t) => t.name === 'Lead')!.clips[0].notes.length, 4)
+
   // Other tracks show faintly behind, and stay chosen after a reload.
   await button('Show other tracks').click()
   await item('Keys')

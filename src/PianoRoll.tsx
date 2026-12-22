@@ -456,8 +456,8 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   /** Hear a note. Notes drawn or moved by hand are not step recorded as well. */
   function listen(pitch: number, v: number, drawn = true) {
     let sounding = pitch
-    const step = s.stepNote.current
     const play = (p: number, v: number) => {
+      const step = s.stepNote.current
       if (drawn) s.stepNote.current = null
       s.note(p, v)
       s.stepNote.current = step
