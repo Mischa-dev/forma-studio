@@ -1,0 +1,200 @@
+.vt-speed {
+  position: absolute;
+  inset: 16px 0 3px;
+  width: 100%;
+  height: calc(100% - 19px);
+  pointer-events: none;
+}
+.vt-speed path {
+  fill: none;
+  stroke: #ffe08a;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.vt-join {
+  position: absolute;
+  bottom: 3px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 14px;
+  padding: 0;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  color: #d9dce6;
+  background: #23252c;
+  border: 1px solid #ffffff2e;
+  opacity: 0;
+}
+.vt-track:hover .vt-join,
+.vt-join:focus-visible,
+.vt-join.on {
+  opacity: 1;
+}
+.vt-join.on,
+.vt-join:hover {
+  color: #17141f;
+  background: var(--accent);
+}
+@media (pointer: coarse) {
+  .vt-join {
+    opacity: 1;
+    width: 26px;
+    height: 20px;
+  }
+}
+.vr {
+  display: grid;
+  gap: 8px;
+}
+.vr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  font-size: 12px;
+}
+.vr-shapes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.vr-shapes button {
+  display: grid;
+  gap: 3px;
+  padding: 4px 2px;
+  border-radius: 6px;
+  background: #24262c;
+  color: #c8cbd4;
+  font-size: 10px;
+  line-height: 1.15;
+}
+.vr-shapes button:hover {
+  background: #32353d;
+}
+.vr-shapes svg {
+  width: 100%;
+  height: 24px;
+}
+.vr-shapes path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+.vr-graph {
+  width: 100%;
+  background: #121318;
+  border-radius: 6px;
+  overflow: visible;
+  touch-action: none;
+}
+.vr-graph > path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.vr-line line {
+  stroke: #ffffff17;
+}
+.vr-line.one line {
+  stroke: #ffffff4a;
+  stroke-dasharray: 3 3;
+}
+.vr-line text {
+  fill: #9599a5;
+  font: 8px var(--mono);
+}
+.vr-now {
+  stroke: #fff;
+  pointer-events: none;
+}
+.vr-graph circle {
+  fill: #121318;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  cursor: move;
+}
+.vr-graph circle.on,
+.vr-graph circle:focus-visible {
+  fill: var(--accent);
+  outline: none;
+}
+.vx-now {
+  font-size: 11px;
+  color: #aeb2bd;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vx-now b {
+  color: #f0f1f5;
+}
+.vx-gallery {
+  display: grid;
+  gap: 10px;
+  max-height: 330px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.vx-gallery h4 {
+  margin: 0 0 5px;
+  font-size: 11px;
+  font-weight: 550;
+  color: #aeb2bd;
+}
+.vx-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+}
+.vx-tile {
+  display: grid;
+  gap: 3px;
+  padding: 0 0 3px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: #c8cbd4;
+  border-radius: 6px;
+}
+.vx-tile canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.76;
+  border-radius: 6px;
+  outline: 1px solid #ffffff14;
+}
+.vx-tile:hover canvas,
+.vx-tile:focus-visible canvas {
+  outline-color: #ffffff66;
+}
+.vx-tile.on {
+  color: var(--accent);
+}
+.vx-tile.on canvas {
+  outline: 2px solid var(--accent);
+}
+.vx-effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.vx-effect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+}
+.vo-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.vo-warning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #ffc98a;
+}

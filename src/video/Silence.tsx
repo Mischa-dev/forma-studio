@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { WorkProps } from '../suite/workbench'
 import { timecode, errorText } from '../suite/model'
+import { topSpeed } from './speed'
 import { sourceTime, end, hasAudio, unlocked } from './timeline'
 import { audioSegment } from './mix'
 import { cutQuiet, levels, quietRanges, type Level } from './quiet'
@@ -30,7 +31,7 @@ export default function Silence({ w }: WorkProps) {
       const src = d.sources.find((s) => s.id === i.source)!
       const rows: Level[] = []
       for (let from = i.start; from < end(i) - 1e-6;) {
-        const to = Math.min(end(i), from + Math.min(60, 60 / i.speed))
+        const to = Math.min(end(i), from + Math.min(60, 60 / topSpeed(i)))
         const audio = await audioSegment(w.media, src, sourceTime(i, from), sourceTime(i, to))
         if (!audio) throw Error('This clip has no decodable audio.')
         rows.push(...levels(audio.buffer, audio.origin, i, from, to))

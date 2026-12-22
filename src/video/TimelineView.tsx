@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
+  Blend,
   AudioLines,
   Film,
   Type,
@@ -48,8 +49,22 @@ import {
 import { type Item, type Lane, getTime, nano, timecode, clamp, round } from '../suite/model'
 import { type Desk } from './Desk'
 import { usePlayer } from './Player'
+import { cuts } from './joins'
+import { transitionName } from './transitions'
 import { roll, rollPair } from './edits'
-import { frame, sorted, end, trim, slip, available, snapTime, unlocked, hasAudio } from './timeline'
+import { speedLine } from './speed'
+import {
+  frame,
+  sourceTime,
+  sorted,
+  end,
+  trim,
+  slip,
+  available,
+  snapTime,
+  unlocked,
+  hasAudio,
+} from './timeline'
 import { area, overlap, replaceItems, copyItems } from '../suite/geometry'
 import { type Command, InlineName, IconButton, Popup, trackPointer, dragPointer, cx } from '../suite/widgets'
 
@@ -252,18 +267,26 @@ const Wave = memo(function Wave({
     const at = (n: number) =>
       Math.min(
         1,
-        (peaks[Math.floor(((i.offset + (i.duration * i.speed * n) / rows) / srcDuration) * peaks.length)] ||
-          0) * 1.15,
+        (peaks[Math.floor((sourceTime(i, i.start + (i.duration * n) / rows) / srcDuration) * peaks.length)] || 0) *
+          1.15,
       )
     return Array.from({ length: rows }, (_, j) => {
       const x = (j / rows) * 1000,
         h = Math.max(0.3, at(j) * 13)
       return 'M' + round(x, 2) + ' ' + round(15 - h, 1) + 'v' + round(h * 2, 1)
     }).join('')
-  }, [peaks, srcDuration, i.duration, i.offset, i.speed])
+  }, [peaks, srcDuration, i.duration, i.offset, i.speed, i.ramp])
   return (
     <svg className="vt-wave" viewBox="0 0 1000 30" preserveAspectRatio="none">
       <path d={path} fill="none" stroke="currentColor" strokeWidth={Math.max(0.7, 950 / peaks.length)} />
+    </svg>
+  )
+})
+const SpeedLine = memo(function SpeedLine({ i }: { i: Item }) {
+  const path = useMemo(() => speedLine(i), [i.ramp, i.speed, i.offset, i.duration])
+  return (
+    <svg className="vt-speed" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path d={path} />
     </svg>
   )
 })
@@ -447,8 +470,7 @@ function Clip({
                 thumbs[
                   clamp(
                     Math.floor(
-                      ((i.offset + ((k + 0.5) * i.duration * i.speed) / blocks) /
-                        (src.duration || i.duration)) *
+                      (sourceTime(i, i.start + ((k + 0.5) * i.duration) / blocks) / (src.duration || i.duration)) *
                         thumbs.length,
                     ),
                     0,
@@ -470,8 +492,9 @@ function Clip({
           {i.sequence?.length ? '↳ ' + i.sequence[0].name + ' / ' : ''}
           {i.name}
         </span>
-        {i.speed !== 1 && <small>{round(i.speed, 2)}×</small>}
+        {i.ramp ? <small>Ramp</small> : i.speed !== 1 && <small>{round(i.speed, 2)}×</small>}
       </span>
+      {i.ramp && <SpeedLine i={i} />}
       {!!(i.fadeIn || i.audioIn) && (
         <div className="vt-fade" style={{ width: Math.max(i.fadeIn || 0, i.audioIn || 0) * scale }} />
       )}
@@ -566,6 +589,10 @@ export default function Timeline({ desk }: { desk: Desk }) {
   const rows = useMemo(
     () => d.lanes.map((l) => layerRows(d.items.filter((i) => i.lane === l.id))),
     [d.lanes, d.items],
+  )
+  const joints = useMemo(
+    () => d.lanes.map((l) => (l.type === 'audio' || l.locked ? [] : cuts(d, l.id))),
+    [d.lanes, d.items, d.fps],
   )
   const grid = state.beat ? 60 / d.bpm : rulerStep(scale, d.fps)
   const { tool } = state
@@ -884,6 +911,25 @@ export default function Timeline({ desk }: { desk: Desk }) {
                       scroll={ref.current}
                     />
                   ))}
+                  {tool === 'select' &&
+                    joints[j].map(([a, b]) =>
+                      Math.min(a.duration, b.duration) * scale < 44 ? null : (
+                        <button
+                          key={a.id + b.id}
+                          className={cx(
+                            'vt-join',
+                            b.transitionIn && b.transitionIn !== 'none' && !!b.fadeIn && 'on',
+                          )}
+                          style={{ left: ((b.start + Math.max(b.start, end(a))) / 2) * scale }}
+                          title={transitionName(b.transitionIn) + ' · Choose a transition'}
+                          aria-label={'Transition from ' + a.name + ' to ' + b.name}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => desk.transitions(b)}
+                        >
+                          <Blend size={10} />
+                        </button>
+                      ),
+                    )}
                   {drop?.id === l.id && <div className="vt-drop" style={{ left: drop.t * scale }} />}
                 </div>
               </div>

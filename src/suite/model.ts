@@ -78,6 +78,65 @@ export const transitions = [
   'blur',
   'blinds',
   'doors',
+  'wipe-left',
+  'wipe-up',
+  'wipe-down',
+  'diagonal',
+  'clock',
+  'diamond',
+  'heart',
+  'star',
+  'vertical-blinds',
+  'split',
+  'checker',
+  'sprinkle',
+  'slide-left',
+  'slide-up',
+  'slide-down',
+  'push-left',
+  'push-right',
+  'push-up',
+  'push-down',
+  'drop',
+  'dip-black',
+  'dip-white',
+  'flash',
+  'light-leak',
+  'whip-left',
+  'whip-right',
+  'whip-up',
+  'whip-down',
+  'spin',
+  'zoom-in',
+  'zoom-out',
+  'stretch',
+  'glitch',
+  'pixelate',
+  'color-split',
+] as const
+export const clipEffects = [
+  'beat-zoom',
+  'beat-flash',
+  'shake',
+  'handheld',
+  'glitch',
+  'color-split',
+  'tape',
+  'film',
+  'glow',
+  'light-leak',
+  'pixelate',
+  'mirror',
+] as const
+export type ClipEffect = (typeof clipEffects)[number]
+export const titleReveals = [
+  'Letters',
+  'Words',
+  'Fade',
+  'Rise',
+  'Drop',
+  'Pop',
+  'Spin',
 ] as const
 export const builtins = {
   afterglow: '/art/afterglow.png',
@@ -404,6 +463,14 @@ const ink = z.object({
 export type Anchor = z.infer<typeof anchor>
 export type Contour = z.infer<typeof contour>
 export type Ink = z.infer<typeof ink>
+const rampPoint = z.object({
+  id,
+  /** Seconds into the footage. */
+  at: seconds,
+  speed: num(0.05, 16),
+  ease: z.enum(['smooth', 'linear', 'hold']),
+})
+export type RampPoint = z.infer<typeof rampPoint>
 export const songSectionSchema = z.object({
   map: id,
   slot: z.string().regex(/^[0-9]{8}:[a-zA-Z0-9_-]{1,64}$/),
@@ -599,13 +666,20 @@ const layerSchema = z.object({
   lane: id.optional(),
   offset: seconds,
   speed: num(0.05, 16),
+  // Multiplies the speed above. Points sit on the footage, not the timeline.
+  ramp: z.array(rampPoint).min(1).max(64).optional(),
   volume: num(0, 4),
   pan: num(-1, 1).optional(),
   muted: z.boolean().optional(),
   fadeIn: seconds.optional(),
   fadeOut: seconds.optional(),
   flow: z.boolean().optional(),
-  titleReveal: z.enum(['Letters', 'Words']).optional(),
+  titleReveal: z.enum(titleReveals).optional(),
+  // Moving looks in Video, drawn in order over the finished clip.
+  looks: z
+    .array(z.object({ type: z.enum(clipEffects), amount: unit }))
+    .max(clipEffects.length)
+    .optional(),
   transitionIn: z.enum(transitions).optional(),
   transitionOut: z.enum(transitions).optional(),
   audioIn: seconds.optional(),
