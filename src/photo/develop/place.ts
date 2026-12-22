@@ -1,4 +1,4 @@
-import { type Item, type Source, type Point, type Doc, nano, fit, docSchema } from '../../suite/model'
+import { type Item, type Source, type Point, type Doc, nano, fit, docSchema, mediaOf } from '../../suite/model'
 import { sourceItem } from '../../suite/media'
 import type { Workbench } from '../../suite/workbench'
 import type { DevelopInput, Report, Settings } from './profile'
@@ -78,7 +78,7 @@ export async function place(
     items = d.items.map((i) => (i === original ? selected : i))
     if (
       original.develop &&
-      !items.some((i) => [i.source, i.maskSource, i.develop?.negative].includes(original.source))
+      !items.some((i) => mediaOf(i).includes(original.source!))
     ) {
       sources = d.sources.filter((s) => s.id !== original.source)
     }

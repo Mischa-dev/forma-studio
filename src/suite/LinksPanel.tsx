@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { type WorkProps } from './workbench'
 import { home } from '../home'
-import { type Source, type Reference, type Workspace, names, accents, projectURL, errorText } from './model'
+import { type Source, type Reference, type Workspace, names, accents, projectURL, errorText, mediaOf } from './model'
 import {
   type Available,
   addReference,
@@ -308,7 +308,7 @@ export default function LinksPanel({ w }: WorkProps) {
           {refs.map((source) => {
             const ref = source.project!
             const found = list.find((p) => p.id === ref.id && p.kind === ref.kind)
-            const uses = d.items.filter((i) => i.source === source.id || i.maskSource === source.id).length
+            const uses = d.items.filter((i) => mediaOf(i).includes(source.id)).length
             const newer = found && ref.version !== found.version
             return (
               <div className="lr-attached" key={source.id}>

@@ -1,6 +1,7 @@
 import { type Item, type Ink, type Doc, type Contour, round } from '../suite/model'
 import { type Painter, wrap } from '../suite/render'
-import { bounds } from '../suite/geometry'
+import { drawnBounds } from '../suite/geometry'
+import { hasEffects } from '../suite/effectModel'
 import { hasGrade } from '../suite/grade'
 import { draw, canvas, fontFor } from '../suite/media'
 import { pathD, measureCurve, reverseCurve } from './curves'
@@ -175,6 +176,7 @@ export function vectorable(i: Item) {
     (isVector(i) || i.type === 'text') &&
     !i.textBox &&
     !i.shadow &&
+    !hasEffects(i) &&
     !i.warp &&
     !i.strokes?.length &&
     !i.maskSource &&
@@ -231,8 +233,8 @@ export async function writeSvg(d: Doc, painter: Painter, outline = false) {
         continue
       }
     }
-    const b = bounds(i)
-    const pad = Math.ceil((i.shadow || 0) * 2 + Math.abs(i.shadowX || 0) + Math.abs(i.shadowY || 0)) + 2
+    const b = drawnBounds(i),
+      pad = 2
     const x = Math.max(0, Math.floor(b.x - pad)),
       y = Math.max(0, Math.floor(b.y - pad))
     const w = Math.min(width, Math.ceil(b.x + b.w + pad)) - x,

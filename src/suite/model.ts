@@ -420,7 +420,65 @@ export const songSectionSchema = z.object({
   ]),
   bpm: num(20, 400),
 })
-export const itemSchema = z.object({
+export const effectNames = ['outline', 'glow', 'innerGlow', 'innerShadow', 'bevel', 'gradient'] as const
+export type EffectName = (typeof effectNames)[number]
+const effectSize = num(0, 1000)
+// Sizes use the layer's own units, like its shadow. Light and shadow
+// directions belong to the canvas, so they stay put when a layer turns.
+const effectsSchema = z
+  .object({
+    hidden: z.boolean(),
+    /** Opacity of the layer's own pixels, leaving its effects as they are. */
+    fill: unit,
+    outline: z.object({
+      off: z.boolean().optional(),
+      color: hex,
+      opacity: unit,
+      size: effectSize,
+      position: z.enum(['Outside', 'Center', 'Inside']),
+    }),
+    glow: z.object({
+      off: z.boolean().optional(),
+      color: hex,
+      opacity: unit,
+      size: effectSize,
+      spread: unit,
+    }),
+    innerGlow: z.object({ off: z.boolean().optional(), color: hex, opacity: unit, size: effectSize }),
+    innerShadow: z.object({
+      off: z.boolean().optional(),
+      color: hex,
+      opacity: unit,
+      size: effectSize,
+      x: num(-10000, 10000),
+      y: num(-10000, 10000),
+    }),
+    bevel: z.object({
+      off: z.boolean().optional(),
+      size: effectSize,
+      soften: effectSize,
+      depth: num(0.01, 10),
+      angle: num(-360, 360),
+      altitude: num(0, 90),
+      sunken: z.boolean().optional(),
+      light: hex,
+      lightOpacity: unit,
+      shade: hex,
+      shadeOpacity: unit,
+    }),
+    gradient: z.object({
+      off: z.boolean().optional(),
+      kind: ink.shape.kind,
+      angle: num(-360, 360),
+      opacity: unit,
+      blend: z.enum(blends),
+      stops: ink.shape.stops,
+    }),
+  })
+  .partial()
+export type Effects = z.infer<typeof effectsSchema>
+const layerSchema = z.object({
+  effects: effectsSchema.optional(),
   section: songSectionSchema.optional(),
   component: id.optional(),
   develop: developmentSchema.optional(),
@@ -468,6 +526,7 @@ export const itemSchema = z.object({
     'link',
     'frame',
     'caption',
+    'smart',
   ]),
   x: coordinate,
   y: coordinate,
@@ -488,6 +547,7 @@ export const itemSchema = z.object({
   radius: num(0, 10000).optional(),
   shadow: num(0, 1000).optional(),
   shadowColor: hex.optional(),
+  shadowOpacity: unit.optional(),
   shadowX: coordinate.optional(),
   shadowY: coordinate.optional(),
   shape: z
@@ -569,6 +629,41 @@ export const itemSchema = z.object({
   to: id.optional(),
   order: z.int().min(0).max(100000).optional(),
 })
+/**
+ * A smart object keeps its original layers inside it and draws them at
+ * whatever size is needed. Copies with the same id share their contents.
+ */
+export interface Smart {
+  id: string
+  width: number
+  height: number
+  background?: string
+  items: Item[]
+}
+type Fields = z.infer<typeof layerSchema>
+export type Item = Fields & { smart?: Smart }
+const smartSchema = (inner: z.ZodType<Item>) =>
+  z.object({
+    id,
+    width: z.int().min(1).max(16384),
+    height: z.int().min(1).max(16384),
+    background: hex.optional(),
+    items: z.array(inner).max(3000).refine(unique),
+  })
+/** Smart objects can hold smart objects, up to this many deep. */
+export const smartDepth = 5
+// Nesting is spelled out to a fixed depth, so a hostile file can't exhaust the stack.
+let nested: z.ZodType<Item> = layerSchema.extend({ smart: z.never().optional() })
+for (let n = 1; n < smartDepth; n++) nested = layerSchema.extend({ smart: smartSchema(nested).optional() })
+export const itemSchema = layerSchema.extend({ smart: smartSchema(nested).optional() })
+/** Every layer, including those inside smart objects. */
+export function allItems(items: Item[]): Item[] {
+  if (!items.some((i) => i.smart)) return items
+  return items.flatMap((i) => (i.smart ? [i, ...allItems(i.smart.items)] : [i]))
+}
+/** Every file a layer needs, including those used inside a smart object. */
+export const mediaOf = (i: Item) =>
+  allItems([i]).flatMap((q) => [q.source, q.maskSource, q.develop?.negative].filter((id) => id !== undefined))
 const marker = z.object({ id, at: seconds, name, color: hex })
 function unique(items: { id: string }[]) {
   return new Set(items.map((x) => x.id)).size === items.length
@@ -631,24 +726,26 @@ export const docSchema = z
     const files = new Set(d.sources.map((s) => s.id)),
       lanes = new Set(d.lanes.map((l) => l.id))
     const masks = new Set(d.sources.filter((s) => s.mime.startsWith('image/')).map((s) => s.id))
-    return d.items.every(
+    const every = allItems(d.items)
+    if (every.length > 6000 || (d.kind === 'video' && d.items.some((i) => !i.lane || !lanes.has(i.lane))))
+      return false
+    return every.every(
       (i) =>
+        (i.type === 'smart') === !!i.smart &&
         (!i.source || files.has(i.source)) &&
         (!i.maskSource || masks.has(i.maskSource)) &&
-        (!i.develop || (i.type === 'image' && !!i.source && masks.has(i.develop.negative))) &&
-        (d.kind !== 'video' || (i.lane && lanes.has(i.lane))),
+        (!i.develop || (i.type === 'image' && !!i.source && masks.has(i.develop.negative))),
     )
   }, 'A layer is missing its media or track')
 export type Doc = z.infer<typeof docSchema>
 export type Source = z.infer<typeof sourceSchema>
-export type Item = z.infer<typeof itemSchema>
 /** What storage needs to know about a file that belongs to a project. */
 export type Stored = Pick<Source, 'id' | 'name' | 'mime' | 'bytes' | 'builtin'>
 export const filesOf = (d: Pick<Doc, 'sources' | 'fonts'>): Stored[] => [...d.sources, ...(d.fonts ?? [])]
 /** Families in use that did not ship with Forma. */
 export function addedFonts(d: Pick<Doc, 'items' | 'style'>) {
   const used = new Set<string>()
-  for (const i of d.items) if (i.font && !isBuiltinFont(i.font)) used.add(i.font)
+  for (const i of allItems(d.items)) if (i.font && !isBuiltinFont(i.font)) used.add(i.font)
   for (const f of [d.style?.display, d.style?.detail]) if (f && !isBuiltinFont(f)) used.add(f)
   return used
 }

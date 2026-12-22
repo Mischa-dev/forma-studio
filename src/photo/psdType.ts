@@ -54,7 +54,6 @@ export function psdText(i: Item): LayerTextData | undefined {
     i.ink ||
     i.textBox ||
     i.outline ||
-    i.shadow ||
     i.flipX ||
     i.flipY ||
     hasGrade(i.grade) ||

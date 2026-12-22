@@ -685,13 +685,18 @@ export function SearchCommands({ commands, close }: { commands: Command[]; close
     </Modal>
   )
 }
+const pressed = ['checkbox', 'radio', 'range', 'color']
 export function isTyping(e: KeyboardEvent) {
   const t = e.target
+  // Undo and other Ctrl shortcuts still work right after using a checkbox or slider.
+  const control = t instanceof HTMLInputElement && pressed.includes(t.type) && (e.ctrlKey || e.metaKey)
   return (
     e.defaultPrevented ||
     document.querySelector('dialog[open]') ||
     (!projectShortcut(e) && document.querySelector('.s-menu')) ||
-    (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)))
+    (t instanceof HTMLElement &&
+      !control &&
+      (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)))
   )
 }
 export function commandKey(e: KeyboardEvent) {

@@ -7,9 +7,11 @@ import {
   Suspense,
   type ComponentType,
   type CSSProperties,
+  type ReactNode,
 } from 'react'
 import {
   Bug,
+  Package,
   AudioLines,
   Component as Linked,
   Frame,
@@ -53,6 +55,7 @@ const Review = lazy(() => import('../review/Visual'))
 import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
 import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
+import { Contents } from './contents'
 import { type WorkProps, Workbench, type DialogName } from './workbench'
 import { Switcher, route } from './Workspaces'
 import {
@@ -175,12 +178,80 @@ export default function Workspace({ kind, mod }: { kind: Kind; mod: Module }) {
     )
   }
   if (!current) return <Loader />
-  return <Editor key={current.session.id} boot={current} Component={mod.editor} />
+  return <Nest key={current.session.id} boot={current} Component={mod.editor} />
 }
-function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<WorkProps> }) {
-  const [w] = useState(() => new Workbench(boot.session))
-  const { s } = w
-  const [dialog, show] = useState<DialogName>('')
+// A smart object opens in the same editor. Closing it returns to the project around it.
+function Nest({ boot, Component }: { boot: Boot; Component: ComponentType<WorkProps> }) {
+  const [stack, set] = useState(() => [new Workbench(boot.session)])
+  const w = stack.at(-1)!
+  const latest = useRef(stack)
+  latest.current = stack
+  useEffect(() => () => latest.current.slice(1).forEach((b) => b.s.dispose()), [])
+  const close = (from: Workbench) => {
+    const at = latest.current.indexOf(from)
+    if (at < 1) return
+    latest.current
+      .slice(at)
+      .reverse()
+      .forEach((b) => b.s.dispose())
+    set(latest.current.slice(0, at))
+  }
+  w.open = (i) => {
+    const s = new Contents(w.s, i),
+      next = new Workbench(s, w)
+    s.gone = () => close(next)
+    s.select(i.smart!.items.at(-1)?.id || '')
+    opened.add(boot)
+    set([...stack, next])
+  }
+  return (
+    <Editor
+      key={stack.length}
+      w={w}
+      transfer={stack.length === 1 && !opened.has(boot) ? boot.transfer : undefined}
+      Component={Component}
+      bar={
+        w.outer && (
+          <div className="s-inside">
+            <Package size={15} />
+            <span>
+              Editing <b>{w.d.name}</b> inside {w.outer.d.name}. Changes show in every copy.
+            </span>
+            <button className="s-action" onClick={() => close(w)}>
+              Done
+            </button>
+          </div>
+        )
+      }
+    />
+  )
+}
+// Projects whose shelf media has been placed, so returning to one doesn't place it again.
+const opened = new WeakSet<Boot>()
+// These act on a complete project, not on the contents of a smart object.
+export const insideOnly = 'Choose Done to leave this smart object first.'
+const wholeProject = new Set<DialogName>(['artboards', 'versions', 'share', 'notes', 'send', 'rename'])
+function Editor({
+  w,
+  transfer,
+  Component,
+  bar,
+}: {
+  w: Workbench
+  transfer?: string
+  Component: ComponentType<WorkProps>
+  bar?: ReactNode
+}) {
+  const { s, outer } = w
+  const leaveFirst = () => s.tell(insideOnly)
+  const [dialog, setDialog] = useState<DialogName>('')
+  const show = useCallback(
+    (name: DialogName) => {
+      if (outer && wholeProject.has(name)) leaveFirst()
+      else setDialog(name)
+    },
+    [outer, s],
+  )
   const state = useDoc(s)
   const { doc: d, undo, redo, busy, error, status, people, connection, revision } = state
   const { kind } = d
@@ -235,8 +306,8 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
     document.title = d.name + ' · Forma ' + names[kind]
   }, [d.name, kind])
   useEffect(() => {
-    if (!boot.transfer) return
-    const id = boot.transfer
+    if (!transfer) return
+    const id = transfer
     void s.task('Opening media…', async () => {
       const data = await receive(id)
       if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
@@ -306,7 +377,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
     })
   const download = () => void saveArchive(w)
   // Music's File menu follows the same groups in the same order.
-  const file: Command[] = fileMenu({
+  const all: Command[] = fileMenu({
     Project: [
       { name: 'Studio home', icon: House, run: () => go('/') },
       { name: 'New project', icon: Plus, run: () => go(route(kind, 'new')) },
@@ -407,6 +478,13 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
       { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
     ],
   })
+  // Inside a smart object, leave out what acts on a complete project.
+  const file = outer
+    ? all.filter(
+        (c) =>
+          !/^(New project|Open project|Share|Send to|Project notes|Version history|Rename|Artboards|Download)/.test(c.name),
+      )
+    : all
   const utility: Command[] = [
     ...dock.commands,
     { name: 'Undo ' + undo, icon: Undo2, disabled: !undo, run: s.undo, keys: '⌘ Z' },
@@ -424,8 +502,8 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
     'mod+e': () => show('export'),
     'mod+i': w.import,
     'shift+?': () => show('help'),
-    'mod+o': () => w.pick('.forma,.zip,.json'),
-    'mod+shift+s': download,
+    'mod+o': () => (outer ? leaveFirst() : w.pick('.forma,.zip,.json')),
+    'mod+shift+s': () => (outer ? leaveFirst() : download()),
   }
   useHotkeys((k) => {
     if (controls[k]) {
@@ -558,6 +636,7 @@ function Editor({ boot, Component }: { boot: Boot; Component: ComponentType<Work
           <button onClick={() => saveArchive(w)}>Download</button>
         </div>
       )}
+      {bar}
       <SpaceNotice />
       <MissingFonts w={w} />
       <DockContext.Provider value={dock}>

@@ -196,9 +196,9 @@ export function Transform({
   }
   function resize(w: number, h: number) {
     const next = sized(i, w, h, ratio)
-    const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY } = next
+    const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects } = next
     set(
-      { w: next.w, h: next.h, size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY },
+      { w: next.w, h: next.h, size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects },
       'Resize',
       'dimensions',
     )
@@ -663,7 +663,7 @@ export function Appearance({
   return (
     <Group title="Appearance" initial={initial}>
       {composite && <Compositing i={i} set={set} />}
-      {(i.type === 'shape' || i.type === 'image' || i.type === 'video' || i.textBox) && (
+      {(i.type === 'shape' || i.type === 'image' || i.type === 'smart' || i.type === 'video' || i.textBox) && (
         <Num
           label="Corner radius"
           value={i.radius || 0}
@@ -707,6 +707,15 @@ export function Appearance({
           set={(shadowColor) => set({ shadowColor }, 'Shadow color', 'shadowColor')}
         />
       </div>
+      {!!i.shadow && (
+        <Slider
+          label="Shadow opacity"
+          unit="%"
+          reset={100}
+          value={(i.shadowOpacity ?? 1) * 100}
+          set={(n) => set({ shadowOpacity: n / 100 }, 'Shadow opacity', 'shadowOpacity')}
+        />
+      )}
       {!!i.shadow && (
         <div className="s-grid2">
           <Num
