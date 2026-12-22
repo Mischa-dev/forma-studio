@@ -5,9 +5,9 @@ import type { DeskProps } from './TimelineView'
 import { effectNames } from './effects'
 
 export function EffectTools({ desk, i }: { i: Item } & DeskProps) {
-  const list = i.effects || []
-  const set = (effects: Item['effects'], label = 'Effects', key = '') =>
-    desk.s.patch(i.id, { effects: effects?.length ? effects : undefined }, label, key && i.id + key)
+  const list = i.looks || []
+  const set = (looks: Item['looks'], label = 'Effects', key = '') =>
+    desk.s.patch(i.id, { looks: looks?.length ? looks : undefined }, label, key && i.id + key)
   const toggle = (type: ClipEffect) =>
     list.some((e) => e.type === type)
       ? set(

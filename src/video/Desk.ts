@@ -1,4 +1,5 @@
 import {
+  mediaOf,
   type Item,
   type Lane,
   type Source,
@@ -389,7 +390,7 @@ export class Desk {
     this.set({ showBin: false })
   }
   removeSource = (src: Source) => {
-    if (this.d.items.some((i) => i.source === src.id)) {
+    if (this.d.items.some((i) => mediaOf(i).includes(src.id))) {
       this.s.tell('This source is still in use on the timeline.')
       return
     }
@@ -519,7 +520,7 @@ export class Desk {
         (i) =>
           unlocked(this.d, i) &&
           byTrack(this.d, i) &&
-          (!i.source || this.d.sources.some((s) => s.id === i.source)),
+          mediaOf(i).every((id) => this.d.sources.some((s) => s.id === id)),
       )
       .map((i) => ({ ...i, start: Math.max(0, i.start + offset) }))
     if (pasted.length) this.w.add(pasted, 'Copy clips')

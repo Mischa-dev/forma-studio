@@ -424,6 +424,7 @@ function confine(g: Work, m: DOMMatrix, paint: (ctx: Ctx, item: Item) => void) {
     opacity: 1,
     blend: 'source-over',
     shadow: 0,
+    effects: undefined,
     grade: undefined,
     windows: undefined,
     strokes: mask,
@@ -436,7 +437,7 @@ function confine(g: Work, m: DOMMatrix, paint: (ctx: Ctx, item: Item) => void) {
 /** Draws clips that need their finished picture changed. Others are left alone. */
 export function composer(d: Doc, t: number): NonNullable<RenderOptions['compose']> {
   return (ctx, i, paint) => {
-    const effects = i.effects?.filter((x) => x.amount > 0),
+    const effects = i.looks?.filter((x) => x.amount > 0),
       cut = i.type === 'adjust' ? undefined : cutting(i, t)
     if (!effects?.length && !cut) return false
     if (i.opacity <= 0) return true

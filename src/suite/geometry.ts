@@ -1,6 +1,7 @@
 import { scaleCurves } from '../video/animation/curves'
 import { mapCurves, vectorHit } from '../vector/curves'
 import { type Point, type Item, type Doc, nano, clamp } from './model'
+import { effectReach, scaleEffects } from './effectModel'
 
 export type Box = { x: number; y: number; w: number; h: number }
 export type View = { x: number; y: number; zoom: number }
@@ -37,6 +38,12 @@ export function bounds(i: Item) {
     w = (c * i.w + s * i.h) * i.scale,
     h = (s * i.w + c * i.h) * i.scale
   return { x: i.x - w / 2, y: i.y - h / 2, w, h }
+}
+/** Where a layer can draw, including its shadow and effects. */
+export function drawnBounds(i: Item) {
+  const b = bounds(i),
+    pad = effectReach(i) * i.scale
+  return { x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad }
 }
 export function toLocal(i: Item, p: Point) {
   const { x, y } = rotate(p.x - i.x, p.y - i.y, -i.rotation)
@@ -137,6 +144,7 @@ export function sized(i: Item, w: number, h: number, content = true): Item {
           shadow: i.shadow && clamp(i.shadow * k, 0, 1000),
           shadowX: i.shadowX && i.shadowX * k,
           shadowY: i.shadowY && i.shadowY * k,
+          effects: scaleEffects(i.effects, k),
         }
       : {}),
   }

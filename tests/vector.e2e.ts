@@ -181,7 +181,16 @@ async function draw() {
   const cut = (await archive()).items
   assert.equal(cut.length, 1)
   assert.equal(cut[0].contours!.length, 2)
-  await click('Type on path')
+  // Going straight to another field must not send its keys to the new text.
+  const kept = await btn('Type on path').evaluate(async (add: HTMLElement) => {
+    add.click()
+    await new Promise((done) => setTimeout(done))
+    const size = document.querySelector<HTMLElement>('[aria-label="Font size"]')!
+    size.focus()
+    await new Promise((done) => setTimeout(done, 150))
+    return document.activeElement === size
+  })
+  assert.ok(kept, 'New text must not take focus from the field in use')
   await label('Edit text').fill('ORBIT   ·   FORMA   ·   ORBIT   ·   FORMA   ·   ')
   await fill('Font size', 62)
   await click('Fit to path')
@@ -195,7 +204,7 @@ async function draw() {
   assert.ok(final.items.at(-1)?.lettering?.fit)
   assert.equal(final.items.at(-1)?.lettering?.offset, 0.2)
   await click('Convert type to outlines')
-  await page.waitForFunction(() => !!document.querySelector('.ve-ink,.s-toast'))
+  await page.locator('textarea[aria-label="Edit text"]').waitFor({ state: 'detached' })
   const outlined = (await archive()).items.at(-1)!
   assert.ok(outlined.type === 'path' && outlined.contours!.length > 18)
   await shot('outlined')

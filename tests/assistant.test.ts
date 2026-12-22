@@ -206,7 +206,7 @@ test('library loops, presets, instrument choices, markers and loop ranges', () =
   assert.equal(loop.tracks[6].clips[0].start, 16)
   assert.ok(loop.tracks[6].clips[0].notes.length)
   const sound = change('Change this instrument to a violin')
-  assert.equal(sound.tracks[0].program, 40)
+  assert.equal(sound.tracks[0].program, 138)
   assert.deepEqual(sound.tracks[0].clips, project.tracks[0].clips)
   assert.equal(change('Use a lead preset').tracks[0].instrument, 'lead')
   const song = change('Add a marker called Chorus at bar 5 then loop bars 5 to 8')

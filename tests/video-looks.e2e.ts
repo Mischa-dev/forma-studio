@@ -129,7 +129,7 @@ async function reach(change: object, flat = false) {
         w: 160,
         h: 90,
         duration: 5,
-        effects: [{ type: 'pixelate', amount: 0.6 }],
+        looks: [{ type: 'pixelate', amount: 0.6 }],
         ...change,
       })
       const painter = new Forma.Painter(new Forma.Resources({} as never))
@@ -188,8 +188,8 @@ try {
   // Mirroring flat gray changes nothing, so any difference is the blend mode, applied once.
   const grade = { exposure: 0.001 }
   const blend = { x: 120, w: 80, blend: 'multiply', grade }
-  const once = await reach({ ...blend, effects: [] }, true),
-    mirrored = await reach({ ...blend, effects: [{ type: 'mirror', amount: 1 }] }, true)
+  const once = await reach({ ...blend, looks: [] }, true),
+    mirrored = await reach({ ...blend, looks: [{ type: 'mirror', amount: 1 }] }, true)
   assert.ok(once[2] < 100, 'multiply darkens gray: ' + once)
   assert.ok(Math.abs(once[2] - mirrored[2]) < 3, 'an effect blends only once: ' + [once, mirrored])
   assert.ok((await still()) > 50, 'an animated title shows in full without a timeline')
@@ -289,7 +289,7 @@ try {
   await click('Effects')
   await click('Film')
   await field('Film amount').waitFor()
-  assert.deepEqual(pick(await doc(), 'Second').effects, [{ type: 'film', amount: 0.5 }])
+  assert.deepEqual(pick(await doc(), 'Second').looks, [{ type: 'film', amount: 0.5 }])
 
   await page.keyboard.press('Home')
   await page.locator('.vb-bin').getByRole('button', { name: 'Graphics', exact: true }).click()

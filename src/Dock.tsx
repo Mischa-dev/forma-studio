@@ -40,6 +40,7 @@ import { drag, vol } from './utils'
 import { Waveform } from './Arrangement'
 import { makeTrack } from './music'
 import { catalog } from './instruments'
+import { studioPatch } from './studioPatches'
 
 const Score = lazy(() => import('./notation/Score'))
 const DrumMachine = lazy(() => import('./DrumMachine'))
@@ -183,7 +184,7 @@ function Oscillator({ s }: S) {
   const patch = t.program !== undefined ? catalog[t.program] : null
   const browsePatch = (direction: number) => {
     if (!patch) return
-    const program = (patch.program + direction + 128) % 128
+    const program = (patch.program + direction + catalog.length) % catalog.length
     const next = catalog[program]
     s.modTrack(t, {
       program,
@@ -326,7 +327,9 @@ function Oscillator({ s }: S) {
       ) : patch ? (
         <div className="wave-select">
           <Btn icon={ChevronLeft} size={13} label="Previous instrument" onClick={() => browsePatch(-1)} />
-          <button onClick={() => s.openSounds('Instruments')}>FluidR3 · {patch.program + 1}</button>
+          <button onClick={() => s.openSounds('Instruments')}>
+            {studioPatch(patch.program) ? 'Studio Instruments' : 'FluidR3 · ' + (patch.program + 1)}
+          </button>
           <Btn icon={ChevronRight} size={13} label="Next instrument" onClick={() => browsePatch(1)} />
         </div>
       ) : t.sampler ? (

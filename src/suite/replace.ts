@@ -1,4 +1,4 @@
-import type { Doc, Source, Item } from './model'
+import { type Doc, type Source, type Item, allItems, mediaOf, nano } from './model'
 import { sourceEnd, timeOf } from '../video/speed'
 import { trim } from '../video/timeline'
 
@@ -11,13 +11,34 @@ export function replaceMedia(d: Doc, old: Source, next: Source, fit = false, onl
   if (old.mime.split('/')[0] !== next.mime.split('/')[0])
     throw Error('Choose a replacement with the same media type.')
   const filter = only && new Set(only)
-  if (!filter && d.items.some((i) => i.develop?.negative === old.id))
+  if (!filter && allItems(d.items).some((i) => i.develop?.negative === old.id))
     throw Error(
       'This is an editable image master. Replace its developed print or choose a single layer instead.',
     )
   let count = 0
+  // Contents keep their box, so a smart object changes picture but not size.
+  const swap = (rows: Item[]): Item[] => {
+    if (!rows.some((i) => mediaOf(i).includes(old.id))) return rows
+    return rows.map((i) => ({
+      ...i,
+      ...(i.source === old.id ? { source: next.id, develop: undefined } : {}),
+      ...(i.maskSource === old.id ? { maskSource: next.id, cutout: undefined } : {}),
+      ...(i.smart ? { smart: { ...i.smart, items: swap(i.smart.items) } } : {}),
+    }))
+  }
   const items = d.items.map((i) => {
     if (filter && !filter.has(i.id)) return i
+    if (i.smart) {
+      const items = swap(i.smart.items)
+      if (items !== i.smart.items) {
+        count++
+        i = {
+          ...i,
+          // Copies that keep the old file no longer share these contents.
+        smart: { ...i.smart, items, ...(filter ? { id: nano() } : {}) },
+        }
+      }
+    }
     if (i.source !== old.id && i.maskSource !== old.id) return i
     if (i.locked || d.lanes.some((l) => l.id === i.lane && l.locked))
       throw Error('Unlock the affected layers or tracks before replacing this source.')
@@ -71,7 +92,7 @@ export function replaceMedia(d: Doc, old: Source, next: Source, fit = false, onl
   if (filter && !count) throw Error('Your selection changed. Select the layer or clip again.')
   const keep =
     !!filter &&
-    items.some((i) => i.source === old.id || i.maskSource === old.id || i.develop?.negative === old.id)
+    items.some((i) => mediaOf(i).includes(old.id))
   const sources = keep ? d.sources : d.sources.filter((q) => q.id !== old.id)
   if (sources.length >= 500 && !exists) throw Error('Remove an unused file before adding more media.')
   if (exists) return { ...d, items, sources }

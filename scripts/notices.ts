@@ -68,7 +68,12 @@ export function notices(root: string, additional: Iterable<string> = []) {
   }
   texts.push('Whisper · optional models\n' + read('third-party/whisper/LICENSE'))
   texts.push('MonkSynth · singing engine, ported to TypeScript\n' + read('third-party/monksynth/LICENSE'))
-  for (const file of ['sounds/CREDITS.txt', 'sounds/CC0-1.0.txt', 'instruments/LICENSE.txt'])
+  for (const file of [
+    'sounds/CREDITS.txt',
+    'sounds/CC0-1.0.txt',
+    'instruments/LICENSE.txt',
+    'instruments/STUDIO-CREDITS.txt',
+  ])
     texts.push(read('public/' + file))
   return texts.join('\n\n')
 }

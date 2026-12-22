@@ -15,6 +15,7 @@ import { suggested } from '../harmony'
 import { makeTrack } from '../music'
 import { bundledKit, drumPrograms, standardKit } from '../percussion'
 import { catalog } from '../instruments'
+import { gmProgram, richest } from '../studioPatches'
 import { roles, type Player, type Role } from './model'
 import { newPlayer, roleNames, styleOf } from './styles'
 import { sameChord } from './song'
@@ -34,9 +35,10 @@ export function soundFor(player: Pick<Player, 'role' | 'style'>): Partial<Track>
     const name = sound.find((n) => drumPrograms.includes(n)) || standardKit
     return { ...bundledKit(name), program: undefined }
   }
+  const program = richest(sound)
   return {
-    program: sound,
-    instrument: catalog[sound].instrument,
+    program,
+    instrument: catalog[program].instrument,
     attack: 0.003,
     decay: 0.2,
     sustain: 1,
@@ -54,7 +56,9 @@ export function soundChange(t: Track, from: Player, to: Player): Partial<Track> 
     next = soundFor(to)
   if (t.sampler || t.orbit || t.monk) return {}
   if (from.role === 'drums') return t.kitName === old.kitName && next.kitName !== old.kitName ? next : {}
-  return t.program === old.program && next.program !== old.program
+  // Songs from before the recorded instruments have the General MIDI version of the same sound.
+  const own = t.program !== old.program && t.program !== gmProgram(old.program!)
+  return !own && gmProgram(next.program!) !== gmProgram(old.program!)
     ? { program: next.program, instrument: next.instrument }
     : {}
 }
