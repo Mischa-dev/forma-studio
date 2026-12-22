@@ -7,6 +7,8 @@ import type { Project, Selection } from '../src/model'
 import { addPlayers } from '../src/players/band'
 import { repeatLast, repeatRequest } from '../src/suite/assist/again'
 import { findTools, followUp, plainly, respell, undoing, wanted } from '../src/suite/assist/words'
+import { localPlan } from '../src/suite/assist/local'
+import { cover } from '../src/photo/demo'
 import { validateProject } from '../src/validate'
 import { songChords } from '../src/chords'
 
@@ -168,4 +170,45 @@ test('A request that needs a hand is matched to its tool', () => {
   assert.equal(found('swap the photo'), 'Replace media…')
   assert.equal(found('go back to an old version'), 'Version history')
   assert.equal(found('sing me a song'), undefined)
+})
+
+test('Adding something to a player never hires another one', () => {
+  const p = band()
+  const effect = change('add a compressor to the drummer', p)
+  assert.equal(effect.tracks.length, 4)
+  assert.equal(effect.tracks[0].fx?.length, 1)
+  const fills = change('add some fills to the drummer', p)
+  assert.equal(fills.tracks.length, 4)
+  assert.ok(player(fills, 0).fills > player(p, 0).fills)
+  assert.equal(change('add a drummer to the song', p).tracks.length, 5)
+})
+test('Tracks can be deleted by number', () => {
+  const p = band()
+  assert.deepEqual(
+    change('delete track 4', p).tracks.map((t) => t.id),
+    p.tracks.slice(0, 3).map((t) => t.id),
+  )
+  assert.equal(change('delete tracks 2 and 3', p).tracks.length, 2)
+  assert.equal(run('delete track 9', p)?.project, undefined)
+})
+test('Removing something in a picture never removes the picture', () => {
+  const d = cover()
+  const photo = d.items.find((i) => i.type === 'image')!
+  const removes = (q: string, ids: string[] = []) =>
+    localPlan(d, ids, 0, q).actions.some((a) => a.op === 'remove')
+  for (const ids of [[], [photo.id]])
+    for (const q of [
+      'get rid of the lamp post from the photo',
+      'remove the person in the picture',
+      'delete the scratch on the title',
+    ])
+      assert.equal(removes(q, ids), false, q)
+  for (const q of [
+    'remove the photo',
+    'delete the title',
+    'remove layer 2',
+    'delete this',
+    'remove all the text',
+  ])
+    assert.equal(removes(q, [photo.id]), true, q)
 })

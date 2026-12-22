@@ -147,7 +147,9 @@ function hire(s: string, p: Project, beat: number): Reply | undefined {
   const song = /\b(?:whole|full|complete|entire) (?:[\w&-]+ ){0,3}(?:song|track|arrangement)\b/.test(s)
   const group =
     /\b(?:band|session players?|session musicians?|rhythm section|(?:jazz )?(?:trio|quartet))\b/.test(s)
-  const person = musician.test(s)
+  // In “add a compressor to the drummer”, the drummer is already here.
+  const wanted = s.replace(/\b(?:to|on|onto|for|from|in|of|with) (?:the|my|our|each|every|all) .*$/, '')
+  const person = musician.test(wanted) && !/\b(?:give|get) (?:the|my|our|each|every) /.test(wanted)
   if (!making.test(s) || !(group || person || song)) return
   if (/\b(?:folder|busier|simpler|louder|quieter|softer|harder)\b/.test(s)) return
   if (theBand.test(s) && !person) return
@@ -216,7 +218,7 @@ function hire(s: string, p: Project, beat: number): Reply | undefined {
 type Dial = 'busy' | 'energy' | 'fills' | 'swing' | 'feel' | 'human' | 'color'
 const dials: [Dial, 1 | -1, RegExp, string][] = [
   ['fills', -1, /\b(?:fewer|less|no|remove(?: the)?|without) (?:drum )?fills\b/, 'fewer fills'],
-  ['fills', 1, /\b(?:more|extra|bigger|add(?: some)?) (?:drum )?fills\b/, 'more fills'],
+  ['fills', 1, /\b(?:more|extra|bigger|add(?: some| a few)?) (?:drum )?fills\b/, 'more fills'],
   [
     'color',
     1,
@@ -720,6 +722,7 @@ export function musicRequest(
       p.tracks.some((t) => t.name.toLowerCase() === wanted) ||
       kinds.some(([re]) => wanted.replace(re, '').trim() === '') ||
       Object.values(roleWords).some((re) => wanted.replace(re, '').trim() === '') ||
+      /^tracks? #?\d+(?:\s*(?:,|and|&|to|-)\s*#?\d+)*$/.test(wanted) ||
       /^(?:band|musicians)$/.test(wanted)
     if (isWhole) {
       const tracks = pointedAt(/^(?:band|musicians)$/.test(wanted) ? 'the band' : wanted, p, { trackId: '' })

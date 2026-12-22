@@ -125,6 +125,21 @@ function named(d: Doc, q: string, ids: string[]): Target {
     return list.reduce((a, b) => (size(b.i) > size(a.i) ? b : a)).k + 1
   }
 }
+/** Whether these words are only a way to point at layers, with nothing else in them. */
+function isLayer(d: Doc, words: string) {
+  const said = words.replace(
+    /^(?:(?:the|my|this|that|these|those|all|every|of|selected|current|main)\s+)+/,
+    '',
+  )
+  return (
+    /^(?:it|this|that|these|those|them|everything|selection)$/.test(said) ||
+    /^(?:layer|clip|card|item)s?(?: #?\d+| (?:named |called )?["“][^"”]+["”])?$/.test(said) ||
+    /^(?:title|headline|heading|text|words|lettering|letters|caption|subtitle|photo|picture|image|video|footage|music|song|soundtrack|audio|sound|shape|box|circle|checklist|to-?do list|note)s?(?: (?:layer|clip|card)s?)?$/.test(
+      said,
+    ) ||
+    d.items.some((i) => [said, words].includes(i.name.toLowerCase().trim()))
+  )
+}
 const colorsIn = (q: string) =>
   [...q.matchAll(new RegExp('#[a-f0-9]{6}\\b|\\b(?:' + Object.keys(shades).join('|') + ')\\b', 'g'))].map(
     ([c]) => shades[c] || c,
@@ -719,16 +734,9 @@ function one(d: Doc, ids: string[], at: number, input: string): Operation[] {
   const gone = q
     .match(/^(?:delete|remove|get rid of) (.+)$/)?.[1]
     .replace(/\s+(?:and )?(?:ripple.*|close the gap)$/, '')
-  // Only things that can be pointed at. “Remove the pauses” must never delete the clip.
-  if (
-    gone &&
-    !gone.includes('background') &&
-    (target !== undefined ||
-      /^(?:it|this|that|these|those|them|(?:the |this |these |my |all )*(?:selected |current )?(?:layers?|clips?|cards?|items?|selection))$/.test(
-        gone,
-      ))
-  )
-    return [{ op: 'remove', target, ripple: /ripple|close the gap/.test(q) }]
+  // “Remove the lamp post from the photo” is about something in the photo, so
+  // the whole request has to be the name of a layer.
+  if (gone && isLayer(d, gone)) return [{ op: 'remove', target, ripple: /ripple|close the gap/.test(q) }]
   if (/\b(?:ungroup|group (?:this|these|the|my|selection|them))\b/.test(q))
     return [{ op: 'group', target, release: q.includes('ungroup') }]
   if (/\b(?:hide|show|unhide)\b/.test(q)) return [set({ hidden: /\bhide\b/.test(q) })]
