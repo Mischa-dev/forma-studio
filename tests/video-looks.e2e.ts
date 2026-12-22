@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { blank, docSchema, item, nano, type Doc } from '../src/suite/model'
+import { blank, clipEffects, docSchema, item, nano, transitions, type Doc } from '../src/suite/model'
+import { kindOf } from '../src/video/transitions'
 import { end } from '../src/video/timeline'
 import { sourceEnd } from '../src/video/speed'
 
@@ -102,6 +103,46 @@ async function still() {
   })
   await plain.close()
   return counts
+}
+/** Coverage left at the middle of a half see-through clip, for every effect and cut transition. */
+async function coverage(looks: readonly string[], cutsOnly: readonly string[]) {
+  const plain = await browser.newPage()
+  await plain.goto('about:blank')
+  await plain.addScriptTag({ content: 'var __name = (f) => f' })
+  await plain.addScriptTag({ content: bundle.outputFiles[0].text })
+  const wrong = await plain.evaluate(
+    ({ looks, cutsOnly }) => {
+      const veil = document.createElement('canvas')
+      veil.width = veil.height = 40
+      const v = veil.getContext('2d')!
+      v.fillStyle = 'rgb(120 160 200 / 50%)'
+      v.fillRect(0, 0, 40, 40)
+      const d = Forma.blank('video', 160, 90)
+      d.background = 'transparent'
+      const painter = new Forma.Painter(new Forma.Resources({} as never))
+      const base = { x: 80, y: 45, w: 640, h: 640, duration: 5, lane: d.lanes[2].id }
+      const changes: [string, object][] = [
+        ...looks.map((type): [string, object] => [type, { looks: [{ type, amount: 0.8 }] }]),
+        ...cutsOnly.map((name): [string, object] => [name, { transitionOut: name, fadeOut: 2 }]),
+      ]
+      return changes.flatMap(([name, change]) => {
+        const clip = Forma.item('image', 'Veil', { ...base, ...change })
+        return [0.1, 1.3, 2.35, 3.6, 4.2, 4.5].flatMap((t) => {
+          const c = document.createElement('canvas')
+          c.width = 160
+          c.height = 90
+          Forma.movieFrame(painter, { ...d, items: [clip] }, t, new Map([[clip.id, veil]]), c)
+          const { data } = c.getContext('2d')!.getImageData(0, 0, 160, 90)
+          const alphas = data.filter((_, k) => k % 4 === 3).toSorted()
+          const middle = alphas[alphas.length / 2]
+          return Math.abs(middle - 128) > 6 ? [name + ' at ' + t + ': ' + middle] : []
+        })
+      })
+    },
+    { looks, cutsOnly },
+  )
+  await plain.close()
+  return wrong
 }
 /** How much of the left and right half of a picture an adjustment changes, and how light the right half ends up. */
 async function reach(change: { veil?: boolean; [key: string]: unknown }, flat = false) {
@@ -213,6 +254,8 @@ try {
     parted = await reach({ ...veil, looks: [{ type: 'color-split', amount: 1 }] }, true)
   assert.ok(clear[2] > 170 && clear[2] < 210, 'half white over gray: ' + clear)
   assert.ok(Math.abs(clear[2] - parted[2]) < 5, 'color split keeps it see-through: ' + [clear, parted])
+  const cutsOnly = transitions.filter((n) => n !== 'none' && kindOf(n) === 'cut')
+  assert.deepEqual(await coverage(clipEffects, cutsOnly), [])
   // The same goes for a mask that lets half of an adjustment through.
   const half = {
     grade: { exposure: 1 },

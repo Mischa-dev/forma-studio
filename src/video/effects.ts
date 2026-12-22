@@ -19,6 +19,11 @@ export const effectNames: Record<ClipEffect, [string, string]> = {
   pixelate: ['Pixels', 'Large square pixels'],
   mirror: ['Mirror', 'Folds the picture down the middle'],
 }
+/** Draw a picture with its colors kept and its see-through parts made solid. */
+function solidify(ctx: Ctx, from: HTMLCanvasElement) {
+  ctx.drawImage(from, 0, 0)
+  for (let n = 0; n < 6; n++) ctx.drawImage(ctx.canvas, 0, 0)
+}
 /** One finished layer the size of the frame, with room to work on it. */
 type Layer = { c: HTMLCanvasElement; ctx: Ctx; w: number; h: number }
 const pools = new WeakMap<HTMLCanvasElement, Layer[]>()
@@ -87,12 +92,18 @@ class Work {
       reset(this.main)
       return
     }
-    this.redraw((ctx, from) => {
-      ctx.drawImage(from, 0, 0)
+    this.recolor((ctx) => {
       ctx.globalCompositeOperation = mode
       ctx.globalAlpha = Math.min(1, alpha)
       ctx.fillStyle = fill
       ctx.fillRect(0, 0, this.w, this.h)
+    })
+  }
+  /** Change colors on a solid copy, then put back how see-through each spot was. */
+  recolor(paint: (ctx: Ctx) => void) {
+    this.redraw((ctx, from) => {
+      solidify(ctx, from)
+      paint(ctx)
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'destination-in'
       ctx.drawImage(from, 0, 0)
@@ -112,12 +123,29 @@ function tiled(ctx: Ctx, from: HTMLCanvasElement, fill: boolean) {
       ctx.restore()
     }
 }
+let probe: Ctx | undefined
+/** Whether a layer has no see-through parts, checked on a tiny copy. */
+function opaque(c: HTMLCanvasElement) {
+  if (!probe) {
+    const small = canvas(32, 32)
+    probe = small.getContext('2d', { willReadFrequently: true })!
+  }
+  probe.clearRect(0, 0, 32, 32)
+  probe.drawImage(c, 0, 0, 32, 32)
+  const { data } = probe.getImageData(0, 0, 32, 32)
+  for (let n = 3; n < data.length; n += 4) if (data[n] < 254) return false
+  return true
+}
 /** Average several positions of a moving layer into one blurred picture. */
 function smear(g: Work, fill: boolean, samples: number, place: (ctx: Ctx, x: number) => void) {
   g.redraw((ctx, from) => {
+    // A running average keeps dark colors exact, but only works on a solid
+    // picture. See-through parts need equal shares added together.
+    const full = opaque(from)
+    if (!full) ctx.globalCompositeOperation = 'lighter'
     for (let n = 0; n < samples; n++) {
       ctx.save()
-      ctx.globalAlpha = 1 / (n + 1)
+      ctx.globalAlpha = 1 / (full ? n + 1 : samples)
       place(ctx, samples > 1 ? n / (samples - 1) - 0.5 : 0)
       tiled(ctx, from, fill)
       ctx.restore()
@@ -136,8 +164,7 @@ function channels(g: Work, shift: number, tilt = 0) {
     my = mx ? Math.abs(tilt) : 0
   // Adding three soft layers together would also add up their coverage. So the
   // colors are split on a solid copy, and the coverage is put back afterwards.
-  solid.ctx.drawImage(g.main.c, 0, 0)
-  for (let n = 0; n < 6; n++) solid.ctx.drawImage(solid.c, 0, 0)
+  solidify(solid.ctx, g.main.c)
   g.redraw((ctx, from) => {
     for (const [color, k] of [
       ['#00ff00', 0],
@@ -289,13 +316,19 @@ const run: Record<ClipEffect, (g: Work, amount: number) => void> = {
     channels(g, g.w * 0.005 * a)
     const { w, h } = g,
       y = ((local(g.i, g.t) * 0.22) % 1.2) * h,
-      size = h * 0.06
+      size = h * 0.06,
+      shift = Math.round(a * w * 0.018 * (0.6 + 0.4 * noise(g.tick)))
     g.redraw((ctx, from) => {
       ctx.drawImage(from, 0, 0)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, y, w, size)
+      ctx.clip()
       ctx.clearRect(0, y, w, size)
-      ctx.drawImage(from, 0, y, w, size, a * w * 0.018 * (0.6 + 0.4 * noise(g.tick)), y, w, size)
-      ctx.globalCompositeOperation = 'destination-over'
-      ctx.drawImage(from, 0, 0)
+      ctx.drawImage(from, 0, y, w, size, shift, y, w, size)
+      // Fill the gap that the shifted strip leaves at its side.
+      if (shift) ctx.drawImage(from, 0, y, shift, size, 0, y, shift, size)
+      ctx.restore()
     })
     const lines = g.main.ctx.createPattern(scanTile(), 'repeat')!
     lines.setTransform(new DOMMatrix().scale(1, Math.max(0.5, h / 1080)))
@@ -338,15 +371,11 @@ const run: Record<ClipEffect, (g: Work, amount: number) => void> = {
     // Squaring leaves only the bright areas.
     small.ctx.globalCompositeOperation = 'multiply'
     small.ctx.drawImage(g.main.c, 0, 0, sw, sh)
-    g.redraw((ctx, from) => {
-      ctx.drawImage(from, 0, 0)
+    g.recolor((ctx) => {
       ctx.globalCompositeOperation = 'screen'
       ctx.imageSmoothingQuality = 'high'
       ctx.globalAlpha = a
       ctx.drawImage(small.c, 0, 0, sw, sh, 0, 0, w, h)
-      ctx.globalAlpha = 1
-      ctx.globalCompositeOperation = 'destination-in'
-      ctx.drawImage(from, 0, 0)
     })
   },
   'light-leak': (g, a) => leak(g, a * 0.75, 0.5 + 0.5 * Math.sin(local(g.i, g.t) * 0.7)),
