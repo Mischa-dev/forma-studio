@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
-import { Bug, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film } from 'lucide-react'
+import { Bug, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film, Images } from 'lucide-react'
 import {
   LayoutGrid,
   BookOpen,
@@ -196,6 +196,12 @@ export default function Header({ s }: S) {
     ],
     Tools: [
       { name: 'Media shelf', icon: HardDrive, run: () => s.show('shelf') },
+      {
+        name: 'Moodboards',
+        icon: Images,
+        run: () => s.show('mood'),
+        hint: 'Use the sounds and colors from your boards here',
+      },
       { name: 'Sound library', icon: LibraryBig, run: () => s.openSounds(), keys: s.keyFor('sounds') },
       {
         name: s.grid ? 'Show arrangement' : 'Live grid',

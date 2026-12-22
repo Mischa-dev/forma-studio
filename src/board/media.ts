@@ -100,7 +100,7 @@ export async function loadPosters(r: Resources, d: Doc) {
   }
   await Promise.all([run(), run()])
 }
-function label(
+export function label(
   g: Ctx,
   value: string,
   x: number,
@@ -124,9 +124,7 @@ export function mediaCard(g: Ctx, i: Item, d: Doc, r: Resources, screen: boolean
   const a = i.type === 'audio',
     score = d.score?.item === i.id
   const color = a ? (score ? '#c0fa6f' : '#7be4c8') : '#b69ffc'
-  const size = Math.min(24, w * 0.047, h * 0.117),
-    info = size * 2.5,
-    pad = Math.min(size * 0.86, h * 0.12)
+  const { size, info, pad } = barSize(i)
   g.save()
   g.beginPath()
   g.roundRect(0, 0, w, h, Math.min(i.radius ?? 15, h / 8, w / 8))
@@ -166,18 +164,8 @@ export function mediaCard(g: Ctx, i: Item, d: Doc, r: Resources, screen: boolean
   } else label(g, 'VIDEO', pad, (h - info) / 2, w - size * 3, size * 0.86, color, true)
   g.fillStyle = '#17191d'
   g.fillRect(0, h - info, w, info)
-  const radius = size * 0.7,
-    mid = h - info / 2
-  g.fillStyle = color
-  g.beginPath()
-  g.arc(pad + radius, mid, radius, 0, Math.PI * 2)
-  g.fill()
-  g.fillStyle = '#101317'
-  g.beginPath()
-  g.moveTo(pad + 0.8 * radius, mid - 0.42 * radius)
-  g.lineTo(pad + 1.47 * radius, mid)
-  g.lineTo(pad + 0.8 * radius, mid + 0.42 * radius)
-  g.fill()
+  const mid = h - info / 2
+  playMark(g, i, color)
   const time = timecode(i.duration, d.fps, false)
   label(g, time, w - 4.1 * size, mid, size * 4, 0.68 * size, color, true)
   label(g, i.name, pad + size * 1.98, mid, w - 7.4 * size, size * 0.8, '#f0f0f2')
@@ -191,8 +179,26 @@ export function mediaCard(g: Ctx, i: Item, d: Doc, r: Resources, screen: boolean
   g.restore()
 }
 export function playButton(i: Item, p: Point) {
+  const { size, pad } = barSize(i)
+  return Math.hypot(p.x - pad - size * 0.7, p.y - i.h + size * 1.25) < size * 1.2
+}
+/** The strip along the bottom of a card that plays or opens something. */
+export function barSize(i: Pick<Item, 'w' | 'h'>) {
   const size = Math.min(24, i.w * 0.047, i.h * 0.117)
-  return (
-    Math.hypot(p.x - Math.min(size * 0.86, i.h * 0.12) - size * 0.7, p.y - i.h + size * 1.25) < size * 1.2
-  )
+  return { size, info: size * 2.5, pad: Math.min(size * 0.86, i.h * 0.12) }
+}
+export function playMark(g: Ctx, i: Item, color: string) {
+  const { size, info, pad } = barSize(i)
+  const radius = size * 0.7,
+    mid = i.h - info / 2
+  g.fillStyle = color
+  g.beginPath()
+  g.arc(pad + radius, mid, radius, 0, Math.PI * 2)
+  g.fill()
+  g.fillStyle = '#101317'
+  g.beginPath()
+  g.moveTo(pad + 0.8 * radius, mid - 0.42 * radius)
+  g.lineTo(pad + 1.47 * radius, mid)
+  g.lineTo(pad + 0.8 * radius, mid + 0.42 * radius)
+  g.fill()
 }

@@ -28,6 +28,7 @@ import { Group, IconButton, Help, Select, Modal } from '../suite/widgets'
 import { ShotFields, ShotLog } from '../suite/ShotFields'
 import { bounds } from '../suite/geometry'
 import { paintBoard, boardImage, storyView } from './operations'
+import { makeRoughCut } from './roughCut'
 import { downloadBook, downloadCsv } from './print'
 
 type Controls = WorkProps & {
@@ -186,8 +187,17 @@ export function FrameList({
               <Table2 size={13} />
               Shot list
             </button>
-            <button className="s-action" onClick={() => w.show('send')}>
-              <Clapperboard size={14} /> Build animatic
+            <button
+              className="s-action"
+              title="Open these shots in Video, timed and in order"
+              onClick={() => void makeRoughCut(w)}
+            >
+              <Clapperboard size={14} /> Make rough cut
+            </button>
+          </div>
+          <div className="bd-formats">
+            <button className="s-chip" onClick={() => w.show('send')}>
+              Rough cut options…
             </button>
           </div>
         </>

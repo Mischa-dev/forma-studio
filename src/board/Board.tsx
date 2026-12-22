@@ -27,15 +27,27 @@ import {
   ExternalLink,
   Copy,
   Play,
+  Presentation,
   Layers as LayerIcon,
   Scan,
   LayoutGrid,
   MonitorPlay,
   Map as MapIcon,
 } from 'lucide-react'
-import { type Doc, type Item, type Point, item, nano, clamp, round, accents, errorText } from '../suite/model'
+import {
+  type Doc,
+  type Item,
+  type Point,
+  item,
+  names,
+  nano,
+  clamp,
+  round,
+  accents,
+  errorText,
+} from '../suite/model'
 import { useDoc } from '../suite/session'
-import { useFontVersion } from '../suite/fonts'
+import { fontLabel, useFontVersion } from '../suite/fonts'
 import { type WorkProps, useTools, editKey, editCommands } from '../suite/workbench'
 import {
   type Box,
@@ -80,7 +92,6 @@ import {
 import { Layers } from '../suite/Layers'
 import { ImageOutput } from '../suite/ImageOutput'
 import { anyFile } from '../fileKinds'
-import { sendTo, toShelf } from '../suite/storage'
 import { vectorPath } from '../photo/operations'
 import { lines, toggleJob } from './planner/jobs'
 import {
@@ -88,7 +99,7 @@ import {
   paintBoard,
   arrow,
   story,
-  storyStills,
+  loadBoard,
   webURL,
   extract,
   tones,
@@ -101,14 +112,24 @@ import { sequence } from '../suite/shotPlan'
 import { ShotFields, ShotLog } from '../suite/ShotFields'
 import { ExportShots, ShotList, FrameList, Screening } from './Storyboard'
 import { Templates } from './Templates'
-import { cue, isClip, loadPosters, playButton } from './media'
-import { validateBed } from './soundtrack'
+import { cue, isClip, playButton } from './media'
+import { canPlay, openButton, projectOf, refreshProjects } from './live'
+import { openCard } from './open'
+import { fillLink, fontCard, linkCard, projectAt, projectCard, readText, spread } from './drop'
+import { makeRoughCut, type Shape } from './roughCut'
+import { renderReference, addReference } from '../suite/links'
+import { FontPicker } from '../suite/FontPicker'
+import { colorSource, showColors, useColorSource } from '../suite/moodColors'
+import LivePlayer from './LivePlayer'
+import './live.css'
 import './board.css'
 const SongPlan = lazy(() => import('./SongPlan'))
 const Planner = lazy(() => import('./planner/Planner'))
 const Deck = lazy(() => import('./Deck'))
 const Timing = lazy(() => import('./Timing'))
 const Voice = lazy(() => import('./Voice'))
+const Present = lazy(() => import('./Present'))
+const AddProject = lazy(() => import('./AddProject'))
 
 const tools = [
   ['move', 'Select', 'V', MousePointer2],
@@ -135,13 +156,13 @@ function BoardOutput({ w, send = false }: WorkProps & { send?: boolean }) {
   const [seconds, duration] = useState(3)
   const [moveCamera, animateCamera] = useState(true),
     [subtitles, dialogue] = useState(true)
+  const [footage, film] = useState(true)
   const [labels, label] = useState(false),
     [lossless, quality] = useState(false)
   const [fps, rate] = useState(String(w.d.fps))
   const cuts = sequence(frames, +fps, timing === 'Uniform' ? seconds : undefined)
   const total = cuts.at(-1)?.end || 0
-  const [format, shape] = useState<'Landscape' | 'Vertical' | 'Square'>('Landscape')
-  const [err, warn] = useState('')
+  const [format, shape] = useState<Shape>('Landscape')
   const box =
     view === 'Selection' && selected.length
       ? enclose(selected.map(bounds))
@@ -149,47 +170,18 @@ function BoardOutput({ w, send = false }: WorkProps & { send?: boolean }) {
         ? boardBounds(w.d)
         : bounds(frames.find((f) => f.id === view) || frames[0])
   const render = (s: number, bg?: string) => boardImage(w, w.d, box, s, bg)
-  async function animate() {
-    if (frames.length > 500 || total > 86400) {
-      warn('Video supports up to 500 stills and 24 hours per sequence.')
-      return
-    }
-    const list = frames
-    const [width, height] =
-      format === 'Landscape' ? [1920, 1080] : format === 'Vertical' ? [1080, 1920] : [1080, 1080]
-    const cards = await w.s.task('Building storyboard…', async () => {
-      const score = useAudio ? soundtrack : undefined
-      if (score) validateBed(score.sound, total, frames.length)
-      const ids = await storyStills(w, list, width, height, labels, lossless)
-      if (score) {
-        const bed = await toShelf(
-          await w.media.files.blob(score.src),
-          score.src.name,
-          'board',
-          w.d.bpm,
-          undefined,
-          score.src.credit,
-        )
-        ids.push(bed.id)
-      }
-      if (w.s.dirty) await w.s.flush()
-      return ids
+  const animate = () =>
+    makeRoughCut(w, {
+      shape: format,
+      fps: +fps,
+      uniform: timing === 'Uniform' ? seconds : undefined,
+      footage,
+      soundtrack: useAudio,
+      animate: moveCamera,
+      subtitles,
+      labels,
+      lossless,
     })
-    if (cards)
-      await sendTo('video', {
-        files: cards,
-        name: w.d.name + ' · Animatic',
-        seconds,
-        bpm: w.d.bpm,
-        fps: +fps,
-        story: {
-          soundtrack: useAudio ? soundtrack?.sound : undefined,
-          frames: cuts.map(({ frame: { name, shot }, duration }) => ({ name, shot, duration })),
-          animate: moveCamera,
-          subtitles,
-        },
-      }).catch((e) => warn(errorText(e)))
-  }
   return (
     <>
       {frames.length > 0 && <ExportShots w={w} />}
@@ -199,8 +191,8 @@ function BoardOutput({ w, send = false }: WorkProps & { send?: boolean }) {
             Storyboard · {frames.length} {frames.length === 1 ? 'shot' : 'shots'} · {round(total, 2)}s
           </b>
           <Help>
-            Send visible shots with their notes and markers to a new video timeline. Each shot is rendered as
-            a still.
+            Send visible shots with their notes and markers to a new video timeline. A shot built around a
+            video keeps the real footage. The others become stills.
           </Help>
           <Tabs
             options={['Landscape', 'Vertical', 'Square']}
@@ -238,6 +230,12 @@ function BoardOutput({ w, send = false }: WorkProps & { send?: boolean }) {
               template labels over images
             </label>
           )}
+          {frames.length > 0 && w.d.items.some((i) => i.type === 'video' && !i.hidden) && (
+            <label className="bd-option">
+              <input type="checkbox" checked={footage} onChange={(e) => film(e.target.checked)} /> Use the
+              video clips in my shots
+            </label>
+          )}
           <label className="bd-option">
             <input type="checkbox" checked={moveCamera} onChange={(e) => animateCamera(e.target.checked)} />{' '}
             Animate push, pull, pan and tilt
@@ -257,7 +255,6 @@ function BoardOutput({ w, send = false }: WorkProps & { send?: boolean }) {
           <button className="s-action" onClick={animate}>
             <Clapperboard size={16} /> Build animatic in Video
           </button>
-          {err && <p role="alert">{err}</p>}
         </div>
       )}
       <Select
@@ -290,7 +287,24 @@ function CardTools({ w, i, set, plan }: { i: Item; set: Update; plan: () => void
   const tasks = i.type === 'tasks',
     link = i.type === 'link'
   return (
-    <Group title={tasks ? 'Checklist' : link ? 'Reference link' : 'Note'} always>
+    <Group title={tasks ? 'Checklist' : link ? 'Reference link' : i.specimen ? 'Font' : 'Note'} always>
+      {i.specimen && (
+        <>
+          <FontPicker
+            label="Font"
+            value={i.font}
+            set={(font) => font && set({ font, name: fontLabel(font) }, 'Font')}
+          />
+          <Num
+            label="Weight"
+            min={100}
+            max={1000}
+            step={50}
+            value={i.weight || 500}
+            set={(weight) => set({ weight }, 'Weight', 'weight')}
+          />
+        </>
+      )}
       <input
         aria-label="Card heading"
         value={i.name}
@@ -327,6 +341,23 @@ function CardTools({ w, i, set, plan }: { i: Item; set: Update; plan: () => void
           >
             <ExternalLink size={13} /> Open link
           </button>
+          <button
+            className="s-chip"
+            disabled={!webURL(i.url || '')}
+            onClick={() =>
+              void w.s.task('Reading the page…', async () => {
+                if (!(await fillLink(w, i.id, i.url!)))
+                  w.s.tell('That page doesn’t offer a title or picture.')
+              })
+            }
+          >
+            <ImagePlus size={13} /> Get title and picture
+          </button>
+          {i.source && (
+            <button className="s-chip" onClick={() => set({ source: undefined }, 'Remove picture')}>
+              Remove picture
+            </button>
+          )}
         </>
       )}
       {tasks && (
@@ -367,8 +398,64 @@ function CardTools({ w, i, set, plan }: { i: Item; set: Update; plan: () => void
     </Group>
   )
 }
+/** A card for another Forma project. */
+function ProjectTools({ w, i, play }: { i: Item; play: () => void } & WorkProps) {
+  const row = projectOf(i),
+    kind = i.opens!.kind
+  const mode = kind === 'studio' ? 'mix' : kind === 'video' ? 'movie' : 'image'
+  const copy = async () => {
+    const controller = (w.abort = new AbortController())
+    try {
+      await w.s.task('Making a copy…', async () => {
+        const asset = await renderReference(
+          { id: row!.id, kind, version: row!.version, mode },
+          controller.signal,
+          w.s.setBusy,
+        )
+        await addReference(w, asset)
+      })
+    } finally {
+      w.abort = undefined
+    }
+  }
+  return (
+    <Group title={names[kind] + ' project'} always>
+      <b>{row?.name || i.name}</b>
+      {row ? (
+        <>
+          <button className="s-secondary" onClick={() => openCard(i)}>
+            <ExternalLink size={14} /> Open project
+          </button>
+          {canPlay(i) && (
+            <button className="s-chip" onClick={play}>
+              <Play size={14} /> Play here
+            </button>
+          )}
+          <button className="s-chip" onClick={() => void copy()}>
+            <Copy size={14} /> Add a copy to the board
+          </button>
+          <Help>
+            This card always shows the latest version.{' '}
+            {kind === 'studio'
+              ? 'Add a copy to use the song as your storyboard’s soundtrack.'
+              : 'Add a copy to use it in a storyboard shot.'}
+          </Help>
+        </>
+      ) : (
+        <Help>
+          This project isn’t available here. It may be on another device, deleted, or not shared with you.
+        </Help>
+      )}
+    </Group>
+  )
+}
 function PaletteTools({ i, set, w }: { i: Item; set: Update } & WorkProps) {
   const list = i.colors || fallback
+  const everywhere = useColorSource()?.id === i.id
+  // A palette in use elsewhere follows the edits made to it here.
+  useEffect(() => {
+    if (colorSource()?.id === i.id) showColors({ id: i.id, name: i.name, colors: list })
+  }, [i.colors])
   return (
     <Group title="Swatches" always>
       {list.map((v, k) => (
@@ -417,6 +504,20 @@ function PaletteTools({ i, set, w }: { i: Item; set: Update } & WorkProps) {
         }
       >
         Copy palette as hex
+      </button>
+      <button
+        className="s-chip"
+        aria-pressed={everywhere}
+        onClick={() => {
+          showColors(everywhere ? undefined : { id: i.id, name: i.name, colors: list })
+          w.s.tell(
+            everywhere
+              ? 'Color pickers are back to normal.'
+              : 'These colors now come first in every color picker.',
+          )
+        }}
+      >
+        <Palette size={14} /> {everywhere ? 'Stop using in color pickers' : 'Use in every color picker'}
       </button>
     </Group>
   )
@@ -480,12 +581,20 @@ export default function Board({ w }: WorkProps) {
   const [attach, connect] = useState<Item>()
   const [mini, map] = useState(false),
     [present, slide] = useState(-1)
+  const [playing, play] = useState(''),
+    [showing, exhibit] = useState<string>(),
+    [adding, addProject] = useState(false),
+    [over, hover] = useState(false)
+  // The cards that were copied when someone left Forma, perhaps to copy something elsewhere.
+  const left = useRef<Item[]>(undefined),
+    copied = useRef('')
   const [deck, openDeck] = useState<string>(),
     [timing, timeShots] = useState(false),
     [memo, record] = useState(false)
   const soundtrack = cue(d)
   function deckItem(q: Item) {
     s.select(q.id)
+    play('')
     openDeck(q.id)
   }
   function syncShots() {
@@ -548,7 +657,7 @@ export default function Board({ w }: WorkProps) {
   const fonts = useFontVersion()
   useEffect(() => {
     let live = true
-    Promise.all([w.media.ready(d), loadPosters(w.media, d)])
+    loadBoard(w.media, d)
       .then(() => {
         if (live) again()
       })
@@ -559,8 +668,36 @@ export default function Board({ w }: WorkProps) {
   }, [
     d.sources,
     fonts,
-    d.items.map((i) => (i.type === 'video' ? [i.source, i.poster, i.hidden].join('-') : i.font + '-' + i.weight + '-' + i.italic)).join('/'),
+    d.items
+      .map((i) =>
+        i.type === 'video'
+          ? [i.source, i.poster, i.hidden].join('-')
+          : i.opens
+            ? i.opens.id + i.hidden
+            : i.font + '-' + i.weight + '-' + i.italic,
+      )
+      .join('/'),
   ])
+  // Other projects can change in another tab or on another computer.
+  const linked = d.items.some((q) => q.opens && !q.hidden)
+  useEffect(() => {
+    const check = () => {
+      if (linked && !document.hidden)
+        void refreshProjects(w.d)
+          .then((changed) => changed && again())
+          .catch(() => {})
+    }
+    const leave = () => (left.current = w.clipboard)
+    check()
+    const timer = window.setInterval(check, 20000)
+    window.addEventListener('focus', check)
+    window.addEventListener('blur', leave)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', check)
+      window.removeEventListener('blur', leave)
+    }
+  }, [linked])
   useEffect(() => {
     if (!i) return
     editing.current?.scrollTo(0, 0)
@@ -574,6 +711,10 @@ export default function Board({ w }: WorkProps) {
   function edit(q: Item) {
     if (isClip(q)) {
       deckItem(q)
+      return
+    }
+    if (q.opens) {
+      openCard(q)
       return
     }
     if (!['note', 'link', 'tasks', 'text'].includes(q.type)) return
@@ -639,6 +780,47 @@ export default function Board({ w }: WorkProps) {
     w.add([layer], 'Add ' + layer.name)
     mode('move')
     edit(layer)
+  }
+  function addCards(cards: Item[], label: string, p?: Point) {
+    const placed = spread(cards, p || center, d.items, !!p)
+    w.add(placed, label)
+    if (!p) v.show(enclose([screen, ...placed.map(bounds)]))
+    mode('move')
+    return placed
+  }
+  /** Text from the clipboard, or dragged in from another window. */
+  function takeText(value: string, p?: Point) {
+    const found = readText(value)
+    if (!found) return false
+    if (found.kind === 'colors')
+      addCards(
+        [
+          item('palette', 'Palette', {
+            w: Math.max(240, found.colors.length * 128),
+            h: 181,
+            color: '#31343a',
+            colors: found.colors,
+          }),
+        ],
+        'Add colors',
+        p,
+      )
+    else if (found.kind === 'note')
+      addCards([item('note', 'Note', { w: 420, h: 300, color, size: 24, text: found.text })], 'Add note', p)
+    else {
+      const cards = found.links.map((url) => {
+        const opens = projectAt(url)
+        return opens ? projectCard(opens) : linkCard(url)
+      })
+      const pages = addCards(cards, 'Add links', p).filter((c) => c.url)
+      void Promise.all(pages.map((c) => fillLink(w, c.id, c.url!).catch((e) => e as Error))).then(
+        (results) => {
+          const failed = results.find((r) => r instanceof Error)
+          if (failed) s.tell(errorText(failed))
+        },
+      )
+    }
+    return true
   }
   function select(t: Tool) {
     if (t === 'image') {
@@ -712,9 +894,19 @@ export default function Board({ w }: WorkProps) {
       p.z,
     )
     if (tool === 'move') {
-      if (hit && isClip(hit) && playButton(hit, toLocal(hit, p))) {
-        deckItem(hit)
+      if (hit && canPlay(hit) && playButton(hit, toLocal(hit, p))) {
+        s.select(hit.id)
+        play(hit.id)
         return true
+      }
+      if (hit && openButton(hit, toLocal(hit, p))) {
+        s.select(hit.id)
+        // Wait for the release: a drag that starts here isn't a click.
+        return {
+          end: (q, cancelled) => {
+            if (!cancelled && dist(p.screen, q.screen) < 6) openCard(hit)
+          },
+        }
       }
       if (hit?.type === 'tasks') {
         const a = toLocal(hit, p)
@@ -813,6 +1005,22 @@ export default function Board({ w }: WorkProps) {
   const addTools: Command[] = tools
     .filter(([id]) => !['move', 'pan', 'connector', 'draw'].includes(id))
     .map(([id, name, keys, icon]) => ({ name: 'Add ' + name.toLowerCase(), icon, run: () => add(id) }))
+  addTools.push(
+    { name: 'Add Forma project', icon: MonitorPlay, run: () => addProject(true) },
+    {
+      name: 'Add font',
+      icon: Type,
+      run: () => {
+        addCards([fontCard('Space Grotesk Variable')], 'Add font')
+        show('Properties')
+        hide(false)
+      },
+    },
+  )
+  function exhibitBoard() {
+    play('')
+    exhibit(i?.type === 'frame' ? i.id : '')
+  }
   const arrange: Command[] = [
     {
       name: 'Play reference',
@@ -837,6 +1045,13 @@ export default function Board({ w }: WorkProps) {
     { name: 'Production planner', icon: CalendarDays, keys: '⇧ P', run: () => plan('') },
     { name: 'Shot list', icon: ListChecks, disabled: !frames.length, run: () => log(true) },
     { name: 'Play storyboard', icon: MonitorPlay, disabled: !frames.length, run: () => slide(0) },
+    { name: 'Present board', icon: Presentation, disabled: !d.items.length, run: exhibitBoard },
+    {
+      name: 'Make rough cut',
+      icon: Clapperboard,
+      disabled: !frames.length,
+      run: () => void makeRoughCut(w),
+    },
     { name: 'Send to Video', icon: Clapperboard, run: () => w.show('send') },
   ]
   useTools(w, {
@@ -865,6 +1080,25 @@ export default function Board({ w }: WorkProps) {
       await addReferences(w, files, p || center, !!p)
       if (!p) v.show(enclose(w.selected.map(bounds)))
       mode('move')
+    },
+    paste: (data) => {
+      const text = data.getData('text/plain').replace(/\r\n?/g, '\n')
+      const ours = w.clipboard.length > 0 && text === copied.current
+      if (!ours && takeText(data.getData('text/uri-list').replace(/^#.*$/gm, '') || text)) return true
+      if (w.clipboard.length) w.paste()
+      return true
+    },
+    copied: (items) => {
+      // Other apps get the words. They also show later whether anything was copied since.
+      copied.current = items.map((q) => q.url || q.text || q.name).join('\n')
+      void navigator.clipboard?.writeText(copied.current).catch(() => {})
+    },
+    fonts: (families, p) => {
+      addCards(
+        families.slice(0, 12).map((f) => fontCard(f)),
+        'Add fonts',
+        p,
+      )
     },
     export: () => <BoardOutput w={w} />,
     send: () => <BoardOutput w={w} send />,
@@ -898,6 +1132,8 @@ export default function Board({ w }: WorkProps) {
       edit(i)
       return true
     }
+    // Let the browser hand over what was copied in another app.
+    if (k === 'mod+v' && (!w.clipboard.length || left.current === w.clipboard)) return false
     const t = tools.find((c) => c[2].toLowerCase() === k)
     if (t) {
       select(t[0])
@@ -931,6 +1167,8 @@ export default function Board({ w }: WorkProps) {
     panel(false)
   }
   const controls = { w, focus, preview: slide, reorder: reorderFrame }
+  const player =
+    present < 0 && !deck && showing === undefined && d.items.find((q) => q.id === playing && !q.hidden)
   return (
     <div className={cx('s-editor board-editor', hidden && 'inspector-hidden', open && 'inspector-open')}>
       <Suspense>
@@ -958,6 +1196,17 @@ export default function Board({ w }: WorkProps) {
             preview={() => {
               timeShots(false)
               slide(0)
+            }}
+          />
+        )}
+        {showing !== undefined && <Present w={w} first={showing} close={() => exhibit(undefined)} />}
+        {adding && (
+          <AddProject
+            current={s.id}
+            close={() => addProject(false)}
+            add={(row) => {
+              addProject(false)
+              addCards([projectCard({ id: row.id, kind: row.kind }, row.name)], 'Add project')
             }}
           />
         )}
@@ -1039,6 +1288,9 @@ export default function Board({ w }: WorkProps) {
             label="Play storyboard"
             run={() => slide(0)}
           >
+            <span className="s-optional">Play</span>
+          </IconButton>
+          <IconButton icon={Presentation} disabled={!d.items.length} label="Present board" run={exhibitBoard}>
             <span className="s-optional">Present</span>
           </IconButton>
           <IconButton
@@ -1084,13 +1336,23 @@ export default function Board({ w }: WorkProps) {
               else add('note', p)
             }}
             overlay={overlay}
-            cursor={tool === 'move' ? undefined : tool === 'text' ? 'text' : 'crosshair'}
+            cursor={tool === 'move' ? (over ? 'pointer' : undefined) : tool === 'text' ? 'text' : 'crosshair'}
             paint={(c, view) => {
               paintBoard(c, d, w.paint, screen, view.zoom, true)
             }}
             style={{ background: d.background }}
-            onDrop={(p, dt) => void w.bring([...dt.files], p)}
+            hover={(p) => {
+              const q = tool === 'move' && p ? hit(p, p.z) : undefined,
+                l = q && toLocal(q, p!)
+              const next = !!q && !!l && ((canPlay(q) && playButton(q, l)) || openButton(q, l))
+              if (next !== over) hover(next)
+            }}
+            onDrop={(p, dt) => {
+              if (dt.files.length) void w.bring([...dt.files], p)
+              else takeText(dt.getData('text/uri-list').replace(/^#.*$/gm, '') || dt.getData('text/plain'), p)
+            }}
           />
+          {player && <LivePlayer key={player.id} w={w} i={player} view={v.view} stop={() => play('')} />}
           {!d.items.length && tool === 'move' && (
             <div className="s-empty-stage">
               <button className="s-secondary" onClick={() => add('note')}>
@@ -1216,7 +1478,8 @@ export default function Board({ w }: WorkProps) {
                 </div>
               ) : (
                 <>
-                  {['tasks', 'note', 'link'].includes(i.type) && (
+                  {i.opens && <ProjectTools w={w} i={i} play={() => play(i.id)} />}
+                  {['tasks', 'note', 'link'].includes(i.type) && !i.opens && (
                     <CardTools w={w} {...values} plan={() => plan(i.id)} />
                   )}
                   {i.type === 'text' && <TypeTools {...values} />}
@@ -1327,11 +1590,14 @@ export default function Board({ w }: WorkProps) {
                     set={(background) => s.update({ background }, 'Surface', 'background')}
                   />
                   <Help>
-                    Double-click a blank spot for a note. Drop images, audio or video here. Double-click a
-                    media card to play it.
+                    Double-click a blank spot for a note. Drop in or paste pictures, sounds, videos, links,
+                    colors and fonts.
                   </Help>
                   <button className="s-chip" onClick={w.import}>
                     <ImagePlus size={15} /> Pin media
+                  </button>
+                  <button className="s-chip" onClick={() => addProject(true)}>
+                    <MonitorPlay size={15} /> Add a Forma project
                   </button>
                   <button className="s-chip" onClick={() => w.show('shelf')}>
                     Open media shelf

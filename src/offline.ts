@@ -14,7 +14,7 @@ const enabled = 'forma:offline:v1'
 const worker = '/forma-offline.js'
 const cacheName = /^forma-static-[a-f0-9-]{36}$/
 const asset =
-  /^\/(?:index\.html|manifest\.json|logo\.svg|credits\.txt|(?:assets|art|instruments|loops|sounds)\/[\w./-]+)$/
+  /^\/(?:index\.html|manifest\.json|logo\.svg|credits\.txt|(?:assets|art|instruments|loops|models|sounds)\/[\w./-]+)$/
 type Pack = { version: string; bytes: number; files: [string, number, string][] }
 const exclusive = <T>(run: () => Promise<T>) => navigator.locks.request('forma-install-v1', run)
 

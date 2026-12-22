@@ -74,6 +74,8 @@ try {
   await page.getByText(/^Followed/).waitFor({ timeout: 120000 })
   await click('Effect')
   await field('Effect').selectOption('Color')
+  await field('Amount').fill('100')
+  await field('Amount').press('Enter')
   await field('Mask frame').fill('15')
   await page.waitForTimeout(700)
   const at = ball(15 / 30)

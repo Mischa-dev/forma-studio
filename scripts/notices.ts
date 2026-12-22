@@ -70,6 +70,7 @@ export function notices(root: string, additional: Iterable<string> = []) {
   texts.push('MonkSynth · singing engine, ported to TypeScript\n' + read('third-party/monksynth/LICENSE'))
   texts.push('CLIP · optional model for searching footage\n' + read('third-party/clip/LICENSE'))
   texts.push('EdgeTAM · recognizing and following objects\n' + read('third-party/edgetam/LICENSE'))
+  texts.push('SCNet · splitting songs into parts\n' + read('third-party/scnet/LICENSE'))
   for (const file of [
     'sounds/CREDITS.txt',
     'sounds/CC0-1.0.txt',

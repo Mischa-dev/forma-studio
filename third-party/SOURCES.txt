@@ -58,6 +58,16 @@ https://github.com/facebookresearch/EdgeTAM
 https://huggingface.co/facebook/EdgeTAM
 https://huggingface.co/clickup/edgetam-video-onnx/tree/f469adda8846e60f50e030c6860667d38464bbc8
 
+Splitting songs into parts
+SCNet: Sparse Compression Network for Music Source Separation, by starrytong
+and co-authors. The network in models/scnet.onnx is the author's published
+checkpoint, trained on MUSDB18-HQ, in the compact ONNX form made by audiojs.
+The author released the code and the trained weights under the MIT license and
+allows converted copies to be shared with credit:
+https://github.com/starrytong/SCNet
+https://github.com/starrytong/SCNet/issues/35
+https://huggingface.co/audiojs/scnet/tree/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46
+
 Sound library
 See the credits at the end of this file for recordings and instruments.
 Individual sample credits are also shown in the library. If you connect an

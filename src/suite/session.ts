@@ -4,7 +4,7 @@ import { Presence } from './Presence'
 import { home, localKey } from '../home'
 import { readPrefs } from '../keymap'
 import { mergeDoc } from './merge'
-import { type Doc, type Item, type Kind, filesOf, nano, projectURL, errorText } from './model'
+import { type Doc, type Item, type Kind, clamp, filesOf, nano, projectURL, errorText } from './model'
 import { embedFonts } from './fonts'
 import { Files, AccessLost, load, save, automaticVersion } from './storage'
 
@@ -46,6 +46,8 @@ export class Session {
   private busyCount = 0
   private lost = false
   protected pendingEdit = 0
+  private waiting?: number
+  private before?: { future: History[]; saved: Doc }
   readonly presence = new Presence((data) => {
     if (this.socket?.readyState === WebSocket.OPEN && this.socket.bufferedAmount < 16384)
       this.socket.send(data)
@@ -186,7 +188,7 @@ export class Session {
   update = (patch: Partial<Doc>, label = 'Edit project', group = '') =>
     this.edit({ ...this.doc, ...patch }, label, group)
   begin = () => {
-    this.pendingEdit++
+    if (!this.pendingEdit++) this.before = { future: this.future, saved: this.saved }
     this.group = ''
   }
   end = () => {
@@ -194,6 +196,15 @@ export class Session {
     this.group = ''
     if (this.dirty) this.schedule()
     this.drain()
+  }
+  /** Take back what this gesture did, as if it never happened. */
+  abandon = () => {
+    if (!this.pendingEdit || this.group !== '@compound') return
+    const entry = this.past.pop()
+    this.group = ''
+    // What could be redone before still can, unless someone else's edit arrived.
+    if (this.before?.saved === this.saved) this.future = this.before.future
+    if (entry) this.set({ doc: embedFonts(entry.doc, this.files) })
   }
   private step(from: History[], to: History[], action: string) {
     const entry = from.pop()
@@ -221,7 +232,12 @@ export class Session {
   }
   protected schedule() {
     clearTimeout(this.timer)
-    if (!this.pendingEdit) this.timer = window.setTimeout(() => void this.flush().catch(() => {}), 430)
+    if (this.pendingEdit) return
+    // Wait for a pause, but quick strokes one after another must not put off saving forever.
+    const now = performance.now()
+    this.waiting ??= now
+    const wait = clamp(this.waiting + 8000 - now, 0, 430)
+    this.timer = window.setTimeout(() => void this.flush().catch(() => {}), wait)
   }
   private rebase(remote: Doc, revision: number) {
     if (revision <= this.revision) return
@@ -284,6 +300,7 @@ export class Session {
   }
   flush: () => Promise<void> = async () => {
     clearTimeout(this.timer)
+    this.waiting = undefined
     if (this.closed || this.lost) throw Error('This project is no longer open here. Reload the page and try again.')
     if (!this.running) {
       this.running = (async () => {

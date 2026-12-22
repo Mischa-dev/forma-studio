@@ -4,6 +4,7 @@ import { type Ctx, type Image, type Painter, place, putEffects, raw } from './re
 import { applyEffects } from './effects'
 import { effectSpread, hasEffects, shadowPaint } from './effectModel'
 import { applyStrokes } from './strokes'
+import { brushReach, wetEdge } from './brush'
 import { canvas, draw } from './media'
 import { applyGrade, hasGrade } from './grade'
 import { applyWindows, visibleWindows } from './windows'
@@ -56,7 +57,7 @@ function visiblePart(ctx: Ctx, i: Item, scale: number): Part | undefined {
 function strokesIn(i: Item, part: Part) {
   const { scale } = part
   return i.strokes?.filter((s) => {
-    const reach = s.size * (0.5 + s.softness)
+    const reach = brushReach(s) + (s.brush ? 3 * wetEdge(s) : s.size * s.softness)
     let l = Infinity,
       t = Infinity,
       r = -Infinity,
@@ -103,7 +104,9 @@ function drawPart(painter: Painter, i: Item, part: Part, source: Image | undefin
       points: s.points.map((p) => ({ ...p, x: p.x - x / sx, y: p.y - y / sy })),
     })),
   }
-  if (local.strokes?.length) applyStrokes(c, local, scale, false)
+  // Paper grain stays put on the layer, whichever part is drawn.
+  const origin = { x: x / sx, y: y / sy }
+  if (local.strokes?.length) applyStrokes(c, local, scale, false, undefined, origin)
   if (i.grade && hasGrade(i.grade)) applyGrade(c, i.grade, scale, whole)
   if (i.windows && visibleWindows(i)) 
     applyWindows(c, i.windows, 0, undefined, (mask, w, h) =>
@@ -116,7 +119,7 @@ function drawPart(painter: Painter, i: Item, part: Part, source: Image | undefin
       base = canvas(w, h)
       draw(base).drawImage(image, -x, -y, whole.width, whole.height)
     }
-    applyStrokes(c, local, scale, true, base)
+    applyStrokes(c, local, scale, true, base, origin)
   }
   return c
 }
