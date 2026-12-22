@@ -1,3 +1,5 @@
+import { stretches, dressed } from '../suite/richText'
+import { typeset } from '../suite/textLayout'
 import { type Item, type Ink, type Point, clamp } from '../suite/model'
 import { measureCurve, reverseCurve, distance, point } from './curves'
 type Ctx = CanvasRenderingContext2D
@@ -39,19 +41,40 @@ export function pathGlyphs(ctx: Ctx, i: Item) {
     style = i.lettering!
   const path = measureCurve(style.reverse ? reverseCurve(c) : c, 0.16)
   if (path.length < 0.1) return []
-  const track = i.tracking || 0
-  const line = (i.text || '').replace(/[\r\n]+/g, ' ').slice(0, 4096)
-  const chars =
-    typeof Intl.Segmenter === 'function'
+  // Every stretch has one look. Plain text is a single stretch.
+  const chars: string[] = [],
+    looks: Item[] = [],
+    widths: number[] = []
+  for (const s of stretches(i, 0, Math.min(4096, i.text?.length || 0))) {
+    const look = dressed(i, s)
+    if (i.styles) {
+      typeset(ctx, look)
+      ctx.letterSpacing = '0px'
+    }
+    const line = i.text!.slice(s.from, s.to).replace(/[\r\n]+/g, ' ')
+    for (const char of typeof Intl.Segmenter === 'function'
       ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(line), (g) => g.segment)
-      : Array.from(line)
-  const widths = chars.map((s) => ctx.measureText(s).width)
-  const total = widths.reduce((n, m) => n + m, 0) + Math.max(0, chars.length - 1) * track
+      : Array.from(line)) {
+      chars.push(char)
+      looks.push(look)
+      widths.push(ctx.measureText(char).width)
+    }
+  }
+  const track = (j: number) => looks[j].tracking || 0
+  const total = widths.reduce((n, m, j) => n + m + (j < widths.length - 1 ? track(j) : 0), 0)
   const length = c.closed ? path.length : path.length * (1 - style.offset)
   const scale = style.fit && total > 0.001 ? clamp(length / total, 0.01, 32) : 1
   const align = i.align === 'left' ? 0 : i.align === 'right' ? 1 : 0.5
   let cursor = path.length * style.offset + (length - total * scale) * align
-  const glyphs: { x: number; y: number; scale: number; angle: number; char: string; width: number }[] = []
+  const glyphs: {
+    x: number
+    y: number
+    scale: number
+    angle: number
+    char: string
+    width: number
+    look: Item
+  }[] = []
   for (const [j, char] of chars.entries()) {
     const width = widths[j]
     const pos = cursor + (width * scale) / 2
@@ -64,9 +87,10 @@ export function pathGlyphs(ctx: Ctx, i: Item) {
         scale,
         width,
         char,
+        look: looks[j],
       })
     }
-    cursor += (width + track) * scale
+    cursor += (width + track(j)) * scale
   }
   return glyphs
 }
@@ -77,13 +101,19 @@ export function paintType(ctx: Ctx, i: Item) {
   ctx.lineWidth = i.outline || 1
   ctx.lineJoin = 'round'
   for (const g of pathGlyphs(ctx, i)) {
+    const size = g.look.size || 48
     ctx.save()
+    if (i.styles) {
+      typeset(ctx, g.look)
+      ctx.letterSpacing = '0px'
+      ctx.fillStyle = colorStyle(ctx, g.look)
+    }
     ctx.translate(g.x, g.y)
     ctx.rotate(g.angle)
     ctx.scale(g.scale, 1)
     if (i.outline) ctx.strokeText(g.char, 0, 0)
     ctx.fillText(g.char, 0, 0)
-    if (i.underline) ctx.fillRect(-g.width / 2, (i.size || 48) * 0.09, g.width, (i.size || 48) * 0.055)
+    if (g.look.underline) ctx.fillRect(-g.width / 2, size * 0.09, g.width, size * 0.055)
     ctx.restore()
   }
 }

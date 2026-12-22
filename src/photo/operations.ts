@@ -1,5 +1,6 @@
 import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit } from '../suite/model'
 import { encode, canvas, draw, rgb, sourceItem } from '../suite/media'
+import { pathOf, withPath } from '../suite/groups'
 import { type Workbench } from '../suite/workbench'
 import { type Box, move, enclose, drawnBounds, toLocal } from '../suite/geometry'
 
@@ -234,6 +235,8 @@ export async function flood(
     scale: i.scale,
     source: src.id,
     group: i.group,
+    groupName: i.groupName,
+    nest: i.nest,
     flipX: i.flipX,
     flipY: i.flipY,
     shadow: i.shadow,
@@ -276,13 +279,9 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
     } else {
       const dx = (at?.x ?? d.width / 2) - doc.width / 2,
         dy = (at?.y ?? d.height / 2) - doc.height / 2
-      const group = nano()
+      const folder = { id: nano(), name: doc.name }
       w.add(
-        doc.items.map((i) => ({
-          ...move(i, dx, dy),
-          group: i.group || group,
-          groupName: i.groupName || doc.name,
-        })),
+        doc.items.map((i) => withPath(move(i, dx, dy), [folder, ...pathOf(i)])),
         'Place PSD',
         { sources: [...w.d.sources, ...doc.sources] },
       )

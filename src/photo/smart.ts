@@ -1,4 +1,5 @@
 import { type Doc, type Item, type Smart, type Source, allItems, blank, clamp, docSchema, fit, item, nano, smartDepth } from '../suite/model'
+import { freshGroups, pathOf, sharedPath, withPath } from '../suite/groups'
 import { drawnBounds, enclose, move, rotate } from '../suite/geometry'
 import { sourceItem } from '../suite/media'
 
@@ -27,8 +28,10 @@ export function wrapItems(d: Doc, chosen: string[]) {
   // The lowest layers may be clipped to something that stays outside.
   const clipped = list.every((i) => i.clipBelow)
   let based = false
+  // Groups that hold all of these layers stay outside, around the object.
+  const shared = sharedPath(list)
   const items = list.map((i): Item => {
-    const next = move(i, -x, -y)
+    const next = withPath(move(i, -x, -y), pathOf(i).slice(shared.length))
     based ||= !i.clipBelow
     return {
       ...next,
@@ -36,11 +39,10 @@ export function wrapItems(d: Doc, chosen: string[]) {
       y: next.y * k,
       scale: clamp(next.scale * k, 0.001, 100),
       clipBelow: based && i.clipBelow,
-      ...(one ? { blend: 'source-over', opacity: 1, hidden: false, group: undefined, groupName: undefined } : {}),
+      ...(one ? { blend: 'source-over', opacity: 1, hidden: false } : {}),
     }
   })
-  const top = list.at(-1)!,
-    shared = list.every((i) => i.group === top.group)
+  const top = list.at(-1)!
   const layer = item('smart', (one ? one.name : 'Smart object').slice(0, 256), {
     x: x + w / k / 2,
     y: y + h / k / 2,
@@ -48,7 +50,7 @@ export function wrapItems(d: Doc, chosen: string[]) {
     h,
     scale: 1 / k,
     clipBelow: clipped || undefined,
-    ...(shared ? { group: top.group, groupName: top.groupName } : {}),
+    ...withPath({}, shared),
     ...(one ? { blend: one.blend, opacity: one.opacity, hidden: one.hidden } : {}),
     smart: { id: nano(), width: w, height: h, items },
   })
@@ -75,18 +77,23 @@ export function releaseItems(d: Doc, i: Item) {
     throw Error('This smart object is stretched. Give it back its proportions, or rasterize it.')
   const k = i.scale * kx,
     turn = i.flipX !== i.flipY && (i.flipX || i.flipY) ? -1 : 1
-  const group = i.group || (smart.items.length > 1 ? nano() : undefined),
-    // Copies share their contents, so the layers need new names of their own.
-    groups = new Map<string, string>()
+  // The layers stay together, with any groups of their own inside. Copies
+  // share their contents, so those groups need new names.
+  const around = pathOf(i),
+    regroup = freshGroups(),
+    // Older projects also keep the outer group on the layers inside.
+    outer = new Set(around.map((g) => g.id))
+  const folder = { id: nano(), name: i.name }
+  const loose = smart.items.some((q) => !q.group)
+  if (!around.length && smart.items.length > 1 && loose) around.push(folder)
   const items = smart.items.map((q): Item => {
     const p = rotate(
       (q.x - smart.width / 2) * k * (i.flipX ? -1 : 1),
       (q.y - smart.height / 2) * k * (i.flipY ? -1 : 1),
       i.rotation,
     )
-    if (q.group && !groups.has(q.group)) groups.set(q.group, nano())
     return {
-      ...q,
+      ...withPath(q, [...around, ...pathOf(q).filter((g) => !outer.has(g.id)).map(regroup)]),
       id: nano(),
       x: i.x + p.x,
       y: i.y + p.y,
@@ -97,8 +104,6 @@ export function releaseItems(d: Doc, i: Item) {
       opacity: q.opacity * i.opacity,
       hidden: q.hidden || i.hidden,
       blend: smart.items.length === 1 && i.blend !== 'source-over' ? i.blend : q.blend,
-      group: q.group && !i.group ? groups.get(q.group) : group,
-      groupName: q.group && !i.group ? q.groupName : i.groupName || (group ? i.name : undefined),
     }
   })
   const artboards = d.artboards?.map((a) =>

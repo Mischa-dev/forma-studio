@@ -1809,3 +1809,13 @@
   flex: none;
   animation: spin 1s linear infinite;
 }
+
+.s-letters {
+  min-height: 28px;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #a3a6ad;
+}
+.s-letters span {
+  min-width: 0;
+}

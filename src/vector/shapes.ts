@@ -1,10 +1,11 @@
 import { type Anchor, type Contour, type Item, type Ink, item, clamp, nano } from '../suite/model'
+import { looksOf } from '../suite/richText'
 import { toWorld } from '../suite/geometry'
 import { curveBounds, mapCurves, point, measureCurve } from './curves'
 const quarter = 0.5522847498307936
 export const isVector = (i: Item) => i.type === 'path' || i.type === 'shape'
 export const editable = (i?: Item): i is Item =>
-  !!i && !i.hidden && !i.locked && (isVector(i) || !!(i.lettering && i.contours))
+  !!i && !i.hidden && !i.locked && (isVector(i) || !!((i.lettering || i.inside) && i.contours))
 export function ellipse(x: number, y: number, w: number, h: number): Contour {
   const l = x,
     r = x + w,
@@ -144,7 +145,7 @@ export function fitCurves(i: Item, contours: Contour[], pad?: number): Partial<I
   const margin =
     pad ??
     (i.lettering
-      ? Math.abs(i.lettering.rise) + (i.size || 48) * 1.6 + stroke / 2
+      ? Math.abs(i.lettering.rise) + Math.max(...looksOf(i).map((q) => q.size || 48)) * 1.6 + stroke / 2
       : Math.max(1, stroke * (i.join === 'miter' ? 2 : 0.5) + 0.5))
   const b = curveBounds(contours, margin)
   const center = toWorld(i, point(b.x + b.w / 2, b.y + b.h / 2))
@@ -177,6 +178,69 @@ export function pathText(i: Item, color: string) {
     lettering: { offset: c.closed ? 0.5 : 0, rise: size * 0.1, reverse: false, fit: false },
   })
   return { ...t, ...fitCurves(t, [c]) }
+}
+/** Text that fills a closed shape, line by line. */
+export function textInside(i: Item, color: string) {
+  const curves = curvesOf(i).filter((c) => c.closed)
+  if (!curves.length) throw Error('Close this path first, so there is an inside to fill.')
+  const b = curveBounds(curves)
+  const size = Math.round(clamp(Math.sqrt(b.w * b.h) / 11, 8, 320))
+  const { x, y, w, h, scale, rotation, flipX, flipY } = i
+  const t = item('text', 'Text inside shape', {
+    ...{ x, y, w, h, scale, rotation, flipX, flipY },
+    text: 'Type here and the words fill the shape, however it bends',
+    weight: 500,
+    font: 'Space Grotesk Variable',
+    color,
+    size,
+    align: 'center',
+    inside: { pad: Math.round(size * 0.35) },
+  })
+  return { ...t, ...fitCurves(t, curves, 1) }
+}
+export const bends = ['Arch', 'Bowl', 'Wave', 'Circle'] as const
+/** Bend a line of text along a ready-made curve, about as long as the text is. */
+export function bendText(i: Item, bend: (typeof bends)[number], width: number): Partial<Item> {
+  const size = i.size || 48,
+    w = Math.max(size, width * 1.04),
+    cx = i.w / 2,
+    cy = i.h / 2
+  const lettering = { offset: 0, rise: 0, reverse: false, fit: false }
+  let c: Contour
+  if (bend === 'Circle') {
+    // Start at the bottom, so that centered text sits on top.
+    const r = Math.max(size * 0.8, (w * 1.12) / (2 * Math.PI)),
+      whole = ellipse(cx - r, cy - r, 2 * r, 2 * r)
+    c = { ...whole, nodes: [...whole.nodes.slice(2), ...whole.nodes.slice(0, 2)] }
+  } else if (bend === 'Wave') {
+    const a = w * 0.16
+    c = {
+      closed: false,
+      nodes: [
+        { x: cx - w / 2, y: cy, out: point(cx - w / 3, cy - a) },
+        { x: cx, y: cy, in: point(cx - w / 6, cy - a), out: point(cx + w / 6, cy + a), smooth: true },
+        { x: cx + w / 2, y: cy, in: point(cx + w / 3, cy + a) },
+      ],
+    }
+  } else {
+    const a = w * 0.2 * (bend === 'Arch' ? -1 : 1),
+      half = w * 0.47
+    c = {
+      closed: false,
+      nodes: [
+        { x: cx - half, y: cy - a / 2, out: point(cx - half * 0.55, cy + a * 0.6) },
+        { x: cx + half, y: cy - a / 2, in: point(cx + half * 0.55, cy + a * 0.6) },
+      ],
+    }
+  }
+  // The box follows the letters. A layer that already bends keeps its middle.
+  return {
+    lettering,
+    inside: undefined,
+    align: 'center',
+    ...fitCurves({ ...i, lettering, inside: undefined }, [c]),
+    ...(i.contours ? { x: i.x, y: i.y } : {}),
+  }
 }
 export function splitPaths(i: Item) {
   const converted = convert(i)

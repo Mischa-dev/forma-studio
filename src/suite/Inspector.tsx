@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlignStartVertical,
   AlignCenterVertical,
@@ -38,6 +38,7 @@ import { type Doc, type Grade, type Item, docSchema, clamp, blends, itemDimensio
 import { repeatItems, sized, sharedBox, withFrameContents, transformSet, replaceItems } from './geometry'
 import { LookActions, Balance, LUTControls } from './ColorTools'
 import { looks } from './grade'
+import { lookAt, lookKeys, restyle, restyleAll, retext } from './richText'
 import { type WorkProps } from './workbench'
 import { Color, IconButton, Group, Help, Num, Reset, Select, Slider, trackPointer } from './widgets'
 
@@ -196,9 +197,9 @@ export function Transform({
   }
   function resize(w: number, h: number) {
     const next = sized(i, w, h, ratio)
-    const { size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects } = next
+    const { size, styles, inside, contours, lettering, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects } = next
     set(
-      { w: next.w, h: next.h, size, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects },
+      { w: next.w, h: next.h, size, styles, inside, contours, lettering, strokes, path, tracking, outline, radius, shadow, shadowX, shadowY, effects },
       'Resize',
       'dimensions',
     )
@@ -445,26 +446,87 @@ export function Selection({ w }: WorkProps) {
   )
 }
 
-export function TypeTools({ i, set }: InspectorProps) {
-  const props = (p: Partial<Item>, key = Object.keys(p)[0]) => set(p, 'Typography', key)
+type Letters = { id: string; from: number; to: number }
+export function TypeTools({ i, set, range }: InspectorProps & { range?: (letters?: Letters) => void }) {
+  const [picked, pickLetters] = useState<Letters>()
+  const field = useRef<HTMLTextAreaElement>(null)
+  const text = i.text || ''
+  // Only some of the letters, or the whole layer. Captions have one style.
+  const part =
+    i.type === 'text' && picked?.id === i.id && picked.to <= text.length && picked.to - picked.from < text.length
+      ? picked
+      : undefined
+  useEffect(() => {
+    range?.(part)
+  }, [part?.id, part?.from, part?.to])
+  useEffect(() => () => range?.(), [])
+  const look = part ? { ...i, ...lookAt(i, part.from) } : i
+  const props = (p: Partial<Item>, key = Object.keys(p)[0]) => {
+    const own = Object.fromEntries(Object.entries(p).filter(([k]) => (lookKeys as readonly string[]).includes(k)))
+    if (part && Object.keys(own).length)
+      set({ styles: restyle(i, part.from, part.to, own) }, 'Typography', key + '-' + part.from + '-' + part.to)
+    else set(restyleAll(i, p), 'Typography', key)
+  }
+  function selected(t: HTMLTextAreaElement) {
+    const { selectionStart: from, selectionEnd: to } = t
+    pickLetters(to > from ? { id: i.id, from, to } : undefined)
+  }
+  const chosen = part && text.slice(part.from, part.to).replace(/\s+/g, ' ')
   return (
     <Group title={i.type === 'caption' ? 'Caption' : 'Typography'} always>
       <textarea
+        ref={field}
         aria-label="Edit text"
         className="s-copy"
         rows={3}
         maxLength={32000}
-        value={i.text || ''}
+        value={text}
+        onSelect={(e) => selected(e.currentTarget)}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return
           e.stopPropagation()
           e.currentTarget.blur()
         }}
         onChange={(e) =>
-          props({ text: e.target.value, name: (e.target.value.trim().split('\n')[0] || 'Text').slice(0, 90) })
+          set(
+            {
+              text: e.target.value,
+              ...(i.styles ? { styles: retext(i, e.target.value) } : {}),
+              name: (e.target.value.trim().split('\n')[0] || 'Text').slice(0, 90),
+            },
+            'Typography',
+            'text',
+          )
         }
       />
-      <FontPicker label="Font" value={i.font || 'Inter Variable'} set={(font) => props({ font })} />
+      {i.type === 'text' && (
+        <div className="s-strip s-letters" aria-live="polite">
+          {part ? (
+            <>
+              <span>
+                Styling “{chosen!.length > 18 ? chosen!.slice(0, 17) + '…' : chosen}”
+              </span>
+              <button
+                className="s-chip"
+                onClick={() => {
+                  field.current?.setSelectionRange(0, 0)
+                  pickLetters(undefined)
+                }}
+              >
+                Style all
+              </button>
+            </>
+          ) : (
+            <span>Select some letters above to style only those.</span>
+          )}
+          {i.styles && !part && (
+            <button className="s-chip" onClick={() => set({ styles: undefined }, 'Clear letter styles')}>
+              Make all the same
+            </button>
+          )}
+        </div>
+      )}
+      <FontPicker label="Font" value={look.font || 'Inter Variable'} set={(font) => props({ font })} />
       <div className="s-grid2">
         <Num
           label="Font size"
@@ -472,7 +534,7 @@ export function TypeTools({ i, set }: InspectorProps) {
           max={8192}
           compact
           caption="Aa"
-          value={i.size || 48}
+          value={look.size || 48}
           set={(size) => props({ size })}
         />
         <Num
@@ -481,7 +543,7 @@ export function TypeTools({ i, set }: InspectorProps) {
           min={100}
           max={1000}
           step={100}
-          value={i.weight || 400}
+          value={look.weight || 400}
           set={(weight) => props({ weight })}
         />
       </div>
@@ -489,15 +551,15 @@ export function TypeTools({ i, set }: InspectorProps) {
         <IconButton
           label="Bold"
           icon={Bold}
-          active={(i.weight || 400) >= 600}
-          run={() => props({ weight: (i.weight || 400) >= 600 ? 400 : 700 })}
+          active={(look.weight || 400) >= 600}
+          run={() => props({ weight: (look.weight || 400) >= 600 ? 400 : 700 })}
         />
-        <IconButton label="Italic" icon={Italic} active={i.italic} run={() => props({ italic: !i.italic })} />
+        <IconButton label="Italic" icon={Italic} active={look.italic} run={() => props({ italic: !look.italic })} />
         <IconButton
           label="Underline"
           icon={Underline}
-          active={i.underline}
-          run={() => props({ underline: !i.underline })}
+          active={look.underline}
+          run={() => props({ underline: !look.underline })}
         />
         <i />
         {(
@@ -524,7 +586,7 @@ export function TypeTools({ i, set }: InspectorProps) {
           min={-1024}
           max={1024}
           step={0.5}
-          value={i.tracking || 0}
+          value={look.tracking || 0}
           set={(tracking) => props({ tracking })}
         />
         <Num
@@ -537,7 +599,7 @@ export function TypeTools({ i, set }: InspectorProps) {
           set={(leading) => props({ leading })}
         />
       </div>
-      <Color label="Text color" value={i.color} set={(color) => props({ color })} />
+      <Color label="Text color" value={look.color} set={(color) => props({ color })} />
       <div className="s-strip">
         <button className="s-chip grow" onClick={() => props({ textBox: i.textBox ? undefined : '#121314' })}>
           {i.textBox ? 'Remove background' : 'Add background'}
