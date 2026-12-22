@@ -110,6 +110,9 @@ test('a shot uses its video only when the shot is about it', () => {
   assert.equal(footageIn(board([f, { ...full, w: 1300, h: 731 }, title]), f, 1920, 1080)!.place.w, 1560)
   assert.equal(footageIn(board([f, small]), f, 1920, 1080), undefined)
   assert.equal(footageIn(board([f, { ...full, hidden: true }]), f, 1920, 1080), undefined)
+  // A shifted clip keeps its place in a movie of another shape, so drawings still line up.
+  const shifted = footageIn(board([f, { ...full, x: 400 }, title]), f, 1080, 1080)!.place
+  assert.deepEqual([shifted.x, shifted.w, shifted.h], [810, 1080, 607.5])
   assert.equal(shapeOf([f]), 'Landscape')
   assert.equal(shapeOf([{ ...f, w: 900, h: 1600 }]), 'Vertical')
 })

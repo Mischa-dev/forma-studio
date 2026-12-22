@@ -132,12 +132,13 @@ export default function Present({ w, first, close }: { w: Workbench; first?: str
       settle(end)
     }
     const still = shown.current && JSON.stringify(shown.current.box) === JSON.stringify(target.box)
+    // What was playing belongs to the place we are leaving.
+    if (start && !still) play('')
     if (!start || still || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       arrive()
       return
     }
     settle(undefined)
-    play('')
     const left = shown.current!.box,
       begin = performance.now(),
       time = 950

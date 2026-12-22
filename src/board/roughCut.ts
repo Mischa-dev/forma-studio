@@ -48,18 +48,9 @@ export function footageIn(d: Doc, frame: Item, width: number, height: number): F
     }
   }
   if (!clip) return
-  const k = Math.min(width / f.w, height / f.h),
-    box = bounds(clip),
-    // A shot of another shape leaves bars. Footage must not run into them.
-    trim = Math.abs(f.w / f.h - width / height) > 0.01 && !clip.rotation,
-    b = trim
-      ? shared(f, box)
-      : {
-          x: clip.x - (clip.w * clip.scale) / 2,
-          y: clip.y - (clip.h * clip.scale) / 2,
-          w: clip.w * clip.scale,
-          h: clip.h * clip.scale,
-        }
+  // The clip keeps its own size and place, even past the frame's edge, so
+  // drawings over it still line up when the movie has another shape.
+  const k = Math.min(width / f.w, height / f.h)
   // A frame drawn around nothing but a clip means that clip, not the space beside it.
   const alone =
     !clip.rotation &&
@@ -75,10 +66,10 @@ export function footageIn(d: Doc, frame: Item, width: number, height: number): F
     place: alone
       ? { x: width / 2, y: height / 2, w: width, h: height, rotation: 0, fit: 'cover', radius: 0 }
       : {
-          x: round(width / 2 + (b.x + b.w / 2 - f.x - f.w / 2) * k),
-          y: round(height / 2 + (b.y + b.h / 2 - f.y - f.h / 2) * k),
-          w: round(b.w * k),
-          h: round(b.h * k),
+          x: round(width / 2 + (clip.x - f.x - f.w / 2) * k),
+          y: round(height / 2 + (clip.y - f.y - f.h / 2) * k),
+          w: round(clip.w * clip.scale * k),
+          h: round(clip.h * clip.scale * k),
           rotation: clip.rotation,
           fit: 'cover',
           radius: covers ? 0 : round((clip.radius || 0) * clip.scale * k),

@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
 import type { Doc } from '../src/suite/model'
+import { barSize } from '../src/board/media'
 
 // Board cards that stay live, moodboard tools, the one-step rough cut and presenting.
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:34678'
@@ -117,6 +118,21 @@ try {
     return p[0] + p[1] + p[2]
   })
   assert.ok(lit > 0)
+  // Moving on stops what is playing, also when the camera doesn't glide.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const clip = d.items.find((i) => i.type === 'video')!,
+    around = d.items.find((i) => i.type === 'frame')!
+  const zoom = Math.min(1400 / around.w, 880 / around.h),
+    { size, pad } = barSize(clip)
+  await page.mouse.click(
+    700 + (clip.x - around.x + (pad + size * 0.7 - clip.w / 2) * clip.scale) * zoom,
+    440 + (clip.y - around.y + (clip.h / 2 - size * 1.25) * clip.scale) * zoom,
+  )
+  await show.locator('.bd-live').waitFor()
+  await page.keyboard.press('o')
+  await show.locator('.bd-live').waitFor({ state: 'detached' })
+  await page.keyboard.press('o')
+  await page.emulateMedia({ reducedMotion: null })
   await page.keyboard.press('o')
   await page.keyboard.press('n')
   await page.keyboard.press('Escape')
