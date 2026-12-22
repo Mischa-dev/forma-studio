@@ -262,7 +262,9 @@ export async function applySelection(
 ) {
   const d = w.d,
     i = w.record
+  // Also stops a result that was still being stored when the person canceled.
   const check = () => {
+    signal?.throwIfAborted()
     if (w.d !== d) throw Error('The document changed. Retry the selection edit.')
   }
   if (a.width !== d.width || a.height !== d.height) throw Error('The canvas size changed. Reselect the area.')

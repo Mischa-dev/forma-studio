@@ -98,12 +98,36 @@ try {
   )
   await shot('object-selected')
 
+  // A part that can't be loaded is reported, and works again on the next try.
+  assert.deepEqual(errors, [])
+  await page.route('**/picture.worker*', (route) => route.abort())
+  await click('Remove and fill')
+  await page.getByText('That stopped unexpectedly.').first().waitFor()
+  await idle()
+  await page.unroute('**/picture.worker*')
+  errors.length = 0
+
   // Stopping leaves everything as it was, even when the shortcut was pressed twice.
   await page.keyboard.press('Shift+Delete')
   await page.keyboard.press('Shift+Delete')
   await click('Cancel')
   await idle()
   await page.locator('.p-quick').waitFor()
+  assert.equal(await page.locator('.s-layer').count(), 1)
+
+  // Stopping while the finished fill is being stored also leaves the picture alone.
+  await page.evaluate(() => {
+    const store = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (done, ...rest) {
+      HTMLCanvasElement.prototype.toBlob = store
+      document.body.dataset.storing = 'yes'
+      store.call(this, (blob) => setTimeout(() => done(blob), 1500), ...rest)
+    }
+  })
+  await click('Remove and fill')
+  await page.locator('body[data-storing]').waitFor({ timeout: 90000 })
+  await click('Cancel')
+  await idle()
   assert.equal(await page.locator('.s-layer').count(), 1)
 
   await click('Remove and fill')

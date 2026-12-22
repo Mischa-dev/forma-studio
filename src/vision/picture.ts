@@ -25,21 +25,26 @@ function enter(): Promise<Room> {
     const frame = document.createElement('iframe')
     frame.hidden = true
     frame.src = '/models/room.html'
-    const done = () => {
-      clearTimeout(timer)
-      window.removeEventListener('message', hear)
-    }
+    // The worker holds the other end of the port, so its failure has to be told on this side.
+    const fail = () => port1.dispatchEvent(new MessageEvent('message', { data: { id: 0, error: '' } }))
     const hear = (e: MessageEvent) => {
-      if (e.source !== frame.contentWindow || !e.data?.room) return
-      done()
+      if (e.source !== frame.contentWindow) return
+      if (e.data?.failed) return fail()
+      if (!e.data?.room) return
+      clearTimeout(timer)
       frame.contentWindow!.postMessage({ worker: workerFile }, location.origin, [port2])
-      resolve({ port: port1, close: () => (port1.close(), frame.remove()) })
+      const close = () => {
+        window.removeEventListener('message', hear)
+        port1.close()
+        frame.remove()
+      }
+      resolve({ port: port1, close })
     }
     const timer = setTimeout(() => {
-      done()
+      window.removeEventListener('message', hear)
       frame.remove()
       const worker = new Worker(workerFile, { type: 'module' })
-      worker.onerror = () => port2.postMessage({ id: 0, error: '' })
+      worker.onerror = fail
       worker.postMessage({ port: port2 }, [port2])
       resolve({ port: port1, close: () => (port1.close(), worker.terminate()) })
     }, 6000)

@@ -154,14 +154,15 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   }
   const layer = merged || !i || i.type === 'adjust' ? undefined : i
   /** Changing the picture while it is being studied would put the answer in the wrong place. */
-  const unchanged = () => {
+  const unchanged = (signal?: AbortSignal) => {
+    signal?.throwIfAborted()
     if (w.d !== d) throw Error('The project changed. Please try that selection again.')
   }
   function subject() {
     if (!active) open()
     void patiently(w, 'Finding the subject', async (say, signal) => {
       const c = await findSubject(w, layer, say, signal)
-      unchanged()
+      unchanged(signal)
       const next = selectedArea(d, c, area, mode)
       if (!next) s.tell('The selection is empty.')
       update(next)
@@ -172,7 +173,9 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     if (!a) return
     void patiently(w, 'Finding hair and fine edges', async (say, signal) => {
       // A brushed area says where to look, so leave the rest of the edge alone.
-      update(await refineHair(w, a, loose ? 2 : hairReach(a, width), layer, say, signal, loose))
+      const next = await refineHair(w, a, loose ? 2 : hairReach(a, width), layer, say, signal, loose)
+      signal.throwIfAborted()
+      update(next)
     })
   }
   async function useAnswer(choice: NonNullable<typeof found>) {
@@ -206,7 +209,9 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       )
       if (!answers.length) throw Error('Nothing stood out there. Try drawing a box around it.')
       const choice = { answers, at: likely(answers), before: area, how }
-      update(await useAnswer(choice))
+      const next = await useAnswer(choice)
+      signal.throwIfAborted()
+      update(next)
       if (answers.length > 1) offer(choice)
     })
   }
