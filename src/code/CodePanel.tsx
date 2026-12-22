@@ -253,7 +253,7 @@ export default function CodePanel({
               editor. Connect Claude on your server to do it right here.
             </Help>
           )}
-          {!!models.length && !chat.lines.length && !locked && (
+          {!!models.length && !chat.lines.length && !locked && !draft && (
             <div className="code-ideas">
               {ideas[s.kind].map((q) => (
                 <button key={q} type="button" className="s-chip" onClick={() => type(q)}>
