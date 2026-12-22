@@ -380,6 +380,7 @@ export default function RecordPanel({ desk }: { desk: Desk }) {
                   if (r.paused) r.resume()
                   else r.pause()
                   rest(r.paused)
+                  elapse(r.seconds)
                 }}
               >
                 {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? 'Resume' : 'Pause'}
