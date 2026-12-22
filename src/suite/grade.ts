@@ -92,6 +92,7 @@ const between = (table: ArrayLike<number>, n: number, stride = 1, at = 0) => {
     a = table[i * stride + at]
   return i === 255 ? a : a + (table[(i + 1) * stride + at] - a) * (v - i)
 }
+const entry = (n: number, fine: number) => (n <= 0 ? 0 : n >= 255 ? 255 * fine : (n * fine + 0.5) | 0)
 // Entries for each step of 8 bits, when a picture has 16 bits a color.
 const fineSteps = 256
 /** The same table with entries in between, so deep pictures keep their fine steps. */
@@ -233,12 +234,10 @@ export function processPixels(
   // One loop serves both depths, and only the tables differ. More branches in
   // here make browsers slower to compile it, which people feel in every picture.
   const fine = deep ? fineSteps : 1,
-    top = 255 * fine,
     base = deep ? refine(setup.base) : setup.base,
     light = deep ? refine(setup.light) : setup.light,
     balance = deep && setup.balance ? refine(setup.balance, 3) : setup.balance,
     [rr, gg, bb] = deep && applyCurve ? curves.map((c) => refine(c)) : curves
-  const at = (n: number) => (n <= 0 ? 0 : n >= 255 ? top : (n * fine + 0.5) | 0)
   const output = new Float32Array(3),
     step = (cubeSize - 1) / 255
   const original = sharp || split ? data.slice() : data
@@ -285,12 +284,12 @@ export function processPixels(
             original[j - stride + 2] -
             original[j + stride + 2])
       }
-      const l = light[at(0.2126 * r + 0.7152 * green + 0.0722 * b)]
-      r = base[at(r)] + l + warm + tint * 0.5
-      green = base[at(green)] + l - tint
-      b = base[at(b)] + l - warm + tint * 0.5
+      const l = light[entry(0.2126 * r + 0.7152 * green + 0.0722 * b, fine)]
+      r = base[entry(r, fine)] + l + warm + tint * 0.5
+      green = base[entry(green, fine)] + l - tint
+      b = base[entry(b, fine)] + l - warm + tint * 0.5
       if (balance) {
-        const j = at(0.2126 * r + 0.7152 * green + 0.0722 * b) * 3
+        const j = entry(0.2126 * r + 0.7152 * green + 0.0722 * b, fine) * 3
         r += balance[j]
         green += balance[j + 1]
         b += balance[j + 2]
@@ -339,9 +338,9 @@ export function processPixels(
         b = blend(b, luminance * 0.87, sepia)
       }
       if (applyCurve) {
-        r = rr[at(r)]
-        green = gg[at(green)]
-        b = bb[at(b)]
+        r = rr[entry(r, fine)]
+        green = gg[entry(green, fine)]
+        b = bb[entry(b, fine)]
       }
       if (fade) {
         r = blend(r, 124, fade * 0.8)
