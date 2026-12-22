@@ -161,11 +161,17 @@ export class Recording {
       const score = new Float32Array(bar)
       const lows = beats.map((t) => lowAt(starts, t)),
         high = Math.max(...lows, 1e-9)
+      const deep = slices.map(({ low }) => Math.hypot(...low)),
+        usualLow = [...deep].sort((a, b) => a - b)[Math.floor(deep.length * 0.7)] || 1
+      // Finished songs are usually cut to start on the bar.
+      if (beats[0] < 0.1) score[0] += 0.25
       for (let i = 1; i < count; i++) {
         const now = unit[i].map((v, k) => v + (unit[i + 1]?.[k] ?? 0)),
           was = unit[i - 1].map((v, k) => v + (unit[i - 2]?.[k] ?? 0))
         const change = 1 - like(now, was)
-        const under = 1 - like(slices[i].low, slices[i - 1].low)
+        // With no bass playing there is nothing to compare but noise.
+        const firm = Math.min(1, Math.max(deep[i], deep[i - 1]) / (usualLow * 0.3))
+        const under = firm * (1 - like(slices[i].low, slices[i - 1].low))
         score[i % bar] += (change + 0.5 * under + 0.35 * (lows[i] / high)) / Math.ceil((count - 1) / bar)
       }
       pickup = score.indexOf(Math.max(...score))

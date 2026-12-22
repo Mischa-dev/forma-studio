@@ -72,6 +72,11 @@
   gap: 8px;
   font-size: 13px;
 }
+.fc-speed .s-num {
+  flex: none;
+  width: auto;
+  gap: 10px;
+}
 .fc-speed .grow {
   flex: 1;
 }
@@ -84,7 +89,7 @@
 }
 .fc-bars button {
   display: grid;
-  align-content: start;
+  place-content: start;
   gap: 5px;
   min-height: 54px;
   padding: 6px 7px;

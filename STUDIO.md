@@ -19,6 +19,21 @@ The offline browser contains **2,828 sounds**. It includes 2,108 individual samp
 - **Sync** adapts MIDI phrases to the project key and meter. It stretches audio with known tempo and shifts pitched sounds to the project root when tagged. It cannot change individual chord tones inside recorded audio.
 - **Files** adds personal audio to this browser visit. Only inserted material travels with the project. An optional online search uses CC0 previews through the host. See [audio collections, terms and setup](SOUNDS.md), [MIDI packs](PACKS.md) and [sampled instruments](INSTRUMENTS.md).
 
+## Take a recording apart
+
+Select an audio region and open the **Audio** tab.
+
+**Parts** splits a finished song into vocals, drums, bass and everything else, each on its own track in a folder. Pick only the parts you want. The original stays where it was, muted, and the parts added together sound exactly like it. It all happens on your computer, and nothing is uploaded. A song can be up to eight minutes long. Chrome and Edge use several processor cores; other browsers use one, so the same song takes much longer. Expect traces of one part in another, most of all with heavily processed voices and synths.
+
+**Chords** listens for the beat, the chords and the key, then writes the chords above your tracks. Click a bar to hear what was found.
+
+- **Speed** can be fixed by typing it, or with **Half** and **Double**.
+- **Bars start** moves the bar lines a beat at a time.
+- **Match the song to this recording** sets the song’s speed and lines the bars up. It is offered when the recording, or its parts, are the only thing in the song. Otherwise the chords follow the bars you already have.
+- **Add chords and a band** goes straight on to session players, who follow the chords.
+
+Clear piano, guitar and full band recordings work best. Dense jazz chords are often heard as simpler ones, so check them by ear. Splitting first usually helps.
+
 ## Play with session players
 
 Choose **Session players** under the track list, or **+ → Session players**. Pick a style, choose who plays, and click **Add the band**. In an empty song, **Full song** also lays out an intro, verses, choruses, a bridge and an outro.

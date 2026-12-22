@@ -77,7 +77,8 @@ export function pulse({ all }: Onsets): Pulse {
       best = bpm
     }
   }
-  return { bpm: best, clear: best ? at((60 * second) / best) : 0 }
+  // With nothing to go on, any ordinary speed will do.
+  return { bpm: best || 120, clear: best ? at((60 * second) / best) : 0 }
 }
 
 /** The time of every beat in seconds, near the given speed. */

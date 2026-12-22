@@ -22,7 +22,10 @@ export default function FindChords({ s }: S) {
   return (
     <Modal
       title="Find chords"
-      subtitle={'Audio  /  ' + (clip?.name || '')}
+      subtitle={
+        'Audio  /  ' +
+        (clip ? (heardParts.has(clip.id) ? clip.name.split(' · ').slice(1).join(' · ') : clip.name) : '')
+      }
       width={680}
       cls="parts"
       close={() => s.show('')}

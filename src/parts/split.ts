@@ -9,7 +9,6 @@ import { songLimits } from '../songLimits'
 import { makeTrack } from '../music'
 import { asDataUrl } from '../media'
 import { partNames, rate, type Part } from './separate'
-import workerUrl from './split.worker?worker&url'
 
 export type Job = { left: Float32Array; right: Float32Array; model: string }
 export type SplitPart = { file: Uint8Array<ArrayBuffer>; gain: number; share: number; peaks: number[] }
@@ -52,11 +51,12 @@ export async function regionSound(p: Project, region: Clip) {
 }
 
 /** Run the splitter in an isolated page where the browser allows one, otherwise in a plain worker. */
-export function split(
+export async function split(
   sound: { left: Float32Array; right: Float32Array },
   progress: (done: number) => void,
   signal: AbortSignal,
 ): Promise<Split> {
+  const { default: workerUrl } = await import('./split.worker?worker&url')
   return new Promise((resolve, reject) => {
     const job: Job = { ...sound, model: new URL('/models/scnet.onnx', location.origin).href }
     const frame = document.createElement('iframe')

@@ -83,7 +83,8 @@ function Parts({
         throw Error('The song changed while the parts were being added. Try again.')
       if (!s.edit(added.project))
         throw Error('The song has no room for these parts. Remove some recordings, then try again.')
-      const first = added.tracks[0]
+      // The chord finder listens to all of the parts, whichever is chosen.
+      const first = added.tracks.at(-1)!
       for (const t of added.tracks) heardParts.set(t.clips[0].id, result.heard)
       s.choose(first, first.clips[0])
       s.scrollTrack(first.id)
