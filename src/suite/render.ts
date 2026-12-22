@@ -4,6 +4,7 @@ import { colorStyle, strokeStyle, paintType } from '../vector/paint'
 import { trace } from '../vector/curves'
 import { canvas, draw, fontFor, Resources } from './media'
 import { applyWindows, visibleWindows } from './windows'
+import { objectStencil } from './objects'
 import { distort } from './warp'
 import { radians } from './geometry'
 import { revealParts, revealing } from './reveal'
@@ -510,7 +511,13 @@ export class Painter {
       if (i.strokes?.length) applyStrokes(c, i, scale, false)
       if (i.grade && hasGrade(i.grade)) applyGrade(c, i.grade, scale)
       if (i.windows && visibleWindows(i))
-        applyWindows(c, i.windows, clamp((options.time ?? i.start) - i.start, 0, i.duration))
+        applyWindows(
+          c,
+          i.windows,
+          clamp((options.time ?? i.start) - i.start, 0, i.duration),
+          undefined,
+          (mask, w, h) => objectStencil(this.resources, i, mask, options.time ?? i.start, w, h),
+        )
       if (i.type === 'adjust' && options.preview && (!i.maskSource || base)) {
         if (masked(i, split(i.strokes).mask)) applyMask(c, this.adjustMask(i, w, h, scale), i, scale)
       } else if (i.strokes?.length || i.maskInverted || i.maskSource) applyStrokes(c, i, scale, true, base)

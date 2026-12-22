@@ -21,6 +21,7 @@ import {
   ArrowDown,
   Unlink,
   SquareDashed,
+  ScanSearch,
   Maximize2,
   Scissors,
 } from 'lucide-react'
@@ -702,6 +703,10 @@ export default function Details({ desk }: DeskProps) {
                       <SquareDashed size={14} />
                       Masks & tracking{i.windows?.length ? ' · ' + i.windows.length : ''}
                     </button>
+                    <button className="s-chip" onClick={() => desk.windows('object')}>
+                      <ScanSearch size={14} />
+                      Mask an object
+                    </button>
                   </div>
                 )}
                 {!unlocked(d, i) ? (
@@ -713,7 +718,7 @@ export default function Details({ desk }: DeskProps) {
                     <Grading
                       {...item}
                       w={desk.w}
-                      pick={i.type === 'video' || i.type === 'image' ? () => desk.windows(true) : undefined}
+                      pick={i.type === 'video' || i.type === 'image' ? () => desk.windows('keyer') : undefined}
                     />
                   ) : (
                     <div className="s-pad">

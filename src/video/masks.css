@@ -173,3 +173,48 @@
   gap: 7px;
   font-size: 12px;
 }
+.wm-pick {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.wm-pick[data-busy] {
+  cursor: progress;
+}
+.wm-pick canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wm-pick i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin: -7.5px 0 0 -7.5px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #7655d9;
+  color: #fff;
+  pointer-events: none;
+}
+.wm-pick i[data-keep='false'] {
+  background: #b3364b;
+}
+.wm-pick b {
+  position: absolute;
+  border: 1.5px dashed #f3f0ff;
+  background: #b59bff22;
+  pointer-events: none;
+}
+.wm-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+}

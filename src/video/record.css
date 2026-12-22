@@ -1,0 +1,111 @@
+.vr-sheet .s-modal-body {
+  display: grid;
+  gap: 12px;
+}
+.vr-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.vr-choices button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border: 1px solid #ffffff1c;
+  border-radius: 8px;
+  color: inherit;
+  background: #ffffff08;
+}
+.vr-choices button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.vr-choices button:disabled:not([aria-pressed='true']) {
+  opacity: 0.4;
+}
+.vr-view {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 8px;
+  color: #a4a8b5;
+  background: #0b0c10;
+}
+.vr-view.live {
+  outline: 2px solid #ff5d5d;
+}
+.vr-view > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.vr-view > video.small {
+  inset: auto 3% 4% auto;
+  width: 24%;
+  height: auto;
+  border-radius: 8px;
+}
+.vr-view p {
+  padding: 0 32px;
+  text-align: center;
+}
+.vr-count {
+  z-index: 1;
+  font-size: 84px;
+  color: #fff;
+  text-shadow: 0 2px 18px #000;
+}
+.vr-time {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  color: #ff7d7d;
+  background: #000b;
+  font-variant-numeric: tabular-nums;
+}
+.vr-level {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ffffff14;
+}
+.vr-level i {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: #72dbc6;
+}
+.vr-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.vr-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vr-lost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #ffbb8318;
+}
+.vr-lost span {
+  flex: 1 1 220px;
+}

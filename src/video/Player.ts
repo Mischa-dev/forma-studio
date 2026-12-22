@@ -2,7 +2,7 @@ import { shareSound } from '../report/sound'
 import { ProxyBank } from './proxies'
 import { proxyFingerprint } from './proxyData'
 import { useSyncExternalStore } from 'react'
-import { type Doc, type Item, type Source, getTime, clamp, errorText } from '../suite/model'
+import { type Doc, type Item, type Source, isMatte, getTime, clamp, errorText } from '../suite/model'
 import { type Workbench } from '../suite/workbench'
 import { onFonts } from '../suite/fonts'
 import { openVideo, when, releaseMedia, mini, getPeaks } from '../suite/media'
@@ -266,7 +266,7 @@ export class Player {
   private fillBin() {
     if (this.closed || this.preparing.size >= 2) return
     const activeIds = new Set(this.d.items.filter((i) => active(i, this.time)).map((i) => i.source))
-    const available = this.d.sources.filter((s) => !this.prepared.has(s.id) && !this.preparing.has(s.id))
+    const available = this.d.sources.filter((s) => !isMatte(s) && !this.prepared.has(s.id) && !this.preparing.has(s.id))
     const pending = available
       .filter((s) => activeIds.has(s.id))
       .concat(available.filter((s) => !activeIds.has(s.id)))

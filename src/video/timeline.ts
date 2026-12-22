@@ -10,6 +10,7 @@ import {
   nano,
   item,
   lane,
+  isMatte,
 } from '../suite/model'
 import { trimLyrics } from '../suite/karaoke'
 import { trimWindows } from '../suite/windows'
@@ -300,7 +301,7 @@ export function detach(d: Doc, i: Item) {
 }
 export function bins(d: Doc) {
   return {
-    pictures: d.sources.filter((s) => !s.mime.startsWith('audio/')),
+    pictures: d.sources.filter((s) => !s.mime.startsWith('audio/') && !isMatte(s)),
     sounds: d.sources.filter((s) => s.mime.startsWith('audio/')),
   }
 }

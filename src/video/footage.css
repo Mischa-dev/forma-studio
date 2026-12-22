@@ -1,0 +1,99 @@
+.vf-panel {
+  display: grid;
+  gap: 9px;
+  padding: 0 12px 12px;
+}
+.vf-panel > .s-strip b {
+  font-size: 12px;
+}
+.vf-panel > .s-strip .s-chip {
+  padding-inline: 7px;
+}
+.vf-panel p[role='alert'] {
+  margin: 0;
+  font-size: 12px;
+}
+.vf-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.vf-progress span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vf-progress progress {
+  grid-row: 2;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.vf-progress .s-btn {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+.vf-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vf-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.vf-list li > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.vf-list li > button:first-child:hover {
+  background: #ffffff0d;
+}
+.vf-still {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #101114;
+}
+.vf-still img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vf-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+}
+.vf-text > span {
+  white-space: normal;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.vf-text small {
+  overflow: hidden;
+  opacity: 0.7;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

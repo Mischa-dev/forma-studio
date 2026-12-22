@@ -5,14 +5,14 @@ import { monitorTime } from './timeline'
 import { projects } from '../suite/links'
 import { Download, HardDrive, ArrowUpRight, Music, Clapperboard, Image, PanelsTopLeft } from 'lucide-react'
 import { type DeskProps } from './TimelineView'
-import { type Workspace, getTime, timecode, sizeText, errorText } from '../suite/model'
+import { type Workspace, clamp, getTime, timecode, sizeText, errorText } from '../suite/model'
 import { canvas, draw, download, mini, encode, safeFilename } from '../suite/media'
 import { Help, Slider, Num, Select, Tabs } from '../suite/widgets'
 import { passOn } from '../suite/ImageOutput'
 import { masterWav } from '../mastering'
 import { subtitles, formats as textFormats, mime, type TextFormat } from './timedText'
 import { mix, audioInRange } from './mix'
-import type { OutputConfig } from './encode'
+import type { Compression, OutputConfig } from './encode'
 import { chooseFile, clearExports, inMemory } from './exportFile'
 
 import { type Framing, fits, innerSize, putInFrame } from './framing'
@@ -29,10 +29,16 @@ import {
 
 const formats = ['MP4', 'WebM', 'GIF', 'WAV', 'Frame', 'SRT'] as const
 const resolutions = ['Source', '2160p', '1080p', '720p', '540p', '360p'] as const
-async function canMakeMp4(size: { width: number; height: number; fps: number; mbps: number }) {
-  const { canEncodeVideo } = await import('mediabunny')
-  const { width, height, fps, mbps } = size
-  return canEncodeVideo('avc', { width, height, bitrate: mbps * 1e6, frameRate: fps })
+type Size = { width: number; height: number; fps: number; mbps: number }
+const mp4Kinds = async (size: Size) => (await import('./encode')).mp4Choices(size)
+const canMakeMp4 = async (size: Size) => (await mp4Kinds(size)).includes('H.264')
+const compressions: Compression[] = ['H.264', 'HEVC', 'AV1']
+// The same picture needs fewer bits with the newer kinds.
+const share = { 'H.264': 1, HEVC: 0.6, AV1: 0.5 }
+const about = {
+  'H.264': 'Plays almost everywhere',
+  HEVC: 'About 40% smaller, for Apple devices and newer TVs',
+  AV1: 'About half the size, for the web and newer devices',
 }
 export default function VideoOutput({ desk, send = false }: { send?: boolean } & DeskProps) {
   const { w, player: p, d } = desk
@@ -41,6 +47,8 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
   const [resolution, scale] = useState<(typeof resolutions)[number]>('Source'),
     [rate, fps] = useState(d.fps)
   const [mbps, setQuality] = useState(Math.max(4, Math.round((d.width * d.height * d.fps) / 6e6)))
+  const [codec, compress] = useState<Compression>('H.264'),
+    [able, offer] = useState<Compression[]>()
   const [audio, sound] = useState(true),
     [bits, precision] = useState('24')
   const [range, setRange] = useState<'Entire movie' | 'In to out'>(
@@ -66,6 +74,16 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
   const { width, height } = dimensions(resolution)
   const movie = !!social || format === 'MP4' || format === 'WebM'
   const gif = !social && format === 'GIF'
+  useEffect(() => {
+    if (social || format !== 'MP4') return
+    let live = true
+    mp4Kinds({ width, height, fps: rate, mbps })
+      .then((list) => live && offer(list))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [!social, format, width, height, rate, mbps])
   const gifFrame = {
     width: Math.min(d.width, +gifSize),
     height: Math.max(1, Math.round((Math.min(d.width, +gifSize) * d.height) / d.width)),
@@ -144,6 +162,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
             ...dimensions(proxy ? '540p' : resolution),
             audio: audio && hasSound,
             format: type,
+            ...(type === 'MP4' && !proxy && !social ? { codec } : {}),
             mbps: proxy ? 3 : mbps,
             fps: proxy ? Math.min(30, d.fps) : rate,
             from: a,
@@ -392,6 +411,28 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
                   Include audio
                 </label>
               </div>
+              {format === 'MP4' && (
+                <>
+                  <Select
+                    label="Compression"
+                    value={codec}
+                    values={compressions}
+                    set={(next) => {
+                      setQuality(clamp(Math.round((mbps / share[codec]) * share[next]), 1, 100))
+                      compress(next)
+                    }}
+                    format={(v) => v + ' · ' + about[v]}
+                  />
+                  {able && !able.includes(codec) && (
+                    <p role="status" className="vo-warning">
+                      This browser can’t make {codec} on this computer.{' '}
+                      {able.length ? 'It can make ' + able.join(' or ') + '.' : 'WebM works here instead.'}
+                      {codec === 'HEVC' &&
+                        ' HEVC needs a graphics chip that can write it, and Chrome, Edge or Safari.'}
+                    </p>
+                  )}
+                </>
+              )}
               <Slider
                 label="Video bitrate"
                 min={1}
@@ -402,7 +443,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
                 reset={10}
               />
               <Help>
-                {format === 'MP4' ? 'H.264 · AAC' : 'VP9 or VP8 · Opus'} · {width} × {height}. Encoding runs
+                {format === 'MP4' ? codec + ' · AAC' : 'VP9 or VP8 · Opus'} · {width} × {height}. Encoding runs
                 in this browser. Keep this tab open.
                 {size > inMemory && ' Large movies are written to disk as they render.'}
               </Help>

@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } fro
 import { titleLooks } from './titles'
 import {
   Blend,
+  Camera,
   Spline,
   PanelRight,
   PanelLeft,
@@ -48,7 +49,7 @@ import Timeline, { type DeskProps, mimeDrag, trackCommands } from './TimelineVie
 import Details from './Inspector'
 import MediaBin, { titleCommands, Voiceover } from './MediaBin'
 import VideoOutput from './VideoOutput'
-import { SlidersHorizontal, ScanLine, MonitorPlay } from 'lucide-react'
+import { SlidersHorizontal, ScanLine, ScanSearch, MonitorPlay } from 'lucide-react'
 import './video.css'
 import './looks.css'
 
@@ -57,6 +58,7 @@ const MotionGraph = lazy(() => import('./animation/Editor'))
 const ProxyPanel = lazy(() => import('./ProxyPanel'))
 const VideoRepair = lazy(() => import('../repair/Bridge').then((m) => ({ default: m.VideoRepair })))
 const CaptionsPanel = lazy(() => import('./Captions'))
+const RecordPanel = lazy(() => import('./RecordPanel'))
 const WindowPanel = lazy(() => import('./WindowPanel'))
 function Monitor({ desk }: DeskProps) {
   const { player: p, d, s } = desk,
@@ -190,6 +192,9 @@ function Monitor({ desk }: DeskProps) {
           <button className="s-secondary" onClick={desk.w.import}>
             <FolderInput size={15} /> Import media
           </button>
+          <button className="s-secondary" onClick={desk.record}>
+            <Camera size={15} /> Record
+          </button>
         </div>
       )}
       <div
@@ -246,6 +251,9 @@ function Header({ desk }: DeskProps) {
           <span className="vt-long">Lyrics & captions</span>
         </IconButton>
         <IconButton icon={Plus} label="Add caption" run={() => desk.newGraphic('caption')} />
+        <IconButton icon={Camera} label="Record screen or camera" run={desk.record}>
+          Record
+        </IconButton>
         <Voiceover desk={desk} />
         <IconButton icon={SlidersHorizontal} label="Sound mixer" run={() => desk.set({ sheet: 'mixer' })}>
           Mixer
@@ -325,6 +333,7 @@ export default function Video({ w }: WorkProps) {
   const [timeline, height] = useState<number>()
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => p.init(), [p])
+  useEffect(() => desk.footage.init(), [desk])
   useEffect(() => {
     let k = p.snapshot().serial
     return p.subscribe(() => {
@@ -349,8 +358,15 @@ export default function Video({ w }: WorkProps) {
       hint: 'Tap words, time subtitles or import lyrics',
       run: desk.captions,
     },
+    {
+      name: 'Record screen or camera',
+      icon: Camera,
+      hint: 'Put a new recording straight on the timeline',
+      run: desk.record,
+    },
     { name: 'Masks & tracking', keys: 'Shift M', icon: ScanLine, run: () => desk.windows() },
-    { name: 'Sample chroma key', icon: Scan, run: () => desk.windows(true) },
+    { name: 'Mask an object', icon: ScanSearch, run: () => desk.windows('object') },
+    { name: 'Sample chroma key', icon: Scan, run: () => desk.windows('keyer') },
     {
       name: 'Audio repair',
       icon: AudioLines,
@@ -574,9 +590,14 @@ export default function Video({ w }: WorkProps) {
       )}
       {state.sheet === 'range' && <RangePanel desk={desk} />}
       {state.sheet === 'freeze' && <FreezePanel desk={desk} />}
-      {(state.sheet === 'masks' || state.sheet === 'keyer') && (
+      {(state.sheet === 'masks' || state.sheet === 'keyer' || state.sheet === 'object') && (
         <Suspense fallback={null}>
           <WindowPanel desk={desk} />
+        </Suspense>
+      )}
+      {state.sheet === 'record' && (
+        <Suspense fallback={null}>
+          <RecordPanel desk={desk} />
         </Suspense>
       )}
       {state.sheet === 'mixer' && <FilmMixer desk={desk} />}

@@ -28,6 +28,50 @@ Select related layers and sound, then choose **Nested sequences**. Include whole
 
 Placement does not push other clips or timeline markers. Overlaps can layer or mix; check the destination before adding another copy. Unlock all member tracks and clips before rearranging. A project update from a collaborator requires reopening the panel.
 
+## Record your screen and camera
+
+Choose Record above the timeline, then Screen, Camera, or both. Check the
+picture and the microphone level, and press Start recording. Your browser asks
+which screen or window to share. Pause and carry on as often as you like.
+
+Stop and add puts the recording on the timeline at the playhead. Screen, camera
+and voice are separate clips, so you can move the camera or cut it out later. If
+the tab closes while you record, open Record again and Forma offers to add what
+was kept. Browsers on phones can record the camera but not the screen.
+
+## Mask an object
+
+Select a clip and choose Mask an object, then click it in the picture. Add
+includes more with every click, Take away leaves things out, and dragging draws
+a box around what you want. After one click you can also pick a part, more, or
+all of it. Edge moves the outline in or out.
+
+Follow through clip finds the object on the rest of the frames, both ways. When
+the outline slips, go to that frame, click to correct it and follow again from
+there. Then choose what the mask does under Effect: blur, mosaic, spotlight,
+color, a cutout and more. Titles can follow the object with Copy path to, under
+Track.
+
+Put the object on its own track cuts it out above everything else. Titles and
+pictures on the tracks in between then pass behind it.
+
+This runs on your computer. With a graphics card it checks every frame. Without
+one it takes about three seconds a step, so it checks five times a second and
+fills in the movement between. Quick checks less often. Trims, splits, speed
+changes and crops keep the mask on the object, but a clip made longer needs to be
+followed again for the new part.
+
+## Search your footage
+
+Choose Search inside footage in the media panel, then Look through footage. Forma
+looks at the pictures and listens to the speech, on your computer. The first time
+it downloads about 200 MB of recognition models. After that, type what you are
+looking for: “red bus”, “two people on a beach”, or words that somebody said.
+Click a result to preview that moment, or + to place it at the playhead.
+
+It is a guess, not a promise: a few results can be wrong, and small things in the
+background are easily missed. Pictures are checked every one to four seconds.
+
 ## Speed ramps
 
 Select a clip with footage or sound and open **Clip → Speed ramp**. Pick a shape, such as Slow moment, Hero or Speed up, then drag the dots: up is faster and left or right moves the change through the footage. The same line shows on the clip in the timeline. **Point at playhead** adds a dot, and each one can ease smoothly, change evenly or hold until the next.
@@ -45,6 +89,13 @@ Tap the button on a cut, or press **Shift + T**, to open the transitions. Hover 
 In **Export**, choose YouTube, YouTube Shorts, TikTok, an Instagram Reel, post or Story, or GIF. Forma sets the size, frame rate and quality, and warns when the movie is longer than the app allows. If the shape differs, choose blurred edges, fill or bars; the project itself does not change. A GIF can be up to 60 seconds and has no sound.
 
 Older copies of Forma cannot open a project that uses the newer transitions.
+
+## Smaller files with HEVC and AV1
+
+Under Export, Compression offers H.264, HEVC and AV1. H.264 plays everywhere. HEVC
+and AV1 look the same in a file 40 to 50% smaller, but some older devices can't
+play them, and exporting takes longer. Forma says so when your browser can't make
+one of them.
 
 ## Speed and long movies
 

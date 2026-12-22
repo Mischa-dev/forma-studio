@@ -42,6 +42,22 @@ https://github.com/openai/whisper
 https://huggingface.co/onnx-community/whisper-tiny/tree/ff4177021cc41f7db950912b73ea4fdf7d01d8e7
 https://huggingface.co/onnx-community/whisper-base/tree/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c
 
+Searching footage by what is shown
+CLIP ViT-B/32, by Alec Radford and co-authors at OpenAI, MIT. It is optional and
+not part of the download. Xenova provides the conversion to ONNX.
+https://github.com/openai/CLIP
+https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523
+
+Recognizing and following objects
+EdgeTAM: On-Device Track Anything Model, by Chong Zhou and co-authors at Meta,
+Apache 2.0, code and weights. The files models/see, pick, recall and remember
+are its image encoder, mask decoder, memory attention and memory encoder, from
+the ONNX conversions below. Forma stores their weights as 16-bit floats and
+leaves out two unused outputs. models/recall.bin is two tensors of the original.
+https://github.com/facebookresearch/EdgeTAM
+https://huggingface.co/facebook/EdgeTAM
+https://huggingface.co/clickup/edgetam-video-onnx/tree/f469adda8846e60f50e030c6860667d38464bbc8
+
 Splitting songs into parts
 SCNet: Sparse Compression Network for Music Source Separation, by starrytong
 and co-authors. The network in models/scnet.onnx is the author's published
