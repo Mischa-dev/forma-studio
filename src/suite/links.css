@@ -342,3 +342,37 @@
     padding: 0 4px;
   }
 }
+.lr-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid #ffffff10;
+  font-size: 12px;
+  color: #c6c9cf;
+}
+.lr-note > svg {
+  flex: none;
+  color: var(--accent);
+}
+.lr-note > button:first-of-type {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  line-height: 1.35;
+}
+.lr-follow {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #c6c9cf;
+}
+.lr-attached p[role='alert'] {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  line-height: 1.45;
+}

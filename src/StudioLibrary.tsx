@@ -112,7 +112,7 @@ export default function Library() {
   }
   const [schedule, openPlan] = useState(false)
   const [release, showRelease] = useState(false)
-  const [managing, manage] = useState(0)
+  const [opened, manage] = useState(0)
   const [shelf, openShelf] = useState<number>()
   const [kind, selectKind] = useState<Workspace | 'all'>('all')
   const [data, set] = useState<Data>({ songs: [], folders: [] })
@@ -759,10 +759,10 @@ export default function Library() {
           />
         </Suspense>
       )}
-      {managing > 0 && (
+      {opened > 0 && (
         <Suspense fallback={null}>
           <FolderWindow
-            folder={managing}
+            folder={opened}
             close={() => manage(0)}
             changed={() => void refresh().catch((e) => warn(e.message))}
           />

@@ -775,6 +775,58 @@ export async function changeLook(id: string, entry?: SavedLook) {
   })
 }
 
+// Renders that a live link has replaced. They wait a day before they are
+// deleted, so that another tab or a slow save can still use them.
+type Retired = { project: string; source: string; at: number }
+const retiredRow = 'links:retired'
+export async function retire(project: string, source: string) {
+  return useDB<void>(['handoffs'], true, (tx, done) => {
+    const store = tx.objectStore('handoffs')
+    const rows = store.get(retiredRow)
+    rows.onsuccess = () => {
+      store.put([...((rows.result ?? []) as Retired[]), { project, source, at: Date.now() }], retiredRow)
+      done()
+    }
+  })
+}
+/** Free the replaced renders of a project that nothing uses any more. */
+export async function sweep(project: string, current: () => Doc, age = 86400000) {
+  const due = ((await read<Retired[] | undefined>('handoffs', retiredRow)) ?? []).filter(
+    (r) => r.project === project && Date.now() - r.at > age,
+  )
+  if (!due.length) return
+  const ids = new Set(due.map((r) => r.source))
+  if (home.hosted)
+    for (let list = [...ids]; list.length; list = list.slice(500))
+      await api({ id: project, action: 'retire', sources: list.slice(0, 500) })
+  return useDB<void>(['handoffs', 'files', 'docs', 'versions'], true, (tx, done) => {
+    const store = tx.objectStore('handoffs')
+    const named = tx.objectStore('versions').get(project)
+    const automatic = tx.objectStore('versions').get(autoKey(project))
+    const doc = tx.objectStore('docs').get(project)
+    const rows = store.get(retiredRow)
+    rows.onsuccess = () => {
+      // Requests finish in order, so everything above is ready here.
+      const kept = [
+        current(),
+        (doc.result as Saved | undefined)?.doc,
+        ...[...(named.result ?? []), ...(automatic.result ?? [])].map((v: LocalVersion) => v.doc),
+      ]
+      const used = new Set(kept.flatMap((d) => (d ? d.sources.map((s) => s.id) : [])))
+      if (!home.hosted)
+        for (const id of ids) if (!used.has(id)) tx.objectStore('files').delete(project + ':' + id)
+      // A render that an older version still shows is asked about again next time.
+      store.put(
+        ((rows.result ?? []) as Retired[]).filter(
+          (r) => r.project !== project || !ids.has(r.source) || (!home.hosted && used.has(r.source)),
+        ),
+        retiredRow,
+      )
+      done()
+    }
+  })
+}
+
 // Fonts someone added for themselves. The rows sit beside the saved looks and
 // their files beside other media, so no database upgrade locks out older tabs.
 export type LibraryFont = Face & { restricted?: boolean }

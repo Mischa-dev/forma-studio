@@ -19,6 +19,7 @@ import { type WorkProps, type Workbench } from './workbench'
 import { type Workspace, clamp } from './model'
 import { draw, encode, mini, safeFilename, download } from './media'
 import { resizeDoc } from './geometry'
+import { linkTo } from './projectFolders'
 import { sendTo, toShelf } from './storage'
 import { Help, IconButton, Slider, Color, Num, Tabs, Select } from './widgets'
 
@@ -30,10 +31,13 @@ export async function passOn(
   app?: Workspace,
   bpm?: number,
   extra?: Partial<import('./storage').Handoff>,
+  /** The file shows this whole project, so it can follow it from now on. */
+  whole = false,
 ) {
   const stored = await toShelf(file, name, w.d.kind, bpm, thumb)
   if (app) {
-    if (w.s.dirty) await w.s.flush()
+    if (w.s.dirty || !w.s.revision) await w.s.flush()
+    if (whole) extra = { ...extra, links: await linkTo(w.s.id, 'image') }
     w.tools?.beforeLeave?.()
     // Location changes must occur after the export has left its busy state.
     window.setTimeout(
@@ -146,7 +150,17 @@ export function ImageOutput({
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
         w.s.tell('Image copied')
       } else if (c)
-        await passOn(w, blob, filename, mini(c, c.width, c.height), target === 'shelf' ? undefined : target)
+        await passOn(
+          w,
+          blob,
+          filename,
+          mini(c, c.width, c.height),
+          target === 'shelf' ? undefined : target,
+          undefined,
+          undefined,
+          // Updates are drawn up to this size, so a larger picture stays as it was sent.
+          !render && format === 'PNG' && Math.max(c.width, c.height) <= 4096 && !w.outer,
+        )
       w.close()
     })
   }

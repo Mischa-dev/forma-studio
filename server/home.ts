@@ -282,7 +282,7 @@ export async function api(req: IncomingMessage, res: ServerResponse, path: strin
     }
     if (path === '/api/grants' && req.method === 'POST' && grants)
       return grants.manage(user, await body(req, 1024), reply)
-    if (path === '/api/docs') return await documents(db, req, res, user, canOpen)
+    if (path === '/api/docs') return await documents(db, dir!, req, res, user, canOpen)
     if (path.startsWith('/api/files/')) return await media(db, dir!, req, res, user, canOpen, path)
     if (path === '/api/library') {
       if (req.method === 'POST') {

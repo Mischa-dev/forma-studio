@@ -262,7 +262,7 @@ export default function Release({ current, close, navigate = (url) => location.a
             {home.hosted
               ? 'Open any project from Studio home.'
               : 'Open any project from My projects on this device.'}{' '}
-            {output.length > 1 && 'Use Project links to refresh the artwork after editing the cover.'}
+            {output.length > 1 && 'Change the cover or the song later and these update to match.'}
           </Help>
           {output.map(({ id, doc }) => {
             const Icon = appIcons[doc.kind]

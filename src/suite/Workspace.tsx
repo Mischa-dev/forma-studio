@@ -59,6 +59,7 @@ import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } 
 import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
 import { Contents } from './contents'
+import { useLiveLinks } from './live'
 import { type WorkProps, Workbench, type DialogName } from './workbench'
 import { Switcher, route } from './Workspaces'
 import {
@@ -284,6 +285,7 @@ function Editor({
       clearTimeout(timer)
     }
   }, [w, d, status, revision, s])
+  const live = useLiveLinks(w)
   const go = useCallback(
     (url: string) => {
       w.tools?.beforeLeave?.()
@@ -318,6 +320,8 @@ function Editor({
     const id = transfer
     void s.task('Opening media…', async () => {
       const data = await receive(id)
+      for (const [n, ref] of Object.entries(data.links || {}))
+        if (data.files[+n]) w.media.links.set(data.files[+n], ref)
       if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
       let next = { ...s.doc, name: data.name.slice(0, 200) || s.doc.name, bpm: data.bpm || s.doc.bpm }
       // RAW, Photoshop and vector files set the size when they are placed.
@@ -679,6 +683,11 @@ function Editor({
         </Suspense>
       )}
       <MissingFonts w={w} />
+      {live.updating && (
+        <div className="s-following" role="status">
+          <LoaderCircle size={14} /> Updating “{live.updating}”…
+        </div>
+      )}
       <DockContext.Provider value={dock}>
         <Component w={w} />
       </DockContext.Provider>

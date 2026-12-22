@@ -125,8 +125,30 @@ function reply(res: ServerResponse, value: unknown, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' })
   res.end(JSON.stringify(value))
 }
+// A live link replaces its render each time the source changes. Free the ones
+// this person uploaded that no project, version or shelf shows any more.
+async function retire(db: DB, dir: string, user: string, id: string, sources: string[]) {
+  const mine = db.prepare('SELECT 1 FROM media WHERE id=? AND uploader=?')
+  const elsewhere = db.prepare(
+    `SELECT 1 FROM attachments WHERE source=$source AND doc<>$id UNION ALL SELECT 1 FROM shelf WHERE id=$source`,
+  )
+  const shown = db.prepare(
+    `SELECT 1 FROM documents WHERE id=$id AND instr(spec,$source) UNION ALL
+    SELECT 1 FROM checkpoints WHERE doc=$id AND instr(spec,$source)`,
+  )
+  let freed = 0
+  for (const source of sources) {
+    if (!mine.get(source, user) || elsewhere.get({ source, id }) || shown.get({ source, id })) continue
+    db.prepare('DELETE FROM attachments WHERE doc=? AND source=?').run(id, source)
+    db.prepare('DELETE FROM media WHERE id=?').run(source)
+    await unlink(join(dir, 'media', source)).catch(() => {})
+    freed++
+  }
+  return freed
+}
 export async function documents(
   db: DB,
+  dir: string,
   req: IncomingMessage,
   res: ServerResponse,
   user: string,
@@ -176,6 +198,12 @@ export async function documents(
   const row = db.prepare('SELECT kind,revision FROM documents WHERE id=?').get(id)
   if (row ? !can(id, user) : action !== 'save' || revision !== 0)
     return reply(res, { error: 'Project unavailable.' }, 403)
+  if (action === 'retire') {
+    const { sources } = input
+    if (!row || !Array.isArray(sources) || sources.length > 500 || !sources.every(validID))
+      return reply(res, { error: 'Invalid media list.' }, 400)
+    return reply(res, { freed: await retire(db, dir, user, id, sources) })
+  }
   if (action === 'load') return reply(res, revision === row?.revision ? { revision } : read(db, id))
   if (action === 'save') {
     if (revision !== (row?.revision ?? 0)) return reply(res, { conflict: true, ...read(db, id) })

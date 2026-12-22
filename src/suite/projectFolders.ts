@@ -1,5 +1,5 @@
 import { home, request } from '../home'
-import { projectURL, validID, type Workspace } from './model'
+import { projectURL, validID, type Reference, type Workspace } from './model'
 import { changeFolders, deviceURL, fileProjects, localFolders, localList } from './storage'
 
 /** One song, picture, video or board, as the lists show it. */
@@ -109,6 +109,14 @@ export const openProject = () =>
 export const folderHere = async () => {
   const id = openProject()
   return id ? folderFor(id) : 0
+}
+
+/** A live link to the saved project that the first file of a handoff was made from. */
+export async function linkTo(id: string, mode: Reference['mode'], more: Partial<Reference> = {}, at = 0) {
+  const row = await projects()
+    .then((list) => list.find((p) => p.id === id))
+    .catch(() => undefined)
+  return row && { [at]: { id, kind: row.kind, version: row.version, mode, live: true, ...more } satisfies Reference }
 }
 
 export const titleLimit = 56

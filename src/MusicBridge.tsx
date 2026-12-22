@@ -39,6 +39,7 @@ import {
   finishTransfer,
   transferURL,
 } from './suite/storage'
+import { linkTo } from './suite/projectFolders'
 import { nano, sizeText, errorText, timecode } from './suite/model'
 import { safeFilename, when, openVideo, releaseMedia } from './suite/media'
 import { Modal, Select, Tabs, Help, SearchCommands, type Command } from './suite/widgets'
@@ -527,6 +528,12 @@ function Send({ s, close }: S & Done) {
         bpm: project.bpm,
         fps: score ? p.picture?.fps : 30,
         files,
+        links: await linkTo(
+          s.room || (home.hosted ? '' : s.deviceId || ''),
+          'mix',
+          fixed ? { beats: [p.loopStart, p.loopEnd] } : {},
+          files.length - 1,
+        ),
         cues,
         videoOffset: score ? p.picture?.start : 0,
       })

@@ -5,6 +5,7 @@ import { mediaOf, sizeText, errorText, timecode } from './model'
 import { pictureAccept } from './media'
 import { ProjectPicker } from './LinksPanel'
 import { projects, renderReference, type Available } from './links'
+import { following } from './live'
 import { replaceMedia } from './replace'
 import { Help, Select, Tabs } from './widgets'
 import type { WorkProps } from './workbench'
@@ -89,7 +90,7 @@ function Change({ w, old }: WorkProps & { old: Source }) {
     const controller = (w.abort = new AbortController())
     try {
       const result = await s.task('Reading replacement…', async () => {
-        const asset = input ? await renderReference(input, controller.signal, s.setBusy) : undefined
+        const asset = input ? await renderReference(await following(s.id, input), controller.signal, s.setBusy) : undefined
         controller.signal.throwIfAborted()
         let next: Source
         if (asset) {

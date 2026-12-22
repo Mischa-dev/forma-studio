@@ -3,6 +3,7 @@ import { type Session } from './session'
 import { Resources } from './media'
 import { fontMessage, installFonts } from './fonts'
 import { Painter } from './render'
+import { LiveLinks } from './live'
 import { warmGrade } from './grade'
 import { type Item, type Doc, type Point, nano, mediaOf } from './model'
 import {
@@ -69,6 +70,8 @@ export type Toolset = {
   resize?: () => ReactNode
   extra?: () => ReactNode
   beforeLeave?: () => void
+  /** True while something is playing that a new render would interrupt. */
+  playing?: () => boolean
 }
 export class Workbench {
   replacement = ''
@@ -89,6 +92,8 @@ export class Workbench {
   effects?: Item['effects']
   /** Edit what is inside a smart object. Set by the workspace that shows it. */
   open?: (i: Item) => void
+  /** Keeps linked projects up to date. One for the whole project. */
+  readonly live = new LiveLinks(this)
   constructor(
     readonly s: Session,
     /** The project around it, while editing the contents of a smart object. */

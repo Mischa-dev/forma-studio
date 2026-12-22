@@ -1,3 +1,4 @@
+import { LinkedNote } from '../suite/LinkedNote'
 import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useReducer } from 'react'
 import { useVector } from '../vector/Edit'
@@ -1249,6 +1250,7 @@ export default function Photo({ w }: WorkProps) {
                     </div>
                   ) : (
                     <>
+                      <LinkedNote w={w} />
                       {isText && (
                         <>
                           <TypeTools {...prop} />

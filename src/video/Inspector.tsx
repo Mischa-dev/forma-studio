@@ -1,3 +1,4 @@
+import { LinkedNote } from '../suite/LinkedNote'
 import { DockEdge } from '../suite/Dock'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import {
@@ -692,6 +693,7 @@ export default function Details({ desk }: DeskProps) {
                     size={13}
                   />
                 </div>
+                <LinkedNote w={desk.w} />
                 {unlocked(d, i) && (i.type === 'video' || i.type === 'image') && tab !== 'Sound' && (
                   <div className="s-strip s-pad">
                     <button
