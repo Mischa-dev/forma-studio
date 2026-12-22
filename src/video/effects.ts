@@ -1,6 +1,7 @@
 import { type ClipEffect, type Doc, type Item, clamp } from '../suite/model'
 import type { Ctx, RenderOptions } from '../suite/render'
 import { canvas } from '../suite/media'
+import { masked, split } from '../suite/strokes'
 import { ease, local } from './timeline'
 import { type Side, type Transition, cutting, noise } from './transitions'
 
@@ -341,7 +342,7 @@ const run: Record<ClipEffect, (g: Work, amount: number) => void> = {
   },
 }
 function covers(d: Doc, i: Item) {
-  if (i.type !== 'video' && i.type !== 'image') return false
+  if (i.type !== 'video' && i.type !== 'image' && i.type !== 'adjust') return false
   if (Math.abs(i.rotation % 180) > 0.01) return false
   const w = (i.w * i.scale) / 2 + 1,
     h = (i.h * i.scale) / 2 + 1
@@ -405,6 +406,33 @@ function hideCut(g: Work, name: Transition, side: Side, k: number) {
   if (name === 'pixelate') return blocks(g, k * k * h * 0.16)
   if (name === 'color-split') return channels(g, w * 0.09 * k * k, h * 0.02 * k * k)
 }
+/** Keep an adjustment's effects inside its own rectangle and mask. */
+function confine(g: Work, m: DOMMatrix, paint: (ctx: Ctx, item: Item) => void) {
+  const { i } = g,
+    mask = split(i.strokes).mask
+  if (covers(g.d, i) && !i.radius && !i.warp && !masked(i, mask)) return
+  const part = layerAt(g.owner, 3)
+  part.ctx.setTransform(m)
+  paint(part.ctx, {
+    ...i,
+    id: i.id + ' edge',
+    type: 'shape',
+    shape: 'box',
+    color: '#ffffff',
+    fill: true,
+    outline: 0,
+    opacity: 1,
+    blend: 'source-over',
+    shadow: 0,
+    grade: undefined,
+    windows: undefined,
+    strokes: mask,
+  })
+  const { ctx } = g.main
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(part.c, 0, 0)
+  reset(g.main)
+}
 /** Draws clips that need their finished picture changed. Others are left alone. */
 export function composer(d: Doc, t: number): NonNullable<RenderOptions['compose']> {
   return (ctx, i, paint) => {
@@ -424,6 +452,7 @@ export function composer(d: Doc, t: number): NonNullable<RenderOptions['compose'
       reset(g.main)
     }
     for (const { type, amount } of effects || []) run[type](g, clamp(amount, 0, 1))
+    if (i.type === 'adjust') confine(g, ctx.getTransform(), paint)
     if (cut) hideCut(g, cut.name, cut.side, cut.k)
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)

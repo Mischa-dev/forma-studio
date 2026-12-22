@@ -1,10 +1,33 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { blank, docSchema, item, nano, type Doc } from '../src/suite/model'
 import { end } from '../src/video/timeline'
 import { sourceEnd } from '../src/video/speed'
+
+const bundle = await build({
+  stdin: {
+    contents: `
+      export { movieFrame } from './src/video/composite'
+      export { Painter } from './src/suite/render'
+      export { Resources } from './src/suite/media'
+      export { blank, item } from './src/suite/model'`,
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+  bundle: true,
+  write: false,
+  format: 'iife',
+  globalName: 'Forma',
+  logLevel: 'error',
+})
+type Tools = typeof import('../src/video/composite') &
+  typeof import('../src/suite/render') &
+  typeof import('../src/suite/media') &
+  typeof import('../src/suite/model')
+declare const Forma: Tools
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
 const page = await browser.newPage({ viewport: { width: 1440, height: 980 } })
@@ -47,7 +70,84 @@ function tone(seconds: number, hz: number) {
     b.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * hz * k) / rate)), 44 + k * 2)
   return b
 }
+/** How much of the left and right half of a picture an adjustment changes. */
+async function reach(change: object) {
+  const plain = await browser.newPage()
+  await plain.goto('about:blank')
+  await plain.addScriptTag({ content: 'var __name = (f) => f' })
+  await plain.addScriptTag({ content: bundle.outputFiles[0].text })
+  const result = await plain.evaluate((change) => {
+    const picture = document.createElement('canvas')
+    picture.width = 160
+    picture.height = 90
+    const g = picture.getContext('2d')!
+    for (let x = 0; x < 160; x += 4)
+      for (let y = 0; y < 90; y += 4) {
+        g.fillStyle = 'hsl(' + ((x * 37 + y * 91) % 360) + ' 80% 50%)'
+        g.fillRect(x, y, 4, 4)
+      }
+    const d = Forma.blank('video', 160, 90)
+    const film = Forma.item('image', 'Film', {
+      lane: d.lanes[2].id,
+      x: 80,
+      y: 45,
+      w: 160,
+      h: 90,
+      duration: 5,
+    })
+    const over = Forma.item('adjust', 'Adjustment', {
+      lane: d.lanes[0].id,
+      x: 80,
+      y: 45,
+      w: 160,
+      h: 90,
+      duration: 5,
+      effects: [{ type: 'pixelate', amount: 0.6 }],
+      ...change,
+    })
+    const painter = new Forma.Painter(new Forma.Resources({} as never))
+    const pixels = (items: (typeof film)[]) => {
+      const c = document.createElement('canvas')
+      c.width = 160
+      c.height = 90
+      Forma.movieFrame(painter, { ...d, items }, 1, new Map([[film.id, picture]]), c)
+      return c.getContext('2d')!.getImageData(0, 0, 160, 90).data
+    }
+    const before = pixels([film]),
+      after = pixels([film, over])
+    const half = [0, 0]
+    for (let k = 0; k < before.length; k += 4)
+      if ([0, 1, 2].some((c) => Math.abs(before[k + c] - after[k + c]) > 8))
+        half[(k / 4) % 160 < 80 ? 0 : 1]++
+    return half.map((n) => n / (80 * 90))
+  }, change)
+  await plain.close()
+  return result
+}
 try {
+  const everywhere = await reach({})
+  assert.ok(everywhere[0] > 0.4 && everywhere[1] > 0.4, 'an adjustment covers the frame: ' + everywhere)
+  const right = await reach({ x: 120, w: 80 })
+  assert.ok(right[0] < 0.02 && right[1] > 0.4, 'its effects stay in its rectangle: ' + right)
+  const graded = await reach({ x: 120, w: 80, grade: { exposure: 0.4 } })
+  assert.ok(graded[0] < 0.02 && graded[1] > 0.4, 'also with a grade: ' + graded)
+  const masked = await reach({
+    strokes: [
+      {
+        mode: 'hide',
+        color: '#000000',
+        size: 90,
+        opacity: 1,
+        softness: 0,
+        points: [
+          { x: 20, y: 0 },
+          { x: 20, y: 90 },
+        ],
+      },
+    ],
+  })
+  assert.ok(masked[0] < 0.25 && masked[1] > 0.4, 'its effects follow its mask: ' + masked)
+
   const d = blank('video', 320, 180)
   d.name = 'Looks'
   d.fps = 24

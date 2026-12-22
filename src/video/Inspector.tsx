@@ -45,8 +45,8 @@ import {
 } from './timeline'
 import { latestOffset, timeOf } from './speed'
 import { SpeedRamp } from './SpeedRamp'
-import { TransitionTools } from './Transitions'
-import { EffectTools } from './Effects'
+import { TransitionTools } from './TransitionTools'
+import { EffectTools } from './EffectTools'
 const panels = ['Clip', 'Color', 'Motion', 'Sound', 'Sequence'] as const
 const easeTypes = ['linear', 'smooth', 'in', 'out', 'hold'] as const
 function Timing({ desk, i }: { i: Item } & DeskProps) {

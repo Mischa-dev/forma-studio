@@ -141,7 +141,7 @@ function Preview({ src, desk, close }: { src: Source; close: () => void } & Desk
     </Modal>
   )
 }
-import { TitleGallery } from './Titles'
+import { TitleGallery } from './TitleTools'
 import { titleLooks } from './titles'
 export function titleCommands(desk: Desk): Command[] {
   return [
