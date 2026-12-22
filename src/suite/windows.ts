@@ -1,5 +1,6 @@
 import { type MaskWindow, type WindowKey, type Item, nano } from './model'
 import { canvas, draw } from './media'
+import { sourceTime } from '../video/speed'
 
 export const defaultPath: [number, number][] = [
   [0.5, 0],
@@ -56,7 +57,11 @@ export function trimWindows(i: Item, a: number, b: number) {
   })
 }
 export function stillWindows(i: Item, at: number) {
-  return i.windows?.map((mask) => ({ ...mask, keys: [{ ...windowAt(mask, at), at: 0 }] }))
+  return i.windows?.map((mask) => ({
+    ...mask,
+    ...(mask.matte ? { still: sourceTime(i, i.start + at) } : {}),
+    keys: [{ ...windowAt(mask, at), at: 0 }],
+  }))
 }
 export function windowPath(
   c: CanvasRenderingContext2D,
@@ -90,7 +95,15 @@ function matte(mask: MaskWindow, key: WindowKey, w: number, h: number) {
 }
 export const visibleWindows = (i: Item) =>
   i.windows?.some((mask) => !mask.disabled && mask.effect !== 'Track only' && mask.strength > 0)
-export function applyWindows(source: HTMLCanvasElement, masks: MaskWindow[], at: number, showMatte?: string) {
+/** Draws the outline of a tracked object, for masks that have one. */
+export type Stencil = (mask: MaskWindow, w: number, h: number) => HTMLCanvasElement | undefined
+export function applyWindows(
+  source: HTMLCanvasElement,
+  masks: MaskWindow[],
+  at: number,
+  showMatte?: string,
+  object?: Stencil,
+) {
   const w = source.width,
     h = source.height
   const ctx = draw(source)
@@ -99,7 +112,15 @@ export function applyWindows(source: HTMLCanvasElement, masks: MaskWindow[], at:
     const { effect, strength: s } = mask
     if (!showMatte && (mask.disabled || effect === 'Track only' || s <= 0)) continue
     const location = windowAt(mask, at)
-    const stencil = matte(mask, location, w, h)
+    const stencil = mask.shape === 'Object' ? object?.(mask, w, h) : matte(mask, location, w, h)
+    if (!stencil) {
+      // No object has been chosen yet, or its file is still loading.
+      if (showMatte) {
+        ctx.fillStyle = 'black'
+        ctx.fillRect(0, 0, w, h)
+      }
+      continue
+    }
     const outside = effect === 'Spotlight' ? !mask.invert : mask.invert
     if (showMatte) {
       ctx.save()

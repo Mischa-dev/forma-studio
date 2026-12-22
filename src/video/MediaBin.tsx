@@ -18,7 +18,7 @@ import {
   PanelLeftClose,
   Film,
 } from 'lucide-react'
-import { type Source, motions, timecode, sizeText, errorText } from '../suite/model'
+import { type Source, isMatte, motions, timecode, sizeText, errorText } from '../suite/model'
 import { anyFile } from '../fileKinds'
 import { startMic } from '../microphone'
 import { type Command, IconButton, Help, Group, Tabs, Modal, Num, cx } from '../suite/widgets'
@@ -256,7 +256,8 @@ export default function MediaBin({ desk }: DeskProps) {
   }, [])
   const selected = d.sources.find((a) => a.id === state.source)
   const sourceRef = useRef<HTMLInputElement>(null)
-  const shown = d.sources.filter((src) => src.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const media = d.sources.filter((src) => !isMatte(src))
+  const shown = media.filter((src) => src.name.toLowerCase().includes(query.trim().toLowerCase()))
   const pick = () => sourceRef.current?.click()
   const bring = (files: File[]) =>
     void desk.w.bring(files, undefined, undefined, (ready) =>
@@ -428,7 +429,7 @@ export default function MediaBin({ desk }: DeskProps) {
               </div>
             </div>
           ) : (
-            <div className="vb-foot">{d.sources.length} assets · Drag to a track</div>
+            <div className="vb-foot">{media.length} assets · Drag to a track</div>
           )}
         </>
       ) : (

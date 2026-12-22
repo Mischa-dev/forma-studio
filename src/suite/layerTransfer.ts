@@ -34,7 +34,12 @@ export function copyable(source: Doc, target: Doc['kind']) {
 }
 export function selectedFiles(source: Doc, items: Item[], masters = false) {
   const needed = new Set(
-    allItems(items).flatMap((i) => [i.source, i.maskSource, masters ? i.develop?.negative : undefined]),
+    allItems(items).flatMap((i) => [
+      i.source,
+      i.maskSource,
+      masters ? i.develop?.negative : undefined,
+      ...(i.windows || []).map((m) => m.matte),
+    ]),
   )
   return source.sources.filter((s) => needed.has(s.id))
 }

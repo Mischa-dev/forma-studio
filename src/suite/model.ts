@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { developmentSchema } from '../photo/develop/profile'
 import { jobList, priority, due } from '../board/planner/schema'
 import { repairs } from '../repair/model'
+import { matteMime } from './objectMatte'
 export const kinds = ['photo', 'video', 'board'] as const
 export type Kind = (typeof kinds)[number]
 export type Workspace = Kind | 'studio'
@@ -282,6 +283,8 @@ export const mediaMimes = new Set([
   'audio/aac',
   'audio/flac',
   'audio/x-m4a',
+  // An object mask. Forma makes these; nobody imports one.
+  matteMime,
 ])
 const projectRef = z.object({
   id: z.string().regex(/^[a-f0-9]{32}$/),
@@ -399,7 +402,7 @@ const shotSchema = z
   })
   .partial()
 export type Shot = z.infer<typeof shotSchema>
-export const windowShapes = ['Ellipse', 'Box', 'Polygon'] as const
+export const windowShapes = ['Ellipse', 'Box', 'Polygon', 'Object'] as const
 export const windowEffects = [
   'Blur',
   'Mosaic',
@@ -430,6 +433,23 @@ const windowSchema = z.object({
   color: hex.optional(),
   points: z.array(uv).min(3).max(48).optional(),
   keys: z.array(windowKey).min(1).max(4096),
+  /** The file with the outline of an object, and the clicks that chose it. */
+  matte: id.optional(),
+  picks: z
+    .array(
+      z.object({
+        /** Seconds into the footage. */
+        at: seconds,
+        clicks: z.array(z.object({ x: unit, y: unit, keep: z.boolean() })).max(64),
+        box: z.tuple([unit, unit, unit, unit]).optional(),
+      }),
+    )
+    .max(64)
+    .optional(),
+  /** Moves the outline in or out. */
+  edge: num(-1, 1).optional(),
+  /** The moment of the footage that a still picture shows. */
+  still: seconds.optional(),
 })
 export type WindowKey = z.infer<typeof windowKey>
 export type MaskWindow = z.infer<typeof windowSchema>
@@ -737,7 +757,13 @@ export function allItems(items: Item[]): Item[] {
 }
 /** Every file a layer needs, including those used inside a smart object. */
 export const mediaOf = (i: Item) =>
-  allItems([i]).flatMap((q) => [q.source, q.maskSource, q.develop?.negative].filter((id) => id !== undefined))
+  allItems([i]).flatMap((q) => 
+    [q.source, q.maskSource, q.develop?.negative, ...(q.windows || []).map((m) => m.matte)].filter(
+      (id) => id !== undefined,
+    ),
+  )
+/** Files that people chose, without the masks that Forma keeps beside them. */
+export const isMatte = (s: Pick<Source, 'mime'>) => s.mime === matteMime
 const marker = z.object({ id, at: seconds, name, color: hex })
 function unique(items: { id: string }[]) {
   return new Set(items.map((x) => x.id)).size === items.length
@@ -800,6 +826,7 @@ export const docSchema = z
     const files = new Set(d.sources.map((s) => s.id)),
       lanes = new Set(d.lanes.map((l) => l.id))
     const masks = new Set(d.sources.filter((s) => s.mime.startsWith('image/')).map((s) => s.id))
+    const mattes = new Set(d.sources.filter(isMatte).map((s) => s.id))
     const every = allItems(d.items)
     if (every.length > 6000 || (d.kind === 'video' && d.items.some((i) => !i.lane || !lanes.has(i.lane))))
       return false
@@ -808,6 +835,7 @@ export const docSchema = z
         (i.type === 'smart') === !!i.smart &&
         (!i.source || files.has(i.source)) &&
         (!i.maskSource || masks.has(i.maskSource)) &&
+        (!i.windows || i.windows.every((m) => !m.matte || mattes.has(m.matte))) &&
         (!i.develop || (i.type === 'image' && !!i.source && masks.has(i.develop.negative))),
     )
   }, 'A layer is missing its media or track')

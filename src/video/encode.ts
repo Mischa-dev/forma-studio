@@ -23,12 +23,16 @@ import { type Framing, innerSize, putInFrame } from './framing'
 import { openDestination, type SaveTo } from './exportFile'
 import { sourceTime, stack, active, end, monitorTime } from './timeline'
 
+export type Compression = 'H.264' | 'HEVC' | 'AV1'
+const mp4Codecs = { 'H.264': 'avc', HEVC: 'hevc', AV1: 'av1' } as const
 export type OutputConfig = {
   width: number
   height: number
   fps: number
   format: 'MP4' | 'WebM'
   mbps: number
+  /** How an MP4 is compressed. H.264 unless chosen. */
+  codec?: Compression
   audio: boolean
   from: number
   to: number
@@ -37,6 +41,14 @@ export type OutputConfig = {
 }
 type FrameIterator = AsyncGenerator<WrappedCanvas | null, void, unknown>
 let aac: Promise<void> | undefined
+/** The kinds of MP4 this browser and computer can make at a size. */
+export async function mp4Choices(size: Pick<OutputConfig, 'width' | 'height' | 'fps' | 'mbps'>) {
+  const { width, height, fps, mbps } = size
+  const options = { width, height, bitrate: Math.round(mbps * 1e6), frameRate: fps }
+  const names = Object.keys(mp4Codecs) as Compression[]
+  const able = await Promise.all(names.map((name) => canEncodeVideo(mp4Codecs[name], options)))
+  return names.filter((_, k) => able[k])
+}
 async function audioEncoder(codec: 'aac' | 'opus') {
   const options = { sampleRate: mixRate, numberOfChannels: 2, bitrate: 192000 }
   if (codec === 'aac' && !(await canEncodeAudio('aac', options))) {
@@ -187,7 +199,7 @@ export async function encodeMovie(
     throw Error('Use even frame dimensions up to 16 megapixels.')
   const mp4 = format === 'MP4',
     bitrate = Math.round(mbps * 1e6)
-  const candidates: VideoCodec[] = mp4 ? ['avc'] : ['vp9', 'vp8']
+  const candidates: VideoCodec[] = mp4 ? [mp4Codecs[cfg.codec || 'H.264']] : ['vp9', 'vp8']
   let codec: VideoCodec | undefined
   for (const c of candidates)
     if (await canEncodeVideo(c, { width, height, bitrate, frameRate: fps })) {
@@ -197,6 +209,7 @@ export async function encodeMovie(
   if (!codec)
     throw Error(
       'Your browser cannot encode ' +
+        (mp4 && cfg.codec ? cfg.codec + ' ' : '') +
         format +
         ' at this size. Try a smaller frame or another format in an up-to-date Chromium browser over HTTPS.',
     )

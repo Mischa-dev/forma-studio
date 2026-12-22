@@ -702,6 +702,7 @@ export async function unarchive(file: File, files: Pick<Files, 'add'>) {
   for (const x of allItems(doc.items)) {
     if (x.source) x.source = ids.get(x.source)
     if (x.maskSource) x.maskSource = ids.get(x.maskSource)
+    for (const m of x.windows || []) if (m.matte) m.matte = ids.get(m.matte)
     if (x.develop) x.develop.negative = ids.get(x.develop.negative)!
   }
   return doc
