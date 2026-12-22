@@ -53,7 +53,7 @@ case "${1:-}" in
 # OPENAI_API_KEY=
 # OPENAI_MODELS=gpt-5-mini
 # ANTHROPIC_API_KEY=
-# ANTHROPIC_MODELS=claude-sonnet-4-6
+# ANTHROPIC_MODELS=claude-opus-5-6
 # FORMA_COMPAT_URL=https://example.org/v1
 # FORMA_COMPAT_KEY=
 # FORMA_COMPAT_MODELS=

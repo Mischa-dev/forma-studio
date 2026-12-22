@@ -5,10 +5,29 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#161719" />
     <title>Forma — Creative Suite</title>
+    <style>
+      html {
+        background: #151617;
+      }
+      html[data-theme='light'] {
+        background: #f5f6f9;
+      }
+      body {
+        margin: 0;
+      }
+    </style>
+    <script>
+      // Before the first paint, so a light Forma never opens with a dark flash.
+      try {
+        const theme = localStorage.getItem('forma-theme')
+        const light = theme === 'Light' || (theme === 'Match device' && matchMedia('(prefers-color-scheme: light)').matches)
+        document.documentElement.dataset.theme = light ? 'light' : 'dark'
+      } catch {}
+    </script>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/logo.svg" />
   </head>
-  <body style="margin: 0; background: #151617">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,3 +1,4 @@
+import { themed } from './look/look'
 import { errorText } from './explain'
 import { loopCore } from './regionLoops'
 import { meter, clipPages, type MeterMap } from './conductor'
@@ -267,7 +268,7 @@ function Roll({
           {dividers.map((left) => (
             <i
               key={left}
-              style={{ position: 'absolute', top: 0, bottom: 0, left, borderLeft: '1px solid #ffffff14' }}
+              style={{ position: 'absolute', top: 0, bottom: 0, left, borderLeft: `1px solid ${themed('#ffffff14')}` }}
             />
           ))}
           <svg

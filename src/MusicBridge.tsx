@@ -52,6 +52,7 @@ import { sortFile } from './fileKinds'
 import './suite/workspace.css'
 import './musicBridge.css'
 import { openReport } from './report/report'
+import { openLook } from './look/look'
 
 async function movieLength(file: File) {
   const src = URL.createObjectURL(file)
@@ -103,6 +104,7 @@ export function commands(s: S['s']): Command[] {
     action('Open project', () => s.pickFile('project'), s.keyFor('open'), 'Project'),
     action('Save', s.saveNow, s.keyFor('save'), 'Project'),
     action('Download project', () => void s.saveFile('forma'), s.keyFor('download'), 'Project'),
+    action('Appearance and size', openLook, undefined, 'Project'),
     action('Report a problem', openReport, undefined, 'Project'),
     action(
       'Release kit',

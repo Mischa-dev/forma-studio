@@ -9,7 +9,7 @@ export function useBudget(open = true) {
   const sent = useRef(0)
   const [calls, count] = useState(0),
     [cap, allow] = useState(3),
-    [maxTokens, output] = useState(4096)
+    [maxTokens, output] = useState<number>()
   const [meter, read] = useState<Usage | undefined>(home.assistantUsage)
   const [uncertain, unknown] = useState(false)
   const visible = useRef(open)
@@ -167,10 +167,11 @@ export function Budget({
           <select
             aria-label="Output token cap"
             disabled={busy}
-            value={s.maxTokens}
-            onChange={(e) => s.output(Number(e.target.value))}
+            value={s.maxTokens ?? ''}
+            onChange={(e) => s.output(Number(e.target.value) || undefined)}
           >
-            {[512, 1024, 2048, 4096].map((n) => (
+            <option value="">Automatic</option>
+            {[512, 1024, 2048, 4096, 8192].map((n) => (
               <option key={n} value={n}>
                 {n} tokens
               </option>

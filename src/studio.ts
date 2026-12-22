@@ -1,4 +1,6 @@
-import { loopTo, separateLoops as separate } from './regionLoops'
+import { loopTo, passLength, resizePass, separateLoops as separate } from './regionLoops'
+import { sourceExtent } from './sourceExtent'
+import { sayPlace } from './regionFocus'
 import { routeSelection } from './routing'
 import { makeFolder, shownTracks, stepTrack, tidyFolders } from './folders'
 import {
@@ -1063,6 +1065,51 @@ export function useStudio() {
     if (next === p) tell('There is no room to loop before the next region.')
     else edit(next)
   }
+  const chosen = () => selected.map((r) => ({ track: r.track.id, clip: r.clip.id }))
+  /** Make the selected clips longer or shorter by grid steps, as dragging their end does. */
+  async function stretch(step: number) {
+    const rows = chosen(),
+      group = 'length-' + [...selectedKeys].join(',')
+    const least = Math.max(0.0625, snap)
+    let stuck = false
+    for (const row of rows) {
+      const find = () => {
+        const track = current.current.tracks.find((t) => t.id === row.track)
+        const clip = track?.clips.find((c) => c.id === row.clip)
+        return track && clip && { track, clip }
+      }
+      let found = find()
+      if (!found) continue
+      let limit = 32768 - found.clip.start,
+        grow: ((length: number) => Partial<Clip>) | undefined
+      if (found.clip.audio && step > 0) {
+        try {
+          const extent = await sourceExtent(current.current, found.clip)
+          grow = extent.grow
+          limit = passLength(found.clip) + extent.room
+        } catch {
+          tell('Could not read this recording to make it longer.')
+          continue
+        }
+        found = find()
+        if (!found) continue
+      }
+      const pass = passLength(found.clip)
+      const length = Math.min(limit, Math.max(Math.min(pass, least), pass + step * snap))
+      if (Math.abs(length - pass) < 1e-6) {
+        stuck ||= step > 0
+        continue
+      }
+      modClip(
+        found.track,
+        found.clip,
+        { ...resizePass(found.clip, length, current.current.bpm), ...(grow ? grow(length) : {}) },
+        group,
+      )
+    }
+    if (stuck) tell('That is all of this recording.')
+    else sayPlace(current.current, rows)
+  }
   function nudge(step: number) {
     if (!selected.length) return
     try {
@@ -1070,6 +1117,7 @@ export function useStudio() {
         placeRegions(current.current, selected, step * snap),
         'nudge-' + [...selectedKeys].join(','),
       )
+      sayPlace(current.current, chosen())
     } catch (e) {
       tell(errorText(e))
     }
@@ -2450,6 +2498,10 @@ export function useStudio() {
       case 'right':
         nudge(id === 'left' ? -1 : 1)
         break
+      case 'shorter':
+      case 'longer':
+        void stretch(id === 'longer' ? 1 : -1)
+        break
       case 'pitchUp':
       case 'pitchDown':
       case 'octaveUp':
@@ -2534,6 +2586,8 @@ export function useStudio() {
     if (
       el instanceof HTMLElement &&
       el.closest('button,[role=button],[role=slider]') &&
+      // Alt with an arrow moves, transposes or resizes the clip that has the keyboard.
+      !(e.altKey && el.closest('[data-region]')) &&
       ['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
     )
       return
@@ -2580,6 +2634,8 @@ export function useStudio() {
         'half',
         'left',
         'right',
+        'shorter',
+        'longer',
         'pitchUp',
         'pitchDown',
         'octaveUp',
@@ -2595,6 +2651,8 @@ export function useStudio() {
       ![
         'left',
         'right',
+        'shorter',
+        'longer',
         'pitchUp',
         'pitchDown',
         'previous',

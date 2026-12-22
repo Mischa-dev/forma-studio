@@ -60,6 +60,7 @@ import {
   moveSelection,
   placements,
 } from './ArrangeTools'
+import { focusRegion, placeOf, regionKeys } from './regionFocus'
 import { keyOf } from './regions'
 import { MapStrip, BarGrid } from './BarGrid'
 import { meter } from './conductor'
@@ -68,6 +69,7 @@ import { drag, beatAt, vol } from './utils'
 import { loopCore, loopTo, passLength, passLimit, resizePass, moveStart } from './regionLoops'
 import { sourceExtent, type Extent } from './sourceExtent'
 import { live } from './view'
+import { onFinger, usePinch } from './touch'
 import { soloAlone, swipeSwitches } from './gestures'
 import { nearby, nearbyRows, overlaps, useDrawn } from './visible'
 import { FolderRow, headerDrag } from './TrackFolders'
@@ -518,7 +520,29 @@ export function TrackHeader({
           {s.renaming === t.id ? (
             <TrackName s={s} t={t} />
           ) : (
-            <strong title={t.name + ' · Double-click to rename'} onDoubleClick={() => s.setRenaming(t.id)}>
+            <strong
+              role="button"
+              tabIndex={0}
+              aria-label={'Track ' + (i + 1) + ', ' + t.name}
+              aria-pressed={s.track.id === t.id}
+              aria-description="Enter selects, F2 renames, arrows change track, Right goes to its clips"
+              title={t.name + ' · Double-click to rename'}
+              onDoubleClick={() => s.setRenaming(t.id)}
+              onKeyDown={(e) => {
+                if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+                if (e.key === 'Enter') focus()
+                else if (e.key === 'F2') s.setRenaming(t.id)
+                else if (e.key === 'ArrowRight' && t.clips[0]) {
+                  const first = t.clips.reduce((a, b) => (b.start < a.start ? b : a))
+                  s.choose(t, first)
+                  focusRegion(t, first)
+                } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  const names = Array.from(document.querySelectorAll<HTMLElement>('.track-name > strong'))
+                  names[names.indexOf(e.currentTarget) + (e.key === 'ArrowUp' ? -1 : 1)]?.focus()
+                } else return
+                e.preventDefault()
+              }}
+            >
               {t.name}
             </strong>
           )}
@@ -656,11 +680,13 @@ type RegionProps = S & {
   total: number
   level: { row: number; rows: number }
   selected: boolean
+  /** The one clip of its track that Tab stops at. Arrows reach the others. */
+  stop: boolean
   /** Far zoomed in, the beats of the song that get drawn. */
   from?: number
   to?: number
 }
-const Region = live(function Region({ s, t, c, total, level, selected, from, to }: RegionProps) {
+const Region = live(function Region({ s, t, c, total, level, selected, stop, from, to }: RegionProps) {
   const key = keyOf(t.id, c.id)
   const close = from !== undefined && to !== undefined
   const first = close ? from : c.start,
@@ -670,6 +696,11 @@ const Region = live(function Region({ s, t, c, total, level, selected, from, to 
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button) return
     e.stopPropagation()
+    // A finger picks a clip first. Until then it scrolls the song.
+    if ((!selected || s.tool !== 'Select' || s.multi) && onFinger(e, press)) return
+    press(e)
+  }
+  const press = (e: PointerEvent<HTMLDivElement>) => {
     const parent = e.currentTarget.parentElement!,
       width = parent.clientWidth
     if (s.tool === 'Mute') {
@@ -774,9 +805,12 @@ const Region = live(function Region({ s, t, c, total, level, selected, from, to 
       data-region={key}
       aria-label={t.name + ' · ' + c.name}
       role="button"
-      tabIndex={0}
+      tabIndex={stop ? 0 : -1}
       aria-pressed={selected}
+      aria-roledescription="clip"
+      aria-description={placeOf(s.project, c) + (c.muted ? '. Muted' : '')}
       onKeyDown={(e) => {
+        regionKeys(e, s, t, c)
         if (e.key === 'Enter') {
           e.preventDefault()
           if (e.shiftKey || s.multi) s.toggleRegion(t, c)
@@ -941,6 +975,25 @@ const TrackRow = live(function TrackRow({
   const levels = placements(t.clips)
   const selected = s.selectedKeys
   const clips = near ? t.clips.filter((c) => overlaps(c.start, c.duration, from * total, to * total)) : []
+  const stop = clips.find((c) => selected.has(keyOf(t.id, c.id))) ?? clips[0]
+  const press = (e: PointerEvent<HTMLDivElement>) => {
+    if (s.tool === 'Select') {
+      marquee(e, s, t, total)
+      return
+    }
+    const beat = beatAt(e, e.currentTarget, total, s.snap)
+    if (s.tool === 'Paint') {
+      s.paintRegion(t, beat)
+      return
+    }
+    if (s.tool === 'Play') {
+      s.playAt(beat)
+      return
+    }
+    s.choose(t)
+    if (s.tool === 'Draw') s.addClip(t, beat)
+    else s.seek(beat)
+  }
   return (
     <div
       className={'track ' + (rail ? 'in-folder ' : '') + (current ? 'current ' : '') + (quiet ? 'quiet' : '')}
@@ -950,6 +1003,7 @@ const TrackRow = live(function TrackRow({
       <div
         className="lane"
         data-lane={t.id}
+        data-beats={total}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.some((t) => t === 'application/x-forma' || t === 'Files')) return
           e.preventDefault()
@@ -978,22 +1032,12 @@ const TrackRow = live(function TrackRow({
         }}
         onPointerDown={(e) => {
           if (e.button) return
-          if (s.tool === 'Select') {
-            marquee(e, s, t, total)
-            return
-          }
-          const beat = beatAt(e, e.currentTarget, total, s.snap)
-          if (s.tool === 'Paint') {
-            s.paintRegion(t, beat)
-            return
-          }
-          if (s.tool === 'Play') {
-            s.playAt(beat)
-            return
-          }
-          s.choose(t)
-          if (s.tool === 'Draw') s.addClip(t, beat)
-          else s.seek(beat)
+          const box = (e: PointerEvent<HTMLDivElement>) => marquee(e, s, t, total)
+          if (!onFinger(e, press, s.tool === 'Select' ? box : undefined)) press(e)
+        }}
+        onContextMenu={(e) => {
+          // Holding a finger here selects several clips instead.
+          if (e.target === e.currentTarget) e.preventDefault()
         }}
         onDoubleClick={(e) => {
           if (e.target === e.currentTarget && s.tool === 'Select')
@@ -1025,6 +1069,7 @@ const TrackRow = live(function TrackRow({
             total={total}
             level={levels.get(c)!}
             selected={selected.has(keyOf(t.id, c.id))}
+            stop={c === stop}
             {...((c.duration / total) * width > (c.audio ? 1500 : 8000)
               ? { from: Math.max(c.start, from * total), to: Math.min(c.start + c.duration, to * total) }
               : {})}
@@ -1158,6 +1203,15 @@ function Arrangement({ s }: S) {
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [s.grid])
+  usePinch(
+    scroll,
+    (factor, x) => {
+      const lane = scroll.current!.querySelector('.ruler')!.getBoundingClientRect()
+      hold.current = { part: clamp((x - lane.x) / lane.width, 0, 1), x }
+      s.setZoom((z) => z * factor)
+    },
+    s.grid,
+  )
   const seen = useRef<{ left: number; width: number } | null>(null)
   // Keep the beat under the pointer where it was.
   useLayoutEffect(() => {

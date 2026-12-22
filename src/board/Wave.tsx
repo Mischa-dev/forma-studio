@@ -1,3 +1,4 @@
+import { tone, useLight } from '../look/look'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { type Source, clamp } from '../suite/model'
 import { draw, openVideo, releaseMedia } from '../suite/media'
@@ -24,6 +25,7 @@ export function Wave({
   seek: (n: number) => void
   children?: ReactNode
 }) {
+  const light = useLight()
   const ref = useRef<HTMLCanvasElement>(null)
   const length = to - from
   const thumbs = useRef<HTMLCanvasElement[]>([])
@@ -107,7 +109,7 @@ export function Wave({
         )
           p = Math.max(p, peaks[j])
         const z = Math.max(2, Math.min(h, p * h * 0.93))
-        g.fillStyle = t >= a && t < b ? '#81e5c6' : '#484d57'
+        g.fillStyle = tone(t >= a && t < b ? '#81e5c6' : '#484d57')
         g.fillRect(x, (h - z) / 2, 3, z)
       }
     }
@@ -116,7 +118,7 @@ export function Wave({
     observer.observe(c)
     redraw()
     return () => observer.disconnect()
-  }, [a, b, to, from, length, src, url])
+  }, [a, b, to, from, length, src, url, light])
   return (
     <div className="br-wave">
       <canvas

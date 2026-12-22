@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useLayoutEffect, type PointerEvent as ReactPointerEvent } from 'react'
+import { themed } from '../look/look'
 import {
   Check,
   Minus,
@@ -439,7 +440,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
                 hold(false)
               }}
             >
-              <Plus size={16} color={color(true)} /> Keep
+              <Plus size={16} color={themed(color(true))} /> Keep
             </button>
             <button
               className="s-chip"
@@ -449,7 +450,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
                 hold(false)
               }}
             >
-              <Minus size={16} color={color(false)} /> Remove
+              <Minus size={16} color={themed(color(false))} /> Remove
             </button>
           </div>
           <Help>

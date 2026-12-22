@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import { notices } from './scripts/notices.ts'
+import { themes } from './scripts/themes.ts'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
@@ -18,10 +19,13 @@ export default defineConfig({
       },
     },
   ],
+  css: { postcss: { plugins: [themes()] } },
   server: { port: 3000 },
   optimizeDeps: { include: ['pathkit-wasm', 'svgpath', 'fontkit', '@colorhythm/libraw-wasm'] },
   worker: { format: 'es' },
   build: {
+    // light-dark() must reach the browser as written, so a dark area inside a light page works.
+    cssTarget: ['chrome123', 'edge123', 'firefox128', 'safari17.5'],
     rolldownOptions: {
       output: {
         // Keep stable runtime and schema dependencies browser-cached across studio updates.

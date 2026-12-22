@@ -1,3 +1,4 @@
+import { tone, useLight } from '../look/look'
 import { errorText } from '../explain'
 import { loopCore } from '../regionLoops'
 import {
@@ -73,7 +74,7 @@ const lengthsText = [
   '32nd',
 ]
 const pageSize = 6
-const style = {
+const onDark = {
   ink: '#e4e6eb',
   rule: '#787d85',
   muted: '#9c9fa7',
@@ -81,6 +82,9 @@ const style = {
   accent: '#b6f569',
   guide: '#32353c',
 }
+/** The page follows the theme on screen. Prints have their own colors. */
+const pageStyle = () =>
+  Object.fromEntries(Object.entries(onDark).map(([part, hex]) => [part, tone(hex)])) as typeof onDark
 function Cursor({
   s,
   cells,
@@ -163,7 +167,7 @@ function MeasureView({
     g.setTransform(ratio, 0, 0, ratio, 0, 0)
     g.clearRect(0, 0, width, height)
     hits.current = engrave(g, bar, ctx, m, true)
-    g.fillStyle = '#1011148a'
+    g.fillStyle = tone('#1011148a')
     const end = clip.start + clip.duration
     if (tick(clip.start) > bar.start) g.fillRect(0, 0, across(bar, m, tick(clip.start)) - 6, height)
     if (tick(end) < bar.end) g.fillRect(across(bar, m, tick(end)), 0, width, height)
@@ -327,6 +331,7 @@ function Editor({ s, clip }: S & { clip: Clip }) {
   )
   const start = Math.min(offset, Math.floor((pages.count - 1) / pageSize) * pageSize)
   const change = (beat: number) => turn(Math.floor(pages.pageAt(beat - clip.start) / pageSize) * pageSize)
+  const light = useLight()
   const layout = useMemo(
     () => systemLayout(clef, clip.notes, signature, labels),
     [clef, clip.notes, signature, labels],
@@ -338,11 +343,11 @@ function Editor({ s, clip }: S & { clip: Clip }) {
       clef,
       labels,
       quant: quantize,
-      style: { ...style, accent: t.color },
+      style: { ...pageStyle(), accent: tone(t.color) },
       p,
       selected: id,
     }),
-    [p, layout, signature, clef, labels, quantize, t.color, id],
+    [p, layout, signature, clef, labels, quantize, t.color, id, light],
   )
   const notes = useMemo(() => notesFor([clip], display, clock), [clip, clock, display])
   const cells = useMemo(() => {

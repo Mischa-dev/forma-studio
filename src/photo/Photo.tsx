@@ -1,3 +1,4 @@
+import { tone } from '../look/look'
 import { LinkedNote } from '../suite/LinkedNote'
 import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useReducer } from 'react'
@@ -1149,7 +1150,7 @@ export default function Photo({ w }: WorkProps) {
             v={v}
             items={d.items}
             tool={tool}
-            accent={accents.photo}
+            accent={tone(accents.photo)}
             paint={render}
             overlay={overlay}
             noSelection={compare}

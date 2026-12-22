@@ -1,3 +1,4 @@
+import { themed } from './look/look'
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Minus, Trash2, Undo2, Redo2 } from 'lucide-react'
 import { type S } from './ui'
@@ -289,7 +290,7 @@ export default function TempoEditor({ s }: S) {
               left = x(at)
             return (
               <g key={k}>
-                <path d={'M' + left + ' 0V' + H} stroke="#ffffff15" />
+                <path d={'M' + left + ' 0V' + H} stroke={themed('#ffffff15')} />
                 {left < chartWidth - 24 && (
                   <text x={left + 4} y={16}>
                     {1 + k * skip}
@@ -302,7 +303,7 @@ export default function TempoEditor({ s }: S) {
             const v = min + ((max - min) * k) / 4
             return (
               <g key={k}>
-                <path d={'M0 ' + y(v) + 'H' + chartWidth} stroke="#ffffff14" strokeDasharray="3 3" />
+                <path d={'M0 ' + y(v) + 'H' + chartWidth} stroke={themed('#ffffff14')} strokeDasharray="3 3" />
                 <text x={25} textAnchor="end" y={y(v) + 4}>
                   {v}
                 </text>
@@ -316,12 +317,12 @@ export default function TempoEditor({ s }: S) {
             fill="none"
             opacity={mode === 'Tempo' ? 1 : 0.34}
           />
-          <path d={'M' + x(s.beat()) + ' 20V' + H} stroke="#ff9f84" strokeWidth={1.4} />
+          <path d={'M' + x(s.beat()) + ' 20V' + H} stroke={themed('#ff9f84')} strokeWidth={1.4} />
           {grid.bars.map((sig) => (
             <path
               key={sig.beat}
               d={'M' + x(sig.beat) + ' 20V' + H}
-              stroke="#78ccff"
+              stroke={themed('#78ccff')}
               strokeWidth={1}
               opacity=".4"
             />
@@ -347,7 +348,7 @@ export default function TempoEditor({ s }: S) {
                     <circle
                       r={selected ? 6 : 4.5}
                       strokeWidth={2}
-                      fill={selected ? 'var(--accent)' : '#171a1c'}
+                      fill={selected ? 'var(--accent)' : themed('#171a1c')}
                       stroke="var(--accent)"
                     />
                   </>
@@ -359,10 +360,10 @@ export default function TempoEditor({ s }: S) {
                       width={52}
                       height={34}
                       rx={5}
-                      fill={selected ? '#79ceff' : '#223640'}
-                      stroke="#79ceff"
+                      fill={themed(selected ? '#79ceff' : '#223640')}
+                      stroke={themed('#79ceff')}
                     />
-                    <text x={20} y={4} textAnchor="middle" style={{ fill: selected ? '#131416' : '#79ceff' }}>
+                    <text x={20} y={4} textAnchor="middle" style={{ fill: themed(selected ? '#131416' : '#79ceff') }}>
                       {v.beats}/{v.unit}
                     </text>
                   </>

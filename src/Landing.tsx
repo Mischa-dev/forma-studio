@@ -1,35 +1,25 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
-import { Bug, Disc3, AudioLines, Minus, Plus, Check } from 'lucide-react'
+import { Bug, SunMoon, Disc3, AudioLines, Minus, Plus, Check } from 'lucide-react'
 import { home } from './home'
 import { openReport } from './report/report'
 import { Tiles, LocalProjects, Credits } from './suite/Workspaces'
 import { SignIn } from './House'
+import { openLook, setLook, tones, useLook, type Tone } from './look/look'
 
-const tones = { Lime: '#c0fa69', Sky: '#80d6ff', Iris: '#beacff', Rose: '#ffa1be', Mango: '#ffac6c' }
-function paint(name: string) {
-  const color = tones[name as keyof typeof tones] || tones.Lime
-  document.documentElement.style.setProperty('--lime', color)
-}
-const initial = localStorage.getItem('forma-accent') || 'Lime'
-paint(initial)
 export function Palette() {
-  const [tone, set] = useState(() => localStorage.getItem('forma-accent') || initial)
+  const { accent } = useLook()
   return (
     <div className="welcome-swatches" aria-label="Studio accent" role="group">
-      {Object.entries(tones).map(([name, color]) => (
+      {(Object.entries(tones) as [Tone, string][]).map(([name, color]) => (
         <button
           key={name}
           style={{ backgroundColor: color }}
           aria-label={name + ' accent'}
           title={name}
-          aria-pressed={tone === name}
-          onClick={() => {
-            paint(name)
-            set(name)
-            localStorage.setItem('forma-accent', name)
-          }}
+          aria-pressed={accent === name}
+          onClick={() => setLook({ accent: name })}
         >
-          {tone === name && <Check size={13} strokeWidth={3} />}
+          {accent === name && <Check size={13} strokeWidth={3} />}
         </button>
       ))}
     </div>
@@ -218,7 +208,7 @@ export function Landing() {
     </button>
   )
   return (
-    <div className={'landing creative' + (locked ? ' locked' : '')}>
+    <div role="main" className={'landing creative' + (locked ? ' locked' : '')}>
       <div className="front">
         <nav>
           <b>
@@ -233,6 +223,9 @@ export function Landing() {
             </>
           )}
           <Palette />
+          <button type="button" title="Appearance and size" aria-label="Appearance and size" onClick={openLook}>
+            <SunMoon size={18} />
+          </button>
           <button type="button" title="Report a problem" aria-label="Report a problem" onClick={openReport}>
             <Bug size={18} />
           </button>

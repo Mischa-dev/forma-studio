@@ -1,3 +1,4 @@
+import { themed } from '../look/look'
 import { useEffect, useRef } from 'react'
 import './stereo.css'
 const trace = (n: number) => (n >= 1e-4 ? (20 * Math.log10(n)).toFixed(1) : '−∞')
@@ -91,7 +92,7 @@ export function Stereo({
       rms = 0.8 * rms + 0.2 * Math.sqrt((ll + rr) / (2 * left.length))
       corr = 0.75 * corr + (0.25 * lr) / Math.max(1e-8, Math.sqrt(ll * rr))
       cells[0].textContent = trace(peak)
-      cells[0].style.color = peak >= 1 ? '#ff866b' : ''
+      cells[0].style.color = peak >= 1 ? themed('#ff866b') : ''
       cells[1].textContent = trace(rms)
       cells[2].textContent = corr.toFixed(2)
       cells[3].textContent = clean ? 'Off' : engine.masterReduction.toFixed(1)

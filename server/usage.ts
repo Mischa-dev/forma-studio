@@ -60,6 +60,8 @@ export function receipt(budget: Usage, model: string, usage: unknown, media: boo
   // absent metering, cached tokens or multimodal traffic as a zero charge.
   if (
     media ||
+    // Another model answered after a declined attempt, at its own rate.
+    (Array.isArray(r.iterations) && r.iterations.some((v) => v?.type === 'fallback_message')) ||
     r.cache_read_input_tokens ||
     r.cache_creation_input_tokens ||
     (r.prompt_tokens_details as { cached_tokens?: unknown })?.cached_tokens

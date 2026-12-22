@@ -1,3 +1,4 @@
+import { onPinch, wasTap } from './tap'
 import { sliceEdits } from './players/model'
 import { trimSource } from './tempoEdits'
 import { clamp, type Clip } from './model'
@@ -13,22 +14,34 @@ export function download(file: Blob, name: string) {
 export function drag(
   e: React.PointerEvent,
   move: (dx: number, dy: number, event: PointerEvent) => void,
-  up?: () => void,
+  up?: (canceled?: boolean) => void,
 ) {
   if (e.button !== 0) return
+  if (wasTap(e)) return up?.()
   e.preventDefault()
-  const onMove = (ev: PointerEvent) => move(ev.clientX - e.clientX, ev.clientY - e.clientY, ev)
-  const finish = () => {
+  const { pointerId, clientX, clientY } = e
+  const onMove = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) move(ev.clientX - clientX, ev.clientY - clientY, ev)
+  }
+  const release = onPinch(e, () => {
+    move(0, 0, e.nativeEvent)
+    finish(undefined, true)
+  })
+  const finish = (ev?: Event, canceled?: boolean) => {
+    // A second finger is not part of this drag.
+    if (ev instanceof PointerEvent && ev.pointerId !== pointerId) return
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', finish)
     window.removeEventListener('pointercancel', finish)
-    window.removeEventListener('blur', finish)
-    up?.()
+    window.removeEventListener('blur', blur)
+    release()
+    up?.(canceled)
   }
+  const blur = () => finish()
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', finish)
   window.addEventListener('pointercancel', finish)
-  window.addEventListener('blur', finish)
+  window.addEventListener('blur', blur)
 }
 export function formatBeat(value: number, beats: number) {
   return [1 + Math.floor(value / beats), 1 + Math.floor(value % beats), 1 + Math.floor((value % 1) * 4)]

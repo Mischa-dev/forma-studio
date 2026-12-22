@@ -1,3 +1,4 @@
+import { themed } from './look/look'
 import { Pan, Fader } from './suite/Fader'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import {
@@ -76,7 +77,7 @@ function Peak({ id }: { id: string }) {
       } else if (t > hold) peak *= 0.93
       cap.style.bottom = scale(peak) * 100 + '%'
       cap.style.opacity = peak > 0.001 ? '1' : '0'
-      cap.style.backgroundColor = peak >= 0.98 ? '#ff7768' : 'var(--color)'
+      cap.style.backgroundColor = peak >= 0.98 ? themed('#ff7768') : 'var(--color)'
       bars.forEach((el, i) => (el.style.transform = 'scaleY(' + scale(level[i]) + ')'))
     }
     return onScreen(parent, draw)

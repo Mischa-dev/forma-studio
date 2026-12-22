@@ -11,6 +11,7 @@ import {
 } from 'react'
 import {
   Bug,
+  SunMoon,
   Compass,
   Package,
   AudioLines,
@@ -55,6 +56,7 @@ import { colorSelection, fontSelection } from './applyTo'
 import { home } from '../home'
 import SpaceNotice from '../SpaceNotice'
 import { describeProject, openReport } from '../report/report'
+import { openLook, themed } from '../look/look'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
 import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
@@ -514,6 +516,7 @@ function Editor({
       },
       { name: 'Find a command', icon: Search, run: () => show('find'), keys: '⌘ K' },
       { name: 'Workspace guide', icon: BookOpen, run: () => show('help'), keys: '?' },
+      { name: 'Appearance and size', icon: SunMoon, run: openLook, hint: 'Light or dark, larger or smaller' },
       { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
     ],
   })
@@ -591,7 +594,7 @@ function Editor({
       className={cx('suite', 'suite-' + kind, drag && 's-drag', dock.layout.left && 'dock-left')}
       style={
         {
-          '--accent': dock.layout.studio ? 'var(--lime)' : accent,
+          '--accent': dock.layout.studio ? 'var(--lime)' : themed(accent),
           '--panel-width': dock.width + 'px',
         } as CSSProperties
       }
@@ -626,7 +629,7 @@ function Editor({
         handle([...e.dataTransfer.files])
       }}
     >
-      <div className="s-bar">
+      <div className="s-bar" role="banner">
         <Switcher
           app={kind}
           navigate={go}
@@ -702,7 +705,10 @@ function Editor({
         </div>
       )}
       <DockContext.Provider value={dock}>
-        <Component w={w} />
+        <main className="s-work">
+          <h1 className="only-heard">{d.name + ', ' + names[kind]}</h1>
+          <Component w={w} />
+        </main>
       </DockContext.Provider>
       <input
         hidden
