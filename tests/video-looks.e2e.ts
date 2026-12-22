@@ -104,7 +104,7 @@ async function still() {
   return counts
 }
 /** How much of the left and right half of a picture an adjustment changes, and how light the right half ends up. */
-async function reach(change: object, flat = false) {
+async function reach(change: { veil?: boolean; [key: string]: unknown }, flat = false) {
   const plain = await browser.newPage()
   await plain.goto('about:blank')
   await plain.addScriptTag({ content: 'var __name = (f) => f' })
@@ -140,6 +140,11 @@ async function reach(change: object, flat = false) {
         ...change,
       })
       const painter = new Forma.Painter(new Forma.Resources({} as never))
+      const veil = document.createElement('canvas')
+      veil.width = veil.height = 40
+      const v = veil.getContext('2d')!
+      v.fillStyle = 'rgb(255 255 255 / 50%)'
+      v.fillRect(0, 0, 40, 40)
       const pixels = (items: (typeof film)[]) => {
         const c = document.createElement('canvas')
         c.width = 160
@@ -148,7 +153,10 @@ async function reach(change: object, flat = false) {
           painter,
           { ...d, items },
           1,
-          new Map([film.id, over.id].map((id) => [id, picture])),
+          new Map([
+            [film.id, picture],
+            [over.id, change.veil ? veil : picture],
+          ]),
           c,
         )
         return c.getContext('2d')!.getImageData(0, 0, 160, 90).data
@@ -199,6 +207,12 @@ try {
     mirrored = await reach({ ...blend, looks: [{ type: 'mirror', amount: 1 }] }, true)
   assert.ok(once[2] < 100, 'multiply darkens gray: ' + once)
   assert.ok(Math.abs(once[2] - mirrored[2]) < 3, 'an effect blends only once: ' + [once, mirrored])
+  // Splitting the colors of a see-through picture leaves it as see-through.
+  const veil = { type: 'image', w: 400, h: 400, veil: true }
+  const clear = await reach({ ...veil, looks: [] }, true),
+    parted = await reach({ ...veil, looks: [{ type: 'color-split', amount: 1 }] }, true)
+  assert.ok(clear[2] > 170 && clear[2] < 210, 'half white over gray: ' + clear)
+  assert.ok(Math.abs(clear[2] - parted[2]) < 5, 'color split keeps it see-through: ' + [clear, parted])
   // The same goes for a mask that lets half of an adjustment through.
   const half = {
     grade: { exposure: 1 },

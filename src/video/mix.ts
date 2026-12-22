@@ -3,7 +3,7 @@ import { repaired } from '../repair/cache'
 import { type Doc, type Source, type Item, getTime, clamp } from '../suite/model'
 import { SoundRack, needsFilmSound } from './SoundRack'
 import type { Resources } from '../suite/media'
-import { speedAt } from './speed'
+import { speedValues } from './speed'
 import { audible, hasAudio, byTrack, audioGain, sourceTime, end } from './timeline'
 
 export function audioInRange(d: Doc, from: number, to: number) {
@@ -15,10 +15,7 @@ export function speedCurve(param: AudioParam, i: Item, from: number, length: num
     param.value = i.speed
     return
   }
-  const count = Math.max(2, Math.ceil(length * 100) + 1)
-  const values = new Float32Array(count)
-  for (let j = 0; j < count; j++) values[j] = speedAt(i, from + (length * j) / (count - 1))
-  param.setValueCurveAtTime(values, when, Math.max(0.00001, length))
+  param.setValueCurveAtTime(speedValues(i, from, length), when, length)
 }
 // Movies are mixed a few seconds at a time. A ramped clip is resampled at exact
 // source positions, so the pieces join without a click.

@@ -10,6 +10,7 @@ import {
   sourceEnd,
   sourceTime,
   speedAt,
+  speedValues,
   timeOf,
   topSpeed,
   type RampShape,
@@ -135,4 +136,23 @@ test('Replacing footage checks how much of it a ramp uses', () => {
   assert.throws(() => replaceMedia(d, src, source(9)), /shorter/)
   const fitted = replaceMedia(d, src, source(9), true).items[0]
   near(sourceEnd(fitted), 9, 1e-5)
+})
+test('Live sound uses up the same footage as the picture, even across a jump', () => {
+  const src = source(5)
+  const i = setRamp(item('video', 'Run', { source: src.id, duration: 5 }), [
+    { id: nano(), at: 0, speed: 8, ease: 'hold' },
+    { id: nano(), at: 4, speed: 0.1, ease: 'hold' },
+  ])
+  near(i.duration, 10.5)
+  for (const from of [0, 0.3]) {
+    const length = i.duration - from,
+      values = speedValues(i, from, length),
+      gap = length / (values.length - 1)
+    let at = sourceTime(i, from)
+    for (let j = 1; j < values.length; j++) {
+      at += ((values[j - 1] + values[j]) / 2) * gap
+      near(at, sourceTime(i, from + j * gap), 0.05)
+    }
+    near(at, 5, 0.001)
+  }
 })

@@ -127,19 +127,39 @@ function smear(g: Work, fill: boolean, samples: number, place: (ctx: Ctx, x: num
 function channels(g: Work, shift: number, tilt = 0) {
   if (Math.abs(shift) < 0.3) return
   const { w, h } = g
-  const part = layerAt(g.owner, 2)
+  const part = layerAt(g.owner, 2),
+    solid = layerAt(g.owner, 4),
+    cover = layerAt(g.owner, 5),
+    taken = layerAt(g.owner, 6)
   // Grow a full-frame picture a little so its moved colors still reach every edge.
   const mx = covers(g.d, g.i) ? Math.abs(shift) : 0,
     my = mx ? Math.abs(tilt) : 0
+  // Adding three soft layers together would also add up their coverage. So the
+  // colors are split on a solid copy, and the coverage is put back afterwards.
+  solid.ctx.drawImage(g.main.c, 0, 0)
+  for (let n = 0; n < 6; n++) solid.ctx.drawImage(solid.c, 0, 0)
   g.redraw((ctx, from) => {
     for (const [color, k] of [
-      ['#ff0000', -1],
       ['#00ff00', 0],
+      ['#ff0000', -1],
       ['#0000ff', 1],
     ] as const) {
-      reset(part)
-      part.ctx.clearRect(0, 0, w, h)
-      const draw = () => part.ctx.drawImage(from, k * shift - mx, k * tilt - my, w + 2 * mx, h + 2 * my)
+      const place = (to: Layer, picture: HTMLCanvasElement) =>
+        to.ctx.drawImage(picture, k * shift - mx, k * tilt - my, w + 2 * mx, h + 2 * my)
+      const draw = () => place(part, solid.c)
+      const clear = () => {
+        reset(part)
+        part.ctx.clearRect(0, 0, w, h)
+      }
+      // Each spot takes its coverage from the first color that reaches it.
+      clear()
+      place(part, from)
+      part.ctx.globalCompositeOperation = 'destination-out'
+      part.ctx.drawImage(taken.c, 0, 0)
+      cover.ctx.globalCompositeOperation = 'lighter'
+      cover.ctx.drawImage(part.c, 0, 0)
+      place(taken, solid.c)
+      clear()
       draw()
       part.ctx.globalCompositeOperation = 'multiply'
       part.ctx.fillStyle = color
@@ -149,6 +169,8 @@ function channels(g: Work, shift: number, tilt = 0) {
       ctx.globalCompositeOperation = 'lighter'
       ctx.drawImage(part.c, 0, 0)
     }
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.drawImage(cover.c, 0, 0)
   })
 }
 function tear(g: Work, power: number, seed: number) {

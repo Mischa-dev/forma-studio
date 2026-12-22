@@ -104,6 +104,20 @@ export function speedAt(i: Timed, t: number) {
     p = find(pieces(i.ramp), source, 's0')
   return (p.v0 + ((p.v1 - p.v0) * (source - p.s0)) / (p.s1 - p.s0)) * i.speed
 }
+/**
+ * Even samples of the speed for live sound, which plays straight lines between
+ * them. Each is the average around its moment, so that even across a sudden
+ * jump the lines use up the same footage as the picture.
+ */
+export function speedValues(i: Timed, from: number, length: number) {
+  const count = Math.max(2, Math.ceil(length * 100) + 1),
+    gap = length / (count - 1)
+  return Float32Array.from({ length: count }, (_, j) => {
+    const a = from + Math.max(0, j - 0.5) * gap,
+      b = from + Math.min(count - 1, j + 0.5) * gap
+    return (sourceTime(i, b) - sourceTime(i, a)) / (b - a)
+  })
+}
 export const topSpeed = (i: Pick<Item, 'speed' | 'ramp'>) =>
   i.speed * (ramped(i) ? Math.max(...i.ramp.map((p) => p.speed)) : 1)
 
