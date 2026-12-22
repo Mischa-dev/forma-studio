@@ -139,6 +139,8 @@
   transform: translateY(16px);
 }
 .welcome-instrument {
+  /* A machine with its own finish, the same in either theme. */
+  color-scheme: dark;
   border-radius: 4cqw;
   padding: 4cqw 4cqw 3cqw;
   background: linear-gradient(135deg, #494c50, #2b2d30 57%, #37393c);

@@ -1,3 +1,4 @@
+import { themed } from '../look/look'
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import {
   MonitorPlay,
@@ -379,7 +380,7 @@ export default function MediaBin({ desk }: DeskProps) {
                                 <path
                                   key={k}
                                   d={'M' + (k * 2 + 2) + ' ' + (32 - a) + 'v' + 2 * a}
-                                  stroke="#72dbc6"
+                                  stroke={themed('#72dbc6')}
                                   strokeWidth={1.35}
                                 />
                               )

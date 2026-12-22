@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
+import { readable } from '../look/look'
 import {
   Blend,
   AudioLines,
@@ -67,6 +68,7 @@ import {
 } from './timeline'
 import { area, overlap, replaceItems, copyItems } from '../suite/geometry'
 import { type Command, InlineName, IconButton, Popup, trackPointer, dragPointer, cx } from '../suite/widgets'
+import { onFinger, usePinch } from '../touch'
 
 export type DeskProps = { desk: Desk }
 export const mimeDrag = 'application/x-forma-source'
@@ -132,7 +134,7 @@ function Ruler({ desk, left, width, scale }: { left: number; width: number; scal
           key={m.id}
           title={m.name + ' · Drag to move, double-click to edit'}
           aria-label={'Go to marker ' + m.name}
-          style={{ left: m.at * scale, color: m.color }}
+          style={{ left: m.at * scale, color: readable(m.color) }}
           onDoubleClick={() => desk.set({ panel: 'Sequence', showDetails: true, showBin: false })}
           onPointerDown={(e) => {
             e.stopPropagation()
@@ -328,6 +330,11 @@ function Clip({
   function down(e: ReactPointerEvent, part: 'body' | 'left' | 'right') {
     if (e.button !== 0) return
     e.stopPropagation()
+    // A finger picks a clip first. Until then it scrolls the timeline.
+    if (!selected && onFinger(e, (e) => press(e, part))) return
+    press(e, part)
+  }
+  function press(e: ReactPointerEvent, part: 'body' | 'left' | 'right') {
     if (tool === 'razor' && !locked) {
       const r = e.currentTarget.closest('.vt-clip')!.getBoundingClientRect()
       desk.razor([i.id], i.start + (e.clientX - r.left) / scale)
@@ -354,9 +361,10 @@ function Clip({
           changed = true
           s.edit(replaceItems(d, shifted), 'Roll cut')
         },
-        () => {
+        (_, canceled) => {
+          if (canceled) s.abandon()
           s.end()
-          if (!changed) s.tell('Drag the cut where both clips have enough media.')
+          if (!changed && !canceled) s.tell('Drag the cut where both clips have enough media.')
         },
       )
       return
@@ -428,7 +436,10 @@ function Clip({
           if (ev.clientX < r.left + 60) scroll.scrollLeft -= 10
         }
       },
-      () => s.end(),
+      (_, canceled) => {
+        if (canceled) s.abandon()
+        s.end()
+      },
     )
   }
   const blocks = Math.max(1, Math.min(32, Math.ceil(width / 75)))
@@ -458,6 +469,11 @@ function Clip({
         if (e.detail === 0) desk.select(i)
       }}
       onDoubleClick={() => desk.focus(i)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey) return
+        e.preventDefault()
+        desk.select(i)
+      }}
     >
       {thumbs.length > 0 && src && (
         <div className="vt-film">
@@ -538,7 +554,9 @@ export default function Timeline({ desk }: { desk: Desk }) {
   const ref = useRef<HTMLDivElement>(null)
   const [size, measure] = useState({ width: 880, height: 266 })
   const [left, scroll] = useState(0)
-  const header = size.width < 610 ? 98 : size.width < 980 ? 158 : 193
+  // Fingers need wider buttons beside each track name.
+  const [finger] = useState(() => matchMedia('(pointer: coarse)').matches)
+  const header = size.width < 610 ? (finger ? 136 : 98) : size.width < 980 ? 158 : finger ? 252 : 193
   const duration = Math.max(getTime(d), ...d.markers.map((m) => m.at), 3)
   const availableW = Math.max(1, size.width - header)
   const scale = state.scale || Math.max(0.015, Math.min(165, (availableW - 35) / Math.max(6, duration)))
@@ -570,6 +588,18 @@ export default function Timeline({ desk }: { desk: Desk }) {
     r.addEventListener('wheel', wheel, { passive: false })
     return () => r.removeEventListener('wheel', wheel)
   }, [scale, left, availableW])
+  usePinch(ref, (factor, x) => {
+    const el = ref.current!
+    const point = x - el.getBoundingClientRect().left - header
+    // Fingers can move twice before the timeline is drawn again.
+    const now = desk.snapshot().scale || scale
+    const at = (el.scrollLeft + point) / now
+    const next = clamp(now * factor, 0.015, Math.max(10, Math.min(1100, 1e7 / duration)))
+    desk.set({ scale: next })
+    requestAnimationFrame(() => {
+      el.scrollLeft = Math.max(0, at * next - point)
+    })
+  })
   useEffect(
     () =>
       p.subscribe(() => {
@@ -601,8 +631,14 @@ export default function Timeline({ desk }: { desk: Desk }) {
   const cancelMarquee = useRef<() => void>(undefined)
   useEffect(() => () => cancelMarquee.current?.(), [])
   const locks = desk.selected.length === 0
-  function background(e: ReactPointerEvent<HTMLDivElement>, laneId: string) {
+  function background(e: ReactPointerEvent<HTMLDivElement>, laneId: string, held = false) {
     if (e.button) return
+    const place = (e: ReactPointerEvent<HTMLDivElement>) => {
+      s.select([])
+      desk.set({ target: laneId })
+      p.seek((e.clientX - e.currentTarget.getBoundingClientRect().left) / scale)
+    }
+    if (tool === 'select' && !held && onFinger(e, place, (e) => background(e, laneId, true))) return
     const track = e.currentTarget
     const seek = (ev: PointerEvent) => p.seek((ev.clientX - track.getBoundingClientRect().left) / scale)
     const target = () => {
@@ -611,7 +647,8 @@ export default function Timeline({ desk }: { desk: Desk }) {
     }
     const viewport = ref.current
     const content = track.closest<HTMLDivElement>('.vt-rows')
-    if (!viewport || !content || tool !== 'select' || e.pointerType === 'touch') {
+    if (!viewport || !content || tool !== 'select') {
+      if (onFinger(e, place)) return
       target()
       seek(e.nativeEvent)
       trackPointer(e, seek)

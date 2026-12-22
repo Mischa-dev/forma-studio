@@ -152,6 +152,8 @@ const groups: Record<string, Row[]> = {
     ['half', 'Quantize halfway', 'Shift+Q', 'Shift+Q'],
     ['left', 'Nudge left', 'Alt+ArrowLeft', 'Alt+ArrowLeft', 'Shift+ArrowLeft'],
     ['right', 'Nudge right', 'Alt+ArrowRight', 'Alt+ArrowRight', 'Shift+ArrowRight'],
+    ['shorter', 'Make shorter', 'Alt+Shift+ArrowLeft', 'Alt+Shift+ArrowLeft', 'Alt+Shift+ArrowLeft'],
+    ['longer', 'Make longer', 'Alt+Shift+ArrowRight', 'Alt+Shift+ArrowRight', 'Alt+Shift+ArrowRight'],
     ['pitchUp', 'Transpose up', 'Alt+ArrowUp', 'Alt+ArrowUp', '8'],
     ['pitchDown', 'Transpose down', 'Alt+ArrowDown', 'Alt+ArrowDown', '7'],
     ['octaveUp', 'Transpose up an octave', 'Alt+Shift+ArrowUp', 'Alt+Shift+ArrowUp'],

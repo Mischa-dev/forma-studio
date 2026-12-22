@@ -16,6 +16,16 @@ In Photo, Video or Boards, choose **File → Panel layout**. Move the inspector 
 
 The layout belongs to this editor, browser and account, never to the project. A phone or narrow tablet uses a drawer without replacing your desktop settings. Music keeps its own dock below the arrangement.
 
+## Light or dark, larger or smaller
+
+Open **File → Appearance and size**, or the sun and moon button on the home page. Choose **Dark**, **Light** or **Match device**, and an interface size from 80% to 175%. The size changes buttons, panels and words, never your project. Both stay on this device and apply to all four workspaces.
+
+## Work by touch or by keyboard
+
+On a tablet or phone, one finger scrolls a timeline, a tap picks a clip or note, and two fingers zoom. Drag something you have picked to move it. Hold a finger on an empty place, then drag, to select several.
+
+In Music, Tab stops once at each track's name and once at its clips. From a track name, **Up** and **Down** change track, **F2** renames and **Right** goes to its clips. From a clip, the arrow keys go to the clips beside, above and below it, **Enter** opens it, **Alt + Left** and **Right** move it, and **Alt + Shift + Left** and **Right** make it shorter or longer. In Video, Tab reaches each clip and Enter selects it. The edges of panels take focus too, and the arrow keys resize them. Screen readers hear where a clip starts and ends and the value on each control.
+
 ## Start with a song
 
 1. In **Music**, pick a template such as Write a song, Candy Circuit or Front Porch, or choose **Explore an example** for the Neon Drift arrangement. Press Space to listen and B to browse instruments, samples and patterns. [The music guide](STUDIO.md) covers the first session.

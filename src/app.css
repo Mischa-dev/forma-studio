@@ -1,4 +1,11 @@
+/* Worked out once for the page, so a block that keeps its dark look can still use it. */
+@property --picked {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f5f2ff;
+}
 :root {
+  --picked: #f5f2ff;
   color-scheme: dark;
   --lime: #c0fa69;
   --text: #edeeee;
@@ -18,6 +25,9 @@
   background: #141517;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 * {
   box-sizing: border-box;
@@ -735,7 +745,7 @@ input[type='range']:hover::-webkit-slider-thumb {
   box-shadow: inset 0 0 0 999px #ffffff03;
 }
 .lane {
-  touch-action: none;
+  touch-action: pan-x pan-y;
 }
 .filler {
   flex: 1;
@@ -750,6 +760,7 @@ input[type='range']:hover::-webkit-slider-thumb {
   left: 0;
 }
 .region {
+  color-scheme: dark;
   position: absolute;
   top: 3px;
   bottom: 3px;
@@ -768,9 +779,11 @@ input[type='range']:hover::-webkit-slider-thumb {
 }
 .region.chosen {
   z-index: 1;
+  /* A chosen clip follows the finger. Anywhere else a finger scrolls. */
+  touch-action: none;
 }
 .region.chosen .region-inner {
-  outline: 1.5px solid #f5f2ff;
+  outline: 1.5px solid var(--picked);
   outline-offset: 0;
   box-shadow: inset 0 0 0 1px #32235a;
 }
@@ -890,6 +903,9 @@ input[type='range']:hover::-webkit-slider-thumb {
 .region.muted,
 .tool-Automate .region {
   opacity: 0.35;
+}
+.tool-Automate .lane {
+  touch-action: none;
 }
 .tool-Split .region,
 .tool-Draw .lane,
@@ -1751,14 +1767,6 @@ input[type='range']:hover::-webkit-slider-thumb {
   }
   .ruler-label {
     display: flex;
-  }
-  .lane,
-  .ruler,
-  .track-head {
-    touch-action: auto;
-  }
-  .region {
-    touch-action: none;
   }
   .dialog {
     padding: 17px;

@@ -1,3 +1,4 @@
+import { themed } from '../look/look'
 import { type PointerEvent, useRef, useState } from 'react'
 import { PencilLine } from 'lucide-react'
 import { clamp } from '../model'
@@ -87,7 +88,7 @@ export function Dial({
       >
         <svg aria-hidden viewBox="0 0 44 44">
           <g transform="rotate(128.5 22 22)" fill="none" strokeWidth={2.5} strokeLinecap="round">
-            <circle cx={22} cy={22} r={19.5} stroke="#111315" strokeDasharray={length + ' 150'} />
+            <circle cx={22} cy={22} r={19.5} stroke={themed('#111315')} strokeDasharray={length + ' 150'} />
             <circle
               cx={22}
               cy={22}

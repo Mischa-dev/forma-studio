@@ -102,7 +102,7 @@
 }
 .lib-row.off .lib-name span,
 .lib-tile.off .lib-open {
-  opacity: 0.6;
+  opacity: 0.72;
 }
 .lib-note {
   text-align: right;
