@@ -765,7 +765,7 @@
   .s-device-entry button:first-child > svg {
     display: none;
   }
-  .s-device-entry button:last-child {
+  .s-device-entry button:not(:first-child) {
     min-width: 44px;
     min-height: 44px;
   }

@@ -349,6 +349,29 @@ export function LocalProjects() {
       )}
       {error && <p role="alert">Could not update the local library. {error}</p>}
       {notice && <p role="alert">{notice}</p>}
+      {(list.length > 4 || filter || search) && (
+        <div className="s-local-tools">
+          <select
+            aria-label="Filter local workspace"
+            value={filter}
+            onChange={(e) => narrow(e.target.value as Workspace | '')}
+          >
+            <option value="">All workspaces</option>
+            {apps.map((a) => (
+              <option key={a} value={a}>
+                {names[a]}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            placeholder="Search projects"
+            aria-label="Search local projects"
+            value={search}
+            onChange={(e) => find(e.target.value)}
+          />
+        </div>
+      )}
       {(!!folders.length || list.length > 1) && (
         <div className="s-folders" role="group" aria-label="Project folders">
           {!!folders.length && (
@@ -381,29 +404,6 @@ export function LocalProjects() {
             changed={() => void refresh()}
           />
         </Suspense>
-      )}
-      {(list.length > 4 || filter || search) && (
-        <div className="s-local-tools">
-          <select
-            aria-label="Filter local workspace"
-            value={filter}
-            onChange={(e) => narrow(e.target.value as Workspace | '')}
-          >
-            <option value="">All workspaces</option>
-            {apps.map((a) => (
-              <option key={a} value={a}>
-                {names[a]}
-              </option>
-            ))}
-          </select>
-          <input
-            type="search"
-            placeholder="Search projects"
-            aria-label="Search local projects"
-            value={search}
-            onChange={(e) => find(e.target.value)}
-          />
-        </div>
       )}
       <div className="s-device-list">
         {loading && (
