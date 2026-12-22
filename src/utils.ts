@@ -1,4 +1,4 @@
-import { wasTap } from './touch'
+import { wasTap } from './tap'
 import { sliceEdits } from './players/model'
 import { trimSource } from './tempoEdits'
 import { clamp, type Clip } from './model'

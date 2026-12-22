@@ -12,7 +12,7 @@ import {
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, X, RotateCcw, Search, Check, type LucideIcon } from 'lucide-react'
 import { clamp, round } from './model'
-import { wasTap } from '../touch'
+import { wasTap } from '../tap'
 import { projectShortcut, useButtonPanel } from './useButtonPanel'
 
 /** Recognize a project save without taking over ordinary editing shortcuts.

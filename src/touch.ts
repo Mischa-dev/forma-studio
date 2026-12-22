@@ -18,8 +18,6 @@ if (browser)
   for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
     window.addEventListener(type, track as EventListener, true)
 
-/** A tap is over before it is acted on, so a drag that starts from one ends at once. */
-export const wasTap = (e: object) => 'tapped' in e
 /** A React event is emptied after its handler. This keeps the parts a later drag needs. */
 function keep<T extends Element>(e: ReactPointerEvent<T>, change: Partial<ReactPointerEvent<T>> = {}) {
   const kept = Object.create(e) as ReactPointerEvent<T>
