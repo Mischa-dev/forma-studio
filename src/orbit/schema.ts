@@ -171,6 +171,7 @@ export function synthPatch(t: Track, p: Preset): Partial<Track> {
     ...(!active(t) ? { cutoff: 19000, resonance: 0.02 } : {}),
     ...presetPatch(p),
     monk: undefined,
+    plugin: undefined,
     program: undefined,
     sampler: undefined,
     zones: undefined,

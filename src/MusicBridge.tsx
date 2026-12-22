@@ -148,6 +148,7 @@ function commands(s: S['s']): Command[] {
     action(s.grid ? 'Show arrangement' : 'Live grid', () => s.setGrid(!s.grid), undefined, 'Studio'),
     action('Add Orbit wavetable synth track', () => s.orbit(true), undefined, 'Studio'),
     action('Add MonkSynth singing voice track', () => s.monk(true), undefined, 'Studio'),
+    action('Add a plugin from this computer (VST or Audio Unit)', () => s.plugin(true), undefined, 'Studio'),
     ...(!audio && s.track.instrument !== 'drums'
       ? [
           action(

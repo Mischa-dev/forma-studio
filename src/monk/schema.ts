@@ -56,6 +56,7 @@ export function monkPatch(t: Track, p: VoicePreset): Partial<Track> {
     ...(!singing(t) ? { cutoff: 19000, resonance: 0.02, detune: 0, drive: 0 } : {}),
     ...structuredClone(p),
     orbit: undefined,
+    plugin: undefined,
     program: undefined,
     sampler: undefined,
     zones: undefined,

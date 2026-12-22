@@ -14,6 +14,7 @@ import {
   AudioLines,
   Orbit,
   MicVocal,
+  Plug,
   Mic,
   KeyboardMusic,
   Download,
@@ -507,6 +508,7 @@ const titles: Record<Dialog, string> = {
   position: 'Go to bar',
   orbit: 'Orbit',
   monk: 'MonkSynth',
+  plugin: 'Plugins on this computer',
   rides: 'Write automation',
   '': '',
   elsewhere: 'Open in another workspace',
@@ -783,6 +785,9 @@ export default function Dialogs({ s }: S) {
           </button>
           <button className="secondary" type="button" onClick={() => s.monk(true, pattern)}>
             <MicVocal size={16} /> MonkSynth singing voice
+          </button>
+          <button className="secondary" type="button" onClick={() => s.plugin(true, pattern)}>
+            <Plug size={16} /> Plugin on this computer
           </button>
           <div className="options">
             {studioStarters.map(([program, label, icon, info]) => (

@@ -54,7 +54,7 @@ export function soundFor(player: Pick<Player, 'role' | 'style'>): Partial<Track>
 export function soundChange(t: Track, from: Player, to: Player): Partial<Track> {
   const old = soundFor(from),
     next = soundFor(to)
-  if (t.sampler || t.orbit || t.monk) return {}
+  if (t.sampler || t.orbit || t.monk || t.plugin) return {}
   if (from.role === 'drums') return t.kitName === old.kitName && next.kitName !== old.kitName ? next : {}
   // Songs from before the recorded instruments have the General MIDI version of the same sound.
   const own = t.program !== old.program && t.program !== gmProgram(old.program!)

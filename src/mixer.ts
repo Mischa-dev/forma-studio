@@ -410,6 +410,8 @@ function channel(
       if (param === 'macroX' || param === 'macroY') orbitOutput(input)?.manual(param, value)
       else if (param === 'bend') {
         bendSignal(input).offset.setTargetAtTime(toValue(param, value), now, 0.003)
+        const strip = orbitOutput(input)
+        if (strip?.engine === 'plugin') strip.bend(toValue(param, value))
       } else if (param === 'volume') glide(input.gain, value, now)
       else
         for (const b of parameters)

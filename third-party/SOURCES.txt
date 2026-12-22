@@ -56,3 +56,8 @@ Sound library
 See the credits at the end of this file for recordings and instruments.
 Individual sample credits are also shown in the library. If you connect an
 external service, check the license on each sound before distributing it.
+
+Forma Plugins (a separate Mac app, not included in this release)
+JUCE 9.0.7, GNU AGPL 3.0
+https://github.com/juce-framework/JUCE/tree/ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a
+Its source and license are in the helper folder of the Forma repository.

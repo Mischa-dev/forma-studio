@@ -108,8 +108,9 @@ server.registerTool(
       return {
         value: {
           ...summary,
-          tracks: tracks.map(({ clips, automation, sampler, pads, zones, ...track }) => ({
+          tracks: tracks.map(({ clips, automation, sampler, pads, zones, plugin, ...track }) => ({
             ...track,
+            plugin: plugin && { name: plugin.name, maker: plugin.maker },
             sampler: sampler && { name: sampler.name, length: sampler.length },
             zones: zones?.map(({ sample, ...zone }) => ({
               ...zone,

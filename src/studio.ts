@@ -17,6 +17,9 @@ import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
 import { singing, monkPatch } from './monk/schema'
+import { hosted, pluginPatch, type Plugin } from './plugins/schema'
+import { findSession, plugins } from './plugins/session'
+import { helper } from './plugins/helper'
 import { voices } from './monk/presets'
 import {
   Controller,
@@ -160,6 +163,7 @@ export type Dialog =
   | 'rides'
   | 'orbit'
   | 'monk'
+  | 'plugin'
   | 'review'
   | 'copyTracks'
   | 'repair'
@@ -372,6 +376,7 @@ export function useStudio() {
         clips: track.clips,
         orbit: t.orbit,
         monk: t.monk,
+        plugin: t.plugin,
         macroX: t.macroX,
         macroY: t.macroY,
         program: t.program,
@@ -778,6 +783,61 @@ export function useStudio() {
     }
     show('monk')
   }
+  // Plugins installed on the computer, played through the Forma Plugins app.
+  const [pluginFor, setPluginFor] = useState({ fresh: false, pattern: false })
+  function plugin(newTrack = false, pattern = false) {
+    const fresh = newTrack || track.instrument === 'audio' || track.instrument === 'drums'
+    setPluginFor({ fresh, pattern })
+    helper.resume()
+    show('plugin')
+  }
+  function hostPlugin(picked: Plugin) {
+    const p = current.current
+    if (pluginFor.fresh) {
+      if (p.tracks.length >= 128) {
+        tell('A project can have up to 128 tracks.')
+        return
+      }
+      const base = makeTrack('lead', p.tracks.length)
+      const t = { ...base, ...pluginPatch(base, picked), name: picked.name, reverb: 0, delay: 0 }
+      if (pluginFor.pattern) t.clips = [makePattern(t, p, meter(p).floor(clock.value), 4)]
+      adopt(t)
+      setPluginFor({ fresh: false, pattern: false })
+      void showPlugin(t)
+    } else {
+      modTrack(track, pluginPatch(track, picked))
+      openPanel('Instrument')
+      void showPlugin(track)
+    }
+  }
+  /** Open a plugin's own window, starting the plugin first if it has to. */
+  async function showPlugin(t: Track) {
+    try {
+      helper.resume()
+      await engine.ready(current.current)
+      const session = findSession(t.id)
+      if (session?.state.status === 'stopped' || session?.state.status === 'failed') await session.retry()
+      session?.showWindow(true)
+    } catch (e) {
+      tell(errorText(e))
+    }
+  }
+  useEffect(() => {
+    plugins.onProblem = tell
+    plugins.onSettings = (id, settings) => {
+      const t = current.current.tracks.find((x) => x.id === id)
+      if (t?.plugin && hosted(t) && t.plugin.settings !== settings)
+        modTrack(t, { plugin: { ...t.plugin, settings } }, 'plugin:' + id)
+    }
+    return () => {
+      plugins.onProblem = undefined
+      plugins.onSettings = undefined
+    }
+  })
+  const usesPlugins = project.tracks.some(hosted)
+  useEffect(() => {
+    if (usesPlugins) helper.resume()
+  }, [usesPlugins])
   // Track headers picked with Shift or Command, on top of the current track.
   const [marks, setMarks] = useState<string[]>([])
   const marked = useMemo(() => {
@@ -2738,6 +2798,10 @@ export function useStudio() {
     addTrack,
     orbit,
     monk,
+    plugin,
+    pluginFor,
+    hostPlugin,
+    showPlugin,
     express,
     openRides,
     removeTrack: (t: Track) => removeTracks([t.id]),
