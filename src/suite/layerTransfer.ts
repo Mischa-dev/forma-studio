@@ -1,5 +1,5 @@
 import { scaleCurves } from '../video/animation/curves'
-import { type Doc, type Item, type Source, type Point, nano, lane, clamp, docSchema } from './model'
+import { type Doc, type Item, type Source, type Point, nano, lane, clamp, docSchema, allItems } from './model'
 import { enclose, bounds, middle, copySections } from './geometry'
 import { tween, frame } from '../video/timeline'
 import type { Workbench } from './workbench'
@@ -16,7 +16,7 @@ export type TransferOptions = {
   markers: boolean
   masters?: boolean
 }
-const regular = ['image', 'shape', 'path', 'draw', 'text']
+const regular = ['image', 'smart', 'shape', 'path', 'draw', 'text']
 export function copyable(source: Doc, target: Doc['kind']) {
   return source.items.filter(
     (i) =>
@@ -34,7 +34,7 @@ export function copyable(source: Doc, target: Doc['kind']) {
 }
 export function selectedFiles(source: Doc, items: Item[], masters = false) {
   const needed = new Set(
-    items.flatMap((i) => [i.source, i.maskSource, masters ? i.develop?.negative : undefined]),
+    allItems(items).flatMap((i) => [i.source, i.maskSource, masters ? i.develop?.negative : undefined]),
   )
   return source.sources.filter((s) => needed.has(s.id))
 }
@@ -108,6 +108,22 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
   const together = options.group && list.length > 1 && d.kind !== 'video' ? nano() : undefined
   const groups = new Map(list.map((i) => [i.group, nano()]))
   const components = new Map(list.map((i) => [i.component, nano()]))
+  const develop = (i: Item) =>
+    i.develop && masters ? { ...i.develop, negative: mapping.get(i.develop.negative)! } : undefined
+  // Copies that shared their contents still do, apart from those already here.
+  const contents = new Map(allItems(list).map((i) => [i.smart?.id, nano()]))
+  const inside = (smart: Item['smart']): Item['smart'] =>
+    smart && {
+      ...smart,
+      id: contents.get(smart.id)!,
+      items: smart.items.map((i) => ({
+        ...i,
+        develop: develop(i),
+        source: i.source && mapping.get(i.source),
+        maskSource: i.maskSource && mapping.get(i.maskSource),
+        smart: inside(i.smart),
+      })),
+    }
   const items = origin.map((i, j): Item => {
     const next: Item = {
       ...i,
@@ -118,8 +134,8 @@ export function layerPlan(d: Doc, source: Doc, chosen: string[], options: Transf
       group: together || (i.group ? groups.get(i.group) : undefined),
       groupName: together ? source.name : i.groupName,
       sequence: undefined,
-      develop:
-        i.develop && masters ? { ...i.develop, negative: mapping.get(i.develop.negative)! } : undefined,
+      develop: develop(i),
+      smart: inside(i.smart),
       source: i.source ? mapping.get(i.source) : undefined,
       maskSource: i.maskSource ? mapping.get(i.maskSource) : undefined,
       lane: lanes.length ? map.get(i.lane || '') || lanes[0].id : undefined,

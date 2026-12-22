@@ -28,7 +28,7 @@ const fromLayer = (i: Item): Draft => {
   return { warp, mesh: field ? unpackField(field) : undefined }
 }
 const pin = (d: Draft) => d.warp.corners || square()
-const supported = (i?: Item) => !!i && !i.locked && ['image', 'text', 'path', 'shape'].includes(i.type)
+const supported = (i?: Item) => !!i && !i.locked && ['image', 'text', 'path', 'shape', 'smart'].includes(i.type)
 function Guide({
   points,
   active,
@@ -166,9 +166,10 @@ function Edit({ w, i }: WorkProps & { i: Item }) {
     const paint = async () => {
       await w.media.ready({ ...w.d, items: [i] })
       if (!live) return
-      const image = i.source ? w.media.images.get(i.source) : undefined
+      const z = Math.min(2, 930 / Math.max(i.w, i.h)),
+        image = w.paint.source(i, z)
       preview(
-        w.paint.layer({ ...i, warp: undefined }, Math.min(2, 930 / Math.max(i.w, i.h)), image, {
+        w.paint.layer({ ...i, warp: undefined }, z, image, {
           plain: true,
         }),
       )

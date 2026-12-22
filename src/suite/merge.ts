@@ -1,5 +1,5 @@
 import { rows as jobs, fields as taskFields } from '../board/planner/jobs'
-import { addedFonts, type Doc, type WindowKey, type Item } from './model'
+import { addedFonts, mediaOf, type Doc, type WindowKey, type Item } from './model'
 
 // Apply a user's changes on top of the newest snapshot. Independent layer
 // properties, brush strokes, timeline keys and layer insertions can coexist.
@@ -57,6 +57,8 @@ function mergeRows<T extends Row>(base: T[], mine: T[], theirs: T[]): T[] {
 function isChecklist(a: object): a is Item {
   return 'type' in a && a.type === 'tasks'
 }
+const sameContents = (a: unknown, b: unknown) =>
+  !!a && !!b && (a as NonNullable<Item['smart']>).id === (b as NonNullable<Item['smart']>).id
 function mergeObject<T extends object>(base: T, mine: T, theirs: T): T {
   if (equal(base, mine)) return theirs
   if (equal(base, theirs)) return mine
@@ -83,6 +85,8 @@ function mergeObject<T extends object>(base: T, mine: T, theirs: T): T {
       key === 'shot' ||
       (key === 'section' && a && b && c) ||
       key === 'grade' ||
+      key === 'effects' ||
+      (key === 'smart' && sameContents(a, b) && sameContents(b, c)) ||
       key === 'sound' ||
       key === 'values' ||
       key === 'hues'
@@ -103,7 +107,7 @@ export function mergeDoc(base: Doc, mine: Doc, theirs: Doc): Doc {
   const items = merged.items.filter((x) => !x.lane || lanes.has(x.lane))
   // A collaborator can duplicate or split a clip at the same time as a media
   // replacement. Preserve the file used by any surviving edit, even on undo.
-  const expected = new Set(items.flatMap((i) => [i.source, i.maskSource, i.develop?.negative]))
+  const expected = new Set(items.flatMap(mediaOf))
   const present = new Set(merged.sources.map((q) => q.id))
   const restored: Doc['sources'] = []
   for (const row of [theirs, mine, base])

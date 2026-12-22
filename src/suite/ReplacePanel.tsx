@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FileUp, ArrowRightLeft } from 'lucide-react'
 import type { Source, Reference } from './model'
-import { sizeText, errorText, timecode } from './model'
+import { mediaOf, sizeText, errorText, timecode } from './model'
 import { pictureAccept } from './media'
 import { ProjectPicker } from './LinksPanel'
 import { projects, renderReference, type Available } from './links'
@@ -68,7 +68,7 @@ function Change({ w, old }: WorkProps & { old: Source }) {
   const type = family(old)
   const options = d.sources.filter((a) => a.id !== old.id && family(a) === type)
   const replacement = options.find((q) => q.id === id) || options[0]
-  const using = d.items.filter((i) => i.source === old.id || i.maskSource === old.id)
+  const using = d.items.filter((i) => mediaOf(i).includes(old.id))
   const selected = using.filter((i) => s.ids.includes(i.id))
   const choices = selected.length > 0 && selected.length < using.length
   useEffect(() => {

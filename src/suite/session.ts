@@ -45,7 +45,7 @@ export class Session {
   private restart = 0
   private busyCount = 0
   private lost = false
-  private pendingEdit = 0
+  protected pendingEdit = 0
   readonly presence = new Presence((data) => {
     if (this.socket?.readyState === WebSocket.OPEN && this.socket.bufferedAmount < 16384)
       this.socket.send(data)
@@ -219,7 +219,7 @@ export class Session {
     if (document.hidden && this.dirty) void this.flush().catch(() => {})
     else if (!document.hidden && this.revision) this.requestPull()
   }
-  private schedule() {
+  protected schedule() {
     clearTimeout(this.timer)
     if (!this.pendingEdit) this.timer = window.setTimeout(() => void this.flush().catch(() => {}), 430)
   }
@@ -268,7 +268,21 @@ export class Session {
     }
     if (!this.closed) this.set({ status: 'Saved' })
   }
-  flush = async () => {
+  // For a session whose document lives inside another one.
+  protected settle() {
+    this.saved = this.doc
+  }
+  protected adopt(doc: Doc) {
+    this.saved = doc
+    this.past = []
+    this.future = []
+    this.group = ''
+    this.set({ doc })
+  }
+  protected report(status: string, error: string) {
+    if (status !== this.state.status || error !== this.state.error) this.set({ status, error })
+  }
+  flush: () => Promise<void> = async () => {
     clearTimeout(this.timer)
     if (this.closed || this.lost) throw Error('This project is no longer open here. Reload the page and try again.')
     if (!this.running) {
@@ -432,7 +446,7 @@ export class Session {
     }
     connect()
   }
-  dispose() {
+  dispose(files = true) {
     this.closed = true
     clearInterval(this.checkpointTimer)
     clearTimeout(this.timer)
@@ -441,7 +455,7 @@ export class Session {
     this.presence.close()
     this.socket?.close()
     this.channel?.close()
-    this.files.dispose()
+    if (files) this.files.dispose()
     window.removeEventListener('beforeunload', this.guard)
     window.removeEventListener('pageshow', this.reloadOnRestore)
     document.removeEventListener('visibilitychange', this.changed)

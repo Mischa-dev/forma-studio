@@ -1,0 +1,41 @@
+.fx-list {
+  display: grid;
+  gap: 1px;
+}
+.fx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.fx-head label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.fx-head input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+.fx-effect[data-on='false'] label {
+  opacity: 0.72;
+}
+.fx-body {
+  display: grid;
+  gap: 9px;
+  margin: 2px 0 10px;
+  padding-left: 11px;
+  border-left: 1px solid var(--edge);
+}
+.fx-stop > .s-property {
+  flex: 1;
+  min-width: 0;
+}
+.fx-stop > .s-num {
+  flex: none;
+  width: 74px;
+}

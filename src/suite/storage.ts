@@ -4,6 +4,7 @@ import { home } from '../home'
 import { attach, readMedia, unreadable, writeSong, type StoredMedia } from '../songMedia'
 import { outOfSpace, savedToDevice, spaceError } from '../space'
 import {
+  allItems,
   docSchema,
   filesOf,
   validID,
@@ -698,7 +699,7 @@ export async function unarchive(file: File, files: Pick<Files, 'add'>) {
     files.add(copy, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: face.mime }))
     return [copy]
   })
-  for (const x of doc.items) {
+  for (const x of allItems(doc.items)) {
     if (x.source) x.source = ids.get(x.source)
     if (x.maskSource) x.maskSource = ids.get(x.maskSource)
     if (x.develop) x.develop.negative = ids.get(x.develop.negative)!
