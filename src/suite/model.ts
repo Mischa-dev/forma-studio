@@ -94,6 +94,53 @@ const hex = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const name = z.string().max(256)
 const point = z.object({ x: coordinate, y: coordinate, p: unit.optional() })
+export const brushTips = [
+  'round',
+  'flat',
+  'bristle',
+  'pencil',
+  'chalk',
+  'charcoal',
+  'sponge',
+  'spray',
+  'splatter',
+  'star',
+  'leaf',
+] as const
+export type BrushTip = (typeof brushTips)[number]
+export const brushGrains = ['paper', 'canvas', 'grit', 'wash'] as const
+export type BrushGrain = (typeof brushGrains)[number]
+/** How a textured brush stamps its tip. A stroke without one is a plain line. */
+export const brushSchema = z.object({
+  tip: z.enum(brushTips),
+  /** Paint in each mark. Marks build up to the stroke's opacity. */
+  flow: num(0.01, 1),
+  /** Distance between marks, as a share of their width. */
+  spacing: num(0.01, 4),
+  /** How far marks stray, as a share of the brush size. */
+  scatter: num(0, 4),
+  /** Random change in size and in angle. */
+  vary: num(0, 0.95),
+  turn: unit,
+  angle: num(-360, 360),
+  roundness: num(0.05, 1),
+  /** Turn the tip with the line. */
+  follow: z.boolean().optional(),
+  /** How much pen pressure changes size and strength, and pen tilt shades. */
+  pressSize: unit,
+  pressFlow: unit,
+  tilt: unit,
+  grain: z.enum(brushGrains).optional(),
+  grainDepth: unit,
+  /** Layer units until the surface repeats. */
+  grainSize: num(0.1, 100000),
+  /** Paint that gathers at the edge, like watercolor. */
+  wet: unit,
+})
+export type BrushStyle = z.infer<typeof brushSchema>
+// Pen tilt runs from 0 upright to 1 flat, and `a` is the way it leans, in radians.
+const strokePoint = point.extend({ t: unit.optional(), a: num(-10, 10).optional() })
+export type StrokePoint = z.infer<typeof strokePoint>
 const strokeSchema = z.object({
   id,
   color: hex,
@@ -101,7 +148,8 @@ const strokeSchema = z.object({
   opacity: unit,
   softness: unit,
   mode: z.enum(['paint', 'erase', 'hide', 'show', 'clone']),
-  points: z.array(point).min(1).max(30000),
+  points: z.array(strokePoint).min(1).max(30000),
+  brush: brushSchema.optional(),
   offsetX: coordinate.optional(),
   offsetY: coordinate.optional(),
 })

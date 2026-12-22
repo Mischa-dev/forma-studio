@@ -10,6 +10,7 @@ const bundle = await build({
     contents: `
       export { Painter } from './src/suite/render'
       export { item, emptyDoc } from './src/suite/model'
+      export { brushes, strokeOf } from './src/photo/brushes'
       export { canvas, draw } from './src/suite/media'`,
     resolveDir: process.cwd(),
     loader: 'ts',
@@ -29,7 +30,7 @@ try {
   await page.goto(url + '/?photo&new')
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
   const results = await page.evaluate(() => {
-    const { Painter, item, canvas, draw } = (globalThis as any).forma
+    const { Painter, item, canvas, draw, brushes, strokeOf } = (globalThis as any).forma
     const W = 640,
       H = 420
     let seed = 11
@@ -65,7 +66,7 @@ try {
     })
     const P = ['paint', 'paint', 'erase', 'clone'],
       M = ['hide', 'show']
-    const cases: Record<string, { items: any[]; at: number; modes: string[]; background?: string }> = {
+    const cases: Record<string, { items: any[]; at: number; modes: string[]; textured?: boolean }> = {
       'paint layer': {
         items: [draws()],
         at: 0,
@@ -158,6 +159,14 @@ try {
         at: 0,
         modes: ['erase', ...M],
       },
+      'textured brushes': { items: [draws()], at: 0, modes: ['paint', 'paint', 'erase'], textured: true },
+      'textured on a tilted layer': { items: [photo(), draws(tilted)], at: 1, modes: ['paint', 'erase', ...M], textured: true },
+      'textured under a grade': {
+        items: [photo({ grade: { exposure: 0.4, sharpen: 40 } }), adjust({ contrast: 30 })],
+        at: 0,
+        modes: [...P, ...M],
+        textured: true,
+      },
     }
     const report: {
       name: string
@@ -232,6 +241,7 @@ try {
           softness: n % 2 ? rnd() : 0,
           opacity: 0.4 + rnd() * 0.6,
           points: [] as any[],
+          ...(c.textured ? { ...strokeOf(brushes[n % brushes.length]), size: 8 + rnd() * 60 } : {}),
           ...(mode === 'clone' ? { offsetX: 40, offsetY: -25 } : {}),
         }
         const moves = n < 6 ? 7 : 2
@@ -239,7 +249,7 @@ try {
           for (let k = 0; k < 4; k++) {
             x += (rnd() - 0.4) * 24
             y += (rnd() - 0.5) * 24
-            stroke.points.push({ x, y, p: pen ? rnd() : undefined })
+            stroke.points.push({ x, y, p: pen ? rnd() : undefined, ...(pen ? { t: rnd(), a: rnd() * 6 - 3 } : {}) })
           }
           put([...before, { ...stroke, points: stroke.points.slice() }])
           frame()
