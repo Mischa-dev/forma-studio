@@ -13,6 +13,7 @@ import { type Item, type Point, clamp, nano, round } from './model'
 import { PeerCursors } from './Presence'
 import { type Session } from './session'
 import { type Ctx } from './render'
+import { type Lean, leanOf } from './pen'
 import {
   sharedBox,
   transformSet,
@@ -37,7 +38,20 @@ import {
   radians,
 } from './geometry'
 import { IconButton, Popup, trackPointer, isTyping } from './widgets'
-export type StagePoint = Point & { screen: Point; event: PointerEvent; z: number; pressure?: number }
+export type StagePoint = Point & {
+  screen: Point
+  event: PointerEvent
+  z: number
+  /** From a pen only, as is its lean. */
+  pressure?: number
+  lean?: Lean
+  /** Every position since the last move. A pen reports more often than the screen draws. */
+  trail?: StagePoint[]
+}
+export const fingerModes = ['Auto', 'Paint', 'Move canvas'] as const
+export type FingerMode = (typeof fingerModes)[number]
+// Once a pen has been used, a finger is for moving around and a palm is ignored.
+let penSeen = false
 export type Gesture = { move?: (p: StagePoint) => void; end?: (p: StagePoint, cancelled: boolean) => void }
 export function useViewport(width: number, height: number, pad = 44) {
   const [size, setSize] = useState({ width: 1, height: 1 })
@@ -191,6 +205,12 @@ export type StageProps = {
   noSelection?: boolean
   noFrame?: boolean
   onDrop?: (p: Point, dt: DataTransfer) => void
+  /** Set for tools that paint, where a finger may move the canvas instead. */
+  fingers?: FingerMode
+  /** Two fingers tapped undo, three redo. */
+  taps?: boolean
+  /** The pen's side button reaches the tool instead of being ignored. */
+  sideButton?: boolean
 }
 type MutableGuides = { multi?: Item; gx?: number; gy?: number; box?: Box }
 function dragSelection(p: StagePoint, o: StageProps, guide: MutableGuides): Gesture {
@@ -348,6 +368,8 @@ export function Stage(o: StageProps) {
   const [space, hand] = useState(false),
     [grab, grabbing] = useState(false)
   const touches = useRef(new Map<number, Point>())
+  const tap = useRef<{ time: number; most: number; still: boolean; from: Map<number, Point> } | undefined>(undefined)
+  const pen = useRef(false)
   const cancel = useRef<(() => void) | undefined>(undefined)
   const redraw = useRef<() => void>(() => {})
   const frame = useRef(0)
@@ -502,19 +524,28 @@ export function Stage(o: StageProps) {
   useLayoutEffect(() => {
     schedule()
   })
-  function point(e: PointerEvent, view = v.view): StagePoint {
-    const r = ref.current!.getBoundingClientRect(),
-      screen = { x: e.clientX - r.left, y: e.clientY - r.top }
+  function point(e: PointerEvent, view = v.view, r = ref.current!.getBoundingClientRect()): StagePoint {
+    const screen = { x: e.clientX - r.left, y: e.clientY - r.top }
     return {
       ...fromScreen(view, screen.x, screen.y),
       event: e,
       screen,
       z: view.zoom,
       pressure: e.pointerType === 'pen' ? e.pressure : undefined,
+      lean: e.pointerType === 'pen' ? leanOf(e) : undefined,
     }
   }
+  function moved(e: PointerEvent): StagePoint {
+    const r = ref.current!.getBoundingClientRect(),
+      all = e.getCoalescedEvents?.() || []
+    return { ...point(e, v.view, r), trail: (all.length ? all : [e]).map((q) => point(q, v.view, r)) }
+  }
   function start(e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button === 2) return
+    const isPen = e.pointerType === 'pen'
+    if (e.button === 2 && !(isPen && o.sideButton)) return
+    if (isPen) penSeen = true
+    // The hand resting beside a pen is not a gesture.
+    else if (pen.current) return
     // Working on the canvas ends typing in a panel, so the next key is a shortcut again.
     const field = document.activeElement
     if (
@@ -527,6 +558,11 @@ export function Stage(o: StageProps) {
     if (e.pointerType === 'touch') {
       const t = touches.current
       t.set(e.pointerId, p.screen)
+      if (t.size === 1) tap.current = { time: e.timeStamp, most: 1, still: true, from: new Map() }
+      if (tap.current) {
+        tap.current.most = Math.max(tap.current.most, t.size)
+        tap.current.from.set(e.pointerId, p.screen)
+      }
       if (t.size === 2) {
         cancel.current?.()
         const [a, b] = [...t.values()],
@@ -542,19 +578,27 @@ export function Stage(o: StageProps) {
       }
       if (t.size > 2) return
     }
+    // A palm often lands just before the pen does.
+    if (isPen) cancel.current?.()
     if (cancel.current) return
-    if (e.button === 1 || tool === 'pan' || space) {
+    const steer =
+      e.pointerType === 'touch' && o.fingers && (o.fingers === 'Move canvas' || (o.fingers === 'Auto' && penSeen))
+    if (e.button === 1 || tool === 'pan' || space || steer) {
       grabbing(true)
+      let alone = true
       trackPointer(
         e,
         (_, dx, dy) => {
-          if (touches.current.size < 2) v.camera({ ...v.view, x: v.view.x + dx, y: v.view.y + dy })
+          // A pinch has moved the canvas since, so the finger left over stays out of it.
+          if (touches.current.size > 1 || pen.current) alone = false
+          if (alone) v.camera({ ...v.view, x: v.view.x + dx, y: v.view.y + dy })
         },
         () => grabbing(false),
       )
       return
     }
     const g = (guide.current = {})
+    pen.current = isPen
     s.begin()
     const act = o.start?.(p) || (tool === 'move' ? dragSelection(p, o, g) : {})
     const gesture = act === true ? {} : act
@@ -564,6 +608,7 @@ export function Stage(o: StageProps) {
       if (ended) return
       ended = true
       guide.current = {}
+      pen.current = false
       cancel.current = undefined
       try {
         gesture.end?.(last, cancelled)
@@ -577,7 +622,7 @@ export function Stage(o: StageProps) {
       e,
       (ev) => {
         if (ended) return
-        last = point(ev)
+        last = moved(ev)
         gesture.move?.(last)
         schedule()
       },
@@ -589,7 +634,12 @@ export function Stage(o: StageProps) {
     schedule()
   }
   function release(e: ReactPointerEvent) {
-    touches.current.delete(e.pointerId)
+    if (!touches.current.delete(e.pointerId) || touches.current.size) return
+    const t = tap.current
+    tap.current = undefined
+    if (!o.taps || !t?.still || e.type === 'pointercancel' || e.timeStamp - t.time > 320) return
+    if (t.most === 2) s.undo()
+    if (t.most === 3) s.redo()
   }
   return (
     <div
@@ -606,7 +656,11 @@ export function Stage(o: StageProps) {
         const p = point(e.nativeEvent)
         pointer.current = p
         s.presence.pointer(p)
-        if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, p.screen)
+        if (touches.current.has(e.pointerId)) {
+          const from = tap.current?.from.get(e.pointerId)
+          if (from && dist(from, p.screen) > 8) tap.current!.still = false
+          touches.current.set(e.pointerId, p.screen)
+        }
         o.hover?.(p)
         if (o.overlay) schedule()
         if (tool === 'move' && s.selected && !o.cursor && !grab && !space) {
