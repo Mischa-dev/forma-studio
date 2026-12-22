@@ -23,7 +23,8 @@ import { bounds, enclose, move } from './geometry'
 import { tween } from '../video/timeline'
 import { Resources } from './media'
 import { Painter } from './render'
-import { openLink, ProjectThumb } from './LinksPanel'
+import { openLink } from './LinksPanel'
+import { ProjectThumb } from './ProjectThumb'
 
 function SelectionPreview({ doc, row, items }: { doc: Doc; row: Available; items: Item[] }) {
   const [data, paint] = useState('')

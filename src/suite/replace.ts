@@ -2,9 +2,20 @@ import { type Doc, type Source, type Item, allItems, mediaOf, nano } from './mod
 import { sourceEnd, timeOf } from '../video/speed'
 import { trim } from '../video/timeline'
 
+const ratio = (s: { width: number; height: number }) => s.width / s.height
+/** A picture whose canvas changed shape fits inside the old box instead of being squeezed into it. */
+function keepShape(i: Item, old: Source, next: Source) {
+  const undistorted = (!i.fit || i.fit === 'stretch') && !i.sourceRect && Math.abs(i.w / i.h / ratio(old) - 1) < 0.01
+  if (!old.width || !next.width || !undistorted || Math.abs(ratio(next) / ratio(old) - 1) < 0.01) return
+  const k = Math.min(i.w / next.width, i.h / next.height)
+  return { w: next.width * k, h: next.height * k }
+}
+
 // Replacements get a new media ID. Previous versions, copies and undo states
 // keep their original bytes even after a new mix or image has been published.
-export function replaceMedia(d: Doc, old: Source, next: Source, fit = false, only?: string[]) {
+// A live link may also refresh a locked layer, as long as no timing changes: the
+// lock is there to stop accidents, and this is the same picture, only newer.
+export function replaceMedia(d: Doc, old: Source, next: Source, fit = false, only?: string[], live = false) {
   const exists = d.sources.some((q) => q.id === next.id)
   if (old.id === next.id || (exists && !d.sources.includes(next))) throw Error('Choose a different file.')
   if (!d.sources.some((x) => x.id === old.id)) throw Error('This source changed. Select it again.')
@@ -40,7 +51,10 @@ export function replaceMedia(d: Doc, old: Source, next: Source, fit = false, onl
       }
     }
     if (i.source !== old.id && i.maskSource !== old.id) return i
-    if (i.locked || d.lanes.some((l) => l.id === i.lane && l.locked))
+    if (
+      !(live && Math.abs(next.duration - old.duration) < 0.001) &&
+      (i.locked || d.lanes.some((l) => l.id === i.lane && l.locked))
+    )
       throw Error('Unlock the affected layers or tracks before replacing this source.')
     count++
     const updated: Item = { ...i }
@@ -54,6 +68,7 @@ export function replaceMedia(d: Doc, old: Source, next: Source, fit = false, onl
       updated.source = next.id
       updated.develop = undefined
       if (i.name === old.name) updated.name = next.name
+      if (live) Object.assign(updated, keepShape(i, old, next))
       if (next.duration && d.kind === 'board') {
         const start = Math.min(i.offset, Math.max(0, next.duration - 0.01))
         const full = i.offset === 0 && Math.abs(i.duration - old.duration) < 0.001

@@ -1,6 +1,9 @@
 import { themed } from './look/look'
 import { active as selectedOrbit } from './orbit/schema'
 import { singing } from './monk/schema'
+import { hosted } from './plugins/schema'
+import { usePlugin } from './plugins/hooks'
+import { pluginStatus } from './plugins/status'
 import { mouthTrace } from './monk/trace'
 import { preview as wavePreview } from './orbit/tables'
 import { useState, lazy, Suspense } from 'react'
@@ -12,6 +15,7 @@ import {
   Grid2x2,
   Orbit,
   MicVocal,
+  Plug,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -175,7 +179,9 @@ function Oscillator({ s }: S) {
   const t = s.track
   const orbit = selectedOrbit(t)
   const monk = singing(t)
-  const open = () => (monk ? s.monk() : s.orbit())
+  const plugin = hosted(t)
+  const { status } = usePlugin(t)
+  const open = () => (plugin ? s.plugin() : monk ? s.monk() : s.orbit())
   const trace = monk
     ? mouthTrace(t.macroX ?? 0, monk.size)
     : orbit
@@ -194,7 +200,7 @@ function Oscillator({ s }: S) {
       ...(t.name === patch.name ? { name: next.name } : {}),
     })
   }
-  const synth = !patch && !t.sampler && ['bass', 'pad', 'lead', 'pluck'].includes(t.instrument)
+  const synth = !patch && !plugin && !t.sampler && ['bass', 'pad', 'lead', 'pluck'].includes(t.instrument)
   const samples = Array.from({ length: 280 }, (_, i) => {
     const x = i / 279,
       f = x * 2.35 - 0.16,
@@ -227,7 +233,12 @@ function Oscillator({ s }: S) {
           button={
             <>
               <span>
-                {monk?.name || orbit?.name || patch?.name || t.sampler?.name || instruments[t.instrument][0]}
+                {plugin?.name ||
+                  monk?.name ||
+                  orbit?.name ||
+                  patch?.name ||
+                  t.sampler?.name ||
+                  instruments[t.instrument][0]}
               </span>
               <ChevronDown size={13} />
             </>
@@ -253,6 +264,10 @@ function Oscillator({ s }: S) {
                 ? 'Add MonkSynth track'
                 : 'Switch to MonkSynth'}
           </button>
+          <button onClick={() => s.plugin()}>
+            <Plug />
+            {plugin ? 'Change plugin' : 'Plugin on this computer'}
+          </button>
           {Object.entries(instruments)
             .slice(0, -1)
             .map(([value, [label, Icon]]) => (
@@ -264,6 +279,7 @@ function Oscillator({ s }: S) {
                     ...makeTrack(value as Instrument),
                     orbit: undefined,
                     monk: undefined,
+                    plugin: undefined,
                     macroX: undefined,
                     macroY: undefined,
                     program: undefined,
@@ -312,7 +328,25 @@ function Oscillator({ s }: S) {
           </button>
         )}
       </div>
-      {monk ? (
+      {plugin ? (
+        <div className="wave-select">
+          <button
+            className="osc-edit"
+            title={pluginStatus(status)}
+            onClick={() => (status === 'away' || status === 'missing' ? s.plugin() : void s.showPlugin(t))}
+          >
+            <Plug size={13} />
+            {status === 'away' || status === 'missing'
+              ? 'Silent here'
+              : status === 'opening'
+                ? 'Opening…'
+                : 'Plugin'}{' '}
+            <span>
+              {status === 'away' ? 'Connect ↗' : status === 'missing' ? 'See why ↗' : 'Open window ↗'}
+            </span>
+          </button>
+        </div>
+      ) : monk ? (
         <div className="wave-select">
           <button className="osc-edit" onClick={open} aria-label="Open MonkSynth">
             <MicVocal size={13} />
@@ -428,7 +462,10 @@ function Synth({ s }: S) {
       <div className="rack">
         <Oscillator s={s} />
         <Bank s={s} title="Filter" fields={['cutoff', 'resonance']} />
-        <Bank s={s} title="Envelope" fields={['attack', 'decay', 'sustain', 'release']} />
+        {/* A plugin shapes its own notes, in its own window. */}
+        {!hosted(s.track) && (
+          <Bank s={s} title="Envelope" fields={['attack', 'decay', 'sustain', 'release']} />
+        )}
         <Bank s={s} title="Effects" fields={['drive', 'delay', 'reverb']} />
       </div>
       <Keyboard s={s} />

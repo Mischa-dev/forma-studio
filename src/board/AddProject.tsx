@@ -3,7 +3,7 @@ import { themed } from '../look/look'
 import { Search } from 'lucide-react'
 import { accents, errorText, names } from '../suite/model'
 import { type Available, projects } from '../suite/links'
-import { ProjectThumb } from '../suite/LinksPanel'
+import { ProjectThumb } from '../suite/ProjectThumb'
 import { Help, Modal, Tabs } from '../suite/widgets'
 
 const kinds = { Music: 'studio', Photo: 'photo', Video: 'video', Boards: 'board' } as const

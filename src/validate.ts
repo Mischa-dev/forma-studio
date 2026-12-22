@@ -2,6 +2,7 @@ import { maxPasses } from './regionLoops'
 import { isBundledHit } from './percussion'
 import { orbitSchema } from './orbit/schema'
 import { monkSchema } from './monk/schema'
+import { pluginSchema } from './plugins/schema'
 import { kit } from './rhythm'
 import { fxSchema } from './fxSchema'
 import { repairs } from './repair/model'
@@ -195,6 +196,7 @@ const track = z.object({
   folder: id.optional(),
   orbit: orbitSchema.optional(),
   monk: monkSchema.optional(),
+  plugin: pluginSchema.optional(),
   macroX: unit.optional(),
   macroY: unit.optional(),
   eq,

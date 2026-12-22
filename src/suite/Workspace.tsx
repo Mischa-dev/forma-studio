@@ -24,11 +24,13 @@ import {
   Undo2,
   Redo2,
   FolderOpen,
+  Folders,
   Plus,
   Save,
   History,
   Search,
   HardDrive,
+  LibraryBig,
   Users,
   MessageSquare,
   Command as Keys,
@@ -50,6 +52,7 @@ import {
   Search as Find,
   Sparkles,
 } from 'lucide-react'
+import { colorSelection, fontSelection } from './applyTo'
 import { home } from '../home'
 import SpaceNotice from '../SpaceNotice'
 import { describeProject, openReport } from '../report/report'
@@ -60,6 +63,7 @@ import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } 
 import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
 import { Contents } from './contents'
+import { useLiveLinks } from './live'
 import { type WorkProps, Workbench, type DialogName } from './workbench'
 import { Switcher, route } from './Workspaces'
 import {
@@ -98,8 +102,10 @@ const Elsewhere = lazy(() => import('./Elsewhere'))
 const Artboards = lazy(() => import('../photo/Artboards'))
 const Silence = lazy(() => import('../video/Silence'))
 const Creative = lazy(() => import('./CreativePanel'))
+const SuiteLibrary = lazy(() => import('./SuiteLibrary'))
 const MoodPanel = lazy(() => import('./MoodPanel'))
 const StylePanel = lazy(() => import('./Styles'))
+const FolderPanel = lazy(() => import('./FolderPanel'))
 const LinksPanel = lazy(() => import('./LinksPanel'))
 export type Module = { editor: ComponentType<WorkProps>; demo: () => Doc }
 type Boot = { session: Session; transfer?: string }
@@ -131,7 +137,8 @@ async function read(kind: Kind, m: Module): Promise<Boot> {
   }
   const transfer = query.get('transfer') || undefined
   const d = transfer ? blank(kind) : m.demo()
-  const session = new Session(d)
+  const folder = (transfer && Number(query.get('folder'))) || 0
+  const session = new Session(d, undefined, 0, folder)
   if (!transfer && d.items.length) {
     if (kind === 'photo') session.select((d.items.find((i) => i.type === 'adjust') || d.items.at(-1))!.id)
     if (kind === 'video') session.select(d.items.find((i) => i.type === 'video')?.id || '')
@@ -259,6 +266,8 @@ function Editor({
   const state = useDoc(s)
   const { doc: d, undo, redo, busy, error, status, people, connection, revision } = state
   const { kind } = d
+  // The contents of a smart object belong to the project around them.
+  const whole = w.root.s
   const touring = useTour() === kind && !w.outer
   const input = useRef<HTMLInputElement>(null)
   const [drag, dragging] = useState(false)
@@ -281,6 +290,7 @@ function Editor({
       clearTimeout(timer)
     }
   }, [w, d, status, revision, s])
+  const live = useLiveLinks(w)
   const go = useCallback(
     (url: string) => {
       w.tools?.beforeLeave?.()
@@ -315,6 +325,8 @@ function Editor({
     const id = transfer
     void s.task('Opening media…', async () => {
       const data = await receive(id)
+      for (const [n, ref] of Object.entries(data.links || {}))
+        if (data.files[+n]) w.media.links.set(data.files[+n], ref)
       if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
       let next = { ...s.doc, name: data.name.slice(0, 200) || s.doc.name, bpm: data.bpm || s.doc.bpm }
       // RAW, Photoshop and vector files set the size when they are placed.
@@ -391,6 +403,12 @@ function Editor({
     Project: [
       { name: 'Studio home', icon: House, run: () => go('/') },
       { name: 'New project', icon: Plus, run: () => go(route(kind, 'new')) },
+      {
+        name: 'Project folder…',
+        icon: Folders,
+        run: () => show('folder'),
+        hint: 'Keep this with its song, pictures, video and boards',
+      },
       { name: 'Open project…', icon: FolderOpen, run: () => w.pick('.forma,.zip,.json'), keys: '⌘ O' },
       {
         name: 'Import files…',
@@ -422,6 +440,12 @@ function Editor({
       { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
     ],
     Tools: [
+      {
+        name: 'Library',
+        icon: LibraryBig,
+        run: () => show('library'),
+        hint: 'Sounds, pictures, fonts, colors and presets in one place',
+      },
       { name: 'Media shelf', icon: HardDrive, run: () => show('shelf') },
       ...(kind === 'photo'
         ? [
@@ -536,12 +560,14 @@ function Editor({
   const title = (
     {
       layout: 'Panel layout',
+      folder: 'Project folder',
       elsewhere: 'Open in another workspace',
       artboards: 'Artboards',
       components: 'Linked components',
       silence: 'Remove silence',
       creative: 'Creative library',
       mood: 'Moodboards',
+      library: 'Library',
       styles: 'Style kits',
       cutout: 'Cut out subject',
       warp: 'Warp & liquify',
@@ -602,7 +628,12 @@ function Editor({
       }}
     >
       <div className="s-bar">
-        <Switcher app={kind} navigate={go} />
+        <Switcher
+          app={kind}
+          navigate={go}
+          project={whole.id}
+          manage={() => show('folder')}
+        />
         <i />
         <Popup label="File menu" commands={file}>
           <span className="s-optional">File</span>
@@ -634,6 +665,7 @@ function Editor({
             label="Find a command (Ctrl / ⌘ K)"
             run={() => show('find')}
           />
+          <IconButton cls="s-optional" icon={LibraryBig} label="Library" run={() => show('library')} />
           <IconButton cls="s-optional" icon={HardDrive} label="Media shelf" run={() => show('shelf')} />
           <IconButton cls="s-optional" icon={Link2} label="Project links" run={() => show('links')} />
           <IconButton cls="s-optional" icon={History} label="Version history" run={() => show('versions')} />
@@ -665,6 +697,11 @@ function Editor({
         </Suspense>
       )}
       <MissingFonts w={w} />
+      {live.updating && (
+        <div className="s-following" role="status">
+          <LoaderCircle size={14} /> Updating “{live.updating}”…
+        </div>
+      )}
       <DockContext.Provider value={dock}>
         <Component w={w} />
       </DockContext.Provider>
@@ -688,6 +725,11 @@ function Editor({
           <span>
             <LoaderCircle size={19} />
             {busy}
+            {w.abort && (
+              <button className="s-chip" onClick={() => w.abort?.abort()}>
+                Cancel
+              </button>
+            )}
           </span>
         </div>
       )}
@@ -712,7 +754,7 @@ function Editor({
               ? 1040
               : dialog === 'cutout' || dialog === 'warp'
                 ? 950
-                : dialog === 'links' || dialog === 'mood' || dialog === 'creative' || dialog === 'replace'
+                : dialog === 'links' || dialog === 'library' || dialog === 'mood' || dialog === 'creative' || dialog === 'replace'
                   ? 720
                   : dialog === 'assistant'
                     ? 590
@@ -743,6 +785,16 @@ function Editor({
               />
             </Suspense>
           )}
+          {dialog === 'folder' && (
+            <Suspense fallback={<Help>Opening your folders…</Help>}>
+              <FolderPanel
+                project={whole.id}
+                name={whole.doc.name}
+                prepare={() => whole.flush()}
+                navigate={go}
+              />
+            </Suspense>
+          )}
           {dialog === 'components' && (
             <Suspense fallback={<Help>Opening linked components…</Help>}>
               <Components w={w} />
@@ -766,6 +818,11 @@ function Editor({
           {dialog === 'mood' && (
             <Suspense fallback={<Help>Opening your boards…</Help>}>
               <SuiteMood w={w} />
+            </Suspense>
+          )}
+          {dialog === 'library' && (
+            <Suspense fallback={<Help>Opening your library…</Help>}>
+              <SuiteLibrary w={w} />
             </Suspense>
           )}
           {dialog === 'styles' && (
@@ -846,10 +903,6 @@ function Editor({
 }
 /** Put what someone picks from a board to work in this project. */
 function SuiteMood({ w }: WorkProps) {
-  const text = w.movable.filter((i) => i.type === 'text' || i.type === 'caption' || i.specimen),
-    painted = w.movable.filter(
-      (i) => !['image', 'video', 'audio', 'smart', 'adjust', 'frame'].includes(i.type) && !i.opens,
-    )
   return (
     <MoodPanel
       app={w.d.kind}
@@ -858,32 +911,8 @@ function SuiteMood({ w }: WorkProps) {
         w.close()
         await w.bring([file])
       }}
-      color={
-        painted.length
-          ? (color) => {
-              const ids = new Set(painted.map((i) => i.id))
-              w.s.update(
-                { items: w.d.items.map((i) => (ids.has(i.id) ? { ...i, color } : i)) },
-                'Color from moodboard',
-              )
-            }
-          : undefined
-      }
-      font={
-        text.length
-          ? (font, weight) => {
-              const ids = new Set(text.map((i) => i.id))
-              w.s.update(
-                {
-                  items: w.d.items.map((i) =>
-                    ids.has(i.id) ? { ...i, font, weight: weight ?? i.weight } : i,
-                  ),
-                },
-                'Font from moodboard',
-              )
-            }
-          : undefined
-      }
+      color={colorSelection(w, 'Color from moodboard')}
+      font={fontSelection(w, 'Font from moodboard')}
     />
   )
 }

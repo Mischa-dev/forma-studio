@@ -13,10 +13,23 @@ import {
   HardDrive,
   Trash2,
   ChevronRight,
+  Check,
+  Folder,
+  FolderOpen,
+  FolderPlus,
 } from 'lucide-react'
 import { type Workspace, names, accents, kinds, projectURL } from './model'
-import { type LocalEntry, localDelete, localList, localPreview, deviceURL } from './storage'
+import {
+  type LocalEntry,
+  type LocalFolder,
+  localDelete,
+  localFolders,
+  localList,
+  localPreview,
+  deviceURL,
+} from './storage'
 import { home } from '../home'
+import { folderAround, overview, pieceURL, type Overview } from './projectFolders'
 import { openWorkspace } from '../start/recent'
 import OfflineInstall from '../OfflineInstall'
 import { useButtonPanel } from './useButtonPanel'
@@ -79,8 +92,31 @@ export function Tiles({
     </div>
   )
 }
-export function Switcher({ app, navigate }: { app: Workspace; navigate: (url: string) => void }) {
+type SwitcherProps = {
+  app: Workspace
+  navigate: (url: string) => void
+  /** The open project, once it has an address. */
+  project?: string
+  /** Show the project folder window. */
+  manage: () => void
+}
+export function Switcher({ app, navigate, project = '', manage }: SwitcherProps) {
   const { open, close, triggerProps, panelProps } = useButtonPanel('Switch workspace')
+  const [all, know] = useState<Overview>()
+  useEffect(() => {
+    if (!open || !project) return
+    let live = true
+    overview()
+      .then((next) => live && know(next))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [open, project])
+  const folder = all && project ? folderAround(all, project) : undefined
+  const beside = folder ? all!.pieces.filter((p) => p.folder === folder.id) : []
+  // Inside a folder, switching stays with this piece of work.
+  const next = (a: Workspace) => beside.find((p) => p.kind === a)
   const go = (url: string) => {
     close()
     navigate(url)
@@ -108,13 +144,18 @@ export function Switcher({ app, navigate }: { app: Workspace; navigate: (url: st
               className="switch-row"
               onClick={() => {
                 close()
-                void openWorkspace(a).then(navigate)
+                const there = next(a)
+                if (there) navigate(pieceURL(there))
+                else if (folder) navigate(route(a, 'new&folder=' + folder.id))
+                else void openWorkspace(a).then(navigate)
               }}
             >
               <img src={objectURL(a)} alt="" />
               <span>
                 <b>{names[a]}</b>
-                <small>{description[a]}</small>
+                <small>
+                  {!folder || a === app ? description[a] : next(a)?.name || 'Start one in ' + folder.title}
+                </small>
               </span>
               {a === app ? (
                 <span className="s-dot" style={{ background: accents[a] }} />
@@ -123,6 +164,39 @@ export function Switcher({ app, navigate }: { app: Workspace; navigate: (url: st
               )}
             </button>
           ))}
+          <div className="switch-folder">
+            {folder && (
+              <>
+                <small>{folder.title}</small>
+                {beside.map((p) => {
+                  const Icon = appIcons[p.kind]
+                  return (
+                    <button
+                      key={p.id}
+                      className="switch-piece"
+                      disabled={p.id === project}
+                      aria-label={'Open ' + p.name + ' in ' + names[p.kind]}
+                      onClick={() => go(pieceURL(p))}
+                    >
+                      <Icon size={16} color={accents[p.kind]} />
+                      <span>{p.name}</span>
+                      {p.id === project && <Check size={14} />}
+                    </button>
+                  )
+                })}
+              </>
+            )}
+            <button
+              className="switch-piece"
+              onClick={() => {
+                close()
+                manage()
+              }}
+            >
+              {folder ? <FolderOpen size={16} /> : <FolderPlus size={16} />}
+              <span>{folder ? 'Open project folder' : 'Keep in a project folder…'}</span>
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -174,24 +248,40 @@ export function Credits() {
     </footer>
   )
 }
+const FolderWindow = lazy(() => import('./FolderWindow'))
+const folderInAddress = () => Number(new URLSearchParams(location.hash.slice(1)).get('folder')) || 0
 export function LocalProjects() {
   const [schedule, openPlan] = useState(false)
   const [list, show] = useState<LocalEntry[]>([]),
     [error, warn] = useState('')
   const [filter, narrow] = useState<Workspace | ''>(''),
     [search, find] = useState('')
-  const filtered = list.filter(
-    (a) => (!filter || a.kind === filter) && a.name.toLowerCase().includes(search.trim().toLowerCase()),
-  )
   const refreshId = useRef(0)
   const [loading, setLoading] = useState(true)
   const [notice, report] = useState('')
+  const [folders, setFolders] = useState<LocalFolder[]>([])
+  const [place, setPlace] = useState(folderInAddress)
+  // The folder window: a folder's number, or the project to file.
+  const [managing, manage] = useState<{ folder?: number; project?: LocalEntry }>()
+  const folder = folders.find((f) => f.id === place)
+  const shown = (folder ? list.filter((a) => folder.items.includes(a.id)) : list).filter(
+    (a) => (!filter || a.kind === filter) && a.name.toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  function choose(id: number) {
+    setPlace(id)
+    window.history.replaceState(null, '', id ? '#folder=' + id : location.pathname)
+  }
+  useEffect(() => {
+    // Arriving from a folder link, start at its projects.
+    if (place) document.getElementById('recent')?.scrollIntoView({ block: 'start' })
+  }, [])
   async function refresh() {
     const id = ++refreshId.current
     try {
-      const fresh = await localList()
+      const [fresh, kept] = await Promise.all([localList(), localFolders()])
       if (id !== refreshId.current) return
       show(fresh)
+      setFolders(kept)
       warn('')
     } catch (e) {
       if (id === refreshId.current) warn((e as Error).message)
@@ -283,20 +373,55 @@ export function LocalProjects() {
           />
         </div>
       )}
+      {(!!folders.length || list.length > 1) && (
+        <div className="s-folders" role="group" aria-label="Project folders">
+          {!!folders.length && (
+            <button aria-pressed={!folder} onClick={() => choose(0)}>
+              Everything
+            </button>
+          )}
+          {folders.map((f) => (
+            <button key={f.id} aria-pressed={f === folder} onClick={() => choose(f.id)}>
+              <Folder size={15} />
+              <span>{f.title}</span>
+              <small>{list.filter((a) => f.items.includes(a.id)).length}</small>
+            </button>
+          ))}
+          <button onClick={() => manage({})}>
+            <FolderPlus size={15} /> New folder
+          </button>
+          {folder && (
+            <button onClick={() => manage({ folder: folder.id })}>
+              <FolderOpen size={15} /> Open “{folder.title}”
+            </button>
+          )}
+        </div>
+      )}
+      {managing && (
+        <Suspense fallback={null}>
+          <FolderWindow
+            {...managing}
+            close={() => manage(undefined)}
+            changed={() => void refresh()}
+          />
+        </Suspense>
+      )}
       <div className="s-device-list">
         {loading && (
           <div className="s-local-empty" role="status">
             Loading local projects…
           </div>
         )}
-        {!loading && !error && !filtered.length && (
+        {!loading && !error && !shown.length && (
           <div className="s-local-empty">
-            {!list.length
+            {folder && !folder.items.length
+              ? 'Nothing in this folder yet.'
+              : !list.length
               ? 'Your recent projects will appear here. Choose a workspace above to begin.'
               : 'No matching projects.'}
           </div>
         )}
-        {filtered.map((a) => {
+        {shown.map((a) => {
           const Icon = appIcons[a.kind]
           return (
             <div key={a.id} className="s-device-entry">
@@ -313,6 +438,13 @@ export function LocalProjects() {
                 </em>
                 <span>{localTime(a.updated)}</span>
                 <ArrowUpRight size={15} />
+              </button>
+              <button
+                title={'Folder for ' + a.name}
+                aria-label={'Folder for ' + a.name}
+                onClick={() => manage({ project: a })}
+              >
+                {folders.some((f) => f.items.includes(a.id)) ? <Folder size={15} /> : <FolderPlus size={15} />}
               </button>
               <button title={'Delete ' + a.name} aria-label={'Delete ' + a.name} onClick={() => remove(a)}>
                 <Trash2 size={15} />

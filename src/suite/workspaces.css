@@ -765,7 +765,7 @@
   .s-device-entry button:first-child > svg {
     display: none;
   }
-  .s-device-entry button:last-child {
+  .s-device-entry button:not(:first-child) {
     min-width: 44px;
     min-height: 44px;
   }
@@ -880,4 +880,76 @@
   .s-welcome + .s-hub .s-landing-tile button.s-launch {
     height: 158px;
   }
+}
+.switch-folder {
+  border-top: 1px solid #383a3f;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+.switch-folder > small {
+  display: block;
+  padding: 7px 14px 4px;
+  font-size: 11px;
+  color: #a9abb2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switch-pop .switch-piece,
+.switch-pop .switch-piece:first-child {
+  min-height: 34px;
+  margin: 0;
+  border: 0;
+  padding: 4px 14px;
+  gap: 12px;
+}
+.switch-piece svg {
+  flex: none;
+}
+.switch-piece span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switch-piece:disabled {
+  opacity: 1;
+  color: #f5f6f7;
+}
+.s-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.s-folders button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #ffffff0a;
+  color: #c6c9cf;
+  font-size: 13px;
+}
+.s-folders button:hover {
+  background: #ffffff14;
+}
+.s-folders button[aria-pressed='true'] {
+  background: #ffffff1c;
+  color: #fff;
+}
+.s-folders button svg {
+  flex: none;
+}
+.s-folders button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-folders small {
+  font-size: 11px;
+  color: #9da0a7;
 }

@@ -297,7 +297,8 @@ function graded(a: Item, video: boolean) {
     [curve, redCurve, greenCurve, blueCurve].some((c) => c?.length && curveTable(c).some((v, j) => v !== j))
   )
 }
-function withLook(g: Grade, entry: Item) {
+/** A look for one layer, which keeps the layer's own chroma key. */
+export function withLook(g: Grade, entry: Item) {
   return {
     ...transferable(g),
     key: entry.grade?.key,

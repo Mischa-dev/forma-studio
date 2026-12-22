@@ -11,8 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { type WorkProps } from './workbench'
-import { home } from '../home'
-import { type Source, type Reference, type Workspace, names, accents, projectURL, errorText, mediaOf } from './model'
+import { type Source, type Reference, type Workspace, names, accents, errorText, mediaOf } from './model'
 import {
   type Available,
   addReference,
@@ -22,43 +21,14 @@ import {
   renderReference,
   supported,
 } from './links'
-import { localPreview, deviceURL } from './storage'
-import { previewURL } from './covers'
-import { objectURL } from './Workspaces'
+import { following } from './live'
+import { openLink } from './openLink'
+import { ProjectThumb } from './ProjectThumb'
 import { IconButton, Help, Tabs, Num } from './widgets'
 import { LayerPicker } from './LayerPicker'
 import './links.css'
 
-export function ProjectThumb({ row }: { row: Available }) {
-  const [image, load] = useState('')
-  useEffect(() => {
-    let url = '',
-      live = true
-    if (!home.hosted)
-      localPreview(row.id)
-        .then((blob) => {
-          if (blob && live) {
-            url = URL.createObjectURL(blob)
-            load(url)
-          }
-        })
-        .catch(() => {})
-    else if (row.cover) load(previewURL(row.id, row.cover))
-    return () => {
-      live = false
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [row.id, row.cover, row.version])
-  return <img loading="lazy" alt="" data-auto={!!image} src={image || objectURL(row.kind)} />
-}
-
-export const openLink = (row: Available) =>
-  window.open(
-    !home.hosted && row.kind === 'studio' ? deviceURL(row.id) : projectURL(row.kind, row.id),
-    '_blank',
-    'noopener,noreferrer',
-  )
-
+export { openLink }
 type Filter = { accept?: (mode: Reference['mode']) => boolean }
 export function Choice({
   row,
@@ -242,7 +212,11 @@ export default function LinksPanel({ w }: WorkProps) {
     const controller = (w.abort = new AbortController())
     try {
       const ok = await s.task('Reading project…', async () => {
-        const asset = await renderReference(input, controller.signal, s.setBusy)
+        const asset = await renderReference(
+          source ? input : await following(s.id, input),
+          controller.signal,
+          s.setBusy,
+        )
         controller.signal.throwIfAborted()
         s.setBusy('Placing media…')
         w.abort = undefined
@@ -251,12 +225,28 @@ export default function LinksPanel({ w }: WorkProps) {
         return true
       })
       if (ok) {
-        s.tell(source ? 'Linked media updated.' : 'Project linked. Use Project links to pull future changes.')
+        s.tell(
+          source
+            ? 'Linked media updated.'
+            : w.d.sources.some((q) => q.project?.id === input.id && q.project.live)
+              ? 'Linked. When you change the original, it updates here.'
+              : 'Linked. These two projects show each other, so use Project links to refresh this one.',
+        )
         w.close()
       }
     } finally {
       w.abort = undefined
     }
+  }
+  function follow(source: Source, live: boolean) {
+    s.update(
+      {
+        sources: w.d.sources.map((q) =>
+          q.id === source.id && q.project ? { ...q, project: { ...q.project, live } } : q,
+        ),
+      },
+      live ? 'Keep up to date' : 'Stop updating',
+    )
   }
   function unlink(source: Source) {
     s.update(
@@ -294,7 +284,7 @@ export default function LinksPanel({ w }: WorkProps) {
       ) : (
         <Help>
           Everyone with access to this project can use the rendered copy. The source keeps its own sharing
-          settings. Updates are manual.
+          settings.
         </Help>
       )}
       {error && <p role="alert">{error}</p>}
@@ -345,6 +335,28 @@ export default function LinksPanel({ w }: WorkProps) {
                   )}
                   <IconButton label={'Unlink ' + source.name} icon={Unlink} run={() => unlink(source)} />
                 </div>
+                {found && (
+                  <label className="lr-follow">
+                    <input
+                      type="checkbox"
+                      checked={!!ref.live}
+                      onChange={(e) => {
+                        const live = e.target.checked
+                        if (!live) return follow(source, false)
+                        void s.task('Checking the link…', async () => {
+                          const next = await following(s.id, ref)
+                          if (!next.live)
+                            throw Error('These two projects show each other. Keep one of the links manual.')
+                          follow(source, true)
+                        })
+                      }}
+                    />
+                    Keep up to date
+                  </label>
+                )}
+                {newer && w.root.live.problem(source) && (
+                  <p role="alert">It couldn’t update by itself. {w.root.live.problem(source)}</p>
+                )}
               </div>
             )
           })}

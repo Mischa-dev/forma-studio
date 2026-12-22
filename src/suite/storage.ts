@@ -137,6 +137,36 @@ export async function localList() {
   await migrateDraft()
   return (await read<LocalEntry[]>('index')).sort((a, b) => b.updated - a.updated)
 }
+// Project folders on this device. They share the row that holds other small
+// lists, so an older tab keeps working and simply doesn't show them.
+export type LocalFolder = { id: number; title: string; items: string[] }
+const folderList = 'projects:folders'
+export const localFolders = async () => (await read<LocalFolder[] | undefined>('handoffs', folderList)) ?? []
+/** Change the folders in one step, so two tabs can't undo each other. */
+export function changeFolders(change: (list: LocalFolder[]) => LocalFolder[]) {
+  return useDB<LocalFolder[]>(['handoffs'], true, (tx, done) => editFolders(tx, change, done))
+}
+function editFolders(
+  tx: IDBTransaction,
+  change: (list: LocalFolder[]) => LocalFolder[],
+  done?: (list: LocalFolder[]) => void,
+) {
+  const store = tx.objectStore('handoffs')
+  const request = store.get(folderList)
+  request.onsuccess = () => {
+    const list = (request.result as LocalFolder[] | undefined) ?? []
+    const next = change(list)
+    if (next !== list) store.put(next, folderList)
+    done?.(next)
+  }
+}
+/** A project is in one folder at most. Folder 0 means none. */
+export const fileProjects = (list: LocalFolder[], ids: string[], folder: number) =>
+  list.map((f) => {
+    const items = f.items.filter((id) => !ids.includes(id))
+    return { ...f, items: f.id === folder ? [...items, ...ids] : items }
+  })
+
 // Songs saved before recordings had their own rows hold everything in `music`.
 // They open as they are and convert on their next save. The new field name
 // makes an older build report the song missing, not open it without its audio.
@@ -201,6 +231,8 @@ export class DeviceSong {
   private queue = Promise.resolve()
   private stored?: Project
   forked = false
+  /** The folder a new song joins when it is first saved. */
+  constructor(private readonly folder = 0) {}
   async open(id?: string | null) {
     if (home.hosted) return
     await migrateDraft()
@@ -218,7 +250,7 @@ export class DeviceSong {
     const result = this.queue.then(async () => {
       if (home.hosted || this.stored === music) return
       const saved = await writeSong(music, (song, _, storeMedia) =>
-        useDB<{ id: string; revision: number }>(['docs', 'index', 'files'], true, (tx, done) => {
+        useDB<{ id: string; revision: number }>(['docs', 'index', 'files', 'handoffs'], true, (tx, done) => {
           const docs = tx.objectStore('docs')
           const check = docs.get(this.id)
           check.onsuccess = () => {
@@ -233,6 +265,14 @@ export class DeviceSong {
                 { id, name: music.name, kind: 'studio', updated: Date.now(), stamp: nano() },
                 id,
               )
+              if (!same)
+                // The second copy stays beside the first.
+                editFolders(tx, (list) => {
+                  const home = list.find((f) => f.items.includes(this.id))
+                  return home ? fileProjects(list, [id], home.id) : list
+                })
+              else if (this.folder && revision === 1)
+                editFolders(tx, (list) => fileProjects(list, [id], this.folder))
               done({ revision, id })
             })
           }
@@ -253,7 +293,7 @@ export async function localDelete(expected: LocalEntry) {
   const { id } = expected
   if (!validID(id)) throw Error('This project id is incomplete.')
   return useDB<'deleted' | 'changed' | 'missing'>(
-    ['docs', 'versions', 'index', 'files'],
+    ['docs', 'versions', 'index', 'files', 'handoffs'],
     true,
     (tx, done) => {
       // The library may have been open for hours. Recheck the exact entry the
@@ -272,6 +312,9 @@ export async function localDelete(expected: LocalEntry) {
         tx.objectStore('files').delete(IDBKeyRange.bound(id + ':', id + ':\uffff'))
         for (const key of ['docs', 'versions', 'index']) tx.objectStore(key).delete(id)
         tx.objectStore('versions').delete(autoKey(id))
+        editFolders(tx, (list) =>
+          list.some((f) => f.items.includes(id)) ? fileProjects(list, [id], 0) : list,
+        )
         done('deleted')
       }
     },
@@ -344,6 +387,10 @@ export type Handoff = {
   cues?: { name: string; color: string; at: number }[]
   design?: 'release' | 'cover' | 'score' | 'plain'
   videoOffset?: number
+  /** The project folder this work comes from. What is made from it belongs there too. */
+  folder?: number
+  /** Projects that some of the files are renders of, by position in `files`. */
+  links?: Record<number, import('./model').Reference>
 }
 export async function linkPicture(key: string, fileId: string) {
   await put('handoffs', 'picture:' + key, fileId)
@@ -352,8 +399,10 @@ export const linkedPicture = (key: string) => read<string | undefined>('handoffs
 export type Transfer = Awaited<ReturnType<typeof receive>>
 export async function transferURL(app: Workspace, data: Handoff) {
   const id = nano()
+  const { folderHere } = await import('./projectFolders')
+  data = { ...data, folder: data.folder ?? (await folderHere()) }
   await put('handoffs', id, data)
-  return '/?' + app + '&transfer=' + id
+  return '/?' + app + '&transfer=' + id + (data.folder ? '&folder=' + data.folder : '')
 }
 export async function sendTo(app: Workspace, data: Handoff) {
   location.assign(await transferURL(app, data))
@@ -401,7 +450,8 @@ export async function save(
   imports?: Record<string, string>,
 ): Promise<Result> {
   if (home.hosted) return api({ id, action: 'save', doc, folder, revision, imports })
-  return useDB<Result>(['docs', 'index'], true, (tx, done) => {
+  const filing = folder && !revision
+  return useDB<Result>(filing ? ['docs', 'index', 'handoffs'] : ['docs', 'index'], true, (tx, done) => {
     const store = tx.objectStore('docs'),
       get = store.get(id)
     get.onsuccess = () => {
@@ -418,6 +468,7 @@ export async function save(
       const { width, height, name, kind } = doc
       store.put({ doc, id, revision: revision + 1, updated }, id)
       tx.objectStore('index').put({ id, updated, kind, name, width, height, stamp: nano() }, id)
+      if (filing) editFolders(tx, (list) => fileProjects(list, [id], folder))
       done({ revision: revision + 1 })
     }
   })
@@ -729,6 +780,58 @@ export async function changeLook(id: string, entry?: SavedLook) {
   })
 }
 
+// Renders that a live link has replaced. They wait a day before they are
+// deleted, so that another tab or a slow save can still use them.
+type Retired = { project: string; source: string; at: number }
+const retiredRow = 'links:retired'
+export async function retire(project: string, source: string) {
+  return useDB<void>(['handoffs'], true, (tx, done) => {
+    const store = tx.objectStore('handoffs')
+    const rows = store.get(retiredRow)
+    rows.onsuccess = () => {
+      store.put([...((rows.result ?? []) as Retired[]), { project, source, at: Date.now() }], retiredRow)
+      done()
+    }
+  })
+}
+/** Free the replaced renders of a project that nothing uses any more. */
+export async function sweep(project: string, current: () => Doc, age = 86400000) {
+  const due = ((await read<Retired[] | undefined>('handoffs', retiredRow)) ?? []).filter(
+    (r) => r.project === project && Date.now() - r.at > age,
+  )
+  if (!due.length) return
+  const ids = new Set(due.map((r) => r.source))
+  if (home.hosted)
+    for (let list = [...ids]; list.length; list = list.slice(500))
+      await api({ id: project, action: 'retire', sources: list.slice(0, 500) })
+  return useDB<void>(['handoffs', 'files', 'docs', 'versions'], true, (tx, done) => {
+    const store = tx.objectStore('handoffs')
+    const named = tx.objectStore('versions').get(project)
+    const automatic = tx.objectStore('versions').get(autoKey(project))
+    const doc = tx.objectStore('docs').get(project)
+    const rows = store.get(retiredRow)
+    rows.onsuccess = () => {
+      // Requests finish in order, so everything above is ready here.
+      const kept = [
+        current(),
+        (doc.result as Saved | undefined)?.doc,
+        ...[...(named.result ?? []), ...(automatic.result ?? [])].map((v: LocalVersion) => v.doc),
+      ]
+      const used = new Set(kept.flatMap((d) => (d ? d.sources.map((s) => s.id) : [])))
+      if (!home.hosted)
+        for (const id of ids) if (!used.has(id)) tx.objectStore('files').delete(project + ':' + id)
+      // A render that an older version still shows is asked about again next time.
+      store.put(
+        ((rows.result ?? []) as Retired[]).filter(
+          (r) => r.project !== project || !ids.has(r.source) || (!home.hosted && used.has(r.source)),
+        ),
+        retiredRow,
+      )
+      done()
+    }
+  })
+}
+
 // Fonts someone added for themselves. The rows sit beside the saved looks and
 // their files beside other media, so no database upgrade locks out older tabs.
 export type LibraryFont = Face & { restricted?: boolean }
@@ -803,7 +906,7 @@ export async function saveCollection(
       const ref = source.project
       if (ref && rows.some((entry) => entry.id === ref.id)) ref.version = updated
     }
-  await useDB<void>(['docs', 'index', 'files'], true, (tx, finish) => {
+  await useDB<void>(['docs', 'index', 'files', 'handoffs'], true, (tx, finish) => {
     for (const { id, doc } of rows) {
       const { kind, name, width, height } = doc
       tx.objectStore('docs').add({ doc, id, revision: 1, updated }, id)
@@ -811,6 +914,14 @@ export async function saveCollection(
       for (const s of filesOf(doc))
         if (!s.builtin) tx.objectStore('files').add(files.get(s.id)!, id + ':' + s.id)
     }
+    if (folder)
+      editFolders(tx, (list) =>
+        fileProjects(
+          list,
+          rows.map((r) => r.id),
+          folder,
+        ),
+      )
     finish()
   })
 }

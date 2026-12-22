@@ -7,7 +7,8 @@ import { Help, Modal, Tabs, IconButton } from './suite/widgets'
 import { type Reference, type Mark, errorText, nano } from './suite/model'
 import { toShelf, linkPicture } from './suite/storage'
 import { projects, type Available, renderReference } from './suite/links'
-import { ProjectPicker, ProjectThumb, openLink } from './suite/LinksPanel'
+import { ProjectPicker, openLink } from './suite/LinksPanel'
+import { ProjectThumb } from './suite/ProjectThumb'
 
 export default function ScoreLink({ s, close }: S & { close: () => void }) {
   const picture = s.project.picture

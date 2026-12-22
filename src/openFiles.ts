@@ -38,7 +38,7 @@ export type Plan = {
 export function planFiles(app: Workspace, sorted: Sorted[]): Plan {
   const plan: Plan = { use: [], away: [], fonts: [], problems: [] }
   for (const s of sorted) {
-    if (s.kind === 'song' || s.kind === 'project') {
+    if (s.kind === 'song' || s.kind === 'project' || s.kind === 'folder') {
       if (sorted.length === 1) plan.project = s
       else plan.problems.push(quote(s) + ' is ' + s.label + '. Open projects one at a time.')
     } else if (s.kind === 'look')
@@ -105,6 +105,12 @@ export async function importProject(s: Sorted, progress: (text: string) => void)
     const device = new DeviceSong()
     await device.save(song)
     return deviceURL(device.id)
+  }
+  if (s.kind === 'folder') {
+    const { openFolderFile } = await import('./suite/bundle')
+    const { folder, problems } = await openFolderFile(s.file, progress)
+    if (problems.length) window.alert(problems.join('\n\n') + '\n\nEverything else is in “' + folder.title + '”.')
+    return '/#folder=' + folder.id
   }
   const target = new Files(nano())
   try {

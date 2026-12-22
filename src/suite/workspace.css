@@ -1505,9 +1505,16 @@
 }
 @media (max-width: 560px) {
   .photo-crop .s-property span,
-  .photo-crop .s-trim svg,
+  .photo-crop .s-trim span,
   .photo-crop .s-action svg {
     display: none;
+  }
+  .s-context-scroll.photo-crop {
+    gap: 2px;
+  }
+  .photo-crop .s-btn {
+    padding-inline: 4px;
+    min-width: 0;
   }
   .photo-crop .s-property select {
     max-width: 100%;
@@ -1781,4 +1788,24 @@
 .s-fx {
   font: italic 11px Georgia, serif;
   opacity: 0.75;
+}
+.s-following {
+  position: fixed;
+  z-index: 370;
+  right: 18px;
+  bottom: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(320px, 80vw);
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #26282ce8;
+  font-size: 12px;
+  color: #c6c9cf;
+  pointer-events: none;
+}
+.s-following svg {
+  flex: none;
+  animation: spin 1s linear infinite;
 }

@@ -23,6 +23,7 @@ const Assistant = live(AssistantView)
 const Rides = lazy(() => import('./rides/Panel'))
 const Orbit = lazy(() => import('./orbit/Editor'))
 const Monk = lazy(() => import('./monk/Editor'))
+const PluginPanel = lazy(() => import('./plugins/Panel'))
 const MusicReview = lazy(() => import('./review/Music'))
 const TrackImport = lazy(() => import('./TrackImport'))
 const MusicRepair = lazy(() => import('./repair/Bridge').then((m) => ({ default: m.MusicRepair })))
@@ -152,6 +153,8 @@ export default function Music() {
             <Orbit key={s.track.id} s={s} />
           ) : s.dialog === 'monk' ? (
             <Monk key={s.track.id} s={s} />
+          ) : s.dialog === 'plugin' ? (
+            <PluginPanel s={s} />
           ) : s.dialog === 'review' ? (
             <MusicReview s={s} />
           ) : s.dialog === 'copyTracks' ? (
@@ -187,7 +190,7 @@ export default function Music() {
             <AddPlayers s={s} />
           ) : s.dialog === 'tempoMap' ? (
             <TempoEditor s={s} />
-          ) : ['find', 'elsewhere', 'linkVideo', 'transfer', 'shelf', 'mood', 'send'].includes(s.dialog) ? (
+          ) : ['find', 'folder', 'elsewhere', 'linkVideo', 'transfer', 'shelf', 'mood', 'library', 'send'].includes(s.dialog) ? (
             <MusicBridge key={s.dialog} s={s} />
           ) : (
             <Dialogs key={s.dialog} s={s} />

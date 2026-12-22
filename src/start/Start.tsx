@@ -149,7 +149,7 @@ function SongForm({
           </div>
         </dl>
       )}
-      {home.hosted && <Destination />}
+      <Destination />
       {children}
       <div className="s-strip">
         <button type="button" className="s-secondary" onClick={cancel}>

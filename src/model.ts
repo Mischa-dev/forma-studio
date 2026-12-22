@@ -152,6 +152,7 @@ export interface Track {
   frozen?: boolean
   orbit?: import('./orbit/schema').Patch
   monk?: import('./monk/schema').Monk
+  plugin?: import('./plugins/schema').Plugin
   macroX?: number
   macroY?: number
   pads?: DrumPad[]

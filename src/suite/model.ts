@@ -343,13 +343,16 @@ export const mediaMimes = new Set([
   // An object mask. Forma makes these; nobody imports one.
   matteMime,
 ])
-const projectRef = z.object({
+export const projectRef = z.object({
   id: z.string().regex(/^[a-f0-9]{32}$/),
   kind: z.enum(['studio', ...kinds]),
   version: z.int().nonnegative(),
   mode: z.enum(['image', 'movie', 'frame', 'mix']),
   at: seconds.optional(),
   beats: z.tuple([num(0, 32768), num(0, 32768)]).optional(),
+  // Follow the source: a newer save replaces this copy without being asked.
+  // Links made before this existed don't have it, and stay as they are.
+  live: z.boolean().optional(),
 })
 export type Reference = z.infer<typeof projectRef>
 const sourceSchema = z.object({
