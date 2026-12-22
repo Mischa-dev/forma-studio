@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generate, mediaModels, models } from '../server/models'
+import { receipt } from '../server/usage'
 
 function setup(t: any, settings: Record<string, string | undefined>) {
   for (const [k, v] of Object.entries({
@@ -100,4 +101,14 @@ test('Project tools ask for a tool without forcing one, which current models rej
   assert.deepEqual(sent[0].body.tool_choice, { type: 'auto', disable_parallel_tool_use: true })
   assert.match(sent[0].body.system, /calling exactly one tool/)
   assert.equal(sent[0].body.fallbacks, 'default')
+})
+test('A reply from the second Claude model is not priced at the first model’s rate', (t) => {
+  const id = 'Anthropic / claude-opus-5-6'
+  setup(t, { FORMA_TEXT_RATES: JSON.stringify({ [id]: [4, 20] }) })
+  const budget = { day: '2026-12-22', limit: 30, remaining: 29 }
+  const usage = { input_tokens: 1000, output_tokens: 1000 }
+  assert.equal(receipt(budget, id, { ...usage, iterations: [{ type: 'message' }] }, false).estimateUSD, 0.024)
+  const other = receipt(budget, id, { ...usage, iterations: [{ type: 'fallback_message' }] }, false)
+  assert.equal(other.output, 1000)
+  assert.ok(!('estimateUSD' in other))
 })
