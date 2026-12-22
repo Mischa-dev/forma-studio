@@ -8,7 +8,7 @@ import type { S } from '../ui'
 import type { Clip } from '../model'
 import { partNames, type Part } from './separate'
 import { addParts, audible, longest, partLabels, regionSound, split } from './split'
-import { heardParts } from './heard'
+import { keepHearing } from './heard'
 import './parts.css'
 
 const icons = { vocals: MicVocal, drums: Drum, bass: Guitar, rest: Music2 }
@@ -85,7 +85,7 @@ function Parts({
         throw Error('The song has no room for these parts. Remove some recordings, then try again.')
       // The chord finder listens to all of the parts, whichever is chosen.
       const first = added.tracks.at(-1)!
-      for (const t of added.tracks) heardParts.set(t.clips[0].id, result.heard)
+      for (const t of added.tracks) keepHearing(t.clips[0], result.heard)
       s.choose(first, first.clips[0])
       s.scrollTrack(first.id)
       const silent = wanted.filter((n) => !audible(result.files[n]))

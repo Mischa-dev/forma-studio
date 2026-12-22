@@ -10,7 +10,7 @@ import { uid, type Clip, type Project } from '../model'
 import { loopCore } from '../regionLoops'
 import { IconButton, Modal, Num } from '../suite/widgets'
 import type { S } from '../ui'
-import { heardParts } from '../parts/heard'
+import { hearingOf, wasSplit } from '../parts/heard'
 import { regionSound } from '../parts/split'
 import type { Ask, Heard, Listening } from './listen'
 import type { FromListener, ToListener } from './listen.worker'
@@ -24,7 +24,7 @@ export default function FindChords({ s }: S) {
       title="Find chords"
       subtitle={
         'Audio  /  ' +
-        (clip ? (heardParts.has(clip.id) ? clip.name.split(' · ').slice(1).join(' · ') : clip.name) : '')
+        (clip ? (wasSplit(clip) ? clip.name.split(' · ').slice(1).join(' · ') : clip.name) : '')
       }
       width={680}
       cls="parts"
@@ -52,11 +52,15 @@ function useListening(p: Project, clip: Clip, ask: Ask) {
       if ('error' in data) broken()
       else hear(data.heard)
     }
-    const parts = heardParts.get(clip.id)
     const load = async (): Promise<ToListener> => {
-      if (parts) return { rate: 11025, ...parts }
-      const { left, right, rate } = await regionSound(p, clip)
-      return { rate, whole: left.map((v, i) => (v + right[i]) / 2) }
+      let sound: Extract<ToListener, { whole: Float32Array }> | undefined = hearingOf(p, clip)
+      if (!sound) {
+        const { left, right, rate } = await regionSound(p, clip)
+        sound = { rate, whole: left.map((v, i) => (v + right[i]) / 2) }
+      }
+      // Listen in the order it is played.
+      if (clip.reverse) for (const x of [sound.whole, sound.chords, sound.bass]) x?.reverse()
+      return sound
     }
     load()
       .then((message) => {

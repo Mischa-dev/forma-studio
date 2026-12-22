@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { encodeFlac } from '../src/parts/flac'
 import { inputShape, separate, sound, spectrum } from '../src/parts/separate'
 import { addParts, type Split, type SplitPart } from '../src/parts/split'
+import { hearingOf, keepHearing } from '../src/parts/heard'
 import { blank, makeTrack } from '../src/music'
 import { validateProject } from '../src/validate'
 
@@ -130,4 +131,18 @@ test('Parts land in a folder under the recording, which is muted and otherwise u
   assert.ok(Math.abs(clip.gain! - 0.6) < 1e-9)
   assert.doesNotThrow(() => validateProject(project))
   await assert.rejects(addParts(song, track.id, 'mix', result, ['vocals']), /Nothing could be heard/)
+})
+test('Trimming a part keeps the chord finder on the section still showing', () => {
+  const ramp = Float32Array.from({ length: 11025 * 8 }, (_, i) => i)
+  const clip = {
+    ...{ id: 'part', name: 'Bass', audio: 'data:audio/flac;base64,AA==', notes: [], sourceBpm: 120 },
+    ...{ start: 0, duration: 16, offset: 0 },
+  }
+  const song = { ...blank(), bpm: 120 }
+  keepHearing(clip, { whole: ramp, chords: ramp, bass: ramp })
+  assert.equal(hearingOf(song, clip)!.whole.length, 11025 * 8)
+  const trimmed = hearingOf(song, { ...clip, start: 4, offset: 2, duration: 4 })!
+  assert.deepEqual([trimmed.chords[0], trimmed.chords.length], [22050, 22050])
+  assert.equal(hearingOf(song, { ...clip, audio: 'data:audio/flac;base64,AAA=' }), undefined)
+  assert.equal(hearingOf(song, { ...clip, id: 'copy' }), undefined)
 })
