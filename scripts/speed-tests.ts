@@ -44,6 +44,31 @@ async function time(page: Page, act: () => Promise<unknown>) {
   await drawn(page)
   return performance.now() - start
 }
+/**
+ * Time until the page stops drawing. Large pictures are drawn once right away
+ * and again a moment later, sharper. Both count, or the result would depend on
+ * whether the second one happened to start before the clock stopped.
+ */
+async function timeSettled(page: Page, act: () => Promise<unknown>) {
+  const start = performance.now()
+  await act()
+  const quiet = await page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let busy = performance.now(),
+          last = busy
+        const step = () => {
+          const now = performance.now()
+          if (now - last > 40) busy = now
+          last = now
+          if (now - busy > 400) done(now - busy)
+          else requestAnimationFrame(step)
+        }
+        requestAnimationFrame(step)
+      }),
+  )
+  return performance.now() - start - quiet
+}
 async function repeat(count: number, run: (index: number) => Promise<number>) {
   const values: number[] = []
   // The first turn warms caches and compiled code, so it is not counted.
@@ -160,7 +185,7 @@ const color = (height: number) => async (page: Page, url: string) => {
   const field = page.getByLabel('Exposure', { exact: true }).last()
   const change = await repeat(4, async (i) => {
     await field.fill(String(0.3 + i / 10))
-    return time(page, () => field.press('Enter'))
+    return timeSettled(page, () => field.press('Enter'))
   })
   return { ['Changing color on a ' + height + 'p picture']: change }
 }
