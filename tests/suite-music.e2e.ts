@@ -120,6 +120,7 @@ async function bridge() {
   await page.locator('dialog[open]').waitFor({ state: 'detached' })
   await click('Switch workspace')
   await page.locator('.switch-row').filter({ hasText: 'Music' }).click()
+  await click('Explore an example')
   await region('Glass Hook').waitFor()
   await page.keyboard.press('Control+k')
   await page.getByRole('textbox', { name: 'Find a command' }).fill('Select track regions')

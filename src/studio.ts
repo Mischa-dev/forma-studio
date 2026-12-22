@@ -114,6 +114,7 @@ import {
   writeProject,
 } from './media'
 import { connect, validRoom, roomId } from './sync'
+import { pending } from './start/pending'
 import { download, sliceClip } from './utils'
 
 const clock = {
@@ -214,7 +215,13 @@ export function useStudio() {
     const slot = (device.current = new DeviceSong())
     return slot.open(id)
   }
-  const [project, setProject] = useState(demo)
+  // A song made on the start screen opens straight away. Nothing else is loaded or saved first.
+  const [fresh] = useState(() => {
+    const song = pending.song
+    pending.song = undefined
+    return song
+  })
+  const [project, setProject] = useState(() => fresh?.project || demo())
   const current = useRef(project)
   const [sel, setSel] = useState<Selection>(() => ({
     trackId: project.tracks[0].id,
@@ -2564,6 +2571,16 @@ export function useStudio() {
     if (room) {
       session(room, null)
       setReady(true)
+    } else if (fresh) {
+      clock.change(0)
+      if (home.hosted) {
+        guest.current = true
+        session(roomId(), fresh.project, fresh.folder)
+      } else {
+        device.current = new DeviceSong()
+        window.history.replaceState(null, '', deviceURL(device.current.id))
+      }
+      setReady(true)
     } else
       restoreDraft(new URLSearchParams(location.hash.slice(1)).get('song'))
         .then((p) => {
@@ -2581,8 +2598,7 @@ export function useStudio() {
         .finally(() => {
           setReady(true)
           const params = new URLSearchParams(location.search)
-          if (params.has('new')) show('new')
-          else if (params.has('demo')) show('demo')
+          if (params.has('demo')) show('demo')
           else if (params.has('transfer')) show('transfer')
         })
     return () => {

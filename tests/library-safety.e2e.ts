@@ -77,7 +77,7 @@ try {
   const editor = await context.newPage(),
     library = await context.newPage()
   await editor.goto(url)
-  await btn(editor, 'New Photo project').click()
+  await btn(editor, 'Open Photo').click()
   await editor.getByLabel('Project name').fill('First frame')
   await btn(editor, 'Create project').click()
   await saved(editor)

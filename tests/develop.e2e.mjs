@@ -12,7 +12,7 @@ await runHosted(36643, async ({ client, btn, click, text, label, post, saved, re
   const file = (p, key, asset) => p.request.get(url + '/api/files/' + key + '/' + asset)
   const open = async (p, name) => {
     await home(p)
-    await click(p, 'New Photo project')
+    await click(p, 'Open Photo')
     await label(p, 'Project name').fill(name)
     await click(p, 'Create project')
     await saved(p)

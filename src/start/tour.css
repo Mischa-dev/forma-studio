@@ -1,0 +1,114 @@
+.tour {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 10px 8px 16px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tour) 15%, #1d1f23), #1d1f23 70%);
+  border-bottom: 1px solid color-mix(in srgb, var(--tour) 34%, #2b2d32);
+  color: #c6c9d0;
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+}
+.tour p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.tour b {
+  color: #fff;
+  font-weight: 620;
+  margin-right: 6px;
+}
+.tour b svg {
+  color: var(--tour);
+  vertical-align: -3px;
+  margin-right: 5px;
+}
+.tour-count {
+  display: flex;
+  gap: 5px;
+}
+.tour-count i {
+  width: 7px;
+  height: 7px;
+  border-radius: 9px;
+  background: #ffffff2b;
+  transition: 0.25s;
+}
+.tour-count .done {
+  background: var(--tour);
+}
+.tour-count .now {
+  width: 19px;
+  background: color-mix(in srgb, var(--tour) 75%, #fff);
+}
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tour .tour-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: #ffffff14;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 560;
+}
+.tour .tour-next:hover {
+  background: var(--tour);
+  color: #16171a;
+}
+.tour .tour-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: #a5a9b2;
+}
+.tour-ring {
+  position: fixed;
+  z-index: 300;
+  pointer-events: none;
+  border-radius: 11px;
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 4px #ffffff30,
+    0 0 26px #ffffff40;
+  animation: tour-pulse 1.5s ease-in-out infinite;
+}
+@keyframes tour-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-ring {
+    animation: none;
+  }
+}
+@media (max-width: 720px) {
+  .tour {
+    flex-wrap: wrap;
+    padding: 9px 12px;
+  }
+  .tour p {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .tour-actions {
+    margin-left: auto;
+  }
+  .tour .tour-next,
+  .tour .tour-close {
+    min-width: 44px;
+    height: 44px;
+  }
+}

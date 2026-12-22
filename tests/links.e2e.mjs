@@ -12,6 +12,7 @@ await runHosted(
     }
     const name = 'Afterglow · Cover'
     await click(a, 'Open Photo')
+    await click(a, 'Explore an example')
     await a.locator('.s-hist').waitFor()
     await a.keyboard.press('Control+s')
     await saved(a)
@@ -19,12 +20,12 @@ await runHosted(
       image = (await library(a)).songs[0]
     await home(a)
     await click(a, 'Open Music')
-    await click(a, 'Open demo')
+    await click(a, 'Explore an example')
     await text(a, '1 live').waitFor()
     const song = (await library(a)).songs.find((x) => x.kind === 'studio')
     assert.equal((await post(b, 'song', { id: song.id })).status(), 403)
     await home(a)
-    await click(a, 'New Video project')
+    await click(a, 'Open Video')
     await label(a, 'Project name').fill('Short film')
     await click(a, 'Create project')
     await saved(a)
@@ -126,7 +127,7 @@ await runHosted(
     const frozen = await doc(a, video.id)
     assert.equal(frozen.sources.find((q) => q.id === music.id).project, undefined)
     await home(a)
-    await click(a, 'New Boards project')
+    await click(a, 'Open Boards')
     await label(a, 'Project name').fill('Review')
     await click(a, 'Create project')
     await saved(a)
