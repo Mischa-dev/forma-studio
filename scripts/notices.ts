@@ -70,6 +70,9 @@ export function notices(root: string, additional: Iterable<string> = []) {
   texts.push('MonkSynth · singing engine, ported to TypeScript\n' + read('third-party/monksynth/LICENSE'))
   texts.push('EdgeTAM · recognizing and following objects\n' + read('third-party/edgetam/LICENSE'))
   texts.push('SCNet · splitting songs into parts\n' + read('third-party/scnet/LICENSE'))
+  texts.push('LaMa · filling gaps in pictures\n' + read('third-party/lama/LICENSE'))
+  texts.push('BiRefNet · finding the subject of a picture\n' + read('third-party/birefnet/LICENSE'))
+  texts.push('ViTMatte · picking out hair and fine edges\n' + read('third-party/vitmatte/LICENSE'))
   for (const file of [
     'sounds/CREDITS.txt',
     'sounds/CC0-1.0.txt',

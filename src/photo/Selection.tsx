@@ -1,5 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 import {
+  BoxSelect,
+  Eraser,
+  Feather,
+  UserRound,
   CircleDashed,
   Crop,
   Layers2,
@@ -48,15 +52,30 @@ import {
   selectedArea,
   stamp,
 } from './pixels'
+import {
+  type Words,
+  ObjectFinder,
+  findSubject,
+  hairReach,
+  likely,
+  outlineOf,
+  patiently,
+  refineHair,
+} from './assist'
+import type { Answer } from '../vision/types'
 import { draw } from '../suite/media'
 import './selection.css'
 
 const pickers = [
+  ['Object', BoxSelect],
   ['Rectangle', SquareDashed],
   ['Ellipse', CircleDashed],
   ['Lasso', Lasso],
   ['Wand', WandSparkles],
+  ['Hair', Feather],
 ] as const
+const sizes = ['Part', 'More', 'Whole'] as const
+const repairs = ['Smart fill', 'Quick blend'] as const
 const operations = ['New', 'Add', 'Subtract', 'Intersect'] as const
 function dash(ctx: Ctx, z: number, path?: Path2D) {
   ctx.lineWidth = 1.8 / z
@@ -88,6 +107,10 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   const [area, set] = useState<Area>(),
     [picker, choose] = useState<Picker>('Rectangle'),
     [mode, change] = useState<Operation>('New')
+  const [repairing, method] = useState<(typeof repairs)[number]>('Smart fill')
+  const finder = useRef<ObjectFinder>(undefined)
+  const [found, offer] = useState<{ answers: Answer[]; at: number; before?: Area; how: Operation }>()
+  useEffect(() => () => finder.current?.close(), [])
   const [merged, combine] = useState(true),
     [continuous, connect] = useState(true)
   const [tolerance, range] = useState(18),
@@ -96,6 +119,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   const drawing = useRef<Point[]>([])
   const stack = useRef<(Area | undefined)[]>([])
   const clear = () => {
+    offer(undefined)
     stack.current = []
     set(undefined)
     drawing.current = []
@@ -106,6 +130,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   }, [d.width, d.height, active, healing])
   function update(next?: Area) {
     if (next === area) return
+    offer(undefined)
     if (stack.current.length >= (d.width * d.height > 4e6 ? 1 : 4)) stack.current.shift()
     stack.current.push(area)
     set(next)
@@ -117,15 +142,92 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   async function run(op: Patch) {
     if (!area) return
     const a = area
-    await s.task(op === 'repair' ? 'Repairing selection…' : 'Applying selection…', async () => {
-      await applySelection(w, a, op, color)
+    const slow = op === 'fill gap' || (a.fine && (op === 'merged' || op === 'copy'))
+    const apply = async (say?: Words, signal?: AbortSignal) => {
+      await applySelection(w, a, op, color, say, signal)
       clear()
       if (op === 'blur' || op === 'adjust') adjust()
-      else done()
+      else if (op !== 'fill gap') done()
+    }
+    if (slow) await patiently(w, op === 'fill gap' ? 'Filling the gap' : 'Cleaning up the edges', apply)
+    else await s.task(op === 'repair' ? 'Repairing selection…' : 'Applying selection…', () => apply())
+  }
+  const layer = merged || !i || i.type === 'adjust' ? undefined : i
+  /** Changing the picture while it is being studied would put the answer in the wrong place. */
+  const unchanged = () => {
+    if (w.d !== d) throw Error('The project changed. Please try that selection again.')
+  }
+  function subject() {
+    if (!active) open()
+    void patiently(w, 'Finding the subject', async (say, signal) => {
+      const c = await findSubject(w, layer, say, signal)
+      unchanged()
+      const next = selectedArea(d, c, area, mode)
+      if (!next) s.tell('The selection is empty.')
+      update(next)
+    })
+  }
+  function refineHairs(loose?: HTMLCanvasElement) {
+    const a = area
+    if (!a) return
+    void patiently(w, 'Finding hair and fine edges', async (say, signal) => {
+      // A brushed area says where to look, so leave the rest of the edge alone.
+      update(await refineHair(w, a, loose ? 2 : hairReach(a, width), layer, say, signal, loose))
+    })
+  }
+  async function useAnswer(choice: NonNullable<typeof found>) {
+    const c = await outlineOf(w, layer, choice.answers[choice.at])
+    unchanged()
+    const next = selectedArea(d, c, choice.before, choice.how)
+    if (!next) s.tell('The selection is empty.')
+    return next
+  }
+  function pickObject(points: Point[], how: Operation) {
+    const [a, b = a] = points
+    const boxed = Math.hypot(b.x - a.x, b.y - a.y) > Math.min(d.width, d.height) * 0.012
+    void patiently(w, 'Finding the object', async (say, signal) => {
+      finder.current ??= new ObjectFinder()
+      const answers = await finder.current.find(
+        w,
+        layer,
+        boxed
+          ? {
+              clicks: [],
+              box: [
+                Math.min(a.x, b.x) / d.width,
+                Math.min(a.y, b.y) / d.height,
+                Math.max(a.x, b.x) / d.width,
+                Math.max(a.y, b.y) / d.height,
+              ],
+            }
+          : { clicks: [{ x: a.x / d.width, y: a.y / d.height, keep: true }] },
+        say,
+        signal,
+      )
+      if (!answers.length) throw Error('Nothing stood out there. Try drawing a box around it.')
+      const choice = { answers, at: likely(answers), before: area, how }
+      update(await useAnswer(choice))
+      if (answers.length > 1) offer(choice)
+    })
+  }
+  function resizeObject(at: number) {
+    if (!found) return
+    const choice = { ...found, at }
+    void s.task('Finding the object…', async () => {
+      // This replaces the last pick, so undo still returns to what came before it.
+      set(await useAnswer(choice))
+      offer(choice)
     })
   }
   const enabled = i && !i.locked
   const applyCommands: Command[] = [
+    {
+      name: 'Remove and fill',
+      icon: Eraser,
+      run: () => run('fill gap'),
+      keys: '⇧ ⌫',
+      hint: 'Fill the gap with what was probably behind it.',
+    },
     {
       name: 'Mask selected layer',
       icon: CircleDashed,
@@ -169,10 +271,23 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   }
   const refineCommands: Command[] = [
     {
-      name: 'Select simple subject',
+      name: 'Select subject',
+      icon: UserRound,
+      run: subject,
+      hint: 'The person, animal or thing the picture is about',
+    },
+    {
+      name: 'Refine hair and edges',
+      icon: Feather,
+      disabled: !area,
+      run: () => refineHairs(),
+      hint: 'Pick out single hairs, fur and soft edges',
+    },
+    {
+      name: 'Select plain backdrop subject',
       icon: ScanLine,
       run: () => pick('subject'),
-      hint: 'Best against a plain backdrop',
+      hint: 'Quick, for drawings and products on one color',
     },
     {
       name: 'Load layer transparency',
@@ -196,6 +311,23 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     { name: 'Undo selection step', disabled: !stack.current.length, run: () => set(stack.current.pop()) },
     { name: 'Deselect pixels', disabled: !area, run: clear, keys: 'Esc' },
   ]
+  function brushArea(points: Point[]) {
+    const c = stamp(d),
+      ctx = draw(c)
+    ctx.scale(c.width / d.width, c.height / d.height)
+    ctx.lineJoin = ctx.lineCap = 'round'
+    ctx.lineWidth = brush
+    ctx.fillStyle = ctx.strokeStyle = '#fff'
+    ctx.beginPath()
+    if (points.length === 1) {
+      ctx.arc(points[0].x, points[0].y, brush / 2, 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      outline(ctx, points, true)
+      ctx.stroke()
+    }
+    return c
+  }
   function begin(p: StagePoint): Gesture | true {
     const start = cropPoint(p)
     const how = p.event.altKey
@@ -209,11 +341,16 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       pick('wand', start, how)
       return true
     }
+    if (!healing && picker === 'Hair' && !area) {
+      s.tell('Select the subject first, then brush over loose hair.')
+      return true
+    }
+    const brushed = healing || picker === 'Hair'
     drawing.current = [start]
     return {
       move: (q) => {
         const current = drawing.current
-        if (healing || picker === 'Lasso') {
+        if (brushed || picker === 'Lasso') {
           if (current.length < 16000 && dist(start, q) >= 0.3 / q.z && dist(current.at(-1)!, q) > 0.9 / q.z)
             current.push(cropPoint(q))
         } else {
@@ -231,31 +368,28 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
         const points = drawing.current
         drawing.current = []
         if (cancelled) return
-        if (healing) {
-          void s.task('Healing spot…', async () => {
-            const c = stamp(d),
-              ctx = draw(c)
-            ctx.scale(c.width / d.width, c.height / d.height)
-            ctx.lineJoin = ctx.lineCap = 'round'
-            ctx.lineWidth = brush
-            ctx.fillStyle = ctx.strokeStyle = '#fff'
-            ctx.beginPath()
-            if (points.length === 1) {
-              ctx.arc(points[0].x, points[0].y, brush / 2, 0, Math.PI * 2)
-              ctx.fill()
-            } else {
-              outline(ctx, points, true)
-              ctx.stroke()
-            }
-            const mask = selectedArea(d, c)
-            if (mask)
-              await applySelection(
+        if (brushed) {
+          const c = brushArea(points)
+          if (!healing) return refineHairs(c)
+          const mask = selectedArea(d, c)
+          if (!mask) return
+          if (repairing === 'Smart fill')
+            void patiently(w, 'Filling the gap', (say, signal) =>
+              applySelection(w, mask, 'fill gap', color, say, signal),
+            )
+          else
+            void s.task('Healing spot…', () =>
+              applySelection(
                 w,
                 refine(d, mask, 'soften', clamp(brush * 0.055, 0.55, 8)) || mask,
                 'repair',
                 color,
-              )
-          })
+              ),
+            )
+          return
+        }
+        if (picker === 'Object') {
+          pickObject(points, how)
           return
         }
         if (points.length < 2) {
@@ -281,7 +415,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       ctx.setLineDash([])
     }
     const points = drawing.current
-    if (healing) {
+    if (healing || picker === 'Hair') {
       if (points.length) {
         ctx.strokeStyle = '#fd8f6bad'
         ctx.lineCap = ctx.lineJoin = 'round'
@@ -311,6 +445,10 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
         return true
       }
       return false
+    }
+    if ((k === 'shift+delete' || k === 'shift+backspace') && area) {
+      void run('fill gap')
+      return true
     }
     if ((k === 'delete' || k === 'backspace') && area) {
       void run('hide')
@@ -346,14 +484,19 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   const context = healing ? (
     <>
       <Num label="Diameter" min={2} max={600} unit="px" value={brush} set={radius} />
-      <span>Paint over a small spot to repair it on a new layer</span>
+      <Select label="Repair method" value={repairing} set={method} values={repairs} hide />
+      <span className="p-tip">
+        {repairing === 'Smart fill'
+          ? 'Paint over anything you want gone, shadow included'
+          : 'Paint over a small spot on a smooth surface'}
+      </span>
     </>
   ) : (
     <>
       {pickers.map(([name, Icon]) => (
         <IconButton
           key={name}
-          label={name + ' selection'}
+          label={name === 'Hair' ? 'Hair brush' : name + ' selection'}
           icon={Icon}
           active={picker === name}
           run={() => choose(name)}
@@ -361,6 +504,10 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       ))}
       <i />
       <Select label="Selection mode" value={mode} set={change} values={operations} hide />
+      <button className="s-chip" onClick={subject}>
+        <UserRound size={14} /> Select subject
+      </button>
+      {picker === 'Hair' && <Num label="Diameter" min={2} max={600} unit="px" value={brush} set={radius} />}
       {wand && <Num label="Tolerance" min={0} max={100} unit="%" value={tolerance} set={range} />}
       <Popup commands={refineCommands} label="Refine selection">
         Refine <ChevronDown size={13} />
@@ -373,11 +520,13 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     </>
   )
   const properties = healing ? (
-    <Group title="Spot repair" always>
+    <Group title="Remove and repair" always>
+      <Tabs label="Repair method" options={repairs} value={repairing} set={method} />
       <Slider label="Diameter" min={2} max={600} unit="px" value={brush} set={radius} reset={42} />
       <Help>
-        Brush over a blemish on a smooth surface. Forma blends nearby colors into a separate patch. For
-        textures, use Clone stamp.
+        {repairing === 'Smart fill'
+          ? 'Brush over a person, object or mark, along with its shadow. Forma fills the gap to match what is around it, on a new layer. It works best when the background is not too busy, and can take up to a minute.'
+          : 'Brush over a blemish on a smooth surface. Nearby colors blend into a separate patch right away.'}
       </Help>
     </Group>
   ) : (
@@ -397,14 +546,21 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
           Contiguous
         </button>
       </div>
-      <button className="s-secondary" onClick={() => pick('subject')}>
-        <ScanLine size={15} /> Select simple subject
+      <button className="s-secondary" onClick={subject}>
+        <UserRound size={15} /> Select subject
       </button>
       <Help>
-        Works best on a plain background. Shift adds. Alt subtracts. Ctrl or ⌘ constrains proportions.
+        {picker === 'Object'
+          ? 'Click a thing, or drag a box around it. Shift adds. Alt subtracts.'
+          : picker === 'Hair'
+            ? 'Brush over loose hair or fur outside the selection to pick out the strands.'
+            : 'Shift adds. Alt subtracts. Ctrl or ⌘ constrains proportions.'}
       </Help>
       {area && (
         <>
+          <button className="s-secondary" onClick={() => refineHairs()}>
+            <Feather size={15} /> Refine hair and edges
+          </button>
           <Slider label="Edge width" min={1} max={128} value={width} unit="px" set={amount} reset={5} />
           <div className="s-looks">
             {['grow', 'shrink', 'soften'].map((op, k) => (
@@ -438,6 +594,20 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       <span>
         {area.box.w} × {area.box.h}
       </span>
+      {found && (
+        <Tabs
+          label="How much to select"
+          options={sizes.slice(-found.answers.length)}
+          value={sizes.slice(-found.answers.length)[found.at]}
+          set={(size) => resizeObject(sizes.slice(-found.answers.length).indexOf(size))}
+        />
+      )}
+      <IconButton icon={Eraser} label="Remove and fill" run={() => run('fill gap')}>
+        <span className="s-optional">Remove</span>
+      </IconButton>
+      <IconButton icon={Feather} label="Refine hair and edges" run={() => refineHairs()}>
+        <span className="s-optional">Refine</span>
+      </IconButton>
       <IconButton icon={Layers2} label="Lift visible pixels" run={() => run('merged')}>
         <span className="s-optional">Lift</span>
       </IconButton>

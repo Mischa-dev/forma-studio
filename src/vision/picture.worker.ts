@@ -43,7 +43,8 @@ async function run(job: Job, tell: (note: Note) => void) {
         const n = (bottom - top) * (right - left)
         for (let c = 0; c < 3; c++) {
           let sum = 0
-          for (let v = top; v < bottom; v++) for (let u = left; u < right; u++) sum += data[(v * w + u) * 4 + c]
+          for (let v = top; v < bottom; v++)
+            for (let u = left; u < right; u++) sum += data[(v * w + u) * 4 + c]
           input[c * side * side + y * side + x] = (sum / n / 255 - mean[c]) / spread[c]
         }
       }

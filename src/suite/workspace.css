@@ -1505,9 +1505,16 @@
 }
 @media (max-width: 560px) {
   .photo-crop .s-property span,
-  .photo-crop .s-trim svg,
+  .photo-crop .s-trim span,
   .photo-crop .s-action svg {
     display: none;
+  }
+  .s-context-scroll.photo-crop {
+    gap: 2px;
+  }
+  .photo-crop .s-btn {
+    padding-inline: 4px;
+    min-width: 0;
   }
   .photo-crop .s-property select {
     max-width: 100%;

@@ -104,7 +104,14 @@ function fit(rough: Float32Array, light: Float32Array, w: number, h: number, r: 
   const mean = (a: Float32Array) => {
     const mid = new Float32Array(n),
       out = new Float32Array(n)
-    const pass = (from: Float32Array, to: Float32Array, size: number, rows: number, step: number, jump: number) => {
+    const pass = (
+      from: Float32Array,
+      to: Float32Array,
+      size: number,
+      rows: number,
+      step: number,
+      jump: number,
+    ) => {
       for (let row = 0; row < rows; row++) {
         const s = row * jump
         let sum = 0,

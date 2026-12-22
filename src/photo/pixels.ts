@@ -5,9 +5,10 @@ import { type Box, area } from '../suite/geometry'
 import { canvas, draw, sourceItem } from '../suite/media'
 import { asSource, cropDoc, selectRegion } from './operations'
 import { matteBox, expandAlpha, repairPixels, backdrop } from './matte'
+import { type Words, fillGap, ownColor } from './assist'
 
 export type Operation = 'New' | 'Add' | 'Subtract' | 'Intersect'
-export type Picker = 'Rectangle' | 'Ellipse' | 'Lasso' | 'Wand'
+export type Picker = 'Object' | 'Rectangle' | 'Ellipse' | 'Lasso' | 'Wand' | 'Hair'
 export type Area = {
   width: number
   height: number
@@ -15,8 +16,11 @@ export type Area = {
   box: Box
   edges: Path2D
   tint: HTMLCanvasElement
+  /** Hair and soft edges were worked out, so their colors are mixed with the background's. */
+  fine?: boolean
 }
-export type Patch = 'mask' | 'hide' | 'copy' | 'merged' | 'fill' | 'adjust' | 'repair' | 'crop' | 'blur'
+export type Patch =
+  'mask' | 'hide' | 'copy' | 'merged' | 'fill' | 'adjust' | 'repair' | 'fill gap' | 'crop' | 'blur'
 export const stamp = (d: Pick<Doc, 'width' | 'height'>) => {
   const k = Math.min(1, Math.sqrt((16 * 1024 * 1024) / (d.width * d.height)))
   return canvas(Math.max(1, Math.round(d.width * k)), Math.max(1, Math.round(d.height * k)))
@@ -26,7 +30,7 @@ function atScale(c: HTMLCanvasElement, d: Pick<Doc, 'width' | 'height'>) {
   ctx.scale(c.width / d.width, c.height / d.height)
   return ctx
 }
-function alphaPlane(img: HTMLCanvasElement) {
+export function alphaPlane(img: HTMLCanvasElement) {
   const { width: w, height: h } = img
   const values = new Uint8Array(w * h)
   const data = draw(img, true).getImageData(0, 0, w, h).data
@@ -146,7 +150,7 @@ export function refine(d: Doc, a: Area, change: 'invert' | 'grow' | 'shrink' | '
   }
   return selectedArea(d, c)
 }
-function raster(
+export function raster(
   d: Doc,
   w: Workbench,
   target: Item | undefined,
@@ -248,7 +252,14 @@ function extract(w: Workbench, d: Doc, a: Area, op: Patch, color: string, target
   return { c, x: x + width / 2, y: y + height / 2 }
 }
 
-export async function applySelection(w: Workbench, a: Area, op: Patch, color: string) {
+export async function applySelection(
+  w: Workbench,
+  a: Area,
+  op: Patch,
+  color: string,
+  say: Words = () => {},
+  signal?: AbortSignal,
+) {
   const d = w.d,
     i = w.record
   const check = () => {
@@ -300,15 +311,20 @@ export async function applySelection(w: Workbench, a: Area, op: Patch, color: st
   }
   await w.media.ready(d)
   check()
-  const { c, x, y } = extract(w, d, a, op, color, i)
+  const { c, x, y } = op === 'fill gap' ? await fillGap(w, d, a, say, signal) : extract(w, d, a, op, color, i)
+  if (a.fine && (op === 'merged' || op === 'copy'))
+    await ownColor(w, d, a, c, op === 'merged' ? undefined : i, signal)
+  check()
   const name =
     op === 'fill'
       ? 'Color fill'
-      : op === 'repair'
-        ? 'Spot repair'
-        : op === 'merged'
-          ? 'Composite selection'
-          : 'Cutout'
+      : op === 'fill gap'
+        ? 'Filled gap'
+        : op === 'repair'
+          ? 'Spot repair'
+          : op === 'merged'
+            ? 'Composite selection'
+            : 'Cutout'
   const src = await asSource(w, c, name)
   check()
   w.add([sourceItem(src, d, { x, y, w: c.width, h: c.height, name })], name, { sources: [...d.sources, src] })
