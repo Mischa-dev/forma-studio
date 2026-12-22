@@ -1,0 +1,95 @@
+.close-ruler,
+.close-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.shell .close-ruler {
+  padding: 0;
+  background: none;
+}
+.close-ruler span {
+  position: absolute;
+  top: 14px;
+  padding-left: 5px;
+  white-space: nowrap;
+  color: #94979e;
+  font-size: 11px;
+}
+.close-ruler span.strong {
+  color: #d0d2d6;
+  font-size: 12px;
+}
+.close-ruler span:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  height: 13px;
+  width: 1px;
+  background: #4b4d52;
+}
+.close-grid {
+  left: var(--side);
+}
+.close-grid i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: #ffffff0a;
+}
+.close-grid i.strong {
+  background: #ffffff1c;
+}
+/* One repeating background this wide would be blurred by rounding. */
+.lines.close {
+  background: #151618;
+}
+.close .lane,
+.close .filler,
+.close .ruler > div {
+  background: none;
+}
+.close .ruler > div:not(.close-ruler) {
+  font-size: 0;
+}
+.close .bar-grid {
+  display: none;
+}
+/* Only the part near the window has an element, so its name can stay in view. */
+.region.cut {
+  padding: 0;
+}
+.region.cut .region-inner {
+  overflow: clip;
+}
+.region.cut .region-name {
+  position: sticky;
+  left: var(--side);
+  width: fit-content;
+  max-width: 260px;
+}
+.region.cut-start .region-inner {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.region.cut-end .region-inner {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.region .close-up.waveform {
+  inset: auto 0 4%;
+  width: 100%;
+}
+.region .close-up.pattern {
+  left: 0;
+  right: 0;
+  width: 100%;
+}
+.close-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  height: auto;
+  background: #0000004d;
+}

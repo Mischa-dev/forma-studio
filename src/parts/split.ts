@@ -1,3 +1,4 @@
+import { makeFolder, setFolder } from '../folders'
 import { clamp, uid, type Clip, type Project, type Track } from '../model'
 import { sourceBuffer } from '../audioBuffers'
 import { repaired } from '../repair/cache'
@@ -150,11 +151,19 @@ export async function addParts(p: Project, trackId: string, clipId: string, resu
     }
   })
   const original = { ...source, clips: source.clips.map((c) => (c === clip ? { ...c, muted: true } : c)) }
+  const next = {
+    ...p,
+    tracks: [...p.tracks.slice(0, index), original, ...tracks, ...p.tracks.slice(index + 1)],
+  }
+  // Folders don't nest, so parts of a track that is already in one stay beside it.
+  if (source.folder || tracks.length < 2) return { project: next, tracks }
+  const inFolder = makeFolder(
+    next,
+    tracks.map((t) => t.id),
+  )
+  const folder = inFolder.folders!.at(-1)!
   return {
-    project: {
-      ...p,
-      tracks: [...p.tracks.slice(0, index), original, ...tracks, ...p.tracks.slice(index + 1)],
-    },
-    tracks,
+    project: setFolder(inFolder, folder.id, { name: (source.name + ' parts').slice(0, 128) }),
+    tracks: inFolder.tracks.filter((t) => t.folder === folder.id),
   }
 }

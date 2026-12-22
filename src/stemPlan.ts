@@ -1,4 +1,5 @@
 import { busKey, routing } from './routing'
+import { mixFolders } from './folderMix'
 import { type Project, type Track } from './model'
 
 export type StemMode = 'tracks' | 'sources' | 'groups'
@@ -68,8 +69,9 @@ export function isolate(p: Project, stem: Stem): Project {
   const raw = stem.kind === 'source'
   if (!raw) for (const t of p.tracks) if (active.has(t.id) && t.duck && !t.duck.off) keys.add(t.duck.source)
   const bus = p.buses?.find((b) => busKey(b.id) === stem.tap)
-  const tracks = p.tracks
-    .filter((t) => active.has(t.id) || keys.has(t.id))
+  // A folder's level counts, but like the rest its mute and solo do not.
+  const tracks = mixFolders(p)
+    .tracks.filter((t) => active.has(t.id) || keys.has(t.id))
     .map((t) => {
       const member = active.has(t.id)
       const send = member && bus?.kind === 'aux' ? t.sends?.filter((s) => s.id === bus.id) : undefined
@@ -97,6 +99,7 @@ export function isolate(p: Project, stem: Stem): Project {
   return {
     ...p,
     tracks,
+    folders: undefined,
     buses: bus ? [{ ...bus, solo: false, mute: false }] : [],
     masterMode: 'clean',
     master: 1,
