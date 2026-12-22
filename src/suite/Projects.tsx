@@ -114,9 +114,8 @@ export function ProjectForm({
           </button>
         )}
       </div>}
-      {home.hosted ? (
-        <Destination />
-      ) : (
+      <Destination />
+      {!home.hosted && (
         <Help>Autosaves to this device. Use Download project to back up the source files and edits.</Help>
       )}
       {children}

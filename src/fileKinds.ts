@@ -5,6 +5,7 @@ import { rawExtensions } from './photo/develop/profile'
 export type FileKind =
   | 'song'
   | 'project'
+  | 'folder'
   | 'midi'
   | 'score'
   | 'image'
@@ -25,10 +26,13 @@ export type Sorted = {
   /** Set when Forma knows the format but cannot open it. */
   help?: string
 }
+/** The list inside a downloaded project folder. */
+export const bundleName = 'forma-folder.json'
 type Found = { kind: FileKind; ext: string; mime: string; label: string; help?: string }
 const kinds: Record<FileKind, string> = {
   song: 'a Forma song',
   project: 'a Forma project',
+  folder: 'a Forma project folder',
   midi: 'a MIDI file',
   score: 'a music score',
   image: 'a picture',
@@ -134,6 +138,8 @@ async function moving(file: File, video: Found, audio: Found, ext: string) {
 async function zipped(file: File): Promise<Found> {
   // The list of names sits at the end of an archive.
   const names = (await text(file.slice(-262144))) + (await text(file.slice(0, 4096)))
+  // Its projects are inside it whole, so look for the folder first.
+  if (names.includes(bundleName)) return found('folder', 'forma', 'application/zip')
   if (names.includes('project.json')) return found('project', 'forma', 'application/zip')
   if (names.includes('META-INF/container.xml') && !names.includes('epub')) return format('mxl')
   if (names.includes('word/') || names.includes('ppt/') || names.includes('xl/'))
@@ -257,7 +263,7 @@ export async function sortFile(file: File): Promise<Sorted> {
   const own = byExtension(ext)
   const right =
     ext === result.ext || (own?.kind === kind && own.mime === mime) || (kind === 'song' && ext === 'json')
-  const archive = kind === 'project' && ext === 'zip'
+  const archive = (kind === 'project' || kind === 'folder') && ext === 'zip'
   let name = file.name.trim() || 'Untitled'
   if (!right && !archive && result.ext)
     name = (known.has(ext) ? name.slice(0, -ext.length - 1) || 'Untitled' : name) + '.' + result.ext

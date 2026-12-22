@@ -1,44 +1,11 @@
 import { replaceMedia } from './replace'
-import { home, request } from '../home'
+import { home } from '../home'
 import { type Reference, type Mark, type Source, type Workspace, validID, docSchema, getTime } from './model'
 import { Resources, encode, safeFilename } from './media'
 import { Painter } from './render'
-import { Files, load, localList, songSource } from './storage'
+import { Files, load, songSource } from './storage'
 import type { Workbench } from './workbench'
-export type Available = {
-  id: string
-  name: string
-  kind: Workspace
-  version: number
-  updated: number
-  cover?: string
-  details?: string
-}
-export async function projects() {
-  if (!home.hosted)
-    return (await localList()).map((a) => ({
-      ...a,
-      version: a.updated,
-      details: a.width ? a.width + ' × ' + a.height : undefined,
-    })) as Available[]
-  const data = (await request('library')) as {
-    songs: {
-      id: string
-      kind: Workspace
-      name: string
-      updated: number
-      revision?: number
-      cover?: string
-      dimensions?: string
-      bpm?: number
-    }[]
-  }
-  return data.songs.map((a) => ({
-    ...a,
-    version: a.revision || a.updated,
-    details: a.dimensions || (a.bpm ? a.bpm + ' BPM' : ''),
-  })) as Available[]
-}
+export { projects, type Available } from './projectFolders'
 export type Render = (message: string) => void
 export type Asset = {
   project: Reference

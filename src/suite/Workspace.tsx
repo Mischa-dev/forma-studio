@@ -23,6 +23,7 @@ import {
   Undo2,
   Redo2,
   FolderOpen,
+  Folders,
   Plus,
   Save,
   History,
@@ -98,6 +99,7 @@ const Silence = lazy(() => import('../video/Silence'))
 const Creative = lazy(() => import('./CreativePanel'))
 const MoodPanel = lazy(() => import('./MoodPanel'))
 const StylePanel = lazy(() => import('./Styles'))
+const FolderPanel = lazy(() => import('./FolderPanel'))
 const LinksPanel = lazy(() => import('./LinksPanel'))
 export type Module = { editor: ComponentType<WorkProps>; demo: () => Doc }
 type Boot = { session: Session; transfer?: string }
@@ -129,7 +131,8 @@ async function read(kind: Kind, m: Module): Promise<Boot> {
   }
   const transfer = query.get('transfer') || undefined
   const d = transfer ? blank(kind) : m.demo()
-  const session = new Session(d)
+  const folder = (transfer && Number(query.get('folder'))) || 0
+  const session = new Session(d, undefined, 0, folder)
   if (!transfer && d.items.length) {
     if (kind === 'photo') session.select((d.items.find((i) => i.type === 'adjust') || d.items.at(-1))!.id)
     if (kind === 'video') session.select(d.items.find((i) => i.type === 'video')?.id || '')
@@ -257,6 +260,8 @@ function Editor({
   const state = useDoc(s)
   const { doc: d, undo, redo, busy, error, status, people, connection, revision } = state
   const { kind } = d
+  // The contents of a smart object belong to the project around them.
+  const whole = w.root.s
   const touring = useTour() === kind && !w.outer
   const input = useRef<HTMLInputElement>(null)
   const [drag, dragging] = useState(false)
@@ -389,6 +394,12 @@ function Editor({
     Project: [
       { name: 'Studio home', icon: House, run: () => go('/') },
       { name: 'New project', icon: Plus, run: () => go(route(kind, 'new')) },
+      {
+        name: 'Project folder…',
+        icon: Folders,
+        run: () => show('folder'),
+        hint: 'Keep this with its song, pictures, video and boards',
+      },
       { name: 'Open project…', icon: FolderOpen, run: () => w.pick('.forma,.zip,.json'), keys: '⌘ O' },
       {
         name: 'Import files…',
@@ -533,6 +544,7 @@ function Editor({
   const title = (
     {
       layout: 'Panel layout',
+      folder: 'Project folder',
       elsewhere: 'Open in another workspace',
       artboards: 'Artboards',
       components: 'Linked components',
@@ -599,7 +611,12 @@ function Editor({
       }}
     >
       <div className="s-bar">
-        <Switcher app={kind} navigate={go} />
+        <Switcher
+          app={kind}
+          navigate={go}
+          project={whole.id}
+          manage={() => show('folder')}
+        />
         <i />
         <Popup label="File menu" commands={file}>
           <span className="s-optional">File</span>
@@ -737,6 +754,16 @@ function Editor({
                   w.tools?.beforeLeave?.()
                   await s.leave(url)
                 }}
+              />
+            </Suspense>
+          )}
+          {dialog === 'folder' && (
+            <Suspense fallback={<Help>Opening your folders…</Help>}>
+              <FolderPanel
+                project={whole.id}
+                name={whole.doc.name}
+                prepare={() => whole.flush()}
+                navigate={go}
               />
             </Suspense>
           )}

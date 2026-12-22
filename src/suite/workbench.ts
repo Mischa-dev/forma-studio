@@ -22,6 +22,7 @@ import type { Sorted } from '../fileKinds'
 export type DialogName =
   | 'layout'
   | 'elsewhere'
+  | 'folder'
   | 'artboards'
   | 'components'
   | 'silence'
@@ -98,6 +99,10 @@ export class Workbench {
     if (outer) return
     if (typeof requestIdleCallback === 'function') requestIdleCallback(() => warmGrade())
     else setTimeout(warmGrade, 500)
+  }
+  /** The complete project, also from inside a smart object. */
+  get root(): Workbench {
+    return this.outer?.root ?? this
   }
   get d() {
     return this.s.doc
