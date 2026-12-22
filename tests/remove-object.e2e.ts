@@ -98,8 +98,9 @@ try {
   )
   await shot('object-selected')
 
-  // Stopping leaves everything as it was.
-  await click('Remove and fill')
+  // Stopping leaves everything as it was, even when the shortcut was pressed twice.
+  await page.keyboard.press('Shift+Delete')
+  await page.keyboard.press('Shift+Delete')
   await click('Cancel')
   await idle()
   await page.locator('.p-quick').waitFor()

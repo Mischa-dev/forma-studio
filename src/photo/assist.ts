@@ -23,6 +23,8 @@ export async function patiently<T>(
   doing: string,
   run: (say: Words, signal: AbortSignal) => Promise<T>,
 ) {
+  // One at a time: a second press of the shortcut must not start the same work again.
+  if (w.abort) return undefined
   const control = (w.abort = new AbortController())
   const say: Words = (note) => {
     if (control.signal.aborted) return

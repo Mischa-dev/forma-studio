@@ -15,6 +15,7 @@ let room: Promise<Room> | undefined,
   serial = 0,
   active = 0,
   rest = 0
+const waiting = new Set<(reason: unknown) => void>()
 const broken = 'That stopped unexpectedly. Close other tabs to free some memory, then try again.'
 
 /** A page kept apart from others may use every processor core. Without one, a single core still works. */
@@ -46,9 +47,11 @@ function enter(): Promise<Room> {
     document.body.append(frame)
   })
 }
-function leave() {
+/** Close the room. Jobs still waiting in it would never hear back, so they end here. */
+function leave(reason: unknown = Error(broken)) {
   void room?.then((r) => r.close())
   room = undefined
+  for (const end of [...waiting]) end(reason)
 }
 
 export async function work(job: Job, note: (n: Note) => void, signal?: AbortSignal) {
@@ -63,18 +66,26 @@ export async function work(job: Job, note: (n: Note) => void, signal?: AbortSign
       const hear = ({ data }: MessageEvent<Reply>) => {
         if (data.id && data.id !== id) return
         if (data.note) return note(data.note)
+        if (!data.id) return leave(Error(data.error || broken))
+        settle()
+        if (data.result) resolve(data.result)
+        else reject(Error(data.error || broken))
+      }
+      const settle = () => {
+        waiting.delete(end)
         port.removeEventListener('message', hear)
         signal?.removeEventListener('abort', stop)
-        if (data.result) return resolve(data.result)
-        if (!data.id) leave()
-        reject(Error(data.error || broken))
+      }
+      const end = (reason: unknown) => {
+        settle()
+        reject(reason)
       }
       // A network can't be interrupted, so stopping means closing its room.
       const stop = () => {
-        port.removeEventListener('message', hear)
+        end(signal!.reason)
         leave()
-        reject(signal!.reason)
       }
+      waiting.add(end)
       port.addEventListener('message', hear)
       port.start()
       signal?.addEventListener('abort', stop, { once: true })
@@ -82,6 +93,6 @@ export async function work(job: Job, note: (n: Note) => void, signal?: AbortSign
     })
   } finally {
     // Give the memory back when nobody has needed it for a while.
-    if (!--active) rest = window.setTimeout(leave, 120000)
+    if (!--active) rest = window.setTimeout(() => leave(), 120000)
   }
 }

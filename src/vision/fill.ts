@@ -300,6 +300,9 @@ export async function fillHole(
       { w: x, h: y } = next.plane
     // Both sides of the comparison have to be soft in the same way.
     const soft = resize(plane, x, y)
+    // Start from the soft sketch, which stays where nothing around has detail to lend.
+    for (let i = 0; i < x * y; i++)
+      if (next.hole[i]) for (let c = 0; c < 3; c++) next.plane.rgb[i * 3 + c] = soft.rgb[i * 3 + c]
     matches = addDetail(soft, next.plane, next.hole, random, matches)
     plane = next.plane
     gap = next.hole

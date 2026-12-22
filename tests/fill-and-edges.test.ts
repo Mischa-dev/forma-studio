@@ -41,6 +41,20 @@ test('filling a hole never shows the network the object, and touches nothing out
   }
 })
 
+test('a hole with too little around it to copy from keeps the sketch', async () => {
+  const w = 600,
+    h = 600,
+    hole = Uint8Array.from({ length: w * h }, (_, i) => {
+      const x = i % w,
+        y = Math.floor(i / w)
+      return x >= 4 && x < 596 && y >= 4 && y < 596 ? 255 : 0
+    })
+  const scene = picture(w, h, () => [255, 255, 255])
+  const { data } = await fillHole(scene, hole, async () => new Float32Array(3 * view * view).fill(200))
+  const middle = (300 * w + 300) * 4
+  assert.ok(Math.abs(data[middle] - 200) <= 2, 'the middle is ' + data[middle])
+})
+
 test('a filled hole takes on the texture around it', async () => {
   const w = 1200,
     h = 1200,
