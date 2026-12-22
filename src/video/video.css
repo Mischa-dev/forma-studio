@@ -671,7 +671,7 @@ button.vb-recording:hover:not(:disabled) {
   border-radius: 5px;
   overflow: hidden;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-x pan-y;
   isolation: isolate;
   box-shadow: 0 1px 3px #0003;
 }
@@ -681,6 +681,10 @@ button.vb-recording:hover:not(:disabled) {
 .vt-track .vt-clip:hover {
   border-color: var(--track);
   filter: brightness(1.12);
+}
+/* A chosen clip follows the finger. Anywhere else a finger scrolls. */
+.vt-clip.selected {
+  touch-action: none;
 }
 .vt-clip.selected,
 .vt-clip.selected:hover {

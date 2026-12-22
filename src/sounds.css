@@ -99,6 +99,7 @@
   overflow: auto;
 }
 .pack-art {
+  color-scheme: dark;
   display: flex;
   position: relative;
   isolation: isolate;

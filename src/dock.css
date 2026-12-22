@@ -267,6 +267,8 @@
   background: #111216;
   border-radius: 4px;
   overflow: hidden;
+  /* Piano keys look the same in either theme. */
+  color-scheme: dark;
   box-shadow: 0 1px #ffffff20;
   touch-action: none;
 }

@@ -38,6 +38,8 @@ import VelocityDialog from './VelocityDialog'
 import { useBeat } from './studio'
 import { Btn, Menu, css, type S } from './ui'
 import { drag } from './utils'
+import { onFinger, usePinch } from './touch'
+import { wasTap } from './tap'
 import { nearby, nearbyRows, overlaps, useDrawn, type Drawn } from './visible'
 import { OtherNotes, OthersMenu, useOthers } from './OtherNotes'
 import { closeMarks, closeScale } from './CloseUp'
@@ -377,6 +379,11 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     view.addEventListener('wheel', wheel, { passive: false })
     return () => view.removeEventListener('wheel', wheel)
   }, [])
+  usePinch(viewport, (factor, clientX) => {
+    const rect = grid.current!.getBoundingClientRect()
+    const x = clientX - viewport.current!.getBoundingClientRect().x - keyWidth
+    zoomAround(zoom * factor, clamp((clientX - rect.x) / rect.width, 0, 1), x)
+  })
   function apply(ns: Note[], edits: Changes) {
     const next = ns.map((n) => (edits.has(n.id) ? { ...n, ...edits.get(n.id) } : n))
     // Newly drawn notes and copies are the only complete notes in a change set.
@@ -473,7 +480,10 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     }
   }
   function draw(e: PointerEvent<HTMLDivElement>) {
-    if (e.button) return
+    if (e.button || onFinger(e, place, place, { shiftKey: true })) return
+    place(e)
+  }
+  function place(e: PointerEvent<HTMLDivElement>) {
     const { left, top } = grid.current!.getBoundingClientRect(),
       x = e.clientX - left,
       y = e.clientY - top
@@ -524,7 +534,9 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         setPreview(new Map([[n.id, n]]))
       },
       () => {
-        sound()
+        // A tap is too short to hear the note.
+        if (wasTap(e)) setTimeout(sound, 180)
+        else sound()
         setPreview(undefined)
         if (!commit(new Map([[n.id, n]]))) select(selected)
       },
@@ -532,7 +544,10 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   }
   function edit(e: PointerEvent, n: Note) {
     e.stopPropagation()
-    if (e.button) return
+    if (e.button || (!chosen.has(n.id) && onFinger(e, (e) => pick(e, n)))) return
+    pick(e, n)
+  }
+  function pick(e: PointerEvent, n: Note) {
     setGhost(undefined)
     if (e.shiftKey) {
       select(chosen.has(n.id) ? selected.filter((id) => id !== n.id) : [...selected, n.id])
@@ -565,8 +580,9 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
         }
         setPreview(edits)
       },
-      () => {
+      (canceled) => {
         sound()
+        if (canceled) edits = new Map()
         if (!commit(edits) && copies && edits.size) select(selected)
         setPreview(undefined)
       },

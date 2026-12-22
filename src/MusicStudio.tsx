@@ -118,6 +118,7 @@ export default function Music() {
         </Suspense>
       )}
       <main>
+        <h1 className="only-heard">{s.project.name + ', Music'}</h1>
         <div className="workspace">
           <Arrangement s={s} />
           <Dock s={s} />

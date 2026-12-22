@@ -5,6 +5,7 @@ import { Access, partner, type FolderInfo } from './Access'
 import { useEffect, useState, useRef, lazy, Suspense } from 'react'
 import {
   Bug,
+  SunMoon,
   LockKeyhole,
   ArrowUpRight,
   ChevronRight,
@@ -39,6 +40,7 @@ import {
 } from 'lucide-react'
 import { home, request } from './home'
 import { openReport } from './report/report'
+import { openLook, themed } from './look/look'
 import { Palette } from './Landing'
 import './library.css'
 const BackupCard = lazy(() => import('./backup/BackupCard'))
@@ -253,7 +255,7 @@ export default function Library() {
         ? [x.bpm + ' BPM', x.scale, x.tracks + ' tracks'].join('  ·  ')
         : 'Shared project'
   return (
-    <div className="library">
+    <div className="library" role="main">
       <div className="lib-inner">
         <nav>
           <b>
@@ -261,6 +263,9 @@ export default function Library() {
             Forma
           </b>
           <Palette />
+          <button title="Appearance and size" aria-label="Appearance and size" onClick={openLook}>
+            <SunMoon size={18} />
+          </button>
           <button title="Report a problem" aria-label="Report a problem" onClick={openReport}>
             <Bug />
           </button>
@@ -305,7 +310,7 @@ export default function Library() {
         {ready && (
           <section
             className="lib-hero lib-continue"
-            style={{ '--hero-accent': accents[first?.kind || 'studio'] } as React.CSSProperties}
+            style={{ '--hero-accent': themed(accents[first?.kind || 'studio']) } as React.CSSProperties}
           >
             {first?.cover ? (
               <img className="lib-banner" alt="" src={previewURL(first.id, first.cover)} />
@@ -445,7 +450,7 @@ export default function Library() {
                 const Icon = appIcons[a]
                 return (
                   <button key={a} aria-pressed={kind === a} onClick={() => selectKind(a)}>
-                    <Icon color={accents[a]} />
+                    <Icon color={themed(accents[a])} />
                     {names[a]}
                   </button>
                 )
@@ -479,7 +484,7 @@ export default function Library() {
             </nav>
             <section className={cards ? 'lib-cards' : 'lib-rows'} aria-label="Project results">
               {visible.map((x) => (
-                <article key={x.id} style={{ '--kind': accents[x.kind] } as React.CSSProperties}>
+                <article key={x.id} style={{ '--kind': themed(accents[x.kind]) } as React.CSSProperties}>
                   <button className="lib-song" onClick={() => location.assign(url(x))}>
                     <i className={x.cover ? 'lib-preview' : 'lib-fallback'}>
                       <img

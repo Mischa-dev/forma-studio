@@ -1,3 +1,4 @@
+import { tone, useLight } from './look/look'
 import { fit, Stereo } from './suite/Stereo'
 import { useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
 import {
@@ -62,8 +63,8 @@ function Spectrum({ id, freeze }: { id: string; freeze: boolean }) {
       meter.getFloatFrequencyData(bins)
       const nyquist = meter.context.sampleRate / 2
       const grad = g.createLinearGradient(0, 0, 0, h)
-      grad.addColorStop(0, '#9eaac693')
-      grad.addColorStop(1, '#8f9fbd12')
+      grad.addColorStop(0, tone('#9eaac693'))
+      grad.addColorStop(1, tone('#8f9fbd12'))
       g.beginPath()
       for (let j = 0; j < held.length; j++) {
         const fraction = j / (held.length - 1),
@@ -82,7 +83,7 @@ function Spectrum({ id, freeze }: { id: string; freeze: boolean }) {
         held[j] = Math.max(amp, held[j] - 0.019)
         g.lineTo(x, (1 - held[j]) * h)
       }
-      g.strokeStyle = '#b7c5df70'
+      g.strokeStyle = tone('#b7c5df70')
       g.lineWidth = 1
       g.stroke()
       g.lineTo(w, h)
@@ -98,6 +99,7 @@ function Spectrum({ id, freeze }: { id: string; freeze: boolean }) {
 }
 function Response({ bands, selected, bypass }: { bands: Band[]; selected: number; bypass: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const light = useLight()
   const [filter] = useState(() => new OfflineAudioContext(1, 1, 48000).createBiquadFilter())
   useEffect(() => {
     const el = ref.current!
@@ -120,7 +122,7 @@ function Response({ bands, selected, bypass }: { bands: Band[]; selected: number
           g.lineTo(w, h / 2)
           g.lineTo(0, h / 2)
           g.closePath()
-          g.fillStyle = colors[selected] + '1e'
+          g.fillStyle = tone(colors[selected]) + '1e'
           g.fill()
         }
       }
@@ -135,13 +137,13 @@ function Response({ bands, selected, bypass }: { bands: Band[]; selected: number
           }
           if (index === selected) render(magnitude, colors[selected] + '98')
         }
-      render(all, bypass ? '#999ea7' : '#f0f5ef', true)
+      render(all, tone(bypass ? '#999ea7' : '#f0f5ef'), true)
     }
     draw()
     const observer = new ResizeObserver(draw)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [bands, selected, bypass, filter])
+  }, [bands, selected, bypass, filter, light])
   return <canvas ref={ref} className="eq-response" aria-label="Combined EQ response" />
 }
 function Value({

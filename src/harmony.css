@@ -81,7 +81,7 @@
 .hm-pads small {
   font: 11px var(--mono);
   color: inherit;
-  opacity: 0.78;
+  opacity: 0.92;
   white-space: nowrap;
 }
 .hm-strip strong {
@@ -143,6 +143,7 @@
   overflow: hidden;
 }
 .hm-keys i {
+  color-scheme: dark;
   position: absolute;
   bottom: 0;
   width: calc(100% / 14 - 1.8px);

@@ -1,3 +1,4 @@
+import { tone, useLight } from '../look/look'
 import {
   useEffect,
   useState,
@@ -55,7 +56,7 @@ export function waveform(c: HTMLCanvasElement, plot: Plot) {
   c.height = 144
   const g = draw(c),
     h = c.height
-  g.strokeStyle = '#63656c'
+  g.strokeStyle = tone('#63656c')
   g.beginPath()
   g.moveTo(0, h / 2)
   g.lineTo(c.width, h / 2)
@@ -66,7 +67,7 @@ export function waveform(c: HTMLCanvasElement, plot: Plot) {
   for (let i = 0; i < c.width; i++) {
     const a = plot.peaks[i * 2],
       b = plot.peaks[i * 2 + 1]
-    g.fillStyle = a <= -1 || b >= 1 ? '#fc706a' : '#c9c6d1'
+    g.fillStyle = tone(a <= -1 || b >= 1 ? '#fc706a' : '#c9c6d1')
     g.fillRect(i, h / 2 - b * scale, 1, Math.max(1, (b - a) * scale))
   }
 }
@@ -98,6 +99,7 @@ export default function Graph({
   warn,
   profile,
 }: GraphProps) {
+  const light = useLight()
   const wave = useRef<HTMLCanvasElement>(null),
     heat = useRef<HTMLCanvasElement>(null)
   const live = useRef<HTMLDivElement>(null)
@@ -145,7 +147,7 @@ export default function Graph({
     if (!plot) return
     if (heat.current) spectrogram(heat.current, plot, contrast)
     if (wave.current) waveform(wave.current, plot)
-  }, [plot, contrast])
+  }, [plot, contrast, light])
   useEffect(() => {
     if (!playing) return
     let id = 0

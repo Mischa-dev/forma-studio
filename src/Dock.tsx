@@ -1,3 +1,4 @@
+import { themed } from './look/look'
 import { active as selectedOrbit } from './orbit/schema'
 import { singing } from './monk/schema'
 import { hosted } from './plugins/schema'
@@ -307,7 +308,7 @@ function Oscillator({ s }: S) {
       </div>
       <div className="osc-display" onDoubleClick={open}>
         <svg viewBox="0 0 279 52" preserveAspectRatio="none">
-          <line x1={0} x2={279} y1={26} y2={26} stroke="#c0fa6944" strokeDasharray="3 4" />
+          <line x1={0} x2={279} y1={26} y2={26} stroke={themed('#c0fa6944')} strokeDasharray="3 4" />
           <polyline
             points={samples.join(' ')}
             fill="none"
@@ -637,6 +638,19 @@ export default function Dock({ s }: S) {
     >
       <div
         className="resizer"
+        role="separator"
+        tabIndex={0}
+        aria-label="Editor height"
+        aria-orientation="horizontal"
+        aria-valuemin={205}
+        aria-valuemax={Math.round(window.innerHeight * 0.68)}
+        aria-valuenow={Math.round(size || 300)}
+        onKeyDown={(e) => {
+          const step = (e.shiftKey ? 60 : 20) * (e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0)
+          if (!step || e.altKey || e.ctrlKey || e.metaKey) return
+          e.preventDefault()
+          s.setHeight(clamp(height() + step, 205, window.innerHeight * 0.68))
+        }}
         onPointerDown={(e) => {
           const h = height()
           drag(e, (_, dy) => s.setHeight(clamp(h - dy, 205, window.innerHeight * 0.68)))

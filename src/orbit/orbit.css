@@ -606,6 +606,7 @@ button.or-trace:hover {
   font: 12px var(--mono);
 }
 .or-keys {
+  color-scheme: dark;
   flex: 1;
   position: relative;
   height: 100%;

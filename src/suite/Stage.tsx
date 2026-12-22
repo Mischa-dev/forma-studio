@@ -1,3 +1,4 @@
+import { tone as inTheme, useLight } from '../look/look'
 import {
   useRef,
   useState,
@@ -171,7 +172,7 @@ export function drawSelection(c: Ctx, i: Item, z: number, editable: boolean, acc
   c.restore()
   if (!editable) return
   c.save()
-  c.fillStyle = '#202126'
+  c.fillStyle = inTheme('#202126')
   c.strokeStyle = accent
   c.lineWidth = 1.5 / z
   for (const p of handles(i, z)) {
@@ -354,13 +355,15 @@ function grid(ctx: Ctx, view: View, o: StageProps) {
       ctx.lineTo(b.x, y)
     }
     ctx.lineWidth = 1 / z
-    ctx.strokeStyle = '#bdbdc940'
+    ctx.strokeStyle = o.board ? '#bdbdc940' : '#8d8d9950'
     ctx.stroke()
   }
   ctx.restore()
 }
 export function Stage(o: StageProps) {
   const { s, v, tool, accent, items } = o
+  // A change of theme draws the canvas again.
+  useLight()
   const ref = useRef<HTMLDivElement>(null),
     surface = useRef<HTMLCanvasElement>(null)
   const guide = useRef<MutableGuides>({}),
@@ -468,7 +471,7 @@ export function Stage(o: StageProps) {
     ctx.restore()
     if (!o.board) {
       if (!o.noFrame) {
-        ctx.strokeStyle = '#ffffff23'
+        ctx.strokeStyle = inTheme('#ffffff23')
         strokeBox(ctx, v.base, z)
       }
       grid(ctx, v.view, o)
@@ -596,6 +599,45 @@ export function Stage(o: StageProps) {
           if (alone) v.camera({ ...v.view, x: v.view.x + dx, y: v.view.y + dy })
         },
         () => grabbing(false),
+      )
+      return
+    }
+    // On a board, a finger on an empty spot moves the view. Held still first, it draws a selection box.
+    const editable = items.filter((i) => s.ids.includes(i.id) && !i.locked && !i.hidden)
+    const grip = sharedBox(editable) || editable[0]
+    if (
+      e.pointerType === 'touch' &&
+      o.board &&
+      tool === 'move' &&
+      !(grip && hitHandle(grip, p, v.view.zoom, true)) &&
+      !(o.hit ? o.hit(p, v.view.zoom) : pick(items, p, v.view.zoom))
+    ) {
+      let moving = false,
+        box: Gesture | undefined
+      const hold = setTimeout(() => {
+        if (moving || touches.current.size !== 1) return
+        navigator.vibrate?.(8)
+        box = dragSelection(p, o, (guide.current = {}))
+      }, 420)
+      trackPointer(
+        e,
+        (ev, dx, dy) => {
+          if (touches.current.size > 1) return void (moving = true)
+          if (box) {
+            box.move?.(moved(ev))
+            schedule()
+            return
+          }
+          if (!moving && Math.hypot(dx, dy) < 8) return
+          moving = true
+          v.camera({ ...v.view, x: v.view.x + dx, y: v.view.y + dy })
+        },
+        (ev) => {
+          clearTimeout(hold)
+          guide.current = {}
+          if (!moving && !box && ev.type === 'pointerup') s.select([])
+          schedule()
+        },
       )
       return
     }

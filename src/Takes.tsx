@@ -1,4 +1,5 @@
 import { errorText } from './explain'
+import { readable } from './look/look'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   AudioLines,
@@ -389,7 +390,7 @@ function TakeSession({ s, takes, base }: { takes: Take[]; base: Take } & S) {
             return (
               <div
                 key={start}
-                style={{ ...range(start, end, from, span), color: color(i) }}
+                style={{ ...range(start, end, from, span), color: readable(color(i)) }}
                 className="takes-piece"
                 title={lane.clip.name}
               >

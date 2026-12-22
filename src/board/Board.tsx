@@ -371,7 +371,12 @@ function CardTools({ w, i, set, plan }: { i: Item; set: Update; plan: () => void
           <div className="bd-checklist">
             {(i.text || '').split('\n').map((line, k) => (
               <label key={k}>
-                <input type="checkbox" checked={!!i.checks?.[k]} onChange={() => toggle(i, k, set)} />
+                <input
+                  type="checkbox"
+                  aria-label={line.trim() ? undefined : 'Empty task ' + (k + 1)}
+                  checked={!!i.checks?.[k]}
+                  onChange={() => toggle(i, k, set)}
+                />
                 <span>{line}</span>
               </label>
             ))}
@@ -1328,6 +1333,7 @@ export default function Board({ w }: WorkProps) {
             items={d.items.filter((i) => !i.from)}
             v={v}
             board
+            taps
             tool={tool}
             accent={accents.board}
             start={start}
