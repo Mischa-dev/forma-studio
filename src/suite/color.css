@@ -99,3 +99,12 @@
   font-size: 11px;
   height: 26px;
 }
+.s-vivid {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 6px;
+  font: 600 10px var(--mono);
+}
+.s-color:has(.s-vivid) {
+  width: 150px;
+}

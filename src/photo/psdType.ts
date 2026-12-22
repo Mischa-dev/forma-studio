@@ -1,6 +1,7 @@
+import { tone } from '../suite/paper'
 import type { Layer, LayerTextData, TextStyle } from 'ag-psd'
 import { fonts, item, clamp, isBuiltinFont, type Item } from '../suite/model'
-import { canvas, draw, fontFor, rgb } from '../suite/media'
+import { canvas, draw, fontFor } from '../suite/media'
 import { faceByPostscript, faceFor, fontsReady } from '../suite/fonts'
 import { wrap } from '../suite/render'
 import { restyle } from '../suite/richText'
@@ -100,7 +101,7 @@ function pointText(i: Item, x: number, y: number) {
   } satisfies Partial<LayerTextData>
 }
 function styleOf(i: Item, name: string, leading: number) {
-  const [r, g, b] = rgb(i.color)
+  const [r, g, b] = tone(i.color).map(Math.round)
   return {
     font: { name },
     fontSize: i.size || 48,

@@ -7,6 +7,7 @@ import { applyWindows, visibleWindows } from './windows'
 import { objectStencil } from './objects'
 import { distort } from './warp'
 import { radians } from './geometry'
+import { paper, suits } from './paper'
 import { revealParts, revealing } from './reveal'
 import { isRich } from './richText'
 import { layoutText, typeset } from './textLayout'
@@ -396,6 +397,13 @@ export class Painter {
   ) {
     if (limit === 28e6) resources.fontsChanged = () => this.clear()
   }
+  private paper = paper()
+  /** Start over when the project changed how many colors it keeps. */
+  private settle() {
+    if (this.paper === paper()) return
+    this.clear()
+    this.paper = paper()
+  }
   clear() {
     this.within?.clear()
     this.cache.clear()
@@ -406,15 +414,16 @@ export class Painter {
   private keep(id: string, entry: CacheEntry) {
     // Repainting many layers at once must not rebuild and scan a complete
     // cache array on every insertion. Map order is oldest insertion first.
+    const weight = this.paper.deep ? 2 : 1
     const drop = (key: string) => {
       const old = this.cache.get(key)
       if (old) {
-        this.pixels -= old.w * old.h
+        this.pixels -= old.w * old.h * weight
         this.cache.delete(key)
       }
     }
     drop(id)
-    const size = entry.w * entry.h
+    const size = entry.w * entry.h * weight
     if (size > this.limit) return
     while (this.pixels + size > this.limit && this.cache.size) drop(this.cache.keys().next().value!)
     this.cache.set(id, entry)
@@ -520,6 +529,7 @@ export class Painter {
     putEffects(ctx, done, i.w / content.width, i.h / content.height, done.x, done.y)
   }
   layer(i: Item, z: number, source?: Image, options: RenderOptions = {}) {
+    this.settle()
     const { scale, w, h } = this.size(i, z, options.preview)
     const base = this.maskImage(i)
     const cacheable =
@@ -777,7 +787,9 @@ export class Painter {
   render(d: Pick<Doc, 'width' | 'height' | 'items' | 'background'>, options: RenderOptions = {}) {
     const w = Math.round(options.width || d.width),
       h = Math.round(options.height || d.height)
-    const out = options.target || canvas(w, h)
+    this.settle()
+    let out = options.target || canvas(w, h)
+    if (options.target && !suits(draw(out))) out = canvas(w, h)
     if (out.width !== w) out.width = w
     if (out.height !== h) out.height = h
     const ctx = draw(out)

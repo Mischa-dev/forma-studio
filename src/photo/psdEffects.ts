@@ -1,6 +1,7 @@
+import { tone } from '../suite/paper'
 import type { BlendMode, Color, EffectSolidGradient, Layer, LayerEffectsInfo, LayerEffectShadow } from 'ag-psd'
 import { type Effects, type Item, blends, clamp } from '../suite/model'
-import { colorHex, rgb } from '../suite/media'
+import { colorHex } from '../suite/media'
 import { effect, fillOf, hasEffects } from '../suite/effectModel'
 import { rotate } from '../suite/geometry'
 
@@ -16,7 +17,7 @@ export function formaBlend(psd?: string): Item['blend'] {
 }
 const px = (value: number) => ({ units: 'Pixels' as const, value })
 const paint = (hex: string) => {
-  const [r, g, b] = rgb(hex)
+  const [r, g, b] = tone(hex).map(Math.round)
   return { r, g, b }
 }
 /** The same effects as Photoshop settings, so they can still be changed there. */

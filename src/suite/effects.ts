@@ -1,5 +1,6 @@
+import { faded, tone } from './paper'
 import { type Item, clamp } from './model'
-import { canvas, draw, rgb } from './media'
+import { canvas, draw } from './media'
 import { radians, rotate } from './geometry'
 import { effect, effectSpread, fillOf, outlineReach, shadowPaint } from './effectModel'
 
@@ -197,7 +198,7 @@ export function applyEffects(
       ctx = draw(c, true),
       pixels = ctx.createImageData(qw, qh),
       data = new Uint32Array(pixels.data.buffer)
-    const [r, g, b] = rgb(color),
+    const [r, g, b] = tone(color).map(Math.round),
       tint = (b << 16) | (g << 8) | r,
       // A band thinner than a pixel fades instead of vanishing.
       size = reach * q
@@ -291,7 +292,7 @@ export function applyEffects(
         ? ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(width, height) / 2)
         : ctx.createLinearGradient(cx - u * r, cy - v * r, cx + u * r, cy + v * r)
     for (const { pos, color, alpha } of [...gradient.stops].sort((a, b) => a.pos - b.pos))
-      ramp.addColorStop(pos, 'rgba(' + rgb(color).join() + ',' + alpha + ')')
+      ramp.addColorStop(pos, faded(color, alpha))
     ctx.globalCompositeOperation = gradient.blend
     ctx.fillStyle = ramp
     ctx.fillRect(0, 0, w, h)
@@ -329,8 +330,8 @@ export function applyEffects(
       ctx = draw(c, true),
       pixels = ctx.createImageData(qw, qh),
       { data } = pixels
-    const light = rgb(bevel.light),
-      shade = rgb(bevel.shade)
+    const light = tone(bevel.light),
+      shade = tone(bevel.shade)
     for (let y = 1; y < qh - 1; y++)
       for (let x = 1; x < qw - 1; x++) {
         const k = y * qw + x

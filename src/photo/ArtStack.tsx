@@ -1,3 +1,4 @@
+import { nearest } from '../suite/paper'
 import { useState } from 'react'
 import type { Artboard, Doc, Item } from '../suite/model'
 import { type Slot, slotList } from './design'
@@ -159,7 +160,7 @@ export default function ArtStack({
           <input
             aria-label="Artboard color"
             type="color"
-            value={row.background}
+            value={nearest(row.background)}
             onChange={(e) => patch({ background: e.target.value })}
           />
         )}

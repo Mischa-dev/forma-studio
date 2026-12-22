@@ -3,7 +3,7 @@ import type { Shader } from './gpu'
 import type { GradeSetup } from './grade'
 import type { WarpSetup } from './warp'
 
-const header = `#version 300 es
+export const shaderHeader = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -17,12 +17,26 @@ ivec2 position() {
   return ivec2(int(gl_FragCoord.x) + origin.x, origin.z - 1 - int(gl_FragCoord.y) + origin.y);
 }
 `
+/** Read a color table between its entries, as `sampleRGB` does in lut.ts. */
+export const lookupTable = (size: number) => `vec3 at(ivec3 p) { return texelFetch(cube, p, 0).rgb; }
+vec3 lookup(vec3 c) {
+  float top = float(${size - 1});
+  vec3 p = clamp(c * (top / 255.0), 0.0, top);
+  ivec3 i = min(ivec3(p), ivec3(${size - 2}));
+  vec3 f = p - vec3(i);
+  float u = f.x, w = f.y, t = f.z;
+  ivec3 du = ivec3(1, 0, 0), dw = ivec3(0, 1, 0), dt = ivec3(0, 0, 1);
+  if (u < w) { float q = u; u = w; w = q; ivec3 d = du; du = dw; dw = d; }
+  if (w < t) { float q = w; w = t; t = q; ivec3 d = dw; dw = dt; dt = d; }
+  if (u < w) { float q = u; u = w; w = q; ivec3 d = du; du = dw; dw = d; }
+  return (1.0 - u) * at(i) + (u - w) * at(i + du) + (w - t) * at(i + du + dw) + t * at(i + ivec3(1));
+}`
 // These follow processPixels in grade.ts line by line, in the same 0 to 255
 // units and with the same rounding. Change both together.
 export const gradeShader: Shader<GradeSetup> = {
   name: 'grade',
   fragment:
-    header +
+    shaderHeader +
     `
 uniform sampler2D tables;
 uniform sampler3D cube;
@@ -40,27 +54,34 @@ float ease(float t) {
   return t * t * (3.0 - 2.0 * t);
 }
 int byte(float n) { return int(clamp(floor(n + 0.5), 0.0, 255.0)); }
-vec4 table(int row, float n) { return texelFetch(tables, ivec2(byte(n), row), 0); }
+// Pictures with 16 bits a color read between the entries and are never rounded.
+vec4 table(int row, float n) {
+#ifdef DEEP
+  n = clamp(n, 0.0, 255.0);
+  int i = int(n);
+  return mix(texelFetch(tables, ivec2(i, row), 0), texelFetch(tables, ivec2(min(i + 1, 255), row), 0), n - float(i));
+#else
+  return texelFetch(tables, ivec2(byte(n), row), 0);
+#endif
+}
+float whole(float n) {
+#ifdef DEEP
+  return n;
+#else
+  return floor(n + 0.5);
+#endif
+}
 vec4 pixel(ivec2 p) {
   vec4 c = texelFetch(picture, p, 0);
   if (c.a == 0.0) return vec4(0.0);
+#ifdef DEEP
+  return vec4(min(c.rgb / c.a, 1.0) * 255.0, c.a * 255.0);
+#endif
   return vec4(floor(min(c.rgb / c.a, 1.0) * 255.0 + 0.5), floor(c.a * 255.0 + 0.5));
 }
 float most(vec3 c) { return max(c.r, max(c.g, c.b)); }
 float least(vec3 c) { return min(c.r, min(c.g, c.b)); }
-vec3 at(ivec3 p) { return texelFetch(cube, p, 0).rgb; }
-vec3 lookup(vec3 c) {
-  float top = float(${cubeSize - 1});
-  vec3 p = clamp(c * (top / 255.0), 0.0, top);
-  ivec3 i = min(ivec3(p), ivec3(${cubeSize - 2}));
-  vec3 f = p - vec3(i);
-  float u = f.x, w = f.y, t = f.z;
-  ivec3 du = ivec3(1, 0, 0), dw = ivec3(0, 1, 0), dt = ivec3(0, 0, 1);
-  if (u < w) { float q = u; u = w; w = q; ivec3 d = du; du = dw; dw = d; }
-  if (w < t) { float q = w; w = t; t = q; ivec3 d = dw; dw = dt; dt = d; }
-  if (u < w) { float q = u; u = w; w = q; ivec3 d = du; du = dw; dw = d; }
-  return (1.0 - u) * at(i) + (u - w) * at(i + du) + (w - t) * at(i + du + dw) + t * at(i + ivec3(1));
-}
+${lookupTable(cubeSize)}
 float noise(ivec2 p) {
   uint n = (uint(p.x + 1) * 374761393u) ^ (uint(p.y + 1) * 668265263u);
   n = (n ^ (n >> 13)) * 1274126177u;
@@ -76,7 +97,7 @@ void main() {
   float alpha = source.a;
   if (keyed) {
     float delta = distance(c, key.rgb);
-    alpha = floor(alpha * ease((delta - key.a) / max(1.0, keying.x)) + 0.5);
+    alpha = whole(alpha * ease((delta - key.a) / max(1.0, keying.x)));
     if (alpha == 0.0) return;
     if (keying.y > 0.0) {
       float k = keying.y * (1.0 - ease((delta - key.a) / (keying.x + 175.0)));
@@ -124,14 +145,14 @@ void main() {
   if (finish.w != 0.0) c = mix(c, abs(2.0 * c - 255.0), finish.w);
   if (look.x != 0.0) c = floor(c / look.x + 0.5) * look.x;
   if (lutted) c = mix(c, lookup(c), look.w);
-  ivec2 whole = p + area.xy;
+  ivec2 spot = p + area.xy;
   if (look.y != 0.0) {
-    vec2 q = 2.0 * vec2(whole) / vec2(area.zw) - 1.0;
+    vec2 q = 2.0 * vec2(spot) / vec2(area.zw) - 1.0;
     c *= 1.0 - look.y * ease((dot(q, q) - 0.12) * 0.58);
   }
-  if (finish.y != 0.0) c += finish.y * noise(whole);
+  if (finish.y != 0.0) c += finish.y * noise(spot);
   alpha /= 255.0;
-  result = vec4(clamp(floor(c + 0.5), 0.0, 255.0) / 255.0 * alpha, alpha);
+  result = vec4(clamp(vec3(whole(c.r), whole(c.g), whole(c.b)), 0.0, 255.0) / 255.0 * alpha, alpha);
 }`,
   bind({ gl, uniform, table, cube }, s) {
     gl.uniform4f(uniform('balanceColor'), s.warm, s.tint, s.sepia, s.mono)
@@ -176,7 +197,7 @@ const noMesh = {}
 export const warpShader: Shader<WarpSetup> = {
   name: 'warp',
   fragment:
-    header +
+    shaderHeader +
     `
 uniform sampler2D mesh;
 uniform bool meshed;
