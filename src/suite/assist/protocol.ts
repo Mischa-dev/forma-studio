@@ -1,8 +1,13 @@
 import { z } from 'zod'
 import { due, priority, stages } from '../../board/planner/schema'
 import { presets } from '../../video/animation/keys'
+import { type RampShape, rampShapes } from '../../video/speed'
+import { titleLooks } from '../../video/titles'
 import {
   artboardSchema,
+  clipEffects,
+  effectNames,
+  transitions,
   fonts,
   fontName,
   kinds,
@@ -130,7 +135,44 @@ const mode = z.enum([
   'bounce',
   'drift',
 ])
+export const effectChoices = [...new Set([...effectNames, ...clipEffects])]
+export const rampChoices = [...(Object.keys(rampShapes) as RampShape[]), 'None'] as const
+export const titleStyles = Object.keys(titleLooks)
 export const action = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('effect'),
+    ...select,
+    name: z.enum([...effectChoices, 'all']),
+    amount: num(0, 1).optional(),
+    size: num(0, 1000).optional(),
+    color: color.optional(),
+    colors: z.array(color).min(2).max(8).optional(),
+    remove: z.boolean().optional(),
+  }),
+  z.strictObject({
+    op: z.literal('smart'),
+    ...select,
+    release: z.boolean().optional(),
+  }),
+  z.strictObject({
+    op: z.literal('transition'),
+    ...select,
+    style: z.enum(transitions),
+    seconds: num(0.05, 10).optional(),
+    all: z.boolean().optional(),
+  }),
+  z.strictObject({
+    op: z.literal('ramp'),
+    ...select,
+    shape: z.enum(rampChoices),
+  }),
+  z.strictObject({
+    op: z.literal('title'),
+    style: z.enum(titleStyles),
+    text: text.optional(),
+    subtitle: name.optional(),
+    at: seconds.optional(),
+  }),
   artboardSchema.omit({ id: true }).extend({ op: z.literal('artboard') }),
   z.strictObject({
     op: z.literal('asset'),
@@ -177,8 +219,16 @@ export const action = z.discriminatedUnion('op', [
     ...select,
     how: z.enum(['left', 'right', 'center', 'top', 'middle', 'bottom', 'spaceX', 'spaceY', 'both']),
   }),
-  z.strictObject({ op: z.literal('order'), ...select, how: z.enum(['front', 'back', 'up', 'down']) }),
-  z.strictObject({ op: z.literal('group'), ...select, release: z.boolean().optional() }),
+  z.strictObject({
+    op: z.literal('order'),
+    ...select,
+    how: z.enum(['front', 'back', 'up', 'down']),
+  }),
+  z.strictObject({
+    op: z.literal('group'),
+    ...select,
+    release: z.boolean().optional(),
+  }),
   z.strictObject({
     op: z.literal('repeat'),
     ...select,
@@ -191,9 +241,21 @@ export const action = z.discriminatedUnion('op', [
     fade: z.number().min(0).max(1).optional(),
     delay: z.number().min(0).max(86400).optional(),
   }),
-  z.strictObject({ op: z.literal('duplicate'), ...select, x: number.optional(), y: number.optional() }),
-  z.strictObject({ op: z.literal('remove'), ...select, ripple: z.boolean().optional() }),
-  z.strictObject({ op: z.literal('background'), color: z.union([color, z.literal('transparent')]) }),
+  z.strictObject({
+    op: z.literal('duplicate'),
+    ...select,
+    x: number.optional(),
+    y: number.optional(),
+  }),
+  z.strictObject({
+    op: z.literal('remove'),
+    ...select,
+    ripple: z.boolean().optional(),
+  }),
+  z.strictObject({
+    op: z.literal('background'),
+    color: z.union([color, z.literal('transparent')]),
+  }),
   z.strictObject({
     op: z.literal('resize'),
     width: z.int().min(1).max(16384),
@@ -201,7 +263,12 @@ export const action = z.discriminatedUnion('op', [
     fit: z.enum(['canvas', 'contain', 'cover', 'scale']).optional(),
   }),
   z.strictObject({ op: z.literal('split'), ...select, at: seconds.optional() }),
-  z.strictObject({ op: z.literal('trim'), ...select, from: seconds.optional(), to: seconds.optional() }),
+  z.strictObject({
+    op: z.literal('trim'),
+    ...select,
+    from: seconds.optional(),
+    to: seconds.optional(),
+  }),
   z.strictObject({ op: z.literal('speed'), ...select, value: num(0.05, 16) }),
   z.strictObject({
     op: z.literal('key'),
@@ -210,8 +277,18 @@ export const action = z.discriminatedUnion('op', [
     values: z.partialRecord(z.enum(linearChannels), number),
     ease: z.enum(['smooth', 'linear', 'in', 'out', 'hold']).optional(),
   }),
-  z.strictObject({ op: z.literal('animate'), ...select, style: mode, amount: num(0.01, 5).optional() }),
-  z.strictObject({ op: z.literal('marker'), at: seconds.optional(), name, color: color.optional() }),
+  z.strictObject({
+    op: z.literal('animate'),
+    ...select,
+    style: mode,
+    amount: num(0.01, 5).optional(),
+  }),
+  z.strictObject({
+    op: z.literal('marker'),
+    at: seconds.optional(),
+    name,
+    color: color.optional(),
+  }),
   z.strictObject({
     op: z.literal('sequence'),
     bpm: num(20, 400).optional(),
@@ -253,7 +330,12 @@ export const action = z.discriminatedUnion('op', [
     name: name.min(1),
     text: z.string().min(1).max(2400),
   }),
-  z.strictObject({ op: z.literal('connect'), from: index, to: index, color: color.optional() }),
+  z.strictObject({
+    op: z.literal('connect'),
+    from: index,
+    to: index,
+    color: color.optional(),
+  }),
   z.strictObject({
     op: z.literal('grid'),
     ...select,
@@ -262,9 +344,13 @@ export const action = z.discriminatedUnion('op', [
   }),
 ])
 export type Operation = z.infer<typeof action>
+export type EffectChoice = Extract<Operation, { op: 'effect' }>['name']
 export type Props = z.infer<typeof props>
 export type Target = z.infer<typeof target>
-export const visualPlan = z.object({ answer: z.string().max(4000), actions: z.array(action).max(24) })
+export const visualPlan = z.object({
+  answer: z.string().max(4000),
+  actions: z.array(action).max(24),
+})
 export type Plan = z.infer<typeof visualPlan>
 const short = z.string().max(88)
 const summary = z.object({

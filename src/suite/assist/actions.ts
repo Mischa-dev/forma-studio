@@ -1,6 +1,11 @@
 import { placeAsset } from '../creative'
 import { editRange } from '../../video/edits'
-import { sourceEnd } from '../../video/speed'
+import { cuts, join } from '../../video/joins'
+import { type RampShape, follow, setRamp, shapeRamp, sourceEnd } from '../../video/speed'
+import { makeTitle } from '../../video/titles'
+import { transitionName } from '../../video/transitions'
+import { canWrap, releaseItems, wrapItems } from '../../photo/smart'
+import { effectLabels, newEffect } from '../effectModel'
 import { change as changeJob, work } from '../../board/planner/work'
 import { rows as tasks } from '../../board/planner/jobs'
 import { shapeAll, channelNames } from '../../video/animation/keys'
@@ -11,6 +16,10 @@ import {
   type Item,
   type Grade,
   type Keyframe,
+  type ClipEffect,
+  type EffectName,
+  clipEffects,
+  effectNames,
   item,
   docSchema,
   addedFonts,
@@ -50,10 +59,28 @@ import {
 
 type Add = Extract<Operation, { op: 'add' }>
 type Animate = Extract<Operation, { op: 'animate' }>
-export type Change = { doc: Doc; steps: string[]; selection: string[]; time: number }
+export type Change = {
+  doc: Doc
+  steps: string[]
+  selection: string[]
+  time: number
+}
 const boardTypes = new Set(['note', 'tasks', 'frame', 'palette'])
 const videoTypes = new Set(['caption', 'motion'])
-const videoOps = new Set(['ease', 'split', 'trim', 'speed', 'marker', 'sequence', 'key', 'animate', 'lane'])
+const videoOps = new Set([
+  'transition',
+  'ramp',
+  'title',
+  'ease',
+  'split',
+  'trim',
+  'speed',
+  'marker',
+  'sequence',
+  'key',
+  'animate',
+  'lane',
+])
 const titles: Record<Add['type'], string> = {
   text: 'Title',
   shape: 'Shape',
@@ -96,7 +123,13 @@ export function newItem(d: Doc, op: Add, at: number, offset: number) {
     const closed = p.contours?.some((c) => c.closed) ?? !!p.closed
     Object.assign(layer, { closed, fill: closed, outline: closed ? 0 : 4 })
   }
-  if (type === 'shape') Object.assign(layer, { w: w * 0.34, h: h * 0.34, color: '#a392ff', shape: 'box' })
+  if (type === 'shape')
+    Object.assign(layer, {
+      w: w * 0.34,
+      h: h * 0.34,
+      color: '#a392ff',
+      shape: 'box',
+    })
   if (type === 'adjust') Object.assign(layer, { w, h })
   if (type === 'motion') {
     const full = ['particles', 'ribbon'].includes(p.motion || '')
@@ -114,7 +147,13 @@ export function newItem(d: Doc, op: Add, at: number, offset: number) {
     const live = d.items.filter((i) => !i.hidden && !i.from)
     const boundsAll = live.length ? enclose(live.map(bounds)) : { x: 0, y: 0, w: 0, h: 0 }
     if (type === 'note')
-      Object.assign(layer, { w: 424, h: 282, color: '#ffc49f', text: p.text || 'Idea', size: 24 })
+      Object.assign(layer, {
+        w: 424,
+        h: 282,
+        color: '#ffc49f',
+        text: p.text || 'Idea',
+        size: 24,
+      })
     if (type === 'tasks') {
       const lines = (p.text || 'First step').split('\n')
       Object.assign(layer, {
@@ -135,7 +174,11 @@ export function newItem(d: Doc, op: Add, at: number, offset: number) {
         colors: ['#342844', '#8e4f8d', '#f49986', '#ffcf84', '#fef6d9'],
       })
     if (type === 'frame')
-      Object.assign(layer, { w: 800, h: 450, order: 1 + Math.max(0, ...d.items.map((i) => i.order || 0)) })
+      Object.assign(layer, {
+        w: 800,
+        h: 450,
+        order: 1 + Math.max(0, ...d.items.map((i) => i.order || 0)),
+      })
     const x = live.length ? boundsAll.x + boundsAll.w + (p.w || layer.w) / 2 + 64 : w / 2
     layer.x = x
     layer.y = live.length ? boundsAll.y + (p.h || layer.h) / 2 : h / 2
@@ -228,6 +271,125 @@ function animate(i: Item, op: Animate, fps: number) {
   )
 }
 
+const words = (id: string) => id.replaceAll('-', ' ')
+function withEffect(d: Doc, i: Item, op: Extract<Operation, { op: 'effect' }>): Item {
+  const { name, remove, amount } = op
+  if (name === 'all') {
+    if (!remove) throw Error('Name one effect to add, for example a glow or an outline.')
+    return d.kind === 'video' ? { ...i, looks: undefined } : { ...i, effects: undefined, shadow: 0 }
+  }
+  if (d.kind === 'video') {
+    if (!(clipEffects as readonly string[]).includes(name))
+      throw Error('That effect is for pictures in Photo. In Video, try glow, glitch, shake, film or tape.')
+    const type = name as ClipEffect
+    if (i.type === 'audio') throw Error('Choose a picture, a clip or a title for this effect.')
+    const rest = (i.looks || []).filter((e) => e.type !== type)
+    const old = i.looks?.find((e) => e.type === type)
+    const looks = remove ? rest : [...rest, { ...old, type, amount: amount ?? old?.amount ?? 0.5 }]
+    return { ...i, looks: looks.length ? looks : undefined }
+  }
+  if (d.kind !== 'photo') throw Error('Open the picture in Photo to add effects to it.')
+  if (!(effectNames as readonly string[]).includes(name))
+    throw Error('That effect is for clips in Video. In Photo, try an outline, glow, bevel or gradient.')
+  if (i.type === 'adjust') throw Error('Choose a picture, a shape or text for this effect.')
+  const key = name as EffectName
+  if (remove) {
+    const { [key]: _gone, ...effects } = i.effects || {}
+    return { ...i, effects: Object.keys(effects).length ? effects : undefined }
+  }
+  const next: Record<string, unknown> = {
+    ...(i.effects?.[key] ?? newEffect(key, i)),
+    off: undefined,
+  }
+  if (op.size !== undefined && 'size' in next) next.size = op.size
+  if (amount !== undefined) next[key === 'bevel' ? 'lightOpacity' : 'opacity'] = amount
+  if (op.color) next[key === 'bevel' ? 'light' : 'color'] = op.color
+  if (key === 'gradient') {
+    const colors = op.colors ?? (op.color ? [i.color, op.color] : undefined)
+    if (colors)
+      next.stops = colors.map((color, n) => ({
+        pos: n / (colors.length - 1),
+        color,
+        alpha: 1,
+      }))
+    delete next.color
+  }
+  return { ...i, effects: { ...i.effects, hidden: undefined, [key]: next } }
+}
+const plain: Record<string, string> = {
+  strokeColor: 'outline color',
+  fadeIn: 'fade in',
+  fadeOut: 'fade out',
+  audioIn: 'sound fades in',
+  audioOut: 'sound fades out',
+  w: 'width',
+  h: 'height',
+  flipX: 'mirror',
+  flipY: 'upside-down mirror',
+  leading: 'line spacing',
+  tracking: 'letter spacing',
+  textBox: 'text background',
+  fade: 'faded film',
+  mono: 'black and white',
+  split: 'color split',
+  invert: 'negative',
+}
+const readable = (key: string) =>
+  plain[key] ?? key.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()).replace(/ x$| y$/, '')
+/** What a color change does, in words and signed amounts. */
+function lookText(a: Extract<Operation, { op: 'look' }>) {
+  const parts = Object.entries(a.values || {}).map(([k, v]) =>
+    typeof v === 'number'
+      ? readable(k) +
+        (['mono', 'invert'].includes(k) && v === 100
+          ? ''
+          : ' ' + (a.relative && v > 0 ? '+' : '') + Number(v.toFixed(2)))
+      : readable(k),
+  )
+  const text = [a.preset && a.preset + ' look', ...parts].filter(Boolean).join(', ') || 'Color grade'
+  return text[0].toUpperCase() + text.slice(1)
+}
+function propsText(props: Props) {
+  const entries = Object.entries(props).filter(
+    ([k, v]) =>
+      v !== undefined &&
+      !(props.shadow !== undefined && /^shadow./.test(k)) &&
+      !(props.fadeIn && k === 'transitionIn' && v === 'fade') &&
+      !(props.fadeOut && k === 'transitionOut' && v === 'fade') &&
+      !(k === 'audioIn' && v === props.fadeIn) &&
+      !(k === 'audioOut' && v === props.fadeOut),
+  )
+  return (
+    'Set ' +
+    entries
+      .map(([k, v]) => {
+        if (k === 'text') return 'the words to “' + String(v).slice(0, 60) + '”'
+        if (v === true) return readable(k) + ' on'
+        if (v === false) return readable(k) + ' off'
+        if (k === 'opacity' || k === 'volume') return k + ' to ' + Math.round(Number(v) * 100) + '%'
+        const seconds = /^(?:fade|audio)(?:In|Out)$/.test(k) || k === 'duration' || k === 'start'
+        const value = typeof v === 'object' ? '' : ' to ' + String(v).slice(0, 35)
+        return readable(k) + value + (seconds ? ' s' : '')
+      })
+      .join(', ')
+  )
+}
+/** The cuts that a request for a transition means. */
+function chosenCuts(d: Doc, picked: Item[], all: boolean | undefined, time: number) {
+  const every = d.lanes.flatMap((l) => cuts(d, l.id)),
+    pictures = every.filter(([a, b]) => [a, b].some((i) => i.type === 'video' || i.type === 'image'))
+  // “All the clips” means the pictures, not the titles above them.
+  const list = all && pictures.length ? pictures : every
+  if (all || !list.length) return list
+  const ids = new Set(picked.map((i) => i.id))
+  if (ids.size > 1) return list.filter(([a, b]) => ids.has(a.id) && ids.has(b.id))
+  if (ids.size) {
+    const after = list.find(([a]) => ids.has(a.id))
+    return after ? [after] : list.filter(([, b]) => ids.has(b.id)).slice(0, 1)
+  }
+  return [...list].sort((p, q) => Math.abs(p[1].start - time) - Math.abs(q[1].start - time)).slice(0, 1)
+}
+
 function gradeFor(i: Item, op: Extract<Operation, { op: 'look' }>) {
   const key = op.preset && Object.keys(looks).find((k) => k.toLowerCase() === op.preset!.toLowerCase())
   if (op.preset && !key) throw Error('Unknown color preset. Try Daybreak, Noir, Cobalt or Super 8.')
@@ -265,7 +427,12 @@ function properties(d: Doc, i: Item, props: Props, time: number) {
     const src = d.sources.find((x) => x.id === i.source)
     if (
       src?.duration &&
-      sourceEnd({ ...i, offset: props.offset ?? i.offset, duration: props.duration ?? i.duration }) > src.duration + 0.02
+      sourceEnd({
+        ...i,
+        offset: props.offset ?? i.offset,
+        duration: props.duration ?? i.duration,
+      }) >
+        src.duration + 0.02
     )
       throw Error(
         'That would extend a clip past its source. Choose a shorter duration or use a speed change.',
@@ -283,7 +450,10 @@ function storyboard(d: Doc, shots: string[], duration = 3) {
   const area = visible.length ? enclose(visible.map(bounds)) : { x: 0, y: -100, w: 0, h: 0 }
   const begin = 1 + Math.max(0, ...d.items.map((i) => i.order || 0))
   const rows = shots.flatMap((text, k) => {
-    const pos = { x: area.x + 400 + (k % 3) * 864, y: area.y + area.h + 325 + Math.floor(k / 3) * 555 }
+    const pos = {
+      x: area.x + 400 + (k % 3) * 864,
+      y: area.y + area.h + 325 + Math.floor(k / 3) * 555,
+    }
     const count = String(k + begin).padStart(2, '0'),
       color = ['#ffb08a', '#bfafff', '#a6e6d2', '#f9d787'][k % 4]
     const name = 'Shot ' + count
@@ -297,7 +467,14 @@ function storyboard(d: Doc, shots: string[], duration = 3) {
         duration,
         shot: { direction: text.slice(0, 4000) },
       }),
-      item('shape', name + ' background', { ...pos, group, w: 800, h: 450, color: '#282932', shape: 'box' }),
+      item('shape', name + ' background', {
+        ...pos,
+        group,
+        w: 800,
+        h: 450,
+        color: '#282932',
+        shape: 'box',
+      }),
       item('text', name + ' number', {
         x: pos.x - 280,
         y: pos.y - 141,
@@ -362,7 +539,8 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
   }
   let count = 0
   for (const a of parsed.data.actions) {
-    const face = 'font' in a ? a.font : 'props' in a && a.props && 'font' in a.props ? a.props.font : undefined
+    const face =
+      'font' in a ? a.font : 'props' in a && a.props && 'font' in a.props ? a.props.font : undefined
     if (face && !isBuiltinFont(face) && !addedFonts(d).has(face))
       throw Error('“' + face + '” isn’t in this project yet. Choose it for a text layer first.')
     if (d.kind !== 'video' && videoOps.has(a.op)) throw Error('Open Video to make timeline edits.')
@@ -379,7 +557,10 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
     if (a.op === 'artboard') {
       if (d.kind !== 'photo') throw Error('Create an artboard in Photo.')
       const { op, ...rect } = a
-      d = { ...d, artboards: [...(d.artboards || []), { ...rect, id: nano() }] }
+      d = {
+        ...d,
+        artboards: [...(d.artboards || []), { ...rect, id: nano() }],
+      }
       steps.push('Create artboard · ' + a.name)
       continue
     }
@@ -473,7 +654,10 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
       const lane = d.lanes[a.number - 1]
       if (!lane || lane.locked) throw Error('Choose an unlocked track in this timeline.')
       const { op, number, ...settings } = a
-      d = { ...d, lanes: d.lanes.map((l) => (l === lane ? { ...l, ...settings } : l)) }
+      d = {
+        ...d,
+        lanes: d.lanes.map((l) => (l === lane ? { ...l, ...settings } : l)),
+      }
       steps.push('Adjust ' + Object.keys(settings).join(', ') + ' on ' + lane.name)
       continue
     }
@@ -494,25 +678,79 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
       steps.push('Update sequence ' + Object.keys(settings).join(', '))
       continue
     }
+    if (a.op === 'title') {
+      const lane = ensureLane(d, 'title')
+      const rows = makeTitle(lane.d, a.style, frame(a.at ?? time, d.fps), lane.track.id)
+      const lines = rows.filter((i) => i.type === 'text')
+      // The largest line is the one that people mean by “the title”.
+      const main = lines.reduce((p, q) => ((q.size || 0) > (p.size || 0) ? q : p))
+      if (a.text) main.text = a.text
+      const second = lines.find((i) => i !== main)
+      if (second && a.subtitle) second.text = a.subtitle
+      d = { ...lane.d, items: [...lane.d.items, ...rows] }
+      select(rows)
+      time = main.start + Math.min(1.5, main.duration / 2)
+      steps.push(
+        'Add ' + a.style.toLowerCase() + ' title “' + (main.text || '').split('\n')[0].slice(0, 60) + '”',
+      )
+      continue
+    }
+    if (a.op === 'transition') {
+      const picked =
+        a.target && a.target !== 'selection'
+          ? targets(source, d, a.target, selection)
+          : d.items.filter((i) => selection.includes(i.id))
+      const pairs = chosenCuts(d, picked, a.all, time)
+      if (!pairs.length)
+        throw Error('A transition needs two clips that touch on the same track. Move them together first.')
+      let moved = 0
+      for (const [before, after] of pairs) {
+        const next = join(d, before.id, after.id, a.style, a.seconds ?? 0.6)
+        d = next.doc
+        moved += next.moved
+      }
+      const at = d.items.find((i) => i.id === pairs[0][1].id)!
+      select([at])
+      time = at.start + (at.fadeIn || 0) / 2
+      steps.push(
+        (a.style === 'none' ? 'Remove the transition' : transitionName(a.style)) +
+          (pairs.length > 1
+            ? ' on ' + pairs.length + ' cuts'
+            : ' between “' + pairs[0][0].name + '” and “' + pairs[0][1].name + '”') +
+          (moved > 0.01 ? ' · later clips move ' + moved.toFixed(1) + ' s earlier' : ''),
+      )
+      continue
+    }
     const list = targets(source, d, a.target, selection)
     let rows = list.filter((i) => unlocked(d, i))
     if (a.op === 'look') {
       rows = rows.filter((i) => i.type !== 'audio' && i.type !== 'frame' && !i.from)
-      if (!rows.length && (!a.target || a.target === 'selection') && d.kind !== 'board') {
+      // A locked picture stays as it is. Its new color goes on a layer right above it.
+      const under = rows.length ? undefined : list.filter((i) => i.type !== 'audio' && !i.from).at(-1)
+      if (!rows.length && (under || !a.target || a.target === 'selection') && d.kind !== 'board') {
         const { doc, row } = newItem(
           d,
-          { op: 'add', type: 'adjust', props: { name: a.preset || 'Color adjustment' } },
+          {
+            op: 'add',
+            type: 'adjust',
+            props: { name: a.preset || 'Color adjustment' },
+          },
           time,
           0,
         )
         rows = [row]
         d = doc
+        if (under && d.kind === 'photo') {
+          const rest = d.items.filter((i) => i !== row)
+          rest.splice(rest.findIndex((i) => i.id === under.id) + 1, 0, row)
+          d = { ...d, items: rest }
+        }
       }
     }
     if (!rows.length)
       throw Error(
         list.length
-          ? 'That selection is locked or incompatible. Choose an editable layer first.'
+          ? 'That is locked, or this change doesn’t suit it. Unlock it or choose something else first.'
           : 'Choose a layer or card first, then try again.',
       )
     select(rows)
@@ -523,6 +761,53 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
       steps.push(what + ' · ' + label)
     }
     switch (a.op) {
+      case 'effect': {
+        const name = a.name === 'all' ? 'all effects' : (effectLabels[a.name as EffectName] ?? words(a.name))
+        const label = d.kind === 'video' ? words(a.name === 'all' ? 'all effects' : a.name) : name
+        change((i) => withEffect(d, i, a), (a.remove ? 'Remove ' : 'Add ') + label.toLowerCase())
+        break
+      }
+      case 'smart': {
+        if (d.kind !== 'photo') throw Error('Open the picture in Photo to use smart objects.')
+        if (a.release) {
+          const packed = rows.filter((i) => i.smart)
+          if (!packed.length) throw Error('Choose a smart object to release.')
+          const freed: Item[] = []
+          for (const i of packed) {
+            const result = releaseItems(d, i)
+            d = result.doc
+            freed.push(...result.items)
+          }
+          select(freed)
+          steps.push('Release smart object · ' + label)
+        } else {
+          if (!canWrap(rows)) throw Error('Choose unlocked layers. Adjustment layers stay outside.')
+          const result = wrapItems(d, selection)
+          d = result.doc
+          select([result.layer])
+          steps.push('Make a smart object · ' + label)
+        }
+        break
+      }
+      case 'ramp': {
+        const clips = rows.filter((i) => i.type === 'video' || i.type === 'audio')
+        if (!clips.length) throw Error('Choose a video clip for a speed ramp.')
+        for (const { id } of clips) {
+          const i = d.items.find((q) => q.id === id)!
+          const next = setRamp(i, a.shape === 'None' ? undefined : shapeRamp(i, a.shape as RampShape, nano))
+          if (end(next) > 86400) throw Error('That would make the clip too long.')
+          const doc = d
+          d = {
+            ...doc,
+            items: follow(doc.items, i, next, (q) => unlocked(doc, q)),
+          }
+        }
+        select(d.items.filter((i) => clips.some((c) => c.id === i.id)))
+        steps.push(
+          (a.shape === 'None' ? 'Remove the speed ramp' : 'Speed ramp “' + a.shape + '”') + ' · ' + label,
+        )
+        break
+      }
       case 'schedule': {
         const card = rows[0]
         if (d.kind !== 'board' || rows.length !== 1 || !['tasks', 'frame'].includes(card.type))
@@ -547,19 +832,10 @@ export function planChanges(source: Doc, initial: string[], playhead: number, pl
         )
         break
       case 'look':
-        change(
-          (i) => gradeFor(i, a),
-          [a.preset, ...Object.keys(a.values || {})].filter(Boolean).join(', ') || 'Color grade',
-        )
+        change((i) => gradeFor(i, a), lookText(a))
         break
       case 'set':
-        change(
-          (i) => properties(d, i, a.props, time),
-          'Set ' +
-            Object.entries(a.props)
-              .map(([k, v]) => k + ' ' + String(v).slice(0, 35))
-              .join(', '),
-        )
+        change((i) => properties(d, i, a.props, time), propsText(a.props))
         break
       case 'move':
         change(

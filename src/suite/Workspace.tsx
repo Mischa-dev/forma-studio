@@ -62,6 +62,7 @@ import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
 import { Contents } from './contents'
 import { useLiveLinks } from './live'
+import { Applied } from './assist/Applied'
 import { type WorkProps, Workbench, type DialogName } from './workbench'
 import { Switcher, route } from './Workspaces'
 import {
@@ -530,6 +531,7 @@ function Editor({
     { name: 'Undo ' + undo, icon: Undo2, disabled: !undo, run: s.undo, keys: '⌘ Z' },
     { name: 'Redo ' + redo, icon: Redo2, disabled: !redo, run: s.redo, keys: '⇧ ⌘ Z' },
   ]
+  w.utilities = [...file, ...utility]
   const controls: Record<string, () => void> = {
     'mod+alt+m': () => show('notes'),
     'mod+shift+l': () => show('links'),
@@ -716,6 +718,20 @@ function Editor({
         <div className="s-toast" role="status">
           {state.message}
         </div>
+      )}
+      {w.applied?.doc === d && !dialog && (
+        <Applied
+          steps={w.applied.steps}
+          undo={() => {
+            w.applied = undefined
+            s.undo()
+          }}
+          more={() => show('assistant')}
+          close={() => {
+            w.applied = undefined
+            s.tell('')
+          }}
+        />
       )}
       {busy && (
         <div className="s-busy" role="status">

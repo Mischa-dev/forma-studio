@@ -83,6 +83,12 @@ export class Workbench {
     this.show('replace')
   }
   assistantModel = ''
+  /** The last request that was applied, so the helper can do more or less of it. */
+  asked?: import('./assist/again').Asked
+  /** What the helper just changed. Shown until the project changes again. */
+  applied?: { doc: Doc; steps: string[] }
+  /** Commands every workspace shares, for the helper to offer. */
+  utilities: Command[] = []
   readonly media: Resources
   readonly paint: Painter
   dialog: DialogName = ''
