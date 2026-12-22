@@ -1,6 +1,7 @@
 import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+const MoodPanel = lazy(() => import('./suite/MoodPanel'))
 const ShelfSounds = lazy(() => import('./ShelfSounds'))
 import { midiMarkers } from './videoCues'
 import {
@@ -92,6 +93,7 @@ function commands(s: S['s']): Command[] {
     dialog('Share project', 'share'),
     dialog('Version history', 'versions'),
     dialog('Media shelf', 'shelf'),
+    dialog('Moodboards', 'mood'),
     action('Open project', () => s.pickFile('project'), s.keyFor('open'), 'Project'),
     action('Save', s.saveNow, s.keyFor('save'), 'Project'),
     action('Download project', () => void s.saveFile('forma'), s.keyFor('download'), 'Project'),
@@ -692,6 +694,23 @@ export default function MusicBridge({ s }: S) {
               : []
           }
         />
+      </Modal>
+    )
+  if (s.dialog === 'mood')
+    return (
+      <Modal title="Moodboards" subtitle="FORMA  /  MUSIC" width={720} close={close}>
+        <Suspense fallback={<Help>Opening your boards…</Help>}>
+          <MoodPanel
+            app="studio"
+            colorUse={'color the “' + s.track.name + '” track'}
+            color={(color) => s.modTrack(s.track, { color })}
+            bring={async (file) => {
+              const { id } = await toShelf(file, file.name, 'board')
+              await attach(s, { files: [file], ids: [id], name: file.name.replace(/\.[^.]*$/, '') }, 'add')
+              close()
+            }}
+          />
+        </Suspense>
       </Modal>
     )
   if (s.dialog === 'transfer') return <TransferPrompt s={s} close={close} />

@@ -226,6 +226,7 @@ export function Color({
     <input
       title={label}
       type="color"
+      list="forma-mood-colors"
       value={value}
       aria-label={label}
       onChange={(e) => set(e.target.value)}
