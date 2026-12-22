@@ -249,7 +249,7 @@ try {
           for (let k = 0; k < 4; k++) {
             x += (rnd() - 0.4) * 24
             y += (rnd() - 0.5) * 24
-            stroke.points.push({ x, y, p: pen ? rnd() : undefined, ...(pen ? { t: rnd(), a: rnd() * 6 - 3 } : {}) })
+            stroke.points.push({ x, y, p: pen ? rnd() : undefined, ...(pen && c.textured ? { t: rnd(), a: rnd() * 6 - 3 } : {}) })
           }
           put([...before, { ...stroke, points: stroke.points.slice() }])
           frame()
