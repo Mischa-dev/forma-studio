@@ -211,6 +211,7 @@ export type Scene = {
   target?: string
 }
 export interface Project {
+  scripts?: import('./code/script').Script[]
   scenes?: Scene[]
   masterMode?: 'studio' | 'clean'
   buses?: Bus[]
