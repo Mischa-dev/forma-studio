@@ -132,6 +132,7 @@ export function sized(i: Item, w: number, h: number, content = true): Item {
       ...b,
       points: b.points.map(point),
       size: clamp(b.size * k, 0.05, 4000),
+      ...(b.brush ? { brush: { ...b.brush, grainSize: clamp(b.brush.grainSize * k, 0.1, 100000) } } : {}),
       offsetX: (b.offsetX || 0) * x,
       offsetY: (b.offsetY || 0) * y,
     })),

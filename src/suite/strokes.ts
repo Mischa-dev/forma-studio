@@ -1,6 +1,7 @@
-import { type Item, type Stroke } from './model'
+import { type BrushStyle, type Item, type Stroke, type StrokePoint } from './model'
 import { canvas, draw } from './media'
 import { type Ctx, type Image, outline } from './render'
+import { type Marks, type Place, brushReach, curve, marksOf, settlePaint, stampDabs, wetEdge } from './brush'
 
 // Brush strokes are vectors in the document. On screen they are kept as pixels:
 // a finished picture that only ever gains strokes, and a live one that adds the
@@ -17,7 +18,6 @@ export type Raster = {
   ky: number
   z: number
 }
-type Pt = { x: number; y: number; p?: number }
 
 export const raster = (i: Item, w: number, h: number, z: number): Raster => ({
   w,
@@ -62,7 +62,7 @@ export const grow = (r: Rect, n: number): Rect => ({
 export const within = (r: Rect, w: number, h: number) => intersect(r, { x: 0, y: 0, w, h })
 
 const blurOf = (s: Stroke, z: number) =>
-  s.softness > 0.01 ? Math.max(0.1, z * s.size * s.softness * 0.32) : 0
+  s.brush ? wetEdge(s) * z : s.softness > 0.01 ? Math.max(0.1, z * s.size * s.softness * 0.32) : 0
 /** Pixels a stroke can touch, from one of its points onward. */
 export function strokeRect(s: Stroke, r: Raster, from = 0) {
   let l = Infinity,
@@ -77,7 +77,7 @@ export function strokeRect(s: Stroke, r: Raster, from = 0) {
     if (y > b) b = y
   }
   if (l > e) return
-  const reach = (s.size / 2) * Math.max(r.kx, r.ky) + 3 * blurOf(s, r.z) + 2
+  const reach = brushReach(s) * Math.max(r.kx, r.ky) + 3 * blurOf(s, r.z) + 2
   const x = Math.floor(l * r.kx - reach),
     y = Math.floor(t * r.ky - reach)
   return within(
@@ -91,7 +91,8 @@ export function strokeRect(s: Stroke, r: Raster, from = 0) {
     r.h,
   )
 }
-const samePoint = (a: Pt, b: Pt) => a === b || (a.x === b.x && a.y === b.y && a.p === b.p)
+const samePoint = (a: StrokePoint, b: StrokePoint) =>
+  a === b || (a.x === b.x && a.y === b.y && a.p === b.p && a.t === b.t && a.a === b.a)
 /** First point whose neighborhood differs, or 0 when the strokes are unrelated. */
 export function continues(a: Stroke, b: Stroke) {
   const n = a.points.length
@@ -102,6 +103,7 @@ export function continues(a: Stroke, b: Stroke) {
     a.softness !== b.softness ||
     a.opacity !== b.opacity ||
     a.color !== b.color ||
+    a.brush !== b.brush ||
     a.offsetX !== b.offsetX ||
     a.offsetY !== b.offsetY ||
     n > b.points.length ||
@@ -133,58 +135,141 @@ export function changedRect(a: Stroke[], b: Stroke[], r: Raster) {
 }
 
 const TAU = Math.PI * 2
-function paintStroke(ctx: Ctx, s: Stroke, z: number, mask = false) {
+// Stamping gives a crisp pen line the same edge however much of it is drawn at once.
+const penLine: BrushStyle = {
+  tip: 'round',
+  flow: 1,
+  spacing: 0.04,
+  scatter: 0,
+  vary: 0,
+  turn: 0,
+  angle: 0,
+  roundness: 1,
+  pressSize: 0.92,
+  pressFlow: 0,
+  tilt: 0,
+  grainDepth: 0,
+  grainSize: 1,
+  wet: 0,
+}
+const pressed = (s: Stroke) => s.points.some((v) => v.p !== undefined)
+const stamped = (s: Stroke): Stroke =>
+  s.brush || s.softness > 0.01 || !pressed(s) ? s : { ...s, brush: penLine }
+
+/** Trace a soft line whose width follows the pen, as circles joined by straight sides. */
+function ribbon(ctx: Ctx, s: Stroke, near?: Rect) {
+  const p = s.points,
+    half = (q: StrokePoint) => (s.size * (0.08 + 0.92 * (q.p ?? 1))) / 2
+  let from = p[0],
+    a = half(from)
+  // Circles all turn the same way, so overlaps fill once and stay even.
+  const out = (q: StrokePoint, r: number) =>
+    near && (q.x + r < near.x || q.y + r < near.y || q.x - r > near.x + near.w || q.y - r > near.y + near.h)
+  const dot = (q: StrokePoint, r: number) => {
+    if (out(q, r)) return
+    ctx.moveTo(q.x + r, q.y)
+    ctx.arc(q.x, q.y, r, 0, TAU)
+  }
+  const join = (to: StrokePoint, end: boolean) => {
+    const b = half(to),
+      dx = to.x - from.x,
+      dy = to.y - from.y,
+      d = Math.hypot(dx, dy)
+    if (d < Math.min(a, b) * 0.12 && !end) return
+    if (d > 1e-6 && !(near && out({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, d / 2 + Math.max(a, b)))) {
+      const nx = dy / d,
+        ny = -dx / d
+      ctx.moveTo(from.x + nx * a, from.y + ny * a)
+      ctx.lineTo(to.x + nx * b, to.y + ny * b)
+      ctx.lineTo(to.x - nx * b, to.y - ny * b)
+      ctx.lineTo(from.x - nx * a, from.y - ny * a)
+      ctx.closePath()
+    }
+    dot(to, b)
+    from = to
+    a = b
+  }
+  dot(from, a)
+  const step = Math.max(s.size * 0.12, 0.3)
+  for (let j = 1; j < p.length; j++) {
+    const last = j === p.length - 1
+    curve(p, j, last, step, (q) => join(q, last))
+  }
+}
+function paintStroke(ctx: Ctx, s: Stroke, z: number, mask = false, near?: Rect) {
   const p = s.points
   if (!p.length) return
   ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  ctx.globalCompositeOperation = s.mode === 'hide' || s.mode === 'erase' ? 'destination-out' : 'source-over'
+  ctx.globalCompositeOperation = compositing(s)
   ctx.strokeStyle = ctx.fillStyle = mask ? '#fff' : s.color
   ctx.globalAlpha = s.opacity
   const blur = blurOf(s, z)
   if (blur) ctx.filter = 'blur(' + blur + 'px)'
-  const pressure = p.some((v) => v.p !== undefined)
-  if (pressure && p.length > 1) {
-    // A solid ribbon avoids seams in low-opacity strokes.
-    const left: Pt[] = [],
-      right: Pt[] = []
-    for (let j = 0; j < p.length; j++) {
-      const a = p[Math.max(0, j - 1)],
-        b = p[Math.min(j + 1, p.length - 1)]
-      const w = (s.size * (0.08 + 0.92 * (p[j].p ?? 1))) / 2,
-        angle = Math.atan2(b.y - a.y, b.x - a.x)
-      const dx = Math.sin(angle) * w,
-        dy = -Math.cos(angle) * w
-      left.push({ x: p[j].x + dx, y: p[j].y + dy })
-      right.push({ x: p[j].x - dx, y: p[j].y - dy })
-    }
-    ctx.beginPath()
-    outline(ctx, [...left, ...right.reverse()], false, true)
+  ctx.beginPath()
+  if (p.length > 1 && pressed(s)) {
+    ribbon(ctx, s, near)
     ctx.fill()
   } else if (p.length === 1) {
-    ctx.beginPath()
-    ctx.arc(p[0].x, p[0].y, s.size / 2, 0, TAU)
+    ctx.arc(p[0].x, p[0].y, (s.size * (0.08 + 0.92 * (p[0].p ?? 1))) / 2, 0, TAU)
     ctx.fill()
   } else {
     ctx.lineWidth = s.size
-    ctx.beginPath()
     outline(ctx, p, true)
     ctx.stroke()
   }
   ctx.restore()
 }
-/** Add one stroke to a picture. `before` is what a clone stroke copies from. */
-function addStroke(
-  c: HTMLCanvasElement,
-  s: Stroke,
-  r: Raster,
-  mask: boolean,
-  clip?: Rect,
-  before: HTMLCanvasElement = c,
-) {
+const compositing = (s: Stroke) =>
+  s.mode === 'hide' || s.mode === 'erase' ? ('destination-out' as const) : ('source-over' as const)
+
+/** The marks of the stroke in progress, so a brush move only stamps new ones. */
+type Fresh = { marks?: Marks; canvas?: HTMLCanvasElement; drawn: number }
+/** Coverage of a textured stroke inside `box`, in white. */
+function coverage(s: Stroke, r: Raster, box: Rect, origin?: Point, fresh?: Fresh) {
+  const c = canvas(box.w, box.h),
+    ctx = draw(c),
+    at: Place = { kx: r.kx, ky: r.ky, ...box }
+  let marks: Marks
+  if (fresh) {
+    const before = fresh.marks
+    marks = fresh.marks = marksOf(s, before)
+    const pad = Math.ceil(3 * wetEdge(s) * r.z),
+      w = r.w + 2 * pad,
+      h = r.h + 2 * pad
+    if (!fresh.canvas || fresh.canvas.width !== w || fresh.canvas.height !== h) {
+      fresh.canvas = canvas(w, h)
+      fresh.drawn = 0
+    } else if (marks !== before) {
+      draw(fresh.canvas).clearRect(0, 0, w, h)
+      fresh.drawn = 0
+    }
+    stampDabs(draw(fresh.canvas), s, marks.settled, { ...at, x: -pad, y: -pad, w, h }, fresh.drawn)
+    fresh.drawn = marks.settled.length
+    ctx.drawImage(fresh.canvas, -box.x - pad, -box.y - pad)
+  } else {
+    marks = marksOf(s)
+    stampDabs(ctx, s, marks.settled, at)
+  }
+  stampDabs(ctx, s, marks.tail, at)
+  settlePaint(c, s, at, r.z, origin)
+  return c
+}
+type Point = { x: number; y: number }
+type Adding = {
+  clip?: Rect
+  /** What a clone stroke copies from. */
+  before?: HTMLCanvasElement
+  /** Where this picture starts in its layer, in layer units. */
+  origin?: Point
+  fresh?: Fresh
+}
+/** Add one stroke to a picture. */
+function addStroke(c: HTMLCanvasElement, s: Stroke, r: Raster, mask: boolean, o: Adding = {}) {
+  s = stamped(s)
   let box = strokeRect(s, r)
-  if (box && clip) box = intersect(box, clip)
+  if (box && o.clip) box = intersect(box, o.clip)
   if (!box) return
   const ctx = draw(c)
   ctx.save()
@@ -192,17 +277,37 @@ function addStroke(
   ctx.beginPath()
   ctx.rect(box.x, box.y, box.w, box.h)
   ctx.clip()
-  if (s.mode === 'clone') {
-    const temp = canvas(box.w, box.h),
+  // Blurred edges need the paint around the box too.
+  const around = grow(box, Math.ceil(3 * blurOf(s, r.z)))
+  if (s.mode === 'clone' || s.brush) {
+    const temp = s.brush ? coverage(s, r, around, o.origin, o.fresh) : canvas(around.w, around.h),
       t = draw(temp)
-    t.setTransform(r.kx, 0, 0, r.ky, -box.x, -box.y)
-    paintStroke(t, s, r.z, true)
+    if (!s.brush) {
+      t.setTransform(r.kx, 0, 0, r.ky, -around.x, -around.y)
+      paintStroke(t, s, r.z, true)
+    }
     t.globalCompositeOperation = 'source-in'
-    t.drawImage(before, s.offsetX || 0, s.offsetY || 0, r.w / r.kx, r.h / r.ky)
-    ctx.drawImage(temp, box.x, box.y)
+    if (s.mode === 'clone') {
+      t.setTransform(r.kx, 0, 0, r.ky, -around.x, -around.y)
+      t.drawImage(o.before || c, s.offsetX || 0, s.offsetY || 0, r.w / r.kx, r.h / r.ky)
+    } else if (!mask) {
+      t.setTransform(1, 0, 0, 1, 0, 0)
+      t.fillStyle = s.color
+      t.fillRect(0, 0, around.w, around.h)
+    }
+    if (s.brush) {
+      ctx.globalAlpha = s.opacity
+      ctx.globalCompositeOperation = compositing(s)
+    }
+    ctx.drawImage(temp, around.x, around.y)
   } else {
     ctx.scale(r.kx, r.ky)
-    paintStroke(ctx, s, r.z, mask)
+    paintStroke(ctx, s, r.z, mask, {
+      x: around.x / r.kx,
+      y: around.y / r.ky,
+      w: around.w / r.kx,
+      h: around.h / r.ky,
+    })
   }
   ctx.restore()
 }
@@ -228,6 +333,7 @@ export class StrokePixels {
   private finished: Stroke[] = none
   private back?: HTMLCanvasElement
   private earlier: Stroke[] = none
+  private fresh?: Fresh
   /** `ready` may supply pixels that already hold some of the strokes. */
   constructor(
     private r: Raster,
@@ -248,10 +354,11 @@ export class StrokePixels {
     }
   }
   get pixels() {
-    return (this.done ? 3 : 1) * this.r.w * this.r.h
+    return ((this.done ? 3 : 1) + (this.fresh?.canvas ? 1 : 0)) * this.r.w * this.r.h
   }
   private add(c: HTMLCanvasElement, s: Stroke, clip?: Rect, before?: HTMLCanvasElement) {
-    addStroke(c, s, this.r, this.mask, clip, before)
+    const drawing = this.fresh?.marks?.stroke.id === s.id
+    addStroke(c, s, this.r, this.mask, { clip, before, fresh: drawing ? this.fresh : undefined })
   }
   private build(strokes: Stroke[]) {
     const c = this.base()
@@ -310,7 +417,12 @@ export class StrokePixels {
     }
     if (!dirty) return
     replace(this.live, done, dirty)
-    if (this.finished.length < next.length) this.add(this.live, next.at(-1)!, dirty, done)
+    if (this.finished.length === next.length) return
+    const last = stamped(next.at(-1)!)
+    if (last.brush) {
+      const fresh = (this.fresh ??= { drawn: 0 })
+      addStroke(this.live, last, this.r, this.mask, { clip: dirty, before: done, fresh })
+    } else this.add(this.live, last, dirty, done)
   }
 }
 
@@ -358,11 +470,18 @@ export function applyMask(c: HTMLCanvasElement, mask: HTMLCanvasElement, i: Item
   out.restore()
 }
 /** Paint a whole layer's strokes, or cut it by its mask, in one go. */
-export function applyStrokes(c: HTMLCanvasElement, i: Item, z: number, mask: boolean, base?: Image) {
+export function applyStrokes(
+  c: HTMLCanvasElement,
+  i: Item,
+  z: number,
+  mask: boolean,
+  base?: Image,
+  origin?: Point,
+) {
   const strokes = split(i.strokes)[mask ? 'mask' : 'paint']
   if (mask ? !masked(i, strokes) : !strokes.length) return
   const r = raster(i, c.width, c.height, z)
   const target = mask ? maskBase(i, c.width, c.height, base) : c
-  for (const s of strokes) addStroke(target, s, r, mask)
+  for (const s of strokes) addStroke(target, s, r, mask, { origin })
   if (mask) applyMask(c, target, i, z)
 }
