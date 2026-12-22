@@ -21,7 +21,15 @@ export function projectCatalog(p?: CatalogProject): ContextRow[] {
         id: 'track-' + (i + 1),
         name: t.name.slice(0, 50),
         track: i + 1,
-        category: t.monk ? 'MonkSynth' : t.orbit ? 'Orbit' : t.sampler ? 'Sampler' : t.instrument,
+        category: t.plugin
+          ? 'Plugin'
+          : t.monk
+            ? 'MonkSynth'
+            : t.orbit
+              ? 'Orbit'
+              : t.sampler
+                ? 'Sampler'
+                : t.instrument,
       },
       ...t.clips.map((clip, j) => ({
         id: 'track-' + (i + 1) + '-clip-' + (j + 1),

@@ -644,6 +644,7 @@ export function loadSound(
     ...sound,
     orbit: 'orbit' in sound ? sound.orbit : undefined,
     monk: 'monk' in sound ? sound.monk : undefined,
+    plugin: undefined,
     macroX: 'macroX' in sound ? sound.macroX : undefined,
     macroY: 'macroY' in sound ? sound.macroY : undefined,
     id: track.id,

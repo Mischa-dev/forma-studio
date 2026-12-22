@@ -1,0 +1,121 @@
+.plug-modal p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #c3c6cd;
+}
+.plug-modal p b,
+.plug-modal li b {
+  color: #f1f2f4;
+}
+.plug-modal p[role='alert'] {
+  color: #ffc9a3;
+}
+.plug-modal .primary,
+.plug-modal .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.plug-current,
+.plug-steps,
+.plug-choose {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.plug-current {
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #373a3f;
+}
+.plug-current > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plug-current small {
+  font:
+    400 12px 'Inter Variable',
+    sans-serif;
+  color: #afb2b9;
+}
+.plug-steps ol[hidden] {
+  display: none;
+}
+.plug-steps ol {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #c3c6cd;
+}
+.plug-steps li a:not(.secondary) {
+  color: var(--lime);
+}
+.plug-steps a.secondary {
+  color: #f1f2f4;
+}
+.plug-choose {
+  justify-items: stretch;
+}
+.plug-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 11px;
+  height: 38px;
+  background: #1b1d20;
+  border: 1px solid #373a3f;
+  border-radius: 8px;
+}
+.plug-find:focus-within {
+  border-color: var(--lime);
+}
+.plug-modal .plug-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  font-size: 13px;
+}
+.plug-find button {
+  width: 28px;
+  height: 28px;
+}
+.plug-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(340px, 45vh);
+  overflow-y: auto;
+}
+.plug-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  text-align: left;
+  background: #27292d;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.plug-list button:hover {
+  background: #2f3136;
+}
+.plug-list button[aria-pressed='true'] {
+  border-color: var(--lime);
+}
+.plug-list b {
+  font-size: 13px;
+  font-weight: 580;
+}
+.plug-list span {
+  font-size: 12px;
+  color: #afb2b9;
+}

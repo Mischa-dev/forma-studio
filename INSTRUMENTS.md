@@ -67,6 +67,22 @@ Each pad shows its key. The keyboard button beside the pad banks changes the lay
 - **Pad grid · left hand** uses `1234`, `QWER`, `ASDF` and `ZXCV`. Hold Shift for a shortcut on a covered key, such as Shift + R to record.
 - **Logic Musical Typing** plays General MIDI upward from the kick on A: S is snare, E is clap, T is closed hat, U is open hat. Choosing the Logic Pro key preset selects it.
 
+## Plugins on your computer
+
+**Add track → Plugin on this computer** plays the VST3 and Audio Unit instruments installed on your Mac. A small app called Forma Plugins runs them, because a web page can't.
+
+1. Choose **Download for Mac**, unzip it, move it to Applications and open it. macOS stops it the first time, because it isn't signed with an Apple developer account. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+2. Choose **Connect** in Forma. If the browser asks to reach apps on your device, allow it.
+3. Forma Plugins shows the address of the website that wants to connect. Choose **Allow** if it's your Forma.
+4. Pick an instrument. Its own window opens, and the piano roll, keyboard, MIDI, mixer, effects, freeze and export work as they do for any other instrument.
+
+- Use Chrome or Edge. Safari doesn't let secure websites reach apps on your computer.
+- The song keeps which plugin it uses and its settings, not the plugin. On a computer without it, or while Forma Plugins is closed, the track is silent and keeps its settings. **Bounce to audio** before sharing so everyone hears it.
+- Notes in the song play exactly on time. Notes you play by hand arrive about 20 milliseconds later than with a built-in instrument, plus any delay the plugin itself adds.
+- If a plugin crashes, its track goes quiet and Forma opens it again once. The rest of the song keeps playing.
+- Instruments only. Effect plugins, drawing automation for a plugin's own knobs, and its extra outputs aren't supported yet. The drawn pitch bend assumes the plugin bends by two semitones, the usual setting.
+- Other websites can't use your plugins unless you allow them. [How that works](helper/README.md#keeping-other-websites-out).
+
 ## MonkSynth: a voice that sings
 
 **Add track → MonkSynth singing voice** opens a singer that slides between notes and vowels. Drag across the pad to change the note, and up or down to move from "oo" to "ee". **In key** keeps the pad to the song's key. The keyboard, MIDI and piano roll play it too.

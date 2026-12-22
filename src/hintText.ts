@@ -45,6 +45,7 @@ const known: Record<string, Omit<Hint, 'title'>> = {
   'Zoom out': { text: 'You can also pinch, or hold Alt and scroll.', command: 'zoomOut' },
   'Add track': { text: 'Add an instrument, drums or a recording.', command: 'add' },
   'More track tools': { text: 'Live grid, session players and importing.' },
+  'Plugin on this computer': { text: 'Play a VST or Audio Unit instrument you own.' },
   Instrument: { text: 'Change the sound of this track.', command: 'instrument' },
   Pads: { text: 'Play and shape the drum kit.', command: 'pads' },
   Sampler: { text: 'Play a recording as an instrument.' },

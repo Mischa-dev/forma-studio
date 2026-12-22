@@ -1,6 +1,6 @@
 import type { Track, Project } from '../model'
 import type { TempoMap } from '../conductor'
-import { processNote } from '../performanceMap'
+import { trackNotes } from './notes'
 import { scheduleCurve } from '../automation'
 import { bendSignal } from '../bend'
 import { sounding } from '../activity'
@@ -9,6 +9,9 @@ import { tables, waveSignature } from './tables'
 import type { Program, Note } from './dsp'
 import { singing, settings as voiceSettings } from '../monk/schema'
 import type { Program as VoiceProgram } from '../monk/dsp'
+import { hosted } from '../plugins/schema'
+import { PluginOutput } from '../plugins/output'
+import { preparePlugins } from '../plugins/session'
 
 // Orbit and MonkSynth are both played by an audio worklet that owns a track's
 // notes, macro lanes and pitch bend. Only the processor and its patch differ.
@@ -22,8 +25,10 @@ const engines = {
 }
 type Engine = keyof typeof engines
 type Message = { configure: Program | VoiceProgram } | { note: Note } | { id: number; at: number } | null
-export const engineFor = (t: Track): Engine | undefined =>
-  singing(t) ? 'monk' : active(t) ? 'orbit' : undefined
+/** What owns this track's notes. A plugin on the computer is played the same way,
+ * but its sound comes from the helper app. */
+export const engineFor = (t: Track): Engine | 'plugin' | undefined =>
+  hosted(t) ? 'plugin' : singing(t) ? 'monk' : active(t) ? 'orbit' : undefined
 const loaded = new WeakMap<BaseAudioContext, Set<Engine>>()
 const requests = new WeakMap<BaseAudioContext, Map<Engine, Promise<void>>>()
 const ready = (ctx: BaseAudioContext, kind: Engine) => !!loaded.get(ctx)?.has(kind)
@@ -52,7 +57,10 @@ async function prepareEngine(ctx: BaseAudioContext, kind: Engine) {
 }
 export async function prepareOrbit(ctx: BaseAudioContext, p: Pick<Project, 'tracks'>) {
   const kinds = new Set(p.tracks.map(engineFor))
-  await Promise.all([...kinds].map((kind) => kind && prepareEngine(ctx, kind)))
+  await Promise.all([
+    ...[...kinds].map((kind) => kind && kind !== 'plugin' && prepareEngine(ctx, kind)),
+    preparePlugins(ctx, p.tracks),
+  ])
 }
 export function program(t: Track, prior?: Track): Program {
   const p = t.orbit!
@@ -83,28 +91,10 @@ class PatchOutput {
   // Construct the processor with the complete MIDI list so the audio clock
   // never passes future notes while they wait in another thread's port.
   prequeue(map: TempoMap, initial = 0, boundary = Infinity) {
-    const rate = this.out.context.sampleRate,
-      notes: Note[] = []
-    for (const clip of this.t.clips) {
-      if (clip.audio || clip.muted) continue
-      for (const raw of clip.notes) {
-        const n = processNote(this.t, raw)
-        if (!n || n.velocity <= 0 || clip.gain === 0) continue
-        const from = clip.start + n.start,
-          to = Math.min(clip.start + clip.duration, from + n.duration, boundary)
-        const at = Math.max(initial, from)
-        if (at >= to) continue
-        notes.push({
-          id: ++this.serial,
-          pitch: n.pitch,
-          velocity: n.velocity * (clip.gain ?? 1),
-          at: Math.round(rate * map.span(initial, at)),
-          elapsed: Math.round(rate * map.span(from, at)),
-          gate: Math.max(1, Math.round(rate * map.span(at, to))),
-        })
-      }
-    }
-    this.notes = notes.sort((a, b) => a.at - b.at)
+    this.notes = trackNotes(this.t, map, this.out.context.sampleRate, initial, boundary).map((n) => ({
+      ...n,
+      id: ++this.serial,
+    }))
   }
   constructor(
     readonly engine: Engine,
@@ -242,7 +232,7 @@ class PatchOutput {
     this.node = undefined
   }
 }
-const strips = new WeakMap<AudioNode, PatchOutput>()
+const strips = new WeakMap<AudioNode, PatchOutput | PluginOutput>()
 export const orbitOutput = (out: AudioNode) => strips.get(out)
 export function configureOrbit(out: AudioNode, t: Track, bpm: number, sequence: boolean) {
   const kind = engineFor(t)
@@ -250,7 +240,8 @@ export function configureOrbit(out: AudioNode, t: Track, bpm: number, sequence: 
   if (strip && strip.engine === kind) strip.set(t, bpm)
   else {
     discardOrbit(out)
-    if (kind) strips.set(out, new PatchOutput(kind, out, t, bpm, sequence))
+    if (kind === 'plugin') strips.set(out, new PluginOutput(out, t, sequence))
+    else if (kind) strips.set(out, new PatchOutput(kind, out, t, bpm, sequence))
   }
 }
 export function discardOrbit(out: AudioNode) {
