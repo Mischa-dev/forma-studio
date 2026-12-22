@@ -52,7 +52,7 @@ export function sample(schema: Schema, path: string, known: Record<string, unkno
     }
     case 'string': {
       if (key === 'id' && (s as any).safeParse('id-1').success) return 'id-' + ++count
-      for (const v of ['#12ab34', 'Words here', 'a'.repeat(32), '2026-12-22', 'x'])
+      for (const v of ['#12ab34', 'color(display-p3 0.9 0.2 0.1)', 'Words here', 'a'.repeat(32), '2026-12-22', 'x'])
         if ((s as any).safeParse(v).success) return v
       throw Error('Add an example for ' + path)
     }

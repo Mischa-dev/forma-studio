@@ -152,6 +152,8 @@ const api = {
   },
   print(...v) { if (logs.length < 200) logs.push(v.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ').slice(0, 2000)) },
 }
+/** A color for a layer, which can also be one that only wide color screens show. */
+const inkOf = (v) => /^color\(display-p3 [\d.]+ [\d.]+ [\d.]+\)$/.test(v) ? v : api.color(v)
 g.console = { log: api.print, info: api.print, warn: api.print, error: api.print }
 
 // ---------------------------------------------------------------- Music
@@ -351,7 +353,7 @@ const songApi = {
     }
     return out.chords
   },
-  marker(name, beat, color) { return row('markers', { name, beat, color: color ? api.color(color) : undefined }) },
+  marker(name, beat, color) { return row('markers', { name, beat, color: color ? inkOf(color) : undefined }) },
   bus(name, o) { return row('buses', { name: named(name, 'a bus'), ...o }) },
   folder(name, o) { return row('folders', { name: named(name, 'a folder'), ...o }) },
   scene(name, o) { return row('scenes', { name: named(name, 'a scene'), ...o }) },
@@ -452,8 +454,8 @@ function fix(p, type) {
   if (q.left !== undefined || q.right !== undefined) q.x = edge(q.left, q.right, q.w, W)
   if (q.top !== undefined || q.bottom !== undefined) q.y = edge(q.top, q.bottom, q.h, H)
   for (const k of ['left', 'right', 'top', 'bottom']) delete q[k]
-  for (const k of ['color', 'strokeColor', 'shadowColor', 'textBox']) if (typeof q[k] === 'string') q[k] = api.color(q[k])
-  if (Array.isArray(q.colors)) q.colors = q.colors.map(api.color)
+  for (const k of ['color', 'strokeColor', 'shadowColor', 'textBox']) if (typeof q[k] === 'string') q[k] = inkOf(q[k])
+  if (Array.isArray(q.colors)) q.colors = q.colors.map(inkOf)
   return q
 }
 function layer(type, name, props) {
@@ -471,7 +473,7 @@ function layer(type, name, props) {
 let inside = null
 const gradient = (kind) => (colors, o) => {
   o = isObj(o) ? o : { angle: o }
-  const list = colors.map((c, i) => Array.isArray(c) ? { pos: c[0], color: api.color(c[1]), alpha: c[2] ?? 1 } : { pos: i / Math.max(1, colors.length - 1), color: api.color(c), alpha: 1 })
+  const list = colors.map((c, i) => Array.isArray(c) ? { pos: c[0], color: inkOf(c[1]), alpha: c[2] ?? 1 } : { pos: i / Math.max(1, colors.length - 1), color: inkOf(c), alpha: 1 })
   return { kind, angle: o.angle ?? 0, ...(o.a ? { a: o.a, b: o.b } : {}), stops: list }
 }
 const keyframe = (at, values, ease) => ({ at, ease: ease || 'smooth', values })
@@ -601,7 +603,7 @@ const canvasApi = {
     if (o.size) { const [w, h] = String(o.size).split(/[x×]/).map(Number); o.width = w; o.height = h; delete o.size }
     if (o.width) W = o.width
     if (o.height) H = o.height
-    if (o.background && o.background !== 'transparent') o.background = api.color(o.background)
+    if (o.background && o.background !== 'transparent') o.background = inkOf(o.background)
     Object.assign(out, o)
     return { width: W, height: H }
   },
@@ -633,7 +635,7 @@ const canvasApi = {
   },
   style: (o) => { out.style = o },
   artboard: (name, o) => row('artboards', { name, ...o }),
-  marker: (name, at, color) => row('markers', { name, at, color: color ? api.color(color) : undefined }),
+  marker: (name, at, color) => row('markers', { name, at, color: color ? inkOf(color) : undefined }),
   lane: (name, type, o) => row('lanes', { name: named(name, 'a lane'), type, ...o }),
   footage: (name, source, props) => layer('video', name, { source, ...props }),
   sound: (name, source, props) => layer('audio', name, { source, ...props }),

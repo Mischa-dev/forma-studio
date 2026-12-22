@@ -43,6 +43,7 @@ export function describe(schema: Rule, depth = 3): string {
     case 'object':
       return depth ? '{ ' + fields(s, [], depth - 1).join(', ') + ' }' : '{…}'
     case 'string':
+      if ((s as any).safeParse('color(display-p3 1 0 0)').success && !(s as any).safeParse('a b').success) return 'color'
       return (s as unknown as { safeParse(v: string): { success: boolean } }).safeParse('#12ab34').success && !(s as any).safeParse('a b').success && !(s as any).safeParse('ab').success ? 'color' : 'text'
   }
   return d.type
@@ -166,7 +167,7 @@ const visual = (kind: 'photo' | 'video' | 'board') => {
 
 ${common}
 ## Canvas
-canvas({ size: '1600x1600', background: '#102030', name })${kind === 'video' ? " also takes fps, bpm and master. Use '1920x1080', '1080x1920' or '1080x1080'." : ' or background: "transparent".'}
+canvas({ size: '1600x1600', background: '#102030', name })${kind === 'video' ? " also takes fps, bpm and master. Use '1920x1080', '1080x1920' or '1080x1080'." : ' or background: "transparent". For a picture with richer color, add depth: 16 and gamut: "display-p3". Then a color can also be "color(display-p3 1 0.2 0)".'}
 Positions are in pixels from the top left corner. x and y are the CENTER of a layer, and w and h its size. You can also place a layer with left, top, right and bottom, which are distances from those edges of the canvas, as in CSS. left: 0, right: 0 spans the whole width. Layers made later are in front.
 
 ## Layers
