@@ -1,0 +1,23 @@
+Studio Instruments (128.mp3 to 152.mp3, studio.json)
+
+Every recording is dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+No credit is required. These are the people who made them, with thanks.
+
+Versilian Studios · Versilian Community Sample Library
+  Grand piano, upright piano, harp
+  https://github.com/sgossner/VCSL
+Versilian Studios · VSCO 2 Community Edition
+  Violins, violas, cellos, double bass, solo violin, trumpet, trombone, horn, tuba
+  https://github.com/sgossner/VSCO-2-CE
+FreePats · Spanish classical guitar by Roberto
+  Nylon guitar
+  https://freepats.zenvoid.org/Guitar/acoustic-guitar.html
+Karoryfer Samples
+  Shinyguitar (acoustic guitar), Emilyguitar (clean guitar),
+  Black And Green Guitars (jazz guitar), Black And Blue Basses (finger and picked bass),
+  Meatbass (upright bass)
+  https://github.com/sfzinstruments
+
+Forma selected, tuned, levelled, looped and compressed the recordings.
+The steps are in scripts/render-studio.py.

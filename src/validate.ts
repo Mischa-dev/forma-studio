@@ -12,6 +12,7 @@ import { shapes, maxChords } from './chords'
 import { maxTempoPoints, maxMeters } from './conductor'
 import { bandTypes, targets, type Project } from './model'
 import { ROOM_AUDIO_LIMIT } from './syncPacket'
+import { lastProgram } from './studioPatches'
 import { songLimits } from './songLimits'
 
 export const LOCAL_LIMIT = 200 * 1024 * 1024
@@ -228,7 +229,7 @@ const track = z.object({
   mute: z.boolean(),
   solo: z.boolean(),
   frozen: z.boolean().optional(),
-  program: z.int().min(0).max(127).optional(),
+  program: z.int().min(0).max(lastProgram).optional(),
   fx,
   sampler: sampler.optional(),
   zones: z

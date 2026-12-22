@@ -248,17 +248,6 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
   const isDrum = track.instrument === 'drums'
   const keyWidth = isDrum ? 92 : keyboard
   const keyName = (pitch: number) => labelled(pitch, isDrum)
-  const drawn = useDrawn(
-    viewport,
-    (view) => {
-      const width = grid.current!.clientWidth
-      const [from, to] = nearby(view.scrollLeft, view.clientWidth - keyWidth, width)
-      // An octave to spare, so a doubled phrase is there before it is scrolled to.
-      const [first, last] = nearbyRows(view.scrollTop, view.clientHeight - ruler - laneHeight, row, 12)
-      return { from, to, first, last, width }
-    },
-    [zoom, row, keyWidth, laneHeight],
-  )
   const measure = meter(project)
   useLayoutEffect(() => {
     s.previewOctave.current = (request) => {
@@ -299,8 +288,6 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     clip.start !== measure.floor(clip.start)
   const bars = variable ? <BarGrid grid={measure} from={clip.start} to={clip.start + clip.duration} /> : null
   const unit = Math.max(1, Math.ceil(count / (zoom * 25)))
-  /** Pixels per beat. Up close the ruler counts inside the bar as well. */
-  const scale = drawn.width / clip.duration
   const clock = timing(project)
 
   // Fit once per clip or panel resize. Never scroll away from a note being dragged.
@@ -348,6 +335,20 @@ function Editor({ s, clip, toolbar }: S & { clip: Clip; toolbar: ReactNode }) {
     anchor.current = null
     if (at) viewport.current!.scrollLeft = at.part * grid.current!.clientWidth - at.x
   }, [zoom])
+  // After the scroll above, so the first frame already holds the right rows.
+  const drawn = useDrawn(
+    viewport,
+    (view) => {
+      const width = grid.current!.clientWidth
+      const [from, to] = nearby(view.scrollLeft, view.clientWidth - keyWidth, width)
+      // An octave to spare, so a doubled phrase is there before it is scrolled to.
+      const [first, last] = nearbyRows(view.scrollTop, view.clientHeight - ruler - laneHeight, row, 12)
+      return { from, to, first, last, width }
+    },
+    [zoom, row, center, keyWidth, laneHeight],
+  )
+  /** Pixels per beat. Up close the ruler counts inside the bar as well. */
+  const scale = drawn.width / clip.duration
   const changeZoom = (factor: number) => {
     const view = viewport.current!
     const middle = (view.clientWidth - keyWidth) / 2

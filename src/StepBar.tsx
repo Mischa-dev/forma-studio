@@ -20,7 +20,10 @@ export function StepBar({ s, clip, step }: S & { clip: Clip; step: number }) {
     }
     const input = new StepInput({
       position: () => latest.current.s.beat() - latest.current.clip.start,
-      seek: (beat) => latest.current.s.seek(latest.current.clip.start + beat),
+      seek(beat) {
+        const { s, clip } = latest.current
+        if (!s.playing && !s.recording) s.seek(clip.start + beat)
+      },
       step: () => latest.current.step,
       edit(change, group) {
         const { s } = latest.current,
@@ -53,12 +56,7 @@ export function StepBar({ s, clip, step }: S & { clip: Clip; step: number }) {
         return s.modClip(track, region, { duration }, group)
       },
     })
-    const { s, clip } = latest.current
-    // Start inside the clip and on the grid.
-    const { beat } = s,
-      size = latest.current.step
-    const at = Math.round((beat() - clip.start) / size) * size
-    if (!s.playing) s.seek(clip.start + (at < 0 || at > clip.duration ? 0 : at))
+    const { s } = latest.current
     s.stepNote.current = (pitch, velocity) =>
       velocity > 0 ? input.press(pitch, velocity) : input.release(pitch)
     const keys = (e: KeyboardEvent) => {
@@ -94,6 +92,13 @@ export function StepBar({ s, clip, step }: S & { clip: Clip; step: number }) {
       window.removeEventListener('keydown', keys, true)
     }
   }, [])
+  // Start inside the clip and on the grid, also after playback stops between two steps.
+  useEffect(() => {
+    const { s, clip, step } = latest.current
+    if (s.playing || s.recording) return
+    const at = Math.round((s.beat() - clip.start) / step) * step
+    s.seek(clip.start + (at < 0 || at > clip.duration ? 0 : at))
+  }, [s.playing, s.recording])
   return (
     <div className="pr-step-bar" role="status">
       <b>Step recording</b>

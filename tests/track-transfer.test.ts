@@ -163,3 +163,16 @@ test('Destination harmony wins at overlaps and no unrelated tracks or markers ar
   assert.equal(result.tracks[0].clips[0].notes[0].pitch, 62)
   assert.equal(result.song.tracks[0], b.tracks[0])
 })
+
+test('Tracks copied out of a folder keep the level and mute they were heard at', () => {
+  const p = blank()
+  const t = { ...makeTrack('piano'), volume: 0.6, folder: 'f' }
+  p.tracks = [t]
+  p.folders = [{ id: 'f', name: 'F', color: '#8fa3bf', volume: 0.5, mute: true, solo: false }]
+  const copied = (mix: boolean) => {
+    const { tracks } = copyTracks(p, blank(), { ...baseCopy, ids: [t.id], scope: 'Instruments', mix })
+    return tracks[0]
+  }
+  assert.deepEqual([copied(true).volume, copied(true).mute, copied(true).folder], [0.3, true, undefined])
+  assert.deepEqual([copied(false).volume, copied(false).mute], [0.8, false])
+})

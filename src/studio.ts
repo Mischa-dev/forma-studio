@@ -31,6 +31,8 @@ import { DeviceSong, deviceURL } from './suite/storage'
 import { home, localKey } from './home'
 import { loopProject, editRange, type RangeEdit } from './range'
 import { type Parameter } from './model'
+import { naturalSound, richest } from './studioPatches'
+import { createInstrument, instrumentEntries } from './browse'
 import { timing, meter, transportBeat } from './conductor'
 import {
   type Region,
@@ -807,11 +809,17 @@ export function useStudio() {
     apply({ ...p, folders: p.folders?.map((x) => (x.id === f.id ? { ...x, closed: !x.closed } : x)) })
   }
   const [insertEditor, focusInsert] = useState({ track: '', id: '' })
-  function addTrack(i: Instrument, pattern = false) {
+  function addTrack(i: Instrument, pattern = false, program?: number) {
     const p = current.current,
-      t = makeTrack(i, p.tracks.length)
-    if (i === 'guitar') t.program = 25
-    if (i === 'piano') {
+      t =
+        program === undefined
+          ? makeTrack(i, p.tracks.length)
+          : createInstrument(
+              instrumentEntries.find((e) => e.patch === program)!,
+              p.tracks.length,
+            )
+    if (i === 'guitar') Object.assign(t, naturalSound(richest(25)), { program: richest(25) })
+    if (i === 'piano' && program === undefined) {
       t.program = 4
       t.name = 'Electric Piano'
     }
@@ -1196,7 +1204,8 @@ export function useStudio() {
       engine.noteOff(t.id, pitch)
     }
     socket.current?.note(t.id, pitch, velocity)
-    if (!r && !running.current) stepNote.current?.(pitch, velocity)
+    // A note held while playback starts still has to end.
+    if (!on || (!r && !running.current)) stepNote.current?.(pitch, velocity)
     setHeld([...active.current.keys()])
     if (r?.started && !r.mic) {
       const rel = Math.max(0, engine.position() - r.from)

@@ -1,3 +1,4 @@
+import { mixFolders } from './folderMix'
 import { unroll } from './regionLoops'
 import {
   type Track,
@@ -248,13 +249,15 @@ export function copyTracks(input: Project, dest: Project, options: TrackCopy) {
     }
     return copy
   }
+  const heard = new Map(mixFolders(input).tracks.map((t) => [t.id, t]))
   const tracks = list.map((t): Track => ({
     ...t,
     id: imported.get(t.id)!,
     folder: undefined,
     solo: false,
     ...(options.mix
-      ? { ...cloneRack(t) }
+      ? // The folder stays behind, so its level and mute go onto the track.
+        { ...cloneRack(t), volume: heard.get(t.id)!.volume, mute: heard.get(t.id)!.mute }
       : {
           mute: false,
           volume: 0.8,
