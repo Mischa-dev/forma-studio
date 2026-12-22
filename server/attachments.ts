@@ -8,7 +8,7 @@ export function capabilities(p: Provider): Channels {
       .includes(p.id)
   const vision =
     p.provider === 'Anthropic'
-      ? /^claude-(3|sonnet|haiku|opus)/.test(p.model)
+      ? /^claude-(3|sonnet|haiku|opus|fable|mythos)/.test(p.model)
       : p.provider === 'OpenAI' &&
         /^(gpt-4o|gpt-4\.1|gpt-5|o3|o4-mini)/.test(p.model) &&
         !/audio|transcribe|tts/.test(p.model)

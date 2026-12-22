@@ -1,4 +1,5 @@
 import { projectTools } from './projectTools'
+import { claudeOptions, defaultClaude, stopped, thinks } from './claude'
 import { remaining, reserve, receipt, type Usage } from './usage'
 import type { DatabaseSync } from 'node:sqlite'
 import { scoreGuide } from '../src/sdk/score'
@@ -20,7 +21,7 @@ function providers() {
       provider: 'Anthropic',
       key: env.ANTHROPIC_API_KEY,
       base: env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com/v1',
-      names: env.ANTHROPIC_MODELS || 'claude-sonnet-4-6',
+      names: env.ANTHROPIC_MODELS || defaultClaude,
     },
     {
       provider: 'Compatible',
@@ -53,12 +54,14 @@ export async function generate(
   input: any,
   options: { db?: DatabaseSync; signal?: AbortSignal; meter?: (usage: Usage) => void } = {},
 ) {
-  const max = input.maxTokens ?? 4096
-  if (![512, 1024, 2048, 4096].includes(max)) throw Error('Choose 512, 1024, 2048 or 4096 output tokens.')
   options.signal?.throwIfAborted()
   const p = providers().find((x) => x.id === input.model)
   if (!p || typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 2000)
     throw Error()
+  // Claude 5 models think before they answer, and that counts as output.
+  const max = input.maxTokens ?? (p.provider === 'Anthropic' && thinks(p.model) ? 8192 : 4096)
+  if (![512, 1024, 2048, 4096, 8192].includes(max))
+    throw Error('Choose 512, 1024, 2048, 4096 or 8192 output tokens.')
   const workspace = input.workspace == null ? undefined : visualContext.parse(input.workspace)
   if (busy.has(user)) return { error: 'A request is already running for this account.' }
   busy.add(user)
@@ -93,14 +96,16 @@ export async function generate(
         input.media,
       ),
     }
+    const claude = anthropic ? claudeOptions(p.model, p.base, max) : undefined
     const payload = tools
       ? {
           model: p.model,
           ...tools.options,
+          ...claude?.body,
           ...(p.provider === 'OpenAI' ? { max_completion_tokens: max } : { max_tokens: max }),
         }
       : anthropic
-        ? { model: p.model, system, max_tokens: max, messages: [message] }
+        ? { model: p.model, system, max_tokens: max, messages: [message], ...claude?.body }
         : {
             model: p.model,
             ...(p.provider === 'Compatible'
@@ -116,6 +121,7 @@ export async function generate(
     if (anthropic) {
       headers['x-api-key'] = p.key!
       headers['anthropic-version'] = '2023-06-01'
+      Object.assign(headers, claude?.headers)
     } else headers.Authorization = 'Bearer ' + p.key
     const budget = reserve(user, options.db)
     if (!budget) {
@@ -143,16 +149,19 @@ export async function generate(
     options.meter?.(receipt(budget, p.id, result?.usage, !!input.media?.length))
     if (result?.stop_reason === 'max_tokens' || result?.choices?.[0]?.finish_reason === 'length')
       return { error: 'Reached the response limit. Raise the output cap or ask for a smaller edit.' }
+    const stop = anthropic && stopped(result)
+    if (stop) return { error: stop }
     if (tools) return tools.result(result)
     const raw = anthropic
       ? result.content.find((v: any) => v.type === 'text')?.text
       : result.choices[0].message.content
-    const plan = JSON.parse(
-      raw
-        .trim()
-        .replace(/^```(?:json)?/i, '')
-        .replace(/```$/, ''),
-    )
+    // Allow a code fence or a sentence around the JSON.
+    const start = typeof raw === 'string' ? raw.indexOf('{') : -1
+    if (start < 0) {
+      if (!raw?.trim()) return { error: 'The model sent an empty reply. No changes applied. Try again.' }
+      return { answer: raw.trim().slice(0, 4000), actions: [] }
+    }
+    const plan = JSON.parse(raw.slice(start, raw.lastIndexOf('}') + 1))
     if (workspace) {
       const checked = visualPlan.safeParse(plan)
       return checked.success
