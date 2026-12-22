@@ -1,4 +1,11 @@
+/* Worked out once for the page, so a block that keeps its dark look can still use it. */
+@property --picked {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f5f2ff;
+}
 :root {
+  --picked: #f5f2ff;
   color-scheme: dark;
   --lime: #c0fa69;
   --text: #edeeee;
@@ -753,6 +760,7 @@ input[type='range']:hover::-webkit-slider-thumb {
   left: 0;
 }
 .region {
+  color-scheme: dark;
   position: absolute;
   top: 3px;
   bottom: 3px;
@@ -775,7 +783,7 @@ input[type='range']:hover::-webkit-slider-thumb {
   touch-action: none;
 }
 .region.chosen .region-inner {
-  outline: 1.5px solid #f5f2ff;
+  outline: 1.5px solid var(--picked);
   outline-offset: 0;
   box-shadow: inset 0 0 0 1px #32235a;
 }

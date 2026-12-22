@@ -232,7 +232,43 @@ button,
       background: #1f1b2830;
     }
   }
+  /* A narrow timeline puts the buttons of a track below its name. */
+  @media (max-width: 980px) {
+    .suite {
+      .vt-row {
+        min-height: 72px;
+      }
+      .vt-track-info {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: center;
+        gap: 2px;
+        padding: 0 4px;
+      }
+      .vt-track-name {
+        flex: none;
+        width: 100%;
+        min-height: 26px;
+        padding-left: 6px;
+        font-size: 12px;
+      }
+      .vt-track-info .s-strip {
+        justify-content: space-between;
+      }
+      .vt-track-info .s-strip .s-btn {
+        min-width: 30px;
+        height: 36px;
+        min-height: 36px;
+      }
+    }
+  }
   /* The home page. */
+  @media (max-width: 560px) {
+    .front nav .welcome-swatches {
+      display: none;
+    }
+  }
   .landing .welcome-swatches button {
     width: 30px;
     height: 30px;

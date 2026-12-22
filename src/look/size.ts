@@ -35,6 +35,8 @@ function install() {
   replace(window, 'devicePixelRatio', (real, self) => real.call(self) * ratio)
   for (const name of ['clientX', 'clientY', 'x', 'y', 'pageX', 'pageY', 'movementX', 'movementY'])
     replace(MouseEvent.prototype, name, shrink)
+  if (typeof Touch === 'function')
+    for (const name of ['clientX', 'clientY', 'pageX', 'pageY']) replace(Touch.prototype, name, shrink)
 
   // Some browsers already report boxes in enlarged pixels. Measure once to find out.
   const probe = document.createElement('div')

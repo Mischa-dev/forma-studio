@@ -547,7 +547,7 @@ export default function Timeline({ desk }: { desk: Desk }) {
   const [left, scroll] = useState(0)
   // Fingers need wider buttons beside each track name.
   const [finger] = useState(() => matchMedia('(pointer: coarse)').matches)
-  const header = size.width < 610 ? 98 : size.width < 980 ? 158 : finger ? 252 : 193
+  const header = size.width < 610 ? (finger ? 136 : 98) : size.width < 980 ? 158 : finger ? 252 : 193
   const duration = Math.max(getTime(d), ...d.markers.map((m) => m.at), 3)
   const availableW = Math.max(1, size.width - header)
   const scale = state.scale || Math.max(0.015, Math.min(165, (availableW - 35) / Math.max(6, duration)))

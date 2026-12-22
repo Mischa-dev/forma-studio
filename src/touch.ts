@@ -12,8 +12,11 @@ const track = (e: PointerEvent) => {
   if (e.type === 'pointerdown') down.add(e.pointerId)
   else down.delete(e.pointerId)
 }
-for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
-  window.addEventListener(type, track as EventListener, true)
+// The server and the tests read modules that lead here, and have no window.
+const browser = typeof window !== 'undefined'
+if (browser)
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
+    window.addEventListener(type, track as EventListener, true)
 
 /** A tap is over before it is acted on, so a drag that starts from one ends at once. */
 export const wasTap = (e: object) => 'tapped' in e
@@ -125,7 +128,9 @@ export function usePinch(
 }
 
 // Safari on an iPhone or iPad never sends the event that opens a menu after a long press.
-const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+const apple =
+  browser &&
+  (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
 if (apple) {
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || !e.isPrimary || !(e.target instanceof Element)) return
