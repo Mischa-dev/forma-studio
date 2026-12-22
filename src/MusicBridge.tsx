@@ -2,6 +2,8 @@ import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 const MoodPanel = lazy(() => import('./suite/MoodPanel'))
+const MusicLibrary = lazy(() => import('./MusicLibrary'))
+const FolderPanel = lazy(() => import('./suite/FolderPanel'))
 const ShelfSounds = lazy(() => import('./ShelfSounds'))
 import { midiMarkers } from './videoCues'
 import {
@@ -38,6 +40,7 @@ import {
   finishTransfer,
   transferURL,
 } from './suite/storage'
+import { linkTo } from './suite/projectFolders'
 import { nano, sizeText, errorText, timecode } from './suite/model'
 import { safeFilename, when, openVideo, releaseMedia } from './suite/media'
 import { Modal, Select, Tabs, Help, SearchCommands, type Command } from './suite/widgets'
@@ -92,6 +95,8 @@ function commands(s: S['s']): Command[] {
     dialog('Rename project', 'project'),
     dialog('Share project', 'share'),
     dialog('Version history', 'versions'),
+    dialog('Project folder', 'folder'),
+    dialog('Library · sounds, pictures, fonts, colors and presets', 'library'),
     dialog('Media shelf', 'shelf'),
     dialog('Moodboards', 'mood'),
     action('Open project', () => s.pickFile('project'), s.keyFor('open'), 'Project'),
@@ -288,7 +293,7 @@ async function attach(s: S['s'], data: Transfer, mode: 'new' | 'add', name = dat
   validateProject(project, home.hosted || s.room ? undefined : LOCAL_LIMIT, before)
   if (s.current.current !== before) throw Error('The arrangement changed during import. Please try again.')
   if (fresh) {
-    const loaded = await s.load(project, 0, async () => {
+    const loaded = await s.load(project, s.sentTo(), async () => {
       if (video && project.picture) await linkPicture(project.picture.id, data.ids[0])
       if (!s.room && before.tracks.some((t) => t.clips.length))
         await saveVersion(before, 'Before ' + project.name)
@@ -525,6 +530,12 @@ function Send({ s, close }: S & Done) {
         bpm: project.bpm,
         fps: score ? p.picture?.fps : 30,
         files,
+        links: await linkTo(
+          s.room || (home.hosted ? '' : s.deviceId || ''),
+          'mix',
+          fixed ? { beats: [p.loopStart, p.loopEnd] } : {},
+          files.length - 1,
+        ),
         cues,
         videoOffset: score ? p.picture?.start : 0,
       })
@@ -660,6 +671,20 @@ export default function MusicBridge({ s }: S) {
   if (s.dialog === 'find') return <SearchCommands commands={commands(s)} close={close} />
   if (s.dialog === 'linkVideo') return <ScoreLink s={s} close={close} />
   if (s.dialog === 'send') return <Send s={s} close={close} />
+  if (s.dialog === 'folder') {
+    const id = s.room || (home.hosted ? '' : s.deviceId)
+    return (
+      <Modal title="Project folder" subtitle="FORMA  /  MUSIC" width={465} close={close}>
+        <Suspense fallback={<Help>Opening your folders…</Help>}>
+          {id ? (
+            <FolderPanel project={id} name={s.project.name} navigate={s.navigate} />
+          ) : (
+            <Help>This song is a draft on this device. Choose Share to save it to your library first.</Help>
+          )}
+        </Suspense>
+      </Modal>
+    )
+  }
   if (s.dialog === 'elsewhere')
     return (
       <Modal title="Open in another workspace" subtitle="FORMA  /  MUSIC" width={465} close={close}>
@@ -709,6 +734,14 @@ export default function MusicBridge({ s }: S) {
               close()
             }}
           />
+        </Suspense>
+      </Modal>
+    )
+  if (s.dialog === 'library')
+    return (
+      <Modal title="Library" subtitle="FORMA  /  MUSIC" width={720} close={close}>
+        <Suspense fallback={<Help>Opening your library…</Help>}>
+          <MusicLibrary s={s} attach={(data) => attach(s, data, 'add')} close={close} />
         </Suspense>
       </Modal>
     )

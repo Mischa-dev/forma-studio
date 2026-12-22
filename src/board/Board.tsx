@@ -1,3 +1,4 @@
+import { LinkedNote } from '../suite/LinkedNote'
 import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useEffect, useRef, useState, useReducer } from 'react'
 import {
@@ -1478,6 +1479,7 @@ export default function Board({ w }: WorkProps) {
                 </div>
               ) : (
                 <>
+                  <LinkedNote w={w} />
                   {i.opens && <ProjectTools w={w} i={i} play={() => play(i.id)} />}
                   {['tasks', 'note', 'link'].includes(i.type) && !i.opens && (
                     <CardTools w={w} {...values} plan={() => plan(i.id)} />

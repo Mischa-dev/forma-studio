@@ -43,6 +43,7 @@ import { Palette } from './Landing'
 import './library.css'
 const Agenda = lazy(() => import('./board/planner/Agenda'))
 const Release = lazy(() => import('./release/Release'))
+const FolderWindow = lazy(() => import('./suite/FolderWindow'))
 const HomeShelf = lazy(() => import('./suite/Shelf'))
 type Song = {
   cover?: string
@@ -111,6 +112,7 @@ export default function Library() {
   }
   const [schedule, openPlan] = useState(false)
   const [release, showRelease] = useState(false)
+  const [opened, manage] = useState(0)
   const [shelf, openShelf] = useState<number>()
   const [kind, selectKind] = useState<Workspace | 'all'>('all')
   const [data, set] = useState<Data>({ songs: [], folders: [] })
@@ -389,6 +391,15 @@ export default function Library() {
                   <button title="Copy folder link" aria-label="Copy folder link" onClick={shareFolder}>
                     {copied === 'folder' ? 'Copied' : <Link />}
                   </button>
+                  {current.owner && (
+                    <button
+                      aria-label="Open project folder"
+                      title="Add projects or download everything"
+                      onClick={() => manage(current.id)}
+                    >
+                      <FolderOpen />
+                    </button>
+                  )}
                   <button
                     aria-label="Folder media"
                     className="lib-folder-files"
@@ -745,6 +756,15 @@ export default function Library() {
               showRelease(false)
               void refresh().catch((e) => warn(e.message))
             }}
+          />
+        </Suspense>
+      )}
+      {opened > 0 && (
+        <Suspense fallback={null}>
+          <FolderWindow
+            folder={opened}
+            close={() => manage(0)}
+            changed={() => void refresh().catch((e) => warn(e.message))}
           />
         </Suspense>
       )}

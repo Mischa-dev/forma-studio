@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Disc3, ArrowUpRight, ImagePlus, Upload, Check, LoaderCircle, LockKeyhole } from 'lucide-react'
 import { home } from '../home'
 import { Destination } from '../Access'
+import { createFolder, freeTitle, moveProjects, overview } from '../suite/projectFolders'
 import { songSource } from '../suite/storage'
 import { pictureAccept } from '../suite/media'
 import { projectURL, names, accents, errorText, timecode, type Source, clamp } from '../suite/model'
@@ -30,6 +31,14 @@ import '@fontsource-variable/bodoni-moda'
 import '../suite/workspace.css'
 import './release.css'
 
+/** File a new release together with the song it was made from. */
+async function keepTogether(title: string, rows: { id: string }[], song = '') {
+  const { folders, pieces } = await overview()
+  const own = pieces.find((p) => p.id === song)
+  const ids = rows.map((r) => r.id)
+  const folder = await createFolder(freeTitle(title, folders))
+  await moveProjects(own?.mine && !own.folder ? [own.id, ...ids] : ids, folder)
+}
 type Props = { current?: Song; close: () => void; navigate?: (url: string) => void }
 const pages = ['Details', 'Style', 'Projects'] as const
 type Page = (typeof pages)[number]
@@ -59,6 +68,7 @@ export default function Release({ current, close, navigate = (url) => location.a
     [ratio, crop] = useState<Ratio>('9:16')
   const [bar, jump] = useState(1)
   const [passage, cut] = useState<Passage>('Full mix')
+  const [together, keep] = useState(true)
   const [film, video] = useState(true),
     [board, plan] = useState(true)
   const [error, warn] = useState(''),
@@ -217,6 +227,10 @@ export default function Release({ current, close, navigate = (url) => location.a
         }
       }
       const result = await studio.produce(spec, folder, signal, status)
+      if (!folder && together) {
+        // The projects are saved by now. A folder that can't be made is no reason to report a failure.
+        await keepTogether(values.title, result, specSong && 'id' in specSong ? specSong.id : '').catch(() => {})
+      }
       done(result)
     })
   }
@@ -248,7 +262,7 @@ export default function Release({ current, close, navigate = (url) => location.a
             {home.hosted
               ? 'Open any project from Studio home.'
               : 'Open any project from My projects on this device.'}{' '}
-            {output.length > 1 && 'Use Project links to refresh the artwork after editing the cover.'}
+            {output.length > 1 && 'Change the cover or the song later and these update to match.'}
           </Help>
           {output.map(({ id, doc }) => {
             const Icon = appIcons[doc.kind]
@@ -493,9 +507,12 @@ export default function Release({ current, close, navigate = (url) => location.a
                     />
                     Boards · Release plan
                   </label>
-                  {home.hosted ? (
-                    <Destination followLocation={false} collection />
-                  ) : (
+                  <Destination followLocation={false} collection />
+                  <label className="rel-option">
+                    <input type="checkbox" checked={together} onChange={(e) => keep(e.target.checked)} />
+                    Make a project folder for them, unless one is chosen
+                  </label>
+                  {!home.hosted && (
                     <Help>
                       Saved on this device. Download project files from each editor to keep a backup.
                     </Help>

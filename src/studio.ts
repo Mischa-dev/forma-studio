@@ -154,6 +154,7 @@ export type Panel =
 export type LibraryPage = 'All' | 'Loops' | 'Samples' | 'Instruments'
 export type Dialog =
   | 'elsewhere'
+  | 'folder'
   | 'preferences'
   | 'tools'
   | 'position'
@@ -170,6 +171,7 @@ export type Dialog =
   | 'linkVideo'
   | 'shelf'
   | 'mood'
+  | 'library'
   | 'transfer'
   | 'send'
   | 'find'
@@ -1610,7 +1612,7 @@ export function useStudio() {
         old
           .save(current.current)
           .catch(() => tell('The previous song couldn’t be saved. This device may be low on space.'))
-      device.current = new DeviceSong()
+      device.current = new DeviceSong(folder)
       window.history.replaceState(null, '', deviceURL(device.current.id))
     }
     setGrid(false)
@@ -1629,6 +1631,11 @@ export function useStudio() {
     show('')
     openPanel('Instrument')
     return true
+  }
+  /** The project folder that work sent here belongs in. */
+  const sentTo = () => {
+    const params = new URLSearchParams(location.search)
+    return (params.has('transfer') && Number(params.get('folder'))) || 0
   }
   /** Files that belong in another workspace, waiting for a choice. */
   const [away, setAway] = useState<Sorted[]>([])
@@ -1658,7 +1665,7 @@ export function useStudio() {
         location.assign(url)
         return true
       }
-      if (place.fresh && plan.use.length && !(await load(blank()))) return false
+      if (place.fresh && plan.use.length && !(await load(blank(), sentTo()))) return false
       const at = place.at ?? clock.value
       for (const s of plan.use) {
         setBusy('Importing ' + s.file.name)
@@ -2578,7 +2585,7 @@ export function useStudio() {
         guest.current = true
         session(roomId(), fresh.project, fresh.folder)
       } else {
-        device.current = new DeviceSong()
+        device.current = new DeviceSong(fresh.folder)
         window.history.replaceState(null, '', deviceURL(device.current.id))
       }
       setReady(true)
@@ -2783,6 +2790,7 @@ export function useStudio() {
     away,
     saveNow,
     fileInput,
+    sentTo,
     saveFile,
     load,
     blank,

@@ -14,6 +14,7 @@ import {
   LibraryBig,
   ChevronDown,
   FolderOpen,
+  Folders,
   FileMusic,
   Save,
   History,
@@ -143,6 +144,12 @@ export default function Header({ s }: S) {
     Project: [
       { name: 'Studio home', icon: House, run: () => s.navigate('/') },
       { name: 'New project', icon: Plus, run: () => s.show('new'), keys: s.keyFor('new') },
+      {
+        name: 'Project folder…',
+        icon: Folders,
+        run: () => s.show('folder'),
+        hint: 'Keep this song with its pictures, video and boards',
+      },
       ...(home.hosted ? [{ name: 'Server projects', icon: Cloud, run: () => s.show('house') }] : []),
       { name: 'Open project…', icon: FolderOpen, run: () => s.pickFile('project'), keys: s.keyFor('open') },
       {
@@ -195,6 +202,12 @@ export default function Header({ s }: S) {
       },
     ],
     Tools: [
+      {
+        name: 'Library',
+        icon: LibraryBig,
+        run: () => s.show('library'),
+        hint: 'Sounds, pictures, fonts, colors and presets in one place',
+      },
       { name: 'Media shelf', icon: HardDrive, run: () => s.show('shelf') },
       {
         name: 'Moodboards',
@@ -231,7 +244,12 @@ export default function Header({ s }: S) {
   return (
     <header>
       <div className="head-left">
-        <Switcher app="studio" navigate={s.navigate} />
+        <Switcher
+          app="studio"
+          navigate={s.navigate}
+          project={s.room || (home.hosted ? '' : s.deviceId)}
+          manage={() => s.show('folder')}
+        />
         <i />
         <Popup label="File menu" commands={file} className="btn file-opener" foot={<Palette />}>
           <span>File</span>

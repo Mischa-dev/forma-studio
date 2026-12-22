@@ -1,3 +1,4 @@
+import { LinkedNote } from '../suite/LinkedNote'
 import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useReducer } from 'react'
 import { useVector } from '../vector/Edit'
@@ -753,6 +754,11 @@ export default function Photo({ w }: WorkProps) {
     },
   ]
   useTools(w, {
+    brush: (b) => {
+      choose(b.id)
+      retune(b)
+      select('brush')
+    },
     cover: async () => {
       await w.media.ready(d)
       const scale = Math.min(1, 640 / d.width, 448 / d.height)
@@ -1249,6 +1255,7 @@ export default function Photo({ w }: WorkProps) {
                     </div>
                   ) : (
                     <>
+                      <LinkedNote w={w} />
                       {isText && (
                         <>
                           <TypeTools {...prop} />

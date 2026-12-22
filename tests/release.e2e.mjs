@@ -37,9 +37,12 @@ await runHosted(
     const first = (await library(a)).songs
     assert.equal(first.length, 3)
     assert.ok(
-      first.every((row) => row.cover && !row.folder),
+      first.every((row) => row.cover && row.folder && row.folder === first[0].folder),
       JSON.stringify(first.map((r) => [r.kind, r.cover, r.folder])),
     )
+    // The release has a project folder of its own, which nobody else can see.
+    assert.notEqual(first[0].folder, folder)
+    assert.ok(!(await library(b)).folders.some((f) => f.id === first[0].folder))
     assert.equal((await library(b)).songs.length, 0)
     const cover = first.find((row) => row.kind === 'photo')
     const film = first.find((row) => row.kind === 'video')

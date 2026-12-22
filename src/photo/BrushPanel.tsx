@@ -38,7 +38,7 @@ export function useHand() {
 const groups = [...new Set(brushes.map((b) => b.group))]
 const width = 118,
   height = 38
-const Picture = memo(function Picture({ brush }: { brush: BrushSetup }) {
+export const Picture = memo(function Picture({ brush }: { brush: BrushSetup }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     // One at a time, so opening the panel never holds up a stroke.

@@ -3,6 +3,7 @@ import { type Session } from './session'
 import { Resources } from './media'
 import { fontMessage, installFonts } from './fonts'
 import { Painter } from './render'
+import { LiveLinks } from './live'
 import { warmGrade } from './grade'
 import { type Item, type Doc, type Point, nano, mediaOf } from './model'
 import {
@@ -22,12 +23,14 @@ import type { Sorted } from '../fileKinds'
 export type DialogName =
   | 'layout'
   | 'elsewhere'
+  | 'folder'
   | 'artboards'
   | 'components'
   | 'silence'
   | 'creative'
   | 'styles'
   | 'mood'
+  | 'library'
   | 'cutout'
   | 'warp'
   | 'replace'
@@ -66,8 +69,12 @@ export type Toolset = {
   export: () => ReactNode
   send?: () => ReactNode
   resize?: () => ReactNode
+  /** Start painting with a brush, in a workspace that has them. */
+  brush?: (b: import('../photo/brushes').Brush) => void
   extra?: () => ReactNode
   beforeLeave?: () => void
+  /** True while something is playing that a new render would interrupt. */
+  playing?: () => boolean
 }
 export class Workbench {
   replacement = ''
@@ -88,6 +95,8 @@ export class Workbench {
   effects?: Item['effects']
   /** Edit what is inside a smart object. Set by the workspace that shows it. */
   open?: (i: Item) => void
+  /** Keeps linked projects up to date. One for the whole project. */
+  readonly live = new LiveLinks(this)
   constructor(
     readonly s: Session,
     /** The project around it, while editing the contents of a smart object. */
@@ -98,6 +107,10 @@ export class Workbench {
     if (outer) return
     if (typeof requestIdleCallback === 'function') requestIdleCallback(() => warmGrade())
     else setTimeout(warmGrade, 500)
+  }
+  /** The complete project, also from inside a smart object. */
+  get root(): Workbench {
+    return this.outer?.root ?? this
   }
   get d() {
     return this.s.doc

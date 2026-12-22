@@ -117,7 +117,7 @@ export class Producer {
       new File([wav], safeFilename(music.name) + '.wav', { type: 'audio/wav' }),
     )
     if (validID(song.id))
-      mix.project = { kind: 'studio', id: song.id, mode: 'mix', version: song.updated || 0, beats }
+      mix.project = { kind: 'studio', id: song.id, mode: 'mix', version: song.updated || 0, beats, live: true }
     if (this.rendered) this.media.discard(this.rendered.mix.id)
     this.rendered = { song, key, mix }
     return mix
@@ -154,7 +154,7 @@ export class Producer {
       const still = await this.media.add(
         new File([png], safeFilename(photo.name) + '.png', { type: 'image/png' }),
       )
-      still.project = { kind: 'photo', id: rows[0].id, mode: 'image', version: 1 }
+      still.project = { kind: 'photo', id: rows[0].id, mode: 'image', version: 1, live: true }
       if (spec.film) {
         signal.throwIfAborted()
         status('Building the video timeline…')

@@ -168,6 +168,29 @@ export class Session {
     this.set({ doc, status: 'Saving…', error: '' })
     this.schedule()
   }
+  get editing() {
+    return this.pendingEdit > 0
+  }
+  /**
+   * Bring in a newer render of a linked project. Not an edit to undo: the steps
+   * before and after it get the new render too, so undo never brings back an old one.
+   */
+  relink = (change: (d: Doc) => Doc) => {
+    if (!this.editable || this.pendingEdit) throw Error('Finish the current edit first.')
+    const doc = change(this.doc)
+    if (doc === this.doc) return
+    const follow = (entry: History) => {
+      try {
+        return { ...entry, doc: change(entry.doc) }
+      } catch {
+        return entry
+      }
+    }
+    this.past = this.past.map(follow)
+    this.future = this.future.map(follow)
+    this.set({ doc, status: 'Saving…' })
+    this.schedule()
+  }
   /** Carry a font that arrived after the text using it. Not an edit to undo. */
   carryFonts = () => {
     if (!this.editable) return

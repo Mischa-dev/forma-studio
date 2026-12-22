@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { LockKeyhole, Users } from 'lucide-react'
 import { projectURL } from './suite/model'
 import { home, request } from './home'
+import { overview, type ProjectFolder } from './suite/projectFolders'
 
 export type FolderInfo = {
   mediaCount?: number
@@ -212,19 +213,21 @@ export function Destination({
   followLocation = true,
   collection = false,
 }: { followLocation?: boolean; collection?: boolean } = {}) {
-  const [folders, set] = useState<FolderInfo[]>([])
+  const [folders, set] = useState<ProjectFolder[]>([])
   const [id, select] = useState(0)
   useEffect(() => {
-    request('library')
+    overview()
       .then((d) => {
         set(d.folders)
         const proposed = Number(new URLSearchParams(location.search).get('folder'))
-        if (followLocation && d.folders.some((f: FolderInfo) => f.id === proposed && f.owner))
+        if (followLocation && d.folders.some((f) => f.id === proposed))
           select(proposed)
       })
       .catch(() => {})
   }, [followLocation])
-  const member = partner(folders.find((f) => f.id === id))
+  const member = folders.find((f) => f.id === id)?.partner
+  // On this device, saving needs no choice until there are folders.
+  if (!home.hosted && !folders.length) return null
   return (
     <label>
       Save to
@@ -235,14 +238,13 @@ export function Destination({
         value={id}
         onChange={(e) => select(+e.target.value)}
       >
-        <option value="0">Unfiled · Private</option>
-        {folders
-          .filter((f) => f.owner)
-          .map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.title} · {partner(f) ? 'Shared with ' + partner(f) : 'Private'}
-            </option>
-          ))}
+        <option value="0">{home.hosted ? 'Unfiled · Private' : 'No folder'}</option>
+        {folders.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.title}
+            {f.partner ? ' · Shared with ' + f.partner : home.hosted ? ' · Private' : ''}
+          </option>
+        ))}
       </select>
       {member && (
         <span id="folder-sharing-notice">

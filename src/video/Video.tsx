@@ -451,6 +451,7 @@ export default function Video({ w }: WorkProps) {
     export: () => <VideoOutput desk={desk} />,
     send: () => <VideoOutput desk={desk} send />,
     beforeLeave: p.pause,
+    playing: () => p.running,
   })
   useHotkeys((key, e) => {
     const one = commands.find((c) => c.keys?.toLowerCase() === key && key.length === 1)
