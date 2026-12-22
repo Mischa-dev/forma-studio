@@ -187,21 +187,27 @@ export function openButton(i: Item, p: Point) {
 }
 
 // Playing a project means rendering it first. Keep the last few until they change.
-const played = new Map<string, Promise<Asset>>()
+const played = new Map<string, { asset: Promise<Asset>; signal: AbortSignal; done?: boolean }>()
 export async function performance(i: Item, signal: AbortSignal, tell: (text: string) => void) {
   const row = projectOf(i)
   if (!row) throw Error('This project isn’t available here.')
   const key = row.id + ':' + row.version
   const old = played.get(key)
-  if (old) return old
+  // One that was stopped halfway has to start again.
+  if (old && (old.done || !old.signal.aborted)) return old.asset
   const asset = renderReference(
     { id: row.id, kind: row.kind, version: row.version, mode: row.kind === 'studio' ? 'mix' : 'movie' },
     signal,
     tell,
     true,
   )
-  played.set(key, asset)
-  asset.catch(() => played.delete(key))
+  const entry: { asset: Promise<Asset>; signal: AbortSignal; done?: boolean } = { asset, signal }
+  played.delete(key)
+  played.set(key, entry)
+  asset.then(
+    () => (entry.done = true),
+    () => played.get(key) === entry && played.delete(key),
+  )
   for (const id of played.keys()) {
     if (played.size <= 3) break
     played.delete(id)

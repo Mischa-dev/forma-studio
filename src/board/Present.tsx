@@ -36,6 +36,7 @@ export default function Present({ w, first, close }: { w: Workbench; first?: str
     [fault, warn] = useState(''),
     [settled, settle] = useState<View>()
   const target = aside || slide
+  const whole = aside || slide?.id === 'all'
   const view = useRef<View>(undefined)
   const swipe = useRef<{ x: number; y: number }>(undefined)
 
@@ -174,8 +175,12 @@ export default function Present({ w, first, close }: { w: Workbench; first?: str
     if (card) {
       const local = toLocal(card, p)
       if (openButton(card, local)) return openCard(card)
-      if (canPlay(card) && (playButton(card, local) || aside)) return play(card.id)
-      if (aside) return look({ box: bounds(card), framed: false })
+      if (canPlay(card) && (playButton(card, local) || whole)) return play(card.id)
+      if (whole) {
+        const box = bounds(card)
+        const here = aside && JSON.stringify(aside.box) === JSON.stringify(box)
+        return look(here ? undefined : { box, framed: false })
+      }
     }
     if (aside) return look(undefined)
     step(x < size.w * 0.25 ? -1 : 1)

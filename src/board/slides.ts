@@ -32,7 +32,7 @@ function groups(items: Item[]) {
     parent = items.map((_, n) => n)
   const root = (n: number): number => (parent[n] === n ? n : (parent[n] = root(parent[n])))
   const near = (a: Box, b: Box) => {
-    const gap = 26
+    const gap = 64
     return a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap
   }
   for (let a = 0; a < items.length; a++)

@@ -143,6 +143,9 @@ try {
   await page.getByRole('button', { name: 'Play here', exact: true }).click()
   const player = page.locator('.bd-live')
   await player.waitFor()
+  // Stopping while it prepares must not break the next try.
+  await player.getByRole('button', { name: 'Stop', exact: true }).click()
+  await page.getByRole('button', { name: 'Play here', exact: true }).click()
   await page.waitForFunction(
     () => (document.querySelector('.bd-live video') as HTMLVideoElement)?.currentTime > 0.2,
     undefined,
