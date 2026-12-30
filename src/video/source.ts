@@ -11,6 +11,15 @@ export async function videoFile(files: Files, src: Source): Promise<InputFile> {
   if (path.startsWith('/api/files/')) return new URL(path, location.origin).href
   return files.blob(src)
 }
+// Where a player puts zero in a file. Sound encoders add a few milliseconds of
+// padding stamped before zero, which players skip, so it isn't the start. Files
+// cut from a longer recording can start well after zero.
+export async function fileStart(input: Input) {
+  return Math.max(0, await input.getFirstTimestamp())
+}
+// WebM and some MP4 files round each picture's moment, by up to about a
+// millisecond. Looking slightly late finds the picture that belongs there.
+export const frameSlack = 0.001
 export function inputFile(file: InputFile) {
   if (typeof file === 'string') {
     const path = new URL(file)

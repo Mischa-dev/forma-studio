@@ -1,5 +1,5 @@
 import { flowFrames } from './flowSource'
-import { inputFile, videoFile } from './source'
+import { fileStart, frameSlack, inputFile, videoFile } from './source'
 import {
   Input,
   CanvasSink,
@@ -83,11 +83,13 @@ export class Frames {
     if (!track || !(await track.canDecode()))
       throw Error('Could not decode ' + src.name + ' for export. Try H.264 MP4 or VP9 WebM.')
     const first = await track.getFirstTimestamp(),
-      origin = await input.getFirstTimestamp()
+      origin = await fileStart(input)
     const time = (n: number) => this.from + n / this.fps
     const to = Math.min(this.count, Math.ceil((end(i) - this.from) * this.fps - 0.0000001))
+    // Optical flow blends by the exact moment, so it needs no slack.
+    const slack = i.flow ? 0.000001 : frameSlack
     function* stamps() {
-      for (let k = index; k < to; k++) yield Math.max(first, origin + sourceTime(i, time(k)) + 0.000001)
+      for (let k = index; k < to; k++) yield Math.max(first, origin + sourceTime(i, time(k)) + slack)
     }
     const sink = new CanvasSink(track, { poolSize: 3, alpha: true })
     const iterator = i.flow
@@ -291,8 +293,8 @@ export async function sourceStill(r: Resources, src: Source, t: number) {
     const track = await input.getPrimaryVideoTrack()
     if (!track || !(await track.canDecode())) throw Error('This browser cannot decode the source frame.')
     const first = await track.getFirstTimestamp(),
-      start = await input.getFirstTimestamp()
-    const hit = await new CanvasSink(track, { alpha: true }).getCanvas(Math.max(first, start + t + 0.000001))
+      start = await fileStart(input)
+    const hit = await new CanvasSink(track, { alpha: true }).getCanvas(Math.max(first, start + t + frameSlack))
     if (!hit) throw Error('Frame missing. Try moving the playhead one frame earlier.')
     const c = canvas(hit.canvas.width, hit.canvas.height)
     c.getContext('2d')!.drawImage(hit.canvas, 0, 0)

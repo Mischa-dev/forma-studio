@@ -62,7 +62,7 @@ export async function audioSegment(
     }
   }
   const { AudioBufferSink } = await import('mediabunny')
-  const { inputFile, videoFile } = await import('./source')
+  const { fileStart, inputFile, videoFile } = await import('./source')
   const input = inputFile(await videoFile(r.files, src))
   try {
     const track = await input.getPrimaryAudioTrack()
@@ -72,7 +72,7 @@ export async function audioSegment(
         'This browser cannot decode audio from ' + src.name + '. Transcode the audio or mute this clip.',
       )
     const sink = new AudioBufferSink(track),
-      base = await input.getFirstTimestamp()
+      base = await fileStart(input)
     const parts = sink.buffers(Math.max(base, base + from - 0.15), base + to + 0.15)
     let buffer: AudioBuffer | undefined
     for await (const part of parts) {
