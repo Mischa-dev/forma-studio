@@ -1,6 +1,7 @@
 import { type ClipEffect, type Doc, type Item, clamp } from '../suite/model'
 import type { Ctx, RenderOptions } from '../suite/render'
 import { canvas } from '../suite/media'
+import { apart, ownBlend } from '../suite/blend'
 import { masked, split } from '../suite/strokes'
 import { ease, local } from './timeline'
 import { type Side, type Transition, cutting, noise } from './transitions'
@@ -507,10 +508,18 @@ export function composer(d: Doc, t: number): NonNullable<RenderOptions['compose'
     for (const { type, amount } of effects || []) run[type](g, clamp(amount, 0, 1))
     if (i.type === 'adjust') confine(g, ctx.getTransform(), paint)
     if (cut) hideCut(g, cut.name, cut.side, cut.k)
+    if (ownBlend(i.blend)) {
+      apart(ctx, i.blend, (to) => {
+        to.setTransform(1, 0, 0, 1, 0, 0)
+        to.globalAlpha = i.opacity
+        to.drawImage(g.main.c, 0, 0)
+      })
+      return true
+    }
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = i.opacity
-    ctx.globalCompositeOperation = i.blend
+    ctx.globalCompositeOperation = i.blend as GlobalCompositeOperation
     ctx.drawImage(g.main.c, 0, 0)
     ctx.restore()
     return true

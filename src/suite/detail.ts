@@ -10,6 +10,7 @@ import { applyGrade, hasGrade } from './grade'
 import { applyWindows, visibleWindows } from './windows'
 import { objectStencil } from './objects'
 import { distort } from './warp'
+import { apart, ownBlend, putBlended } from './blend'
 import { graphicsCard } from './gpu'
 
 // The editor keeps one picture of the whole document, limited in size so
@@ -154,13 +155,17 @@ function covers(d: Sheet, i: Item) {
     !i.flipY
   )
 }
-function single(painter: Painter, ctx: Ctx, d: Sheet, i: Item, options: Options) {
+function single(painter: Painter, ctx: Ctx, d: Sheet, i: Item, options: Options, below = ctx.canvas) {
   if (i.hidden || i.opacity <= 0 || i.type === 'audio') return
   if (i.type === 'image' && !painter.source(i, 1)) return
+  if (ownBlend(i.blend)) {
+    apart(ctx, i.blend, (to) => single(painter, to, d, { ...i, blend: 'source-over' }, options, below))
+    return
+  }
   ctx.save()
   try {
     ctx.globalAlpha *= i.opacity
-    ctx.globalCompositeOperation = i.blend
+    ctx.globalCompositeOperation = i.blend as GlobalCompositeOperation
     const isolate =
       visibleWindows(i) ||
       i.type === 'adjust' ||
@@ -198,7 +203,7 @@ function single(painter: Painter, ctx: Ctx, d: Sheet, i: Item, options: Options)
       // The picture so far is only this part of the document.
       const box = { x: -ctx.getTransform().e, y: -ctx.getTransform().f, w: ctx.canvas.width, h: ctx.canvas.height }
       if (slow || all) throw new TooSlow()
-      const c = drawPart(painter, i, { ...box, scale: z }, undefined, ctx.canvas)
+      const c = drawPart(painter, i, { ...box, scale: z }, undefined, below)
       ctx.resetTransform()
       ctx.drawImage(c, 0, 0)
     } else if (slow) {
@@ -280,15 +285,11 @@ function renderBox(painter: Painter, d: Sheet, box: Box, scale: number, options:
         const mask = layer(),
           content = layer()
         single(painter, mask, d, { ...base, blend: 'source-over', shadow: 0, effects: undefined }, options)
-        single(painter, content, d, { ...i, blend: 'source-over' }, options)
+        single(painter, content, d, { ...i, blend: 'source-over' }, options, i.type === 'adjust' ? ctx.canvas : undefined)
         content.resetTransform()
         content.globalCompositeOperation = 'destination-in'
         content.drawImage(mask.canvas, 0, 0)
-        ctx.save()
-        ctx.resetTransform()
-        ctx.globalCompositeOperation = i.blend
-        ctx.drawImage(content.canvas, 0, 0)
-        ctx.restore()
+        putBlended(ctx, content.canvas, i.blend)
       } else single(painter, ctx, d, i, options)
     }
   } catch (e) {

@@ -35,7 +35,7 @@ import {
   Minus,
 } from 'lucide-react'
 import { FontPicker } from './FontPicker'
-import { type Doc, type Grade, type Item, docSchema, clamp, blends, itemDimensions } from './model'
+import { type Doc, type Grade, type Item, docSchema, clamp, layerBlends, itemDimensions } from './model'
 import { repeatItems, sized, sharedBox, withFrameContents, transformSet, replaceItems } from './geometry'
 import { LookActions, Balance, LUTControls } from './ColorTools'
 import { looks } from './grade'
@@ -706,7 +706,7 @@ export function Compositing({ i, set }: InspectorProps) {
       <Select
         label="Blend"
         value={i.blend}
-        values={blends}
+        values={layerBlends}
         set={(blend) => set({ blend }, 'Blend mode')}
         format={(v) =>
           v === 'source-over' ? 'Normal' : v.replace(/-/g, ' ').replace(/^\w/, (x) => x.toUpperCase())

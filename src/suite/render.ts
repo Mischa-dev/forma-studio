@@ -6,6 +6,7 @@ import { canvas, draw, fontFor, Resources } from './media'
 import { applyWindows, visibleWindows } from './windows'
 import { objectStencil } from './objects'
 import { distort } from './warp'
+import { apart, ownBlend, putBlended } from './blend'
 import { radians } from './geometry'
 import { paper, suits } from './paper'
 import { revealParts, revealing } from './reveal'
@@ -52,6 +53,8 @@ export type RenderOptions = {
   transform?: (ctx: Ctx, item: Item) => void
   /** Take over drawing an item. `paint` draws it as usual on any context. */
   compose?: (ctx: Ctx, item: Item, paint: (ctx: Ctx, item?: Item) => void) => boolean
+  /** What an adjustment changes, when that isn't on the canvas it draws to. */
+  below?: HTMLCanvasElement
 }
 const TAU = Math.PI * 2
 export function place(ctx: Ctx, i: Item) {
@@ -744,25 +747,38 @@ export class Painter {
     draw(c, !graphicsCard()).drawImage(ctx.canvas, -r.x, -r.y)
     applyGrade(c, i.grade!, z, { x: r.x, y: r.y, width: w, height: h })
     if (masked(i, split(i.strokes).mask)) applyMask(c, this.adjustMask(i, w, h, z), i, z, r)
+    if (ownBlend(i.blend)) {
+      const faint = canvas(r.w, r.h),
+        to = draw(faint)
+      to.globalAlpha = i.opacity
+      to.drawImage(c, 0, 0)
+      putBlended(ctx, faint, i.blend, r.x, r.y)
+      return
+    }
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = i.opacity
-    ctx.globalCompositeOperation = i.blend
+    ctx.globalCompositeOperation = i.blend as GlobalCompositeOperation
     ctx.drawImage(c, r.x, r.y)
     ctx.restore()
   }
   single(ctx: Ctx, i: Item, options: RenderOptions = {}, force = false) {
     if (i.hidden || i.opacity <= 0 || i.type === 'audio') return
     if (i.type === 'image' || i.type === 'video') if (!this.source(i, 1, options)) return
+    if (ownBlend(i.blend)) {
+      const below = options.below || ctx.canvas
+      apart(ctx, i.blend, (to) => this.single(to, { ...i, blend: 'source-over' }, { ...options, below }, force))
+      return
+    }
     const dressed = !options.plain && hasEffects(i)
     ctx.save()
     ctx.globalAlpha *= i.opacity
-    ctx.globalCompositeOperation = i.blend
+    ctx.globalCompositeOperation = i.blend as GlobalCompositeOperation
     options.transform?.(ctx, i)
     place(ctx, i)
     const m = ctx.getTransform(),
       z = Math.hypot(m.a, m.b)
-    const src = i.type === 'adjust' ? ctx.canvas : this.source(i, z, options)
+    const src = i.type === 'adjust' ? options.below || ctx.canvas : this.source(i, z, options)
     if (i.shadow && !dressed) {
       ctx.shadowColor = shadowPaint(i)
       ctx.shadowBlur = i.shadow * z
@@ -819,36 +835,36 @@ export class Painter {
     const items = options.items || d.items
     // A clipped layer is composed apart. An area only needs that much canvas.
     const box = area || { x: 0, y: 0, w, h }
-    const apart = () => {
+    const layerApart = () => {
       const c = canvas(box.w, box.h),
         ctx = draw(c)
       ctx.translate(-box.x, -box.y)
       ctx.scale(w / d.width, h / d.height)
       return { c, ctx }
     }
+    let below: HTMLCanvasElement | undefined
     const composed = (ctx: Ctx, i: Item) =>
       !!options.compose?.(ctx, i, (to, q = i) => {
-        if (q.type !== 'adjust' || hasGrade(q.grade)) this.single(to, q, options)
+        if (q.type !== 'adjust' || hasGrade(q.grade)) this.single(to, q, below ? { ...options, below } : options)
       })
-    const alone = (ctx: Ctx, i: Item) => composed(ctx, i) || this.single(ctx, i, options)
+    const alone = (ctx: Ctx, i: Item) => composed(ctx, i) || this.single(ctx, i, below ? { ...options, below } : options)
     let base: Item | undefined
     for (const i of items) {
       if (!i.clipBelow) base = i
       if (!i.hidden && !i.clipBelow && composed(ctx, i)) continue
       if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
       if (i.clipBelow && base && base.type !== 'adjust') {
-        const mask = apart()
+        const mask = layerApart()
         alone(mask.ctx, { ...base, blend: 'source-over', shadow: 0, effects: undefined })
-        const content = apart()
+        const content = layerApart()
+        // An adjustment changes the picture so far, but only where the layer below it is.
+        below = i.type === 'adjust' ? ctx.canvas : undefined
         alone(content.ctx, { ...i, blend: 'source-over' })
+        below = undefined
         content.ctx.setTransform(1, 0, 0, 1, 0, 0)
         content.ctx.globalCompositeOperation = 'destination-in'
         content.ctx.drawImage(mask.c, 0, 0)
-        ctx.save()
-        ctx.setTransform(1, 0, 0, 1, 0, 0)
-        ctx.globalCompositeOperation = i.blend
-        ctx.drawImage(content.c, box.x, box.y)
-        ctx.restore()
+        putBlended(ctx, content.c, i.blend, box.x, box.y)
       } else if (area && i.type === 'adjust') {
         if (i.opacity > 0) this.adjustArea(ctx, i, area)
       } else this.single(ctx, i, options)

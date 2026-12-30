@@ -36,6 +36,19 @@ export const blends = [
   'luminosity',
   'lighter',
 ] as const
+/** Every way a layer can blend. The extra ones are worked out in blend.ts. */
+export const layerBlends = [
+  ...blends,
+  'linear-burn',
+  'linear-light',
+  'vivid-light',
+  'pin-light',
+  'hard-mix',
+  'subtract',
+  'divide',
+  'darker-color',
+  'lighter-color',
+] as const
 export const fonts = [
   'Inter Variable',
   'Space Grotesk Variable',
@@ -706,7 +719,7 @@ const layerSchema = z.object({
   opacity: unit,
   locked: z.boolean(),
   hidden: z.boolean(),
-  blend: z.enum(blends),
+  blend: z.enum(layerBlends),
   flipX: z.boolean().optional(),
   flipY: z.boolean().optional(),
   color: paint,
