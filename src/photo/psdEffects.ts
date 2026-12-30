@@ -1,6 +1,6 @@
 import { tone } from '../suite/paper'
 import type { BlendMode, Color, EffectSolidGradient, Layer, LayerEffectsInfo, LayerEffectShadow } from 'ag-psd'
-import { type Effects, type Item, blends, clamp } from '../suite/model'
+import { type Effects, type Item, blends, clamp, layerBlends } from '../suite/model'
 import { colorHex } from '../suite/media'
 import { effect, fillOf, hasEffects } from '../suite/effectModel'
 import { rotate } from '../suite/geometry'
@@ -13,8 +13,10 @@ export const psdBlend = (blend: Item['blend']): BlendMode =>
       : (blend.replaceAll('-', ' ') as BlendMode)
 export function formaBlend(psd?: string): Item['blend'] {
   if (psd === 'linear dodge') return 'lighter'
-  return blends.find((m) => m.replaceAll('-', ' ') === psd) || 'source-over'
+  return layerBlends.find((m) => m.replaceAll('-', ' ') === psd) || 'source-over'
 }
+/** Effects blend inside their layer, in the modes that browsers have. */
+const effectBlend = (psd?: string) => blends.find((m) => m === formaBlend(psd)) || 'source-over'
 const px = (value: number) => ({ units: 'Pixels' as const, value })
 const paint = (hex: string) => {
   const [r, g, b] = tone(hex).map(Math.round)
@@ -143,7 +145,7 @@ function turn(angle: number, i: Item, read: boolean) {
   a %= 360
   return a > 180 ? a - 360 : a <= -180 ? a + 360 : a
 }
-function hex(c: Color | undefined, fallback: string) {
+export function hex(c: Color | undefined, fallback: string) {
   return c && 'r' in c ? colorHex(c.r, c.g, c.b) : fallback
 }
 const between = (n: number | undefined, fallback: number, min = 0, max = 1) =>
@@ -235,7 +237,7 @@ export function readEffects(l: Layer, i: Item): { patch: Partial<Item>; count: n
         kind: ramp.type === 'radial' ? 'Radial' : 'Linear',
         angle: turn(ramp.angle ?? 90, i, true),
         opacity: between(ramp.opacity, 1),
-        blend: formaBlend(ramp.blendMode),
+        blend: effectBlend(ramp.blendMode),
         stops,
       }
       // One overlay covers both, and a color overlay sits on top in Photoshop.
@@ -247,7 +249,7 @@ export function readEffects(l: Layer, i: Item): { patch: Partial<Item>; count: n
         kind: 'Linear',
         angle: 90,
         opacity: between(solid.opacity, 1),
-        blend: formaBlend(solid.blendMode),
+        blend: effectBlend(solid.blendMode),
         stops: [
           { pos: 0, color, alpha: 1 },
           { pos: 1, color, alpha: 1 },

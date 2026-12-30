@@ -4,14 +4,15 @@ import { readPsd, writePsd, type Layer, type LinkedFile, type PlacedLayer, type 
 import { type Item, type Doc, type Smart, allItems, blank, nano, clamp, docSchema, item, smartDepth } from '../suite/model'
 import { canvas, draw, encode, sourceItem, type Resources } from '../suite/media'
 import { type Painter } from '../suite/render'
-import { drawnBounds, resizeDoc, toWorld } from '../suite/geometry'
+import { drawnBounds, enclose, move, resizeDoc, toWorld } from '../suite/geometry'
 import { hasEffects } from '../suite/effectModel'
 import { hasGrade } from '../suite/grade'
 import { type Folder, pathOf, withPath } from '../suite/groups'
 import { contentsOf } from './smart'
-import { formaBlend, psdBlend, readEffects, writeEffects } from './psdEffects'
+import { formaBlend, hex, psdBlend, readEffects, writeEffects } from './psdEffects'
 import { psdText, asText, prepareType } from './psdType'
 import { readMask, writeMask, masked } from './psdMask'
+import { readAdjustment } from './psdAdjust'
 
 export async function readLayers(file: File, r: Resources, flatten = false, depth = 0) {
   if (file.size > 450 * 1024 ** 2) throw Error('PSD import supports files up to 450 MB.')
@@ -42,18 +43,24 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
     masks = 0,
     effects = 0,
     skippedEffects = 0,
-    smart = 0
+    smart = 0,
+    adjusts = 0,
+    groups = 0,
+    count = 0
+  // What the picture loses, in words for the person who opened it.
+  const lost = new Set<string>()
   // Copies of a smart object point to one file, which only needs reading once.
   const contents = new Map<string, Promise<Smart | undefined>>()
-  async function inside(link: LinkedFile): Promise<Smart | undefined> {
+  async function inside(link: LinkedFile, level: number): Promise<Smart | undefined> {
     const { data } = link
-    if (!data?.length || depth + 1 >= smartDepth) return
+    if (!data?.length || level + 1 >= smartDepth) return
     const bytes = data as Uint8Array<ArrayBuffer>
     const starts = (...head: number[]) => head.every((n, k) => bytes[k] === n)
     if (starts(0x38, 0x42, 0x50, 0x53)) {
-      const { doc: inner } = await readLayers(new File([bytes], link.name || 'Contents.psd'), r, false, depth + 1)
+      const { doc: inner, lost: also } = await readLayers(new File([bytes], link.name || 'Contents.psd'), r, false, level + 1)
       if (doc.sources.length + inner.sources.length > 500) return
       doc.sources.push(...inner.sources)
+      for (const what of also) lost.add(what)
       return { id: nano(), width: inner.width, height: inner.height, items: inner.items }
     }
     const mime = starts(0x89, 0x50, 0x4e, 0x47) ? 'image/png' : starts(0xff, 0xd8) ? 'image/jpeg' : ''
@@ -68,14 +75,15 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
       items: [sourceItem(src, blank('photo', src.width, src.height))],
     }
   }
-  async function asSmart(l: Layer, name: string) {
+  async function asSmart(l: Layer, name: string, level: number) {
     const placed = l.placedLayer,
       link = placed && psd.linkedFiles?.find((f) => f.id === placed.id),
       box = placed && placement(placed)
     if (!link || !box || flatten) return
     // Anything unreadable falls back to the pixels that Photoshop drew.
-    if (!contents.has(link.id)) contents.set(link.id, inside(link).catch(() => undefined))
-    const found = await contents.get(link.id)
+    const key = link.id + ' ' + level
+    if (!contents.has(key)) contents.set(key, inside(link, level).catch(() => undefined))
+    const found = await contents.get(key)
     if (!found) return
     const scale = clamp(box.w / found.width, 0.001, 100)
     smart++
@@ -94,18 +102,160 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
     doc.sources.push(src)
     return src
   }
-  async function add(l: Layer, hidden = false, path: Folder[] = [], opacity = 1) {
-    if (l.children) {
-      const folder = { id: nano(), name: l.name?.slice(0, 180) || 'Group' }
-      for (const child of l.children)
-        await add(child, hidden || l.hidden, [...path, folder], opacity * (l.opacity ?? 1))
+  // Where a layer goes, and what the groups around it do to it.
+  type Place = {
+    items: Item[]
+    hidden: boolean
+    path: Folder[]
+    opacity: number
+    masks: Layer[]
+    level: number
+  }
+  const wide = <T extends Partial<Item>>(v: T) => (space === 'srgb' ? v : widen(v))
+  /** The mask of a layer together with those of the groups around it. */
+  async function addMask(l: Layer, i: Item, around: Layer[], name: string) {
+    const own = [l, ...around].flatMap((from) => {
+      const matte = from.mask?.disabled && from !== l ? undefined : readMask(from, i)
+      return matte ? [{ matte, mask: from.mask! }] : []
+    })
+    if (!own.length) return
+    const [{ matte, mask }, ...more] = own
+    i.maskDisabled = !!mask.disabled && !more.length
+    let density = clamp(mask.userMaskDensity ?? 1, 0, 1)
+    if (more.length) {
+      // One mask has to do the work of several, so how strong each one is goes into it.
+      const all = canvas(matte.width, matte.height),
+        ctx = draw(all)
+      for (const { matte, mask } of own) {
+        if (mask.disabled) continue
+        const c = canvas(all.width, all.height),
+          to = draw(c)
+        to.globalAlpha = clamp(mask.userMaskDensity ?? 1, 0, 1)
+        to.drawImage(matte, 0, 0)
+        to.globalAlpha = 1 - to.globalAlpha
+        to.globalCompositeOperation = 'lighter'
+        to.fillStyle = 'white'
+        to.fillRect(0, 0, c.width, c.height)
+        ctx.drawImage(c, 0, 0)
+        ctx.globalCompositeOperation = 'destination-in'
+      }
+      density = 1
+      i.maskSource = (await source(all, name + ' mask')).id
+    } else i.maskSource = (await source(matte, name + ' mask')).id
+    i.maskDensity = density
+    i.maskFeather = clamp(Math.max(...own.map((o) => o.mask.userMaskFeather || 0)) / i.scale, 0, 256)
+    masks++
+  }
+  async function finish(l: Layer, i: Item, name: string, at: Place) {
+    await addMask(l, i, at.masks, name)
+    const styled = readEffects(l, i)
+    effects += styled.count
+    skippedEffects += styled.skipped
+    if (l.vectorMask && !l.vectorMask.disable && !l.vectorFill) lost.add('vector masks')
+    if (l.blendMode === 'dissolve' && (l.opacity ?? 1) < 1) lost.add('Dissolve blending')
+    at.items.push({
+      ...withPath(wide(i), at.path),
+      ...wide(styled.patch),
+      opacity: clamp(at.opacity * (l.opacity ?? 1), 0, 1),
+      hidden: !!(at.hidden || l.hidden),
+      blend: formaBlend(l.blendMode),
+      clipBelow: l.clipping,
+    })
+  }
+  /** Whether what is in a group changes the picture below it, not only covers it. */
+  const mixes = (rows: Layer[]): boolean =>
+    rows.some(
+      (l) =>
+        !l.hidden &&
+        (!!l.adjustment ||
+          (l.children ? !through(l) && l.blendMode !== 'normal' : (l.blendMode || 'normal') !== 'normal') ||
+          (!!l.children && through(l) && mixes(l.children))),
+    )
+  const through = (l: Layer) => !l.blendMode || l.blendMode === 'pass through'
+  async function addGroup(l: Layer, at: Place, based: boolean) {
+    const name = l.name?.slice(0, 180) || 'Group',
+      children = l.children!,
+      live = !!l.mask?.canvas && !l.mask.disabled
+    const styled = readEffects(l, item('shape', name)),
+      dressed = !!Object.keys(styled.patch).length,
+      faint = (l.opacity ?? 1) < 1 || live
+    const blended = mixes(children)
+    // A plain group only sorts its layers. Others work as one picture, which here is a smart object.
+    const whole = through(l)
+      ? dressed || based || !!l.clipping || (faint && !blended)
+      : dressed || based || !!l.clipping || faint || blended || l.blendMode !== 'normal'
+    if (whole && at.level + 1 < smartDepth) {
+      const items: Item[] = []
+      await addAll(children, { items, hidden: false, path: [], opacity: 1, masks: [], level: at.level + 1 })
+      if (!items.length) return
+      const page = { x: 0, y: 0, w: psd.width, h: psd.height }
+      const fixed = items.some((i) => i.type === 'adjust')
+      let b = fixed ? page : enclose(items.map(drawnBounds))
+      if (!fixed && (b.w > 16000 || b.h > 16000 || b.w * b.h > 64 * 1024 * 1024)) b = page
+      const x = Math.floor(b.x),
+        y = Math.floor(b.y),
+        w = Math.max(1, Math.ceil(b.x + b.w) - x),
+        h = Math.max(1, Math.ceil(b.y + b.h) - y)
+      const i = item('smart', name, {
+        x: x + w / 2,
+        y: y + h / 2,
+        w,
+        h,
+        smart: { id: nano(), width: w, height: h, items: items.map((q) => move(q, -x, -y)) },
+      })
+      groups++
+      count++
+      await finish(l, i, name, at)
       return
     }
-    if (doc.items.length >= 500) throw Error('Import up to 500 layers or open the flattened preview.')
-    const name = l.name?.slice(0, 220) || 'Layer ' + (doc.items.length + 1)
+    if (whole) lost.add('some group settings, nested too deep')
+    await addAll(children, {
+      ...at,
+      hidden: at.hidden || !!l.hidden,
+      path: [...at.path, { id: nano(), name }],
+      opacity: at.opacity * (l.opacity ?? 1),
+      masks: live ? [l, ...at.masks] : at.masks,
+    })
+  }
+  async function addAll(rows: Layer[], at: Place) {
+    for (const [n, l] of rows.entries()) {
+      if (l.children) await addGroup(l, at, !!rows[n + 1]?.clipping && !l.clipping)
+      else await add(l, at)
+    }
+  }
+  async function add(l: Layer, at: Place) {
+    if (count >= 500) throw Error('Import up to 500 layers or open the flattened preview.')
+    const name = l.name?.slice(0, 220) || 'Layer ' + (count + 1)
+    const page = { x: psd.width / 2, y: psd.height / 2, w: psd.width, h: psd.height }
+    if (l.adjustment) {
+      const grade = readAdjustment(l.adjustment)
+      if (!grade) {
+        lost.add('the ' + l.adjustment.type + ' adjustment')
+        return
+      }
+      count++
+      adjusts++
+      await finish({ ...l, effects: undefined, fillOpacity: undefined }, item('adjust', name, { ...page, grade }), name, at)
+      return
+    }
     let i = asText(l, name)
     if (i) type++
-    else i = await asSmart(l, name)
+    else i = await asSmart(l, name, at.level)
+    if (!i && !l.canvas?.width) {
+      // A fill layer covers the page and has no pixels of its own.
+      const fill = l.vectorMask ? undefined : l.vectorFill
+      if (fill?.type === 'color' || fill?.type === 'solid') {
+        i = item('shape', name, { ...page, shape: 'box', color: '#000000', fill: true, outline: 0 })
+        if (fill.type === 'color') i.color = hex(fill.color, '#000000')
+        else {
+          const own = l.effects?.disabled ? undefined : l.effects,
+            overlay = { enabled: true, opacity: 1, blendMode: 'normal', gradient: fill, type: fill.style, angle: fill.angle, reverse: fill.reverse }
+          l = { ...l, effects: { ...own, gradientOverlay: [...[own?.gradientOverlay || []].flat(), overlay] } }
+          // The gradient is the layer itself, not something added to it.
+          effects--
+        }
+      }
+    }
     if (!i) {
       if (!l.canvas?.width || !l.canvas.height) {
         skipped++
@@ -120,33 +270,16 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
         h: src.height,
       })
     }
-    const matte = readMask(l, i)
-    if (matte) {
-      i.maskSource = (await source(matte, name + ' mask')).id
-      i.maskDensity = clamp(l.mask?.userMaskDensity ?? 1, 0, 1)
-      i.maskFeather = clamp((l.mask?.userMaskFeather || 0) / i.scale, 0, 256)
-      i.maskDisabled = !!l.mask?.disabled
-      masks++
-    }
-    const styled = readEffects(l, i)
-    effects += styled.count
-    skippedEffects += styled.skipped
-    const wide = <T extends Partial<Item>>(v: T) => (space === 'srgb' ? v : widen(v))
-    doc.items.push({
-      ...withPath(wide(i), path),
-      ...wide(styled.patch),
-      opacity: clamp(opacity * (l.opacity ?? 1), 0, 1),
-      hidden: !!(hidden || l.hidden),
-      blend: formaBlend(l.blendMode),
-      clipBelow: l.clipping,
-    })
+    count++
+    await finish(l, i, name, at)
   }
-  if (!flatten) for (const layer of psd.children || []) await add(layer)
-  if (!doc.items.length && psd.canvas) await add({ canvas: psd.canvas, name: doc.name })
+  const top: Place = { items: doc.items, hidden: false, path: [], opacity: 1, masks: [], level: depth }
+  if (!flatten) await addAll(psd.children || [], top)
+  if (!doc.items.length && psd.canvas) await add({ canvas: psd.canvas, name: doc.name }, top)
   if (!doc.items.length) throw Error('No raster layers found. Save the PSD with compatibility enabled.')
   if (!docSchema.safeParse(doc).success)
     throw Error('One or more layers are out of bounds. Import the flattened PSD preview.')
-  return { doc, skipped, type, masks, effects, skippedEffects, smart }
+  return { doc, skipped, type, masks, effects, skippedEffects, smart, adjusts, groups, lost: [...lost] }
 }
 export function liveType(i: Item) {
   return i.type === 'text' && !!psdText(i)

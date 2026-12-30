@@ -286,7 +286,7 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
   }
   if (files.length === 1 && (await isPsd(files[0]))) {
     const { readLayers } = await import('./psd')
-    const { doc, skipped, type, masks, effects, skippedEffects, smart } = await readLayers(files[0], w.media, flatten)
+    const { doc, skipped, type, masks, effects, skippedEffects, smart, adjusts, groups, lost } = await readLayers(files[0], w.media, flatten)
     if (w.d !== d) throw Error('The canvas changed during import. Try again.')
     if (d.sources.length + doc.sources.length > 500 || d.items.length + doc.items.length > 3000)
       throw Error('This PSD has too many layers for this project. Open a blank image first.')
@@ -309,9 +309,12 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
         type ? type + ' editable text' : '',
         masks ? masks + ' masks' : '',
         smart ? smart + ' smart objects' : '',
+        adjusts ? adjusts + ' adjustments' : '',
+        groups ? groups + ' groups kept as smart objects' : '',
         effects ? effects + ' layer effects' : '',
         skippedEffects ? skippedEffects + ' effects have no match here' : '',
         skipped ? skipped + ' unsupported layers skipped' : '',
+        lost.length ? 'left out: ' + lost.join(', ') : '',
         doc.depth && !w.d.depth ? 'this file has 16 bits a color, so choose High color depth to keep them' : '',
       ]
         .filter(Boolean)
