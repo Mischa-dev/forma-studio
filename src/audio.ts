@@ -16,6 +16,7 @@ import { prepareSidechain } from './sidechain'
 import { pluginLead } from './plugins/session'
 import { printPlugins } from './plugins/print'
 import { Mixer } from './mixer'
+import { mixLatency } from './latency'
 import { click, strain, voice } from './synthesis'
 import { sounding } from './activity'
 import { canFreeze, chip, fits, sameSound, staysLive, toFreeze, weigh, type Ice } from './freeze'
@@ -65,6 +66,15 @@ export function renderGeometry(project: Project, options?: RenderOptions) {
     (options?.fixed ? timing(project).seconds(project.loopEnd) : timing(project).seconds(end) + tail) * rate,
   )
   return { length, end, rate }
+}
+
+/** Frames that pass before the first beat comes out of the mixer. */
+function renderLatency(project: Project, rate: number, options?: RenderOptions) {
+  // A frozen track's recording goes back in after its own effects, so it keeps their delay.
+  if (options?.print || options?.capture?.kind === 'source') return 0
+  const { tracks, buses, master } = mixLatency(project, rate)
+  if (options?.capture) return tracks + (options.capture.tap.startsWith('@bus:') ? buses : 0)
+  return tracks + buses + master + (project.masterMode === 'clean' ? 0 : Math.floor(rate * 0.006))
 }
 
 const epsilon = 1e-6
@@ -738,11 +748,11 @@ export class AudioEngine {
       throw new Error(
         'This mix is too long for one WAV file. Choose a lower bit depth or export it in parts.',
       )
-    // Studio mode sends every frame through the built-in compressor. Its
-    // fixed 6 ms lookahead shifts the whole file later than MIDI and stems,
-    // and cuts that much off a fixed-length loop. Render the extra frames
-    // and exclude only this delay, not the user's insert effects or silence.
-    const lookahead = options?.capture || project.masterMode === 'clean' ? 0 : Math.floor(rate * 0.006)
+    // Effects hold every track back until the slowest is ready, and Studio
+    // mode's built-in compressor adds a fixed 6 ms. That would shift the whole
+    // file later than MIDI and cut it off a fixed-length loop. Render the extra
+    // frames and leave them out of the start.
+    const lookahead = renderLatency(project, rate, options)
     const ctx = new OfflineAudioContext(2, length + lookahead, rate)
     const [pool] = await Promise.all([
       loadClips(ctx, project),

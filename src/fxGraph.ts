@@ -1,5 +1,5 @@
 import { cycleRate, echoTime, type FxWindow } from './effectTiming'
-import { beatLengths, type Fx } from './fx'
+import { beatLengths, insertDelay, type Fx } from './fx'
 
 type Control = number | (() => number)
 const linear = (db: number) => 10 ** (db / 20)
@@ -887,10 +887,10 @@ function graph(
     }
     const idle = () => !!current.bypass || !current.mix
     inserts.push({ active: () => built })
-    // Web Audio compressors look ahead by 6 ms. Compensate the dry path
-    // when blending compressed and parallel signals to avoid comb filtering.
-    const latency = ['compressor', 'parallel', 'limiter'].includes(type)
-    const aligned = latency ? src.connect(delay(0.006, 0.01)) : src
+    // Some effects hold their sound back a little. Hold the dry sound back as
+    // much when blending the two, to avoid comb filtering.
+    const latency = insertDelay(type, ctx.sampleRate) / ctx.sampleRate
+    const aligned = latency ? src.connect(delay(latency, 0.1)) : src
     const dry = amp(() => (current.bypass || !current.mix ? (latency ? 0 : 1) : 1 - current.mix))
     if (latency) {
       const direct = src.connect(amp(() => (current.bypass || !current.mix ? 1 : 0)))

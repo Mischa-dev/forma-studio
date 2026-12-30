@@ -8,7 +8,8 @@ import type { Project, Track, Bus, Parameter, AutomationPoint } from './model'
 import { type Binding, initial, toValue, scheduleCurve } from './automation'
 import { room } from './synthesis'
 import { InsertChain } from './fxGraph'
-import { fxTail } from './fx'
+import { fxLatency, fxTail } from './fx'
+import { Hold, mixLatency } from './latency'
 import { wideKit } from './drumVoice'
 import type { Piece } from './freeze'
 import { follow, type Activity } from './activity'
@@ -69,7 +70,9 @@ function busChannel(ctx: BaseAudioContext, bus: Bus, master: AudioNode) {
     resting = false,
     tail = 0
   eq.output.connect(inserts.input)
-  inserts.output.connect(pan).connect(volume).connect(monitor.node).connect(master)
+  const hold = new Hold(pan, volume)
+  inserts.output.connect(pan)
+  volume.connect(monitor.node).connect(master)
   return {
     input: eq.input,
     inserts,
@@ -85,6 +88,10 @@ function busChannel(ctx: BaseAudioContext, bus: Bus, master: AudioNode) {
       resting = false
       inserts.output.connect(pan)
     },
+    /** Wait for the slowest bus, `latest` samples behind. */
+    align(b: Bus, latest: number) {
+      hold.set(latest - fxLatency(b.fx, ctx.sampleRate), fresh)
+    },
     set(b: Bus, bpm: number) {
       tail = 1 + 2 * fxTail(b.fx, bpm)
       const time = fresh ? 0 : ctx.currentTime
@@ -99,6 +106,7 @@ function busChannel(ctx: BaseAudioContext, bus: Bus, master: AudioNode) {
       setTimeout(() => {
         eq.close()
         inserts.dispose()
+        hold.close()
         monitor.node.disconnect()
       }, 30)
     },
@@ -229,7 +237,9 @@ function channel(
   inserts.output.connect(pan)
   const duck = gain(ctx),
     detector = new Detector(duck)
-  pan.connect(duck).connect(volume).connect(monitor.node).connect(master)
+  // Wait for slower tracks here, so ducking, sends and faders all stay in step.
+  const hold = new Hold(pan, duck)
+  duck.connect(volume).connect(monitor.node).connect(master)
   let destination = master
   const sends = new Map<string, { node: GainNode; bus: AudioNode }>()
   function route(track: Track, plan: Route, buses: BusChannels, time: number) {
@@ -376,7 +386,9 @@ function channel(
       }
       onWake()
     },
-    tap: pan,
+    get tap() {
+      return hold.output
+    },
     postInsert: duck,
     printed: inserts.output,
     prepareLive() {
@@ -509,6 +521,7 @@ function channel(
       setTimeout(() => {
         detector.dispose()
         eq.close()
+        hold.close()
         duck.disconnect()
         for (const entry of sends.values()) entry.node.disconnect()
         sends.clear()
@@ -518,8 +531,9 @@ function channel(
         echo.disconnect()
       }, 30)
     },
-    set(track: Track, plan: Route, buses: BusChannels, bpm: number) {
+    set(track: Track, plan: Route, buses: BusChannels, bpm: number, slowest: number) {
       const t = fresh ? 0 : ctx.currentTime
+      hold.set(Math.max(0, slowest - fxLatency(track.fx, ctx.sampleRate)), fresh)
       fresh = false
       inserts.set(track.fx, bpm)
       eq.set(track.eqOff ? undefined : track.eq)
@@ -558,6 +572,12 @@ export class Mixer {
   private ambience: GainNode
   metro: GainNode
   bus: GainNode
+  /** Everything that skips the buses, held level with what goes through them. */
+  private dry: GainNode
+  private dryHold: Hold
+  private metroIn: GainNode
+  private metroHold: Hold
+  private latency = { tracks: 0, buses: 0, master: 0 }
   delay: DelayNode
   reverb: ConvolverNode
   private inserts: InsertChain
@@ -579,14 +599,18 @@ export class Mixer {
     this.monitor = meter(ctx)
     this.direct = gain(ctx, 0)
     this.inserts.output.connect(this.direct).connect(this.monitor.node)
+    this.dry = gain(ctx)
+    this.dryHold = new Hold(this.dry, this.bus)
+    this.metroIn = gain(ctx)
+    this.metroHold = new Hold(this.metroIn, this.dry)
     this.metro = gain(ctx)
-    this.metro.connect(this.bus)
+    this.metro.connect(this.metroIn)
 
     // Shared stereo room and tempo-synchronised dotted-eighth tape echo.
     this.reverb = ctx.createConvolver()
     this.reverb.buffer = room(ctx)
     this.ambience = gain(ctx)
-    this.ambience.connect(this.bus)
+    this.ambience.connect(this.dry)
     this.reverb.connect(this.ambience)
     this.delay = ctx.createDelay(4)
     this.delay.delayTime.value = 0.375
@@ -625,7 +649,7 @@ export class Mixer {
   setTrack(track: Track, solo: boolean) {
     let strip = this.channels.get(track.id)
     if (!strip) {
-      strip = channel(this.ctx, track.id, this.bus, this.reverb, this.delay, this.wake)
+      strip = channel(this.ctx, track.id, this.dry, this.reverb, this.delay, this.wake)
       this.channels.set(track.id, strip)
       if (this.light) strip.lighten(true)
     }
@@ -634,6 +658,7 @@ export class Mixer {
       this.routes.get(track.id) ?? { dry: !track.mute && (!solo || track.solo), returns: new Set() },
       this.buses,
       this.bpm,
+      this.latency.tracks,
     )
     return strip
   }
@@ -643,9 +668,13 @@ export class Mixer {
     this.bpm = project.bpm
     this.eq.set(project.eqOff ? undefined : project.eq)
     this.routes = routing(project)
+    const latency = (this.latency = mixLatency(project, this.ctx.sampleRate))
+    this.dryHold.set(latency.buses, this.fresh)
+    this.metroHold.set(latency.tracks, this.fresh)
     const buses = project.buses || []
     for (const bus of buses) {
       if (!this.buses.has(bus.id)) this.buses.set(bus.id, busChannel(this.ctx, bus, this.bus))
+      this.buses.get(bus.id)!.align(bus, latency.buses)
       this.buses.get(bus.id)!.set(bus, this.bpm)
     }
     for (const [id, node] of this.buses)
@@ -747,6 +776,6 @@ export class Mixer {
   resetMetro() {
     discard(this.metro)
     this.metro = gain(this.ctx)
-    this.metro.connect(this.bus)
+    this.metro.connect(this.metroIn)
   }
 }
