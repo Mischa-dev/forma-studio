@@ -985,6 +985,7 @@ export class InsertChain {
   private order = ''
   private active?: ReturnType<typeof graph>
   private clock = { zero: 0 }
+  private late = 0
   private bpm = 120
   private entries?: Fx[]
   constructor(
@@ -1026,10 +1027,15 @@ export class InsertChain {
     setTimeout(close, 70)
   }
   schedule(window: FxWindow) {
-    this.active?.schedule(window)
+    this.active?.schedule(this.late ? { ...window, at: window.at + this.late } : window)
+  }
+  /** Say how many seconds late the song gets here, so tempo-locked movement stays with it. */
+  lag(seconds: number) {
+    this.clock.zero += seconds - this.late
+    this.late = seconds
   }
   sync(beat: number, time: number) {
-    this.clock.zero = time - (beat * 60) / this.bpm
+    this.clock.zero = time + this.late - (beat * 60) / this.bpm
     this.active?.sync()
   }
   get still() {

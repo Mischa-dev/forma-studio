@@ -490,6 +490,17 @@ export class AudioEngine {
     return this.beatAt(this.context!.currentTime)
   }
 
+  /** The beat someone hears while playing a track by hand. The song waits for slow effects and their notes don't. */
+  heard(trackId: string) {
+    if (!this.timer) return this.anchor
+    return this.beatAt(this.context!.currentTime - this.mixer!.behind(trackId))
+  }
+  /** Seconds from the transport to what comes out of the mixer. */
+  delay() {
+    if (!this.mixer) return 0
+    return this.mixer.behind() + (this.project?.masterMode === 'clean' ? 0 : 0.006)
+  }
+
   private beatAt(at: number) {
     const p = this.project!
     return transportBeat(p, this.anchor, at - this.start, this.loop)

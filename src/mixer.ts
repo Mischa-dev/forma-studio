@@ -89,7 +89,8 @@ function busChannel(ctx: BaseAudioContext, bus: Bus, master: AudioNode) {
       inserts.output.connect(pan)
     },
     /** Wait for the slowest bus, `latest` samples behind. */
-    align(b: Bus, latest: number) {
+    align(b: Bus, latest: number, before: number) {
+      inserts.lag(before / ctx.sampleRate)
       hold.set(latest - fxLatency(b.fx, ctx.sampleRate), fresh)
     },
     set(b: Bus, bpm: number) {
@@ -166,7 +167,9 @@ function channel(
   // A frozen track's recording joins after the effects it already contains.
   let ice = gain(ctx),
     iceUntil = 0
-  ice.connect(pan)
+  const thawed = gain(ctx),
+    iceHold = new Hold(thawed, pan)
+  ice.connect(thawed)
   let wide = false
   function widen(node: GainNode) {
     node.channelCountMode = wide ? 'explicit' : 'max'
@@ -176,7 +179,7 @@ function channel(
     discard(ice)
     ice = gain(ctx)
     widen(ice)
-    ice.connect(pan)
+    ice.connect(thawed)
   }
   const fading = new Map<GainNode, number>()
   function stopFades() {
@@ -210,7 +213,11 @@ function channel(
     setTimeout(release, Math.max(12, 1000 * (at - ctx.currentTime) + 12))
   }
   // Sequence gets its own gate so seeking doesn't cut off live MIDI playing.
-  sequence.connect(input)
+  // The song waits here for slower tracks. Notes played by hand join after it,
+  // so they sound at once whatever effects the other tracks have.
+  const song = gain(ctx),
+    hold = new Hold(song, input)
+  sequence.connect(song)
   input.connect(filter)
   filter.connect(clean)
   const eq = new Equalizer(ctx)
@@ -237,9 +244,7 @@ function channel(
   inserts.output.connect(pan)
   const duck = gain(ctx),
     detector = new Detector(duck)
-  // Wait for slower tracks here, so ducking, sends and faders all stay in step.
-  const hold = new Hold(pan, duck)
-  duck.connect(volume).connect(monitor.node).connect(master)
+  pan.connect(duck).connect(volume).connect(monitor.node).connect(master)
   let destination = master
   const sends = new Map<string, { node: GainNode; bus: AudioNode }>()
   function route(track: Track, plan: Route, buses: BusChannels, time: number) {
@@ -269,6 +274,10 @@ function channel(
   }
   volume.connect(verb).connect(roomSend)
   volume.connect(echo).connect(delaySend)
+  // Seconds until the song reaches the controls before and after the effects.
+  let slowest = 0
+  const reaches = (key: Parameter) =>
+    key === 'pan' || key === 'reverb' || key === 'delay' ? slowest : hold.seconds
   const parameters: Binding[] = [
     { key: 'pan', param: pan.pan },
     { key: 'cutoff', param: filter.frequency, transform: (v) => Math.min(v, ctx.sampleRate * 0.48) },
@@ -302,7 +311,7 @@ function channel(
     const fresh = typeof rides.get(key) !== 'number'
     rides.set(key, next)
     engage(key)
-    function bind(param: AudioParam | undefined, transform?: (v: number) => number, reset = false) {
+    function bind(param: AudioParam | undefined, transform?: (v: number) => number, reset = false, late = 0) {
       if (!param) return
       if (reset) automated.add(param)
       function value(n: number) {
@@ -320,7 +329,7 @@ function channel(
           param,
           next,
           beat,
-          at,
+          at + late,
           map,
           end,
           ctx.sampleRate,
@@ -331,7 +340,7 @@ function channel(
     if (key === 'volume') bind(sequence.gain)
     else if (key === 'bend') bind(bendSignal(sequence).offset)
     else if (key === 'macroX' || key === 'macroY') bind(orbitOutput(sequence)?.macroParam(key))
-    else for (const b of parameters) if (key === b.key) bind(b.param, b.transform, true)
+    else for (const b of parameters) if (key === b.key) bind(b.param, b.transform, true, reaches(key))
   }
   function resetCurves() {
     rides.clear()
@@ -386,8 +395,12 @@ function channel(
       }
       onWake()
     },
-    get tap() {
-      return hold.output
+    tap: pan,
+    /** What the track's instruments and clips play, before anything changes it. */
+    dry: song,
+    /** Seconds the song waits here, and notes played by hand don't. */
+    get wait() {
+      return hold.seconds
     },
     postInsert: duck,
     printed: inserts.output,
@@ -465,7 +478,7 @@ function channel(
           param,
           curve,
           beat,
-          at,
+          at + reaches(key),
           spb,
           boundary,
           ctx.sampleRate,
@@ -493,7 +506,7 @@ function channel(
       sequence = gain(ctx)
       open(sequence)
       if (latest) configureOrbit(sequence, latest, lastTempo, true)
-      sequence.connect(input)
+      sequence.connect(song)
     },
     reset() {
       melt()
@@ -506,7 +519,7 @@ function channel(
       sequence = gain(ctx)
       open(sequence)
       if (latest) configureOrbit(sequence, latest, lastTempo, true)
-      sequence.connect(input)
+      sequence.connect(song)
     },
     close() {
       melt()
@@ -521,7 +534,10 @@ function channel(
       setTimeout(() => {
         detector.dispose()
         eq.close()
+        song.disconnect()
         hold.close()
+        thawed.disconnect()
+        iceHold.close()
         duck.disconnect()
         for (const entry of sends.values()) entry.node.disconnect()
         sends.clear()
@@ -531,9 +547,13 @@ function channel(
         echo.disconnect()
       }, 30)
     },
-    set(track: Track, plan: Route, buses: BusChannels, bpm: number, slowest: number) {
+    set(track: Track, plan: Route, buses: BusChannels, bpm: number, latency: number) {
       const t = fresh ? 0 : ctx.currentTime
-      hold.set(Math.max(0, slowest - fxLatency(track.fx, ctx.sampleRate)), fresh)
+      const own = Math.max(0, latency - fxLatency(track.fx, ctx.sampleRate))
+      hold.set(own, fresh)
+      iceHold.set(own, fresh)
+      inserts.lag(hold.seconds)
+      slowest = latency / ctx.sampleRate
       fresh = false
       inserts.set(track.fx, bpm)
       eq.set(track.eqOff ? undefined : track.eq)
@@ -670,11 +690,12 @@ export class Mixer {
     this.routes = routing(project)
     const latency = (this.latency = mixLatency(project, this.ctx.sampleRate))
     this.dryHold.set(latency.buses, this.fresh)
+    this.inserts.lag((latency.tracks + latency.buses) / this.ctx.sampleRate)
     this.metroHold.set(latency.tracks, this.fresh)
     const buses = project.buses || []
     for (const bus of buses) {
       if (!this.buses.has(bus.id)) this.buses.set(bus.id, busChannel(this.ctx, bus, this.bus))
-      this.buses.get(bus.id)!.align(bus, latency.buses)
+      this.buses.get(bus.id)!.align(bus, latency.buses, latency.tracks)
       this.buses.get(bus.id)!.set(bus, this.bpm)
     }
     for (const [id, node] of this.buses)
@@ -711,7 +732,7 @@ export class Mixer {
         : id.startsWith('@bus:')
           ? this.buses.get(id.slice(5))?.monitor.node
           : raw
-            ? this.channels.get(id)?.input
+            ? this.channels.get(id)?.dry
             : print
               ? this.channels.get(id)?.printed
               : preFader
@@ -738,6 +759,12 @@ export class Mixer {
       for (const bus of this.buses.values()) bus.rest(now - this.quietSince)
     }
     return quiet
+  }
+  /** Seconds the song is behind a track played by hand, or behind silence with no track. */
+  behind(id?: string) {
+    if (id !== undefined) return this.channels.get(id)?.wait ?? this.latency.tracks / this.ctx.sampleRate
+    const { tracks, buses, master } = this.latency
+    return (tracks + buses + master) / this.ctx.sampleRate
   }
   meterFor(id?: string) {
     if (!id || id === '@master') return this.monitor

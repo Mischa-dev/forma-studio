@@ -537,6 +537,8 @@ export function useStudio() {
     to?: number
     preRoll: number
     started: boolean
+    /** Seconds between the song and what the player hears of it. */
+    late: number
     mic?: Awaited<ReturnType<typeof startMic>>
   }>(null)
   const track = project.tracks.find((t) => t.id === sel.trackId) || project.tracks[0]
@@ -1239,6 +1241,7 @@ export function useStudio() {
           }
           try {
             session.mic?.start()
+            session.late = engine.delay()
             session.started = true
             if (!session.mic) {
               setMidiPreview(session.take.preview())
@@ -1329,7 +1332,7 @@ export function useStudio() {
     if (!on || (!r && !running.current)) stepNote.current?.(pitch, velocity)
     setHeld([...active.current.keys()])
     if (r?.started && !r.mic) {
-      const rel = Math.max(0, engine.position() - r.from)
+      const rel = Math.max(0, engine.heard(t.id) - r.from)
       if (on) r.take.press(pitch, velocity, rel)
       else if (r.take.release(pitch, rel)) setMidiPreview(r.take.preview())
     }
@@ -1341,7 +1344,7 @@ export function useStudio() {
       lane = r?.take.lane
     const t = lane?.track || now.current.track
     engine.control(t, key, value)
-    if (r?.started && !r.mic && lane) captureControl(lane.moves, key, engine.position(), value)
+    if (r?.started && !r.mic && lane) captureControl(lane.moves, key, engine.heard(t.id), value)
   }
   async function record(mic: boolean, bars = 0, punch = false) {
     if (inGrid.current) setGrid(false)
@@ -1370,6 +1373,7 @@ export function useStudio() {
         to: punch ? p.loopEnd : undefined,
         preRoll,
         started: false,
+        late: 0,
         mic: stream,
       }
       setCountIn(preRoll)
@@ -1440,6 +1444,9 @@ export function useStudio() {
       const t = p.tracks.find((x) => x.id === source.id) || source
       captured = await r.mic.stop()
       let c = await importAudio(captured, 'Mic take ' + (t.clips.length + 1), p, r.from)
+      // The singer followed what they heard, which is behind the song by the wait for slow effects.
+      const late = timing(p).advance(r.from, r.late) - r.from
+      if (late > 0 && c.duration > late * 2) c = { ...sliceClip(c, late, c.duration - late, p.bpm), start: r.from }
       if (r.to !== undefined && c.duration > r.to - r.from) c = sliceClip(c, 0, r.to - r.from, p.bpm)
       if (history.current !== song) throw Error('The song changed while finishing this take.')
       if (!placeAudio(source, c, 'record')) throw Error('The take no longer fits in this song.')
@@ -1473,7 +1480,7 @@ export function useStudio() {
     if (!r?.started || r.mic) return
     const last = lane.moves.get('bend')?.at(-1)
     if (retiring && (!last || last.value === 0.5)) return
-    captureControl(lane.moves, 'bend', engine.position(), 0.5, retiring)
+    captureControl(lane.moves, 'bend', engine.heard(id), 0.5, retiring)
   }
   function resetWheel() {
     for (const id of bent.current) centerBend(id)
@@ -1498,7 +1505,7 @@ export function useStudio() {
       bent.current.add(t.id)
       if (r && !r.mic && t.id === lane?.track.id) {
         lane.bent = true // include bends played during this take's count-in
-        if (r.started) captureControl(lane.moves, 'bend', engine.position(), value)
+        if (r.started) captureControl(lane.moves, 'bend', engine.heard(t.id), value)
       }
       return
     }
@@ -1519,7 +1526,7 @@ export function useStudio() {
     if (r && !r.mic && controller.rig.write && automated(target) && lane?.track.id === t.id) {
       if (r.started) {
         engine.control(t, target, value)
-        captureControl(lane.moves, target, engine.position(), value)
+        captureControl(lane.moves, target, engine.heard(t.id), value)
       }
       return
     }

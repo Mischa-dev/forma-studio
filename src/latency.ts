@@ -20,9 +20,9 @@ export class Hold {
   ) {
     from.connect(to)
   }
-  /** The held signal. It changes the first time anything is held. */
-  get output() {
-    return this.node ?? this.from
+  /** How long it waits, in seconds. */
+  get seconds() {
+    return this.samples / this.from.context.sampleRate
   }
   set(samples: number, now: boolean) {
     if (samples === this.samples) return
