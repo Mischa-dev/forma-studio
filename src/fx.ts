@@ -527,6 +527,51 @@ export function makeFxPreset(id: string): Fx[] {
   return patch.chain.map(([type, params, mix]) => makeFx(type, params, mix))
 }
 
+/** Samples an oversampled wave shaper holds its sound back by. */
+const oversampled = 128
+/** Whole samples one effect's own processing puts its sound behind, apart from delay it makes on purpose. */
+export function insertDelay(type: FxType, rate: number) {
+  switch (type) {
+    // The browser's compressor looks this far ahead.
+    case 'compressor':
+    case 'parallel':
+    case 'limiter':
+      return Math.floor(rate * 0.006)
+    case 'clipper':
+    case 'diode':
+    case 'valve':
+    case 'rectify':
+    case 'sineDrive':
+    case 'crossover':
+    case 'scream':
+    case 'cabinet':
+    case 'lofiBox':
+    case 'overdrive':
+    case 'fuzz':
+    case 'wavefold':
+    case 'telephone':
+      return oversampled
+    case 'tape':
+      return Math.round(rate * 0.008) + oversampled
+    // Two read heads sweep a 72 ms window. This is its middle.
+    case 'pitch':
+      return Math.round(rate * 0.038)
+    default:
+      return 0
+  }
+}
+/** Whole samples a rack puts its sound behind. */
+export function fxLatency(fx: Fx[] = [], rate: number) {
+  let total = 0
+  for (const { type, bypass, mix } of fx) {
+    if (bypass || !mix) continue
+    // Blended vibrato is a chorus, with its dry sound on time. On its own, all of it is late.
+    if (type === 'vibrato' && mix === 1) total += Math.round(rate * 0.036)
+    else total += insertDelay(type, rate)
+  }
+  return total
+}
+
 export function fxTail(fx: Fx[] = [], bpm = 120) {
   let tail = 0
   for (const { type, bypass, mix, params: p } of fx) {

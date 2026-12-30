@@ -1,5 +1,5 @@
 import { cycleRate, echoTime, type FxWindow } from './effectTiming'
-import { beatLengths, type Fx } from './fx'
+import { beatLengths, insertDelay, type Fx } from './fx'
 
 type Control = number | (() => number)
 const linear = (db: number) => 10 ** (db / 20)
@@ -887,10 +887,10 @@ function graph(
     }
     const idle = () => !!current.bypass || !current.mix
     inserts.push({ active: () => built })
-    // Web Audio compressors look ahead by 6 ms. Compensate the dry path
-    // when blending compressed and parallel signals to avoid comb filtering.
-    const latency = ['compressor', 'parallel', 'limiter'].includes(type)
-    const aligned = latency ? src.connect(delay(0.006, 0.01)) : src
+    // Some effects hold their sound back a little. Hold the dry sound back as
+    // much when blending the two, to avoid comb filtering.
+    const latency = insertDelay(type, ctx.sampleRate) / ctx.sampleRate
+    const aligned = latency ? src.connect(delay(latency, 0.1)) : src
     const dry = amp(() => (current.bypass || !current.mix ? (latency ? 0 : 1) : 1 - current.mix))
     if (latency) {
       const direct = src.connect(amp(() => (current.bypass || !current.mix ? 1 : 0)))
@@ -985,6 +985,7 @@ export class InsertChain {
   private order = ''
   private active?: ReturnType<typeof graph>
   private clock = { zero: 0 }
+  private late = 0
   private bpm = 120
   private entries?: Fx[]
   constructor(
@@ -1026,10 +1027,15 @@ export class InsertChain {
     setTimeout(close, 70)
   }
   schedule(window: FxWindow) {
-    this.active?.schedule(window)
+    this.active?.schedule(this.late ? { ...window, at: window.at + this.late } : window)
+  }
+  /** Say how many seconds late the song gets here, so tempo-locked movement stays with it. */
+  lag(seconds: number) {
+    this.clock.zero += seconds - this.late
+    this.late = seconds
   }
   sync(beat: number, time: number) {
-    this.clock.zero = time - (beat * 60) / this.bpm
+    this.clock.zero = time + this.late - (beat * 60) / this.bpm
     this.active?.sync()
   }
   get still() {
