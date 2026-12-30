@@ -18,7 +18,7 @@ import {
 import { installed } from '../speech/models'
 import { transcribe } from '../speech/recognition'
 import { speechPCM } from './cues'
-import { inputFile, videoFile } from './source'
+import { fileStart, inputFile, videoFile } from './source'
 
 export type Kinds = { shown: boolean; said: boolean }
 export type Progress = { message: string; n: number }
@@ -194,7 +194,7 @@ export class FootageSearch {
     try {
       const track = await input.getPrimaryVideoTrack()
       if (!track || !(await track.canDecode())) throw Error('This browser can’t read its pictures.')
-      const start = await input.getFirstTimestamp()
+      const start = await fileStart(input)
       const sink = new CanvasSink(track, { width: Math.min(s.width || 448, 448), poolSize: 2 })
       let k = 0
       for await (const frame of sink.canvasesAtTimestamps(times.map((t) => start + t))) {

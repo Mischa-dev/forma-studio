@@ -246,7 +246,7 @@ export class Resources {
         const { Input, BlobSource, ALL_FORMATS } = await import('mediabunny')
         const demux = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
         try {
-          src.duration = (await demux.computeDuration()) - (await demux.getFirstTimestamp())
+          src.duration = (await demux.computeDuration()) - Math.max(0, await demux.getFirstTimestamp())
         } finally {
           demux.dispose()
         }

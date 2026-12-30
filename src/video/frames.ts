@@ -1,5 +1,5 @@
 import { sourceTime } from './speed'
-import { inputFile, videoFile } from './source'
+import { fileStart, frameSlack, inputFile, videoFile } from './source'
 import { Input, CanvasSink } from 'mediabunny'
 import { type Item, type Source, type MaskWindow, type WindowKey, clamp } from '../suite/model'
 import { canvas, draw, type Resources } from '../suite/media'
@@ -12,7 +12,7 @@ export async function openClip(source: Source, i: Item, media: Resources) {
   let first = 0,
     start = 0,
     step = 0
-  const time = (at: number) => Math.max(first, start + footage(at) + 0.000001)
+  const time = (at: number) => Math.max(first, start + footage(at) + frameSlack)
   const close = () => input?.dispose()
   const footage = (at: number) => clamp(sourceTime(i, i.start + at), 0, Math.max(0, source.duration - 0.0002))
   function render(img: Image, limit: number) {
@@ -31,7 +31,7 @@ export async function openClip(source: Source, i: Item, media: Resources) {
       if (!track || !(await track.canDecode()))
         throw Error('The clip needs browser video decoding for this tool.')
       first = await track.getFirstTimestamp()
-      start = await input.getFirstTimestamp()
+      start = await fileStart(input)
       const { averagePacketRate: rate } = await track.computePacketStats(90)
       if (rate >= 1) step = 1 / rate
       sink = new CanvasSink(track, { width: Math.min(source.width || 1200, 1450), alpha: true, poolSize: 3 })
@@ -59,7 +59,7 @@ export async function openClip(source: Source, i: Item, media: Resources) {
     async *whole(times: number[]): AsyncGenerator<Whole> {
       if (image) return yield whole(image, start + (times[0] || 0))
       for await (const p of sink!.canvasesAtTimestamps(
-        times.map((t) => Math.max(first, start + t + 0.000001)),
+        times.map((t) => Math.max(first, start + t + frameSlack)),
       ))
         if (p) yield whole(p.canvas, p.timestamp)
     },
