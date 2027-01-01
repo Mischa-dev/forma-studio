@@ -14,7 +14,7 @@ export type Reply = {
   mask?: Uint8Array
   error?: string
   visible: number
-  plain?: boolean
+  plain?: 'transparent' | 'solid'
   traced?: boolean
 }
 let baseline: Uint8Array | undefined,
@@ -56,7 +56,8 @@ worker.onmessage = ({ data: { id, preview: input, output, options } }) => {
     }
     let visible = 0
     for (let i = 0; i < mask.length; i++) if (mask[i] >= 128) visible++
-    worker.postMessage({ id, mask, visible, plain: !!background, traced }, [mask.buffer])
+    const plain = !background || background === 'transparent' ? background : 'solid'
+    worker.postMessage({ id, mask, visible, plain, traced }, [mask.buffer])
   } catch (e) {
     worker.postMessage({ id, error: e instanceof Error ? e.message : 'Unable to create mask.', visible: 0 })
   }

@@ -15,6 +15,8 @@ const capture = async (name: string) => {
   if (process.env.PHOTO_SHOTS) await page.screenshot({ path: process.env.PHOTO_SHOTS + '/' + name + '.png' })
 }
 const image = page.locator('.ct-image')
+const control = (name: string) => page.locator('dialog').getByLabel(name, { exact: true })
+const feedback = page.locator('.ct-feedback')
 async function ready() {
   await page.locator('.ct-hud small').filter({ hasText: 'kept' }).waitFor()
   await page.getByText('Tracing edges…').waitFor({ state: 'detached' })
@@ -28,12 +30,18 @@ async function line(x: number, y: number, x1: number, y1: number) {
   await ready()
 }
 async function archive() {
+  await page.locator('.s-busy').waitFor({ state: 'detached' })
   await click('File menu')
   const [download] = await Promise.all([page.waitForEvent('download'), click('Download project')])
   const files = unzipSync(await readFile(await download.path()))
   const doc = JSON.parse(strFromU8(files['project.json'])) as Doc
   const layer = doc.items[0]
-  return { layer, source: files['media/' + layer.source], mask: files['media/' + layer.maskSource] }
+  return {
+    sources: doc.sources.length,
+    layer,
+    source: files['media/' + layer.source],
+    mask: files['media/' + layer.maskSource],
+  }
 }
 try {
   await page.addInitScript('globalThis.__name = (f) => f')
@@ -81,6 +89,20 @@ try {
   await click('Cut out subject')
   await ready()
   await capture('tree-auto')
+  // All four sample points are white gaps between forks, including two
+  // trapped inside the centre prior on the old graph.
+  await click('Mask')
+  const gaps = await page.getByLabel('Cutout preview').evaluate((el: HTMLCanvasElement) => {
+    const g = el.getContext('2d')!
+    return [
+      [0.43, 0.43],
+      [0.56, 0.34],
+      [0.38, 0.54],
+      [0.57, 0.57],
+    ].map(([x, y]) => g.getImageData(x * el.width, y * el.height, 1, 1).data[0])
+  })
+  console.log('White gaps in initial mask', gaps)
+  await click('Overlay')
   await click('Keep')
   await line(0.5, 0.84, 0.5, 0.55)
   await click('Remove')
@@ -133,6 +155,10 @@ try {
   )
   console.log('Guided cutout', stats)
   assert.deepEqual([stats.width, stats.height], [1600, 1000])
+  assert.ok(
+    gaps.every((v) => v < 5),
+    'White patches in the initial mask',
+  )
   assert.ok(stats.twigs > 6000 && stats.kept / stats.twigs > 0.98, 'Missing thin branches')
   assert.ok(stats.white < 100, 'White background remained')
   assert.equal(stats.lostTrunk, 0)
@@ -140,6 +166,61 @@ try {
   assert.deepEqual((await archive()).layer, before.layer)
   await page.keyboard.press('Control+Shift+z')
   assert.deepEqual((await archive()).layer, after.layer)
+  // A manual mask correction must stay editable on the next guided pass.
+  await page.keyboard.press('m')
+  const stage = (await page.locator('.s-stage').boundingBox())!
+  await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2)
+  const density = page.getByLabel('Mask density', { exact: true })
+  await density.fill('78')
+  await density.press('Enter')
+  const painted = await archive()
+  assert.equal(painted.layer.strokes?.at(-1)?.mode, 'hide')
+  assert.equal(painted.layer.maskDensity, 0.78)
+  await page.keyboard.press('Shift+m')
+  await ready()
+  assert.ok(await control('Keep painted corrections and mask settings').isChecked())
+  await control('Balance slider').press('ArrowRight')
+  await ready()
+  assert.equal(await control('Balance').inputValue(), '1')
+  await page.keyboard.press('Control+z')
+  await ready()
+  assert.equal(await control('Balance').inputValue(), '0')
+  await image.focus()
+  await page.keyboard.press(']')
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.keyboard.press('Enter')
+  await ready()
+  assert.match(await feedback.innerText(), /60 px/)
+  await click('Reset cutout')
+  await ready()
+  assert.match(await feedback.innerText(), /0 marks/)
+  await page.keyboard.press('Control+z')
+  await ready()
+  assert.match(await feedback.innerText(), /3 marks/)
+  await click('Undo mark')
+  await ready()
+  assert.match(await feedback.innerText(), /2 marks/)
+  await page.setViewportSize({ width: 320, height: 750 })
+  await page.waitForFunction(() => document.querySelector('.wr-stage')!.clientWidth < 320)
+  await image.tap()
+  await ready()
+  assert.match(await feedback.innerText(), /3 marks/)
+  await button('Undo mark').tap()
+  await ready()
+  assert.match(await feedback.innerText(), /2 marks/)
+  await capture('tree-touch')
+  assert.ok(await page.locator('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await button('Replace mask').tap()
+  await page.locator('dialog').waitFor({ state: 'detached' })
+  await page.setViewportSize({ width: 1360, height: 870 })
+  const refined = await archive()
+  assert.equal(refined.sources, 2, 'A replacement must not accumulate orphaned masks')
+  assert.deepEqual(refined.source, before.source)
+  assert.deepEqual(refined.layer.strokes, painted.layer.strokes)
+  assert.equal(refined.layer.maskDensity, 0.78)
+  assert.deepEqual(refined.layer.cutout?.marks, after.layer.cutout?.marks)
+  await page.keyboard.press('Control+z')
+  assert.deepEqual((await archive()).layer, painted.layer)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
