@@ -1,4 +1,10 @@
-import { useRef, useLayoutEffect, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useRef,
+  useLayoutEffect,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { ChevronsLeftRight, ZoomIn, ZoomOut, Triangle, Scan, Move, Pipette } from 'lucide-react'
 import { clamp } from '../../suite/model'
 import { cx, trackPointer, IconButton, Tabs } from '../../suite/widgets'
@@ -42,7 +48,8 @@ export function Graph({ data, clip, toggle }: { data: Histogram; clip: boolean; 
         ))}
       </svg>
       <button
-        aria-label="Show clipped pixels"
+        aria-description="Show clipped pixels. The first percentage is shadows and the second is highlights."
+        aria-keyshortcuts="J"
         title="Clipping warnings · J"
         aria-pressed={clip}
         onClick={toggle}
@@ -119,7 +126,29 @@ export function Preview({
     const p = canvas.current!.getBoundingClientRect()
     return [clamp((e.clientX - p.x) / p.width, 0, 1), clamp((e.clientY - p.y) / p.height, 0, 1)]
   }
+  function translate(mask: Pin, dx: number, dy: number, dragging = false) {
+    const u = clamp(dx, -Math.min(mask.a[0], mask.b[0]), 1 - Math.max(mask.a[0], mask.b[0]))
+    const v = clamp(dy, -Math.min(mask.a[1], mask.b[1]), 1 - Math.max(mask.a[1], mask.b[1]))
+    if (!dragging && !u && !v) return
+    set({ a: [mask.a[0] + u, mask.a[1] + v], b: [mask.b[0] + u, mask.b[1] + v] }, 'position')
+  }
+  function position([x, y]: UV) {
+    return Math.round(x * 100) + '% across, ' + Math.round(y * 100) + '% down.'
+  }
+  function nudge(e: KeyboardEvent, mask: Pin, extent = false) {
+    if (e.altKey || e.ctrlKey || e.metaKey || mask.id !== pin?.id) return
+    const step = e.shiftKey ? 0.1 : 0.01
+    const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+    const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+    if (!dx && !dy) return
+    e.preventDefault()
+    if (!extent) return translate(mask, dx, dy)
+    const b: UV = [clamp(mask.b[0] + dx, 0, 1), clamp(mask.b[1] + dy, 0, 1)]
+    if (b[0] === mask.b[0] && b[1] === mask.b[1]) return
+    if (Math.hypot((b[0] - mask.a[0]) * w, (b[1] - mask.a[1]) * h) > 3) set({ b }, 'radius')
+  }
   function modify(e: ReactPointerEvent, handle?: 'center' | 'radius') {
+    if (!e.isPrimary || e.button > 1) return
     e.preventDefault()
     e.stopPropagation()
     const p = point(e)
@@ -153,11 +182,7 @@ export function Preview({
       return
     }
     if (handle === 'center') {
-      trackPointer(e, (_, dx, dy) => {
-        const u = clamp(dx / w, -Math.min(pin.a[0], pin.b[0]), 1 - Math.max(pin.a[0], pin.b[0]))
-        const v = clamp(dy / h, -Math.min(pin.a[1], pin.b[1]), 1 - Math.max(pin.a[1], pin.b[1]))
-        set({ a: [pin.a[0] + u, pin.a[1] + v], b: [pin.b[0] + u, pin.b[1] + v] }, 'position')
-      })
+      trackPointer(e, (_, dx, dy) => translate(pin, dx / w, dy / h, true))
     } else {
       const a = handle === 'radius' ? pin.a : p
       trackPointer(
@@ -169,9 +194,7 @@ export function Preview({
         (ev) => {
           const b = point(ev)
           if (!handle && Math.hypot((b[0] - a[0]) * w, (b[1] - a[1]) * h) <= 3) {
-            const dx = pin.b[0] - pin.a[0],
-              dy = pin.b[1] - pin.a[1]
-            set({ a, b: [clamp(a[0] + dx, 0, 1), clamp(a[1] + dy, 0, 1)] }, 'position')
+            translate(pin, a[0] - pin.a[0], a[1] - pin.a[1])
           }
         },
       )
@@ -265,8 +288,18 @@ export function Preview({
                   <button
                     key={q.id}
                     aria-label={'Move ' + q.name}
+                    aria-pressed={q.id === pin.id}
+                    aria-description={
+                      q.id === pin.id
+                        ? position(q.a) + ' Move with arrow keys. Shift moves ten times farther.'
+                        : 'Activate to select this mask.'
+                    }
                     className={cx('pd-pin', q.id === pin.id && 'active')}
                     style={{ left: q.a[0] * w, top: q.a[1] * h }}
+                    onKeyDown={(e) => nudge(e, q)}
+                    onClick={() => {
+                      if (q.id !== pin.id) pick(q.id)
+                    }}
                     onPointerDown={(e) => {
                       if (q.id === pin.id) modify(e, 'center')
                       else {
@@ -278,8 +311,10 @@ export function Preview({
                 ))}
               <button
                 aria-label="Mask extent"
+                aria-description={position(pin.b) + ' Resize with arrow keys. Shift moves ten times farther.'}
                 className="pd-pin pd-end"
                 style={{ left: bx, top: by }}
+                onKeyDown={(e) => nudge(e, pin, true)}
                 onPointerDown={(e) => modify(e, 'radius')}
               />
             </>
