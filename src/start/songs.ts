@@ -25,7 +25,7 @@ const voice = (p: Project, name: string): Track => ({
 
 function writeSong(): Project {
   const p = band('Singer-songwriter', 'full')
-  return { ...p, name: 'My song', tracks: [...p.tracks, voice(p, 'Vocal')] }
+  return { ...p, master: 1, name: 'My song', tracks: [...p.tracks, voice(p, 'Vocal')] }
 }
 /** The voice comes first, so it is the track that is ready to record. */
 function sing(): Project {
@@ -35,11 +35,13 @@ function sing(): Project {
   return {
     ...p,
     name: 'Vocal sketch',
-    tracks: [lead, harmony, ...p.tracks].map((t, i) => ({ ...t, color: makeTrack('audio', i).color })),
+    master: 1,
+    // The drums sit back, so the piano can be as loud as in the other songs.
+    tracks: [lead, harmony, ...p.tracks.map((t) => (t.instrument === 'drums' ? { ...t, volume: t.volume * 0.6 } : { ...t, volume: Math.min(1, t.volume * 1.5) }))].map((t, i) => ({ ...t, color: makeTrack('audio', i).color })),
   }
 }
 function beat(): Project {
-  const p: Project = { ...blank(), name: 'New beat', bpm: 142, key: 'F minor', loopEnd: 16 }
+  const p: Project = { ...blank(), name: 'New beat', master: 0.68, bpm: 142, key: 'F minor', loopEnd: 16 }
   const drums: Track = { ...makeTrack('drums', 0), name: 'Drums', ...bundledKit('Studio 808') }
   const bass: Track = { ...makeTrack('bass', 1), name: '808' }
   const keys: Track = { ...makeTrack('piano', 2), name: 'Chords', volume: 0.52 }

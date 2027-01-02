@@ -83,6 +83,24 @@ try {
   assert.ok(Math.abs(after.lufs - promised[0]) < 0.15, 'exported ' + after.lufs + ', promised ' + promised[0])
   assert.ok(after.peak <= -0.95, 'peak ' + after.peak)
 
+  // The MP3 is the same finished song.
+  await button('Export').click()
+  const [small] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^MP3/ }).click()])
+  const sides = await page.evaluate(async (file) => {
+    const bytes = Uint8Array.from(atob(file), (c) => c.charCodeAt(0))
+    const b = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytes.buffer)
+    return [0, 1].map((ch) => {
+      const raw = new Uint8Array(b.getChannelData(ch).buffer)
+      let text = ''
+      for (let n = 0; n < raw.length; n += 32768) text += String.fromCharCode(...raw.subarray(n, n + 32768))
+      return btoa(text)
+    })
+  }, (await readFile((await small.path())!)).toString('base64'))
+  const heard = sides.map((side) => new Float32Array(Uint8Array.from(Buffer.from(side, 'base64')).buffer))
+  const mp3 = await analyze({ sampleRate: 44100, length: heard[0].length, numberOfChannels: 2, getChannelData: (ch) => heard[ch] })
+  console.log('mastered WAV', after.lufs, 'LUFS, MP3', mp3.loudness(), 'LUFS,', mp3.peakDb, 'dB')
+  assert.ok(Math.abs(mp3.loudness() - after.lufs) < 0.2, 'MP3 ' + mp3.loudness() + ', WAV ' + after.lufs)
+
   // Nothing is stacked, and it can come off again.
   await button('Export').click()
   await page.getByRole('button', { name: /^Mastered · Punchy/ }).click()

@@ -6,6 +6,46 @@ import { uid, type Project, type Track, type Clip } from './model'
 import { sliceClip } from './utils'
 
 export const starters = loops.filter((_, index) => index % 12 === 0)
+/** Master volumes that bring every starter to about the same loudness, -17 LUFS, measured from its export. */
+export const starterMaster: Record<string, number> = {
+  'Front Porch': 0.87,
+  'Day Trip': 0.77,
+  'Study Hall': 0.63,
+  'Candy Circuit': 0.71,
+  'Mirror Ball': 0.79,
+  'Little Theatre': 0.6,
+  'Arcade Sunset': 0.74,
+  'Open Windows': 0.82,
+  'Crash Override': 0.71,
+  'Cloud Atlas': 0.77,
+  'Monorail': 0.82,
+  'Night Ferry': 0.77,
+  'Solder': 0.77,
+  'Solar Flare': 0.68,
+  'Underpass': 0.62,
+  'Cold Front': 0.68,
+  'Tide Pool': 0.85,
+  'Sample Counter': 0.61,
+  'Velvet Rope': 0.83,
+  'Late Checkout': 0.58,
+  'Night Market': 0.77,
+  'City Limits': 0.65,
+  'Cut & Splice': 0.71,
+  'Malec\u00f3n': 0.7,
+  'Golden Hour': 0.85,
+  'Midnight Terrace': 0.74,
+  'Copacabana': 0.86,
+  'Sound Yard': 0.68,
+  'Barrio Brass': 0.69,
+  'Summer Pool': 0.8,
+  'Blue Note Club': 0.85,
+  'Saturday Shoes': 0.78,
+  'Pocket Change': 0.83,
+  'Static Youth': 0.6,
+  'River Road': 0.74,
+  'Ironworks': 0.62,
+  'Orange County': 0.82,
+}
 export function startSong(pack: string, name = ''): Project {
   const parts = loops.filter((l) => l.pack === pack)
   const source = parts[0]
@@ -23,7 +63,7 @@ export function startSong(pack: string, name = ''): Project {
     bpm: source.bpm,
     key: source.key,
     tracks: [] as Track[],
-    master: 0.85,
+    master: starterMaster[pack] ?? 0.7,
     loopEnd: length * 3,
   }
   const phases = [0, length * 0.5, length * 1.5, length * 2.5, length * 3]

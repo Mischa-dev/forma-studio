@@ -613,7 +613,13 @@ export default function DrumMachine({ s }: S) {
             {pad.sample?.origin?.split(' · ').slice(0, 3).join(' · ') ||
               'Tap a pad to play  ·  Shift-click to select'}
           </span>
-          <button onClick={() => s.openPanel('Piano Roll')}>
+          <button
+            onClick={() => {
+              // A new track has nothing to edit yet, so make room for a beat first.
+              if (s.track.clips.length) s.openPanel('Piano Roll')
+              else s.addClip(s.track, 0)
+            }}
+          >
             <Grid2x2 size={13} />
             Edit beat
           </button>
