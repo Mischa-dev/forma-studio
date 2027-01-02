@@ -7,9 +7,10 @@ import { z } from 'zod'
 import { guide } from '../src/code/guide'
 import { names, type Workspace } from '../src/suite/model'
 import { kinds } from '../src/sdk/library'
-import { coderOptions, stopped } from './claude'
+import { askClaude, coderOptions, stopped } from './claude'
 import { providers } from './models'
-import { receipt, remaining, reserve } from './usage'
+import { logRefusal, neverSent, plainReason, readRefusal, unused } from './refused'
+import { receipt, release, remaining, reserve } from './usage'
 
 const maxTokens = 64000
 const minutes = 15
@@ -208,33 +209,37 @@ export async function code(user: string, raw: unknown, res: ServerResponse, db?:
       return
     }
     send({ usage: budget })
-    const options = coderOptions(p.model, p.base, effort)
-    const response = await fetch(p.base.replace(/\/$/, '') + '/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': p.key!, 'anthropic-version': '2023-06-01', ...options.headers },
-      body: JSON.stringify({
-        model: p.model,
-        max_tokens: maxTokens,
-        stream: true,
-        // The guide is the same every time, so later turns read it from the cache.
-        system: [{ type: 'text', text: role(kind) + '\n\n' + guide(kind), cache_control: { type: 'ephemeral' } }],
-        tools: tools(kind),
-        cache_control: { type: 'ephemeral' },
-        messages,
-        ...options.body,
-      }),
-      redirect: 'error',
-      signal: abort.signal,
-    })
+    const request = (more: object, extra: Record<string, string>) =>
+      fetch(p.base.replace(/\/$/, '') + '/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': p.key!, 'anthropic-version': '2023-06-01', ...extra },
+        body: JSON.stringify({
+          model: p.model,
+          max_tokens: maxTokens,
+          stream: true,
+          // The guide is the same every time, so later turns read it from the cache.
+          system: [{ type: 'text', text: role(kind) + '\n\n' + guide(kind), cache_control: { type: 'ephemeral' } }],
+          tools: tools(kind),
+          cache_control: { type: 'ephemeral' },
+          messages,
+          ...more,
+        }),
+        redirect: 'error',
+        signal: abort.signal,
+      })
+    let response: Response
+    try {
+      response = await askClaude(request, coderOptions(p.model, p.base, effort))
+    } catch (e) {
+      if (neverSent(e)) send({ usage: release(user, budget, db) })
+      throw e
+    }
     if (!response.ok || !response.body) {
-      await response.body?.cancel()
+      const refusal = await readRefusal(response, [p.key])
+      logRefusal(refusal, p.id)
       send({
-        error:
-          response.status === 429 || response.status === 529
-            ? 'Claude is busy right now. Try again in a minute.'
-            : response.status === 401 || response.status === 403
-              ? 'Anthropic didn’t accept the key on this server. Check it in the server’s settings.'
-              : 'Claude returned an error (' + response.status + '). Check the model name and credit on the server.',
+        error: plainReason(refusal, p.provider, p.model),
+        ...(unused(response.status) ? { usage: release(user, budget, db) } : {}),
       })
       return
     }
