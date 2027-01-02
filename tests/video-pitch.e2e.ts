@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { zipSync, strToU8 } from 'fflate'
 import { blank, item, nano, type Item } from '../src/suite/model'
 
-// A 1000 Hz tone on clips at different speeds. New ones keep it at 1000 Hz, live
-// and in the exported movie. One from before still drops to 500 Hz at half speed.
+// A 1030 Hz tone on clips at different speeds. New ones keep it at 1030 Hz, live
+// and in exports, with no click where one is cut. One from before drops to 515 Hz.
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
   args: ['--autoplay-policy=no-user-gesture-required'],
@@ -43,7 +43,7 @@ try {
   wav.writeUInt16LE(16, 34)
   wav.write('data', 36)
   wav.writeUInt32LE(seconds * rate * 2, 40)
-  for (let i = 0; i < seconds * rate; i++) wav.writeInt16LE(Math.round(12000 * Math.sin((2 * Math.PI * 1000 * i) / rate)), 44 + i * 2)
+  for (let i = 0; i < seconds * rate; i++) wav.writeInt16LE(Math.round(12000 * Math.sin((2 * Math.PI * 1030 * i) / rate)), 44 + i * 2)
   const d = blank('video', 160, 90)
   d.name = 'Pitch'
   d.fps = 24
@@ -54,7 +54,8 @@ try {
   // The long one crosses the three-second pieces that movies are mixed in.
   d.items = [
     clip('Older', 0, { speed: 0.5 }),
-    clip('Half', 2, { speed: 0.5, duration: 8, holdPitch: true }),
+    clip('Half', 2, { speed: 0.5, duration: 2, holdPitch: true }),
+    clip('Rest', 4, { speed: 0.5, duration: 6, offset: 1, holdPitch: true }),
     clip('Double', 10, { speed: 2, holdPitch: true }),
     clip('Ramp', 12, { holdPitch: true, ramp: [{ id: nano(), at: 0, speed: 0.5, ease: 'smooth' }, { id: nano(), at: 3, speed: 2, ease: 'smooth' }] }),
   ]
@@ -83,22 +84,30 @@ try {
       ctx = node.context
     const meter = new AnalyserNode(ctx, { fftSize: 16384 })
     node.connect(meter)
-    const list: { at: number; hz: number }[] = []
+    const list: { hz: number; jump: number }[] = []
     const d = new Float32Array(16384)
     for (let k = 0; k < 22; k++) {
       await new Promise((r) => setTimeout(r, 250))
       meter.getFloatTimeDomainData(d)
-      let n = 0
-      for (let i = 1; i < d.length; i++) if (d[i - 1] < 0 && d[i] >= 0) n++
-      list.push({ at: k / 4, hz: (n * ctx.sampleRate) / d.length })
+      let n = 0,
+        jump = 0
+      for (let i = 1; i < d.length; i++) {
+        if (d[i - 1] < 0 && d[i] >= 0) n++
+        jump = Math.max(jump, Math.abs(d[i] - d[i - 1]))
+      }
+      list.push({ hz: Math.round((n * ctx.sampleRate) / d.length), jump })
     }
-    return list.map((v) => Math.round(v.hz))
+    return list
   })
   await page.keyboard.press('Space')
   const near = (v: number, want: number) => Math.abs(v - want) < 12
-  const turn = live.findIndex((v) => near(v, 1000))
-  assert.ok(live.slice(0, turn).some((v) => near(v, 500)), 'the older clip: ' + live)
-  assert.ok(turn > 0 && live.slice(turn, -1).every((v) => near(v, 1000)), 'the newer clip: ' + live)
+  const heard = live.map((v) => v.hz)
+  const turn = heard.findIndex((v) => near(v, 1030))
+  assert.ok(heard.slice(0, turn).some((v) => near(v, 515)), 'the older clip: ' + heard)
+  assert.ok(turn > 0 && heard.slice(turn, -1).every((v) => near(v, 1030)), 'the newer clip: ' + heard)
+  // These windows overlap, so they cover the cut at four seconds.
+  const jump = Math.max(...live.slice(turn + 2).map((v) => v.jump))
+  assert.ok(heard.length - turn > 12 && jump < 0.075, 'a click while playing: ' + jump)
 
   // The choice shows on retimed clips, and can be changed either way.
   const keep = page.getByRole('button', { name: 'Keep pitch', exact: true })
@@ -117,17 +126,29 @@ try {
   await click('WebM')
   await page.getByLabel('Frame size', { exact: true }).first().selectOption('Source')
   const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), click('Export WebM')])
-  const movie = await readFile(await file.path())
-  const out = await page.evaluate(async (s) => {
-    const bytes = Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
-    const b = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes.buffer)
-    return Array.from(b.getChannelData(0), (v) => Math.round(v * 1e5) / 1e5)
-  }, movie.toString('base64'))
+  const listen = async (path: string) =>
+    page.evaluate(async (s) => {
+      const bytes = Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+      const b = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes.buffer)
+      return Array.from(b.getChannelData(0), (v) => Math.round(v * 1e5) / 1e5)
+    }, (await readFile(path)).toString('base64'))
+  const out = await listen(await file.path())
+  const step = (d: number[], from: number, to: number) => {
+    let most = 0
+    for (let n = Math.round(from * rate); n < to * rate; n++) most = Math.max(most, Math.abs(d[n + 1] - d[n]))
+    return most
+  }
+  assert.ok(step(out, 2.1, 9.9) < 0.075, 'a click in the movie: ' + step(out, 2.1, 9.9))
+  await click('Export')
+  await click('WAV')
+  const [sound] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), click('Export WAV')])
+  const plain = await listen(await sound.path())
+  assert.ok(step(plain, 2.1, 9.9) < 0.06, 'a click in the sound file: ' + step(plain, 2.1, 9.9))
   const rows = { older: measure(out, rate, 0.2, 1.8), half: measure(out, rate, 2.2, 9.8), double: measure(out, rate, 10.2, 11.8), ramp: measure(out, rate, 12.2, 13.8) }
-  console.log(JSON.stringify({ live, rows }))
-  assert.ok(near(rows.older.hz, 500))
+  console.log(JSON.stringify({ heard, jump, movie: step(out, 2.1, 9.9), file: step(plain, 2.1, 9.9), rows }))
+  assert.ok(near(rows.older.hz, 515))
   for (const k of ['half', 'double', 'ramp'] as const) {
-    assert.ok(near(rows[k].hz, 1000), k)
+    assert.ok(near(rows[k].hz, 1030), k)
     assert.ok(rows[k].low > rows.older.low * 0.9, k + ' dips')
   }
   assert.deepEqual(errors, [])

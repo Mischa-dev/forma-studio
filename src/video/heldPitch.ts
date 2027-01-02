@@ -3,6 +3,10 @@
 // so its wave lines up with the one before. It works forward through a clip a
 // little at a time, so long films never need a second copy of their sound.
 
+import type { Item } from '../suite/model'
+import { holdsPitch, sourceEnd, sourceTime } from './speed'
+import { end } from './timeline'
+
 export type Sound = { channels: Float32Array[]; rate: number; /** Seconds into the footage where it begins. */ origin: number }
 
 /** Seconds of footage it may read on each side of the moments a stretch of playback shows. */
@@ -35,10 +39,11 @@ export class HeldPitch {
     const first = Math.max(0, Math.ceil((this.moment(0) - sound.origin) * sound.rate)),
       last = sound.channels[0].length - Math.ceil(width * step) - 2
     const fit = (n: number) => Math.max(0, Math.min(last, Math.max(first, n)))
+    const before = this.tail
+    // Start on the very sample that the footage before it ended on, so a change of speed doesn't click.
+    if (!before) return fit(Math.round((this.moment(this.at / rate) - sound.origin) * sound.rate))
     // Line up the middle of the piece, so a fast clip is neither early nor late.
     const want = fit(Math.round((this.moment(this.at / rate + half) - half - sound.origin) * sound.rate))
-    const before = this.tail
-    if (!before) return want
     const search = Math.round(overlap * step)
     const count = sound.channels.length
     let best = want,
@@ -143,3 +148,60 @@ export class HeldClip {
     return this.kept.map((d) => d.slice(start - this.from, end - this.from))
   }
 }
+
+/**
+ * End on the exact sample of the footage, for when the next clip carries on from there
+ * at another speed. `left` counts the samples from the first one here to the clip's end.
+ */
+export function land(made: Float32Array[], rate: number, left: number, moment: number, sound: Sound) {
+  const width = Math.round(rate * 0.015),
+    step = sound.rate / rate
+  for (let n = Math.max(0, left - width); n < Math.min(left, made[0].length); n++) {
+    const x = (moment - sound.origin) * sound.rate - (left - n) * step,
+      k = Math.floor(x),
+      fade = 0.5 - 0.5 * Math.cos((Math.PI * (n - left + width + 1)) / width)
+    made.forEach((d, c) => {
+      const a = sound.channels[c][k] || 0,
+        b = sound.channels[c][k + 1] || 0
+      d[n] += (a + (b - a) * (x - k) - d[n]) * fade
+    })
+  }
+}
+
+const near = (a: number, b: number, by: number) => Math.abs(a - b) < by
+const pace = (i: Item) => JSON.stringify([i.speed, i.ramp?.map((p) => [p.at, p.speed, p.ease])])
+export type Flow = {
+  /** The first of the clips that play on at one speed, cut but otherwise whole. They share one sound. */
+  head: Item
+  /** The next clip shows the following moment of the same footage, at another speed. */
+  lands: boolean
+}
+/** How clips that keep their pitch join the ones around them. */
+export function flows(items: Item[]) {
+  const rows = new Map<string, Item[]>(),
+    found = new Map<string, Flow>()
+  for (const i of items)
+    if (i.source && i.lane && !i.hidden && !i.muted) {
+      const key = i.lane + ' ' + i.source
+      rows.set(key, [...(rows.get(key) || []), i])
+    }
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.start - b.start)
+    row.forEach((i, n) => {
+      if (!holdsPitch(i)) return
+      const last = row[n - 1],
+        next = row[n + 1]
+      const flow = last && found.get(last.id)
+      const head = flow?.head
+      const same =
+        !!head && near(end(last), i.start, 1e-5) && pace(last) === pace(i) && near(sourceTime(head, i.start), i.offset, 0.001)
+      found.set(i.id, {
+        head: same ? head : i,
+        lands: !!next && near(end(i), next.start, 1e-5) && near(sourceEnd(i), next.offset, 0.001) && !(holdsPitch(next) && pace(next) === pace(i)),
+      })
+    })
+  }
+  return found
+}
+/** The sound of a clip, or of several that play on from it. */
+export const heldClip = (rate: number, head: Item) => new HeldClip(rate, (t) => sourceTime(head, head.start + t))
