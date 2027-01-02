@@ -544,7 +544,6 @@ function Notes({
     change(next)
     pick((note.doubt && nextUnsure(list, note.id)?.id) || next[Math.min(at, next.length - 1)]?.id)
   }
-  const wide = Math.max(1, voice.seconds / 16)
   const step = Math.max(1, Math.ceil(rows / 22))
   return (
     <div className="hum-read" onKeyDown={keys}>
@@ -581,25 +580,27 @@ function Notes({
         </button>
         <IconButton icon={Undo2} label="Undo" run={undo} disabled={history.length < 2} />
         <span className="grow" />
-        <strong className="hum-count" data-left={unsure.length > 0} role="status">
-          {unsure.length
-            ? unsure.length + ' to check'
-            : found.notes.some((n) => n.doubt)
-              ? 'All checked'
-              : 'Nothing looks doubtful'}
-        </strong>
-        <IconButton
-          icon={ChevronLeft}
-          label="Previous note to check"
-          run={() => look(true)}
-          disabled={!unsure.length}
-        />
-        <IconButton
-          icon={ChevronRight}
-          label="Next note to check"
-          run={() => look()}
-          disabled={!unsure.length}
-        />
+        <div className="hum-next">
+          <strong className="hum-count" data-left={unsure.length > 0} role="status">
+            {unsure.length
+              ? unsure.length + ' to check'
+              : found.notes.some((n) => n.doubt)
+                ? 'All checked'
+                : 'Nothing looks doubtful'}
+          </strong>
+          <IconButton
+            icon={ChevronLeft}
+            label="Previous note to check"
+            run={() => look(true)}
+            disabled={!unsure.length}
+          />
+          <IconButton
+            icon={ChevronRight}
+            label="Next note to check"
+            run={() => look()}
+            disabled={!unsure.length}
+          />
+        </div>
       </div>
       <div className="hum-stage">
         <div className="hum-keys" aria-hidden="true">
@@ -612,7 +613,7 @@ function Notes({
           )}
         </div>
         <div className="hum-scroll" ref={scroller}>
-          <div className="hum-grid" style={{ width: wide * 100 + '%' }}>
+          <div className="hum-grid" style={{ width: 'max(100%, ' + Math.round(voice.seconds * 52) + 'px)' }}>
             {Array.from({ length: rows }, (_, i) => (
               <div
                 key={i}

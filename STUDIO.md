@@ -47,6 +47,24 @@ Select an audio region and open the **Audio** tab.
 
 Clear piano, guitar and full band recordings work best. Dense jazz chords are often heard as simpler ones, so check them by ear. Splitting first usually helps.
 
+## Hum a tune
+
+Choose **Hum a tune** from **+** or the **…** menu under Tracks. Press the microphone, hum, sing or whistle one tune, then press stop. Forma writes it down as notes on a new track you can play with any instrument. To use a recording you already have, select it and choose **Audio → Notes**.
+
+Check it before you add it:
+
+- The thin line is your voice and the blocks are the notes Forma heard. Play **Your voice**, then **The notes**, and compare.
+- **Orange notes are the likeliest to be wrong.** Each says why, such as “You sang between G#3 and A3”. Choose **It’s right**, pick the other key, or change it, and Forma moves on to the next one.
+- Drag any note up or down, or use the arrow keys. **Split in two** and **Join to the one before** fix notes that were run together or cut apart. **Undo** takes back each change.
+- **Timing** keeps the notes as you sang them, or puts them on the beat.
+- In an empty song, **Set the song’s speed** makes the song follow your pace. If it counted twice too fast or slow, use **Half** or **Double**.
+
+After a new recording, your humming stays in the song on its own muted track. An existing recording stays as it was.
+
+“Da da da” reads better than “mmm”, because every note gets a clear start. Use one voice, with no music playing. All of it runs on your device.
+
+How good is it? On 40 recordings of real singers, Forma agreed with a person’s written notes about as often as two people agreed with each other: 71% against 70%, counting only singers that weren’t used to set it up. The orange marks catch about half of the notes that neither person agreed with, so listen once through as well. Steady noise 20 dB below the voice made no difference. At 10 dB the score fell to 65%. `scripts/hum-accuracy.ts` repeats these measurements with [Vocadito](https://zenodo.org/records/5557945) by Rachel Bittner and others (CC BY 4.0), which isn’t part of Forma.
+
 ## Play with session players
 
 Choose **Session players** under the track list, or **+ → Session players**. Pick a style, choose who plays, and click **Add the band**. In an empty song, **Full song** also lays out an intro, verses, choruses, a bridge and an outro.
