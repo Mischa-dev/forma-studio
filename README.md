@@ -29,7 +29,7 @@ Playback, editing and export run on each person's device. The host stores shared
 
 ## Start here
 
-The home page offers **Music**, **Photo**, **Video** and **Boards**. Each one opens a start screen with a blank project, templates and your recent work. Choose a template and select **Create project**, or double-click it. **Show me around** adds a short guide along the top that moves on as you try each thing. Turn it on again from the workspace guide (Shift+?). **Explore an example** opens a finished project instead.
+The home page offers **Music**, **Photo**, **Video** and **Boards**. Each one opens a start screen with a blank project, templates and your recent work. Choose a template and select **Create project**, or double-click it. **Show me around** adds a short guide along the top that moves on as you try each thing. Turn it on again from the workspace guide (Shift+?). **See an example** opens a finished project instead. A bookmark to `/?photo` opens the Photo start screen too.
 
 In hosted mode, sign in or create an account with your private studio code. Choose an accent color on the homepage or in the project menu. The choice stays on this browser.
 
@@ -39,7 +39,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 
 ## A first duet
 
-1. Choose **Music → Explore an example** and press Space to play *Neon Drift*. Use Home to hear it from the first bar. The demo combines original MIDI parts, synthesized vowel chops, a drum kit and a top loop.
+1. Choose **Music → See an example** and press Space to play *Neon Drift*. Use Home to hear it from the first bar. The demo combines original MIDI parts, synthesized vowel chops, a drum kit and a top loop.
 2. Click **Glass Hook** on the purple track and open **Assistant**. Ask the assistant to “transpose this up 3 semitones onto a new track.” Use **Hear edit** to listen and **Undo edit** to roll back.
 3. Select **+** next to Tracks. Check the four-bar pattern option and add a drum kit. Paint steps in the grid or switch to the piano roll.
 4. Plug in a controller and select **MIDI → Enable MIDI input**. Choose an instrument, click the red record button, and choose the keyboard. Press Space to finish. Use headphones if you record a microphone.

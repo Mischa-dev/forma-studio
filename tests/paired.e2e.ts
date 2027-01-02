@@ -18,7 +18,7 @@ try {
       p.setDefaultTimeout(14500)
       p.on('pageerror', (e) => errors.push(e.message))
       const click = (name: string) => p.getByRole('button', { name, exact: true }).first().click()
-      await p.goto(url + '/?' + kind)
+      await p.goto(url + '/?' + kind + (kind === 'photo' ? '&demo' : ''))
       const music = kind === 'studio'
       await click(music ? 'Assistant' : 'Ask Forma')
       await click('Connect an agent')

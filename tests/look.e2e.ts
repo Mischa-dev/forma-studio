@@ -223,7 +223,7 @@ async function touch(size: string) {
 }
 
 const only = process.env.LOOK_ONLY
-const pages = ['/', '/?studio', '/?photo', '/?video', '/?board']
+const pages = ['/', '/?studio', '/?photo&demo', '/?video', '/?board']
 const parts: [string, () => Promise<unknown>][] = [
   ['panel', panel],
   ['keyboard', keyboard],
