@@ -49,6 +49,8 @@ try {
     await label(name).fill('320')
     await label(name).press('Enter')
   }
+  // The tree needs a clear page. A blank picture is white.
+  await button('Transparent').click()
   await button('Create project').click()
   await page.locator('.s-stage').waitFor()
   // Only the trunk touches the frame. The thinnest branches are two pixels wide.

@@ -229,7 +229,7 @@ try {
   await page.mouse.click(500, 450)
   const field = label('Edit text')
   await field.fill('Hello bright world')
-  await field.press('Home')
+  await field.press('Control+Home')
   for (let n = 0; n < 6; n++) await field.press('ArrowRight')
   for (let n = 0; n < 6; n++) await field.press('Shift+ArrowRight')
   await page.getByText('Styling “bright”').waitFor()

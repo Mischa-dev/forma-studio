@@ -34,7 +34,7 @@ export function ProjectForm({
   create: (doc: Doc, folder: number) => Promise<void>
   cancel: () => void
 }) {
-  const [d, set] = useState(() => blank(kind))
+  const [d, set] = useState(() => ({ ...blank(kind), ...(kind === 'photo' && { background: '#ffffff' }) }))
   const [typed, type] = useState<string>()
   const [err, warn] = useState(''),
     [pending, busy] = useState(false)
