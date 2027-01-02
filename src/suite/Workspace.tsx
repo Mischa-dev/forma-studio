@@ -61,7 +61,7 @@ import { demo } from '../demo/flag'
 import { openLook, themed } from '../look/look'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
-import { names, accents, nano, validID, blank, canvasFor, type Kind, type Doc, errorText } from './model'
+import { projectURL, names, accents, nano, validID, blank, canvasFor, type Kind, type Doc, errorText } from './model'
 import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
 import { Contents } from './contents'
@@ -97,6 +97,7 @@ const Start = lazy(() => import('../start/Start'))
 const VisualTour = lazy(() => import('../start/VisualTour'))
 const SuiteCode = lazy(() => import('../code/SuiteCode'))
 const Ask = lazy(() => import('./assist/Ask'))
+import { SaveWays } from '../SaveWays'
 import { visualCover, sendPreview } from './covers'
 const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
 const WarpPanel = lazy(() => import('./WarpPanel'))
@@ -112,7 +113,8 @@ const StylePanel = lazy(() => import('./Styles'))
 const FolderPanel = lazy(() => import('./FolderPanel'))
 const LinksPanel = lazy(() => import('./LinksPanel'))
 export type Module = { editor: ComponentType<WorkProps>; demo: () => Doc }
-type Boot = { session: Session; transfer?: string }
+/** `joins` means the sent files go into a project that already exists. */
+type Boot = { session: Session; transfer?: string; joins?: boolean }
 export function Loader({ message = 'Loading workspace…' }: { message?: string }) {
   return (
     <div className="s-load">
@@ -137,7 +139,7 @@ async function read(kind: Kind, m: Module): Promise<Boot> {
   const id = new URLSearchParams(location.hash.slice(1)).get(kind)
   if (id) {
     if (!validID(id)) throw Error('This project link is incomplete.')
-    return { session: await Session.open(id, kind) }
+    return { session: await Session.open(id, kind), transfer: query.get('transfer') || undefined, joins: true }
   }
   const transfer = query.get('transfer') || undefined
   const d = transfer ? blank(kind) : m.demo()
@@ -238,6 +240,7 @@ function Nest({ boot, Component }: { boot: Boot; Component: ComponentType<WorkPr
       key={stack.length}
       w={w}
       transfer={stack.length === 1 && !opened.has(boot) ? boot.transfer : undefined}
+      joins={boot.joins}
       Component={Component}
       bar={
         w.outer && (
@@ -264,11 +267,13 @@ const wholeProject = new Set<DialogName>(['artboards', 'versions', 'share', 'not
 function Editor({
   w,
   transfer,
+  joins,
   Component,
   bar,
 }: {
   w: Workbench
   transfer?: string
+  joins?: boolean
   Component: ComponentType<WorkProps>
   bar?: ReactNode
 }) {
@@ -350,6 +355,21 @@ function Editor({
       for (const [n, ref] of Object.entries(data.links || {}))
         if (data.files[+n]) w.media.links.set(data.files[+n], ref)
       if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
+      if (joins) {
+        // A reload must not add them again.
+        const link = location.href
+        history.replaceState(null, '', projectURL(kind, s.id))
+        try {
+          await w.tools.bring(data.files, undefined, data.seconds)
+        } catch (e) {
+          // It didn't arrive, so a reload may try again.
+          history.replaceState(null, '', link)
+          throw e
+        }
+        s.tell('Added “' + data.name + '” to ' + s.doc.name)
+        await s.flush()
+        return finishTransfer(id, data)
+      }
       let next = { ...s.doc, name: data.name.slice(0, 200) || s.doc.name, bpm: data.bpm || s.doc.bpm }
       // RAW, Photoshop and vector files set the size when they are placed.
       const img =
@@ -605,7 +625,7 @@ function Editor({
       warp: 'Warp & liquify',
       replace: 'Replace media',
       links: 'Project links',
-      export: 'Export',
+      export: 'Save or share',
       share: 'Share project',
       send: 'Send to a workspace',
       shelf: 'Media shelf',
@@ -705,14 +725,15 @@ function Editor({
           {!demo && (
             <>
               <IconButton cls="s-optional" icon={Bug} label="Report a problem" run={openReport} />
-              <IconButton icon={Users} label="Share project" run={() => show('share')}>
-                {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
-              </IconButton>
+              {(home.hosted || !!people.length) && (
+                <IconButton icon={Users} label="Share project" run={() => show('share')}>
+                  {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
+                </IconButton>
+              )}
             </>
           )}
-          <IconButton icon={ArrowRightLeft} label="Send to workspace" run={() => show('send')} />
-          <button className="s-action" aria-label="Export" onClick={() => show('export')}>
-            Export <ArrowUpRight size={15} />
+          <button className="s-action" onClick={() => show('export')}>
+            Save or share
           </button>
         </div>
       </div>
@@ -943,6 +964,13 @@ function Editor({
           {dialog === 'resize' && (w.tools?.resize?.() || <Resize w={w} />)}
           {dialog === 'layout' && <DockSettings dock={dock} />}
           {dialog === 'versions' && <Versions w={w} />}
+          {dialog === 'export' && (
+            <SaveWays
+              share={() => show('share')}
+              send={w.tools?.send && (() => show('send'))}
+              keep={() => void saveArchive(w)}
+            />
+          )}
           {dialog === 'export' && w.tools?.export()}
           {dialog === 'send' && w.tools?.send?.()}
           {dialog === 'help' && <Guide w={w} />}

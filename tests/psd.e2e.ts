@@ -86,7 +86,7 @@ async function bundle() {
 }
 async function png() {
   const data = await download(async () => {
-    await click('Export')
+    await click('Save or share')
     await click('PNG')
     await click('Export PNG')
   })
@@ -135,7 +135,7 @@ try {
     [255, 255, 255, 255, 255, 0],
   )
   await click('Toggle mask')
-  await click('Export')
+  await click('Save or share')
   await click('PSD')
   await page.getByText('1 text layer · 1 mask').waitFor()
   await shot('psd-summary')

@@ -23,7 +23,7 @@ const archive = async () => {
 }
 const preview = page.getByLabel('Sticker preview')
 async function customize() {
-  await click('Export')
+  await click('Save or share')
   await click('Sticker PNG')
   await preview.waitFor()
   for (const [name, v] of [
@@ -42,7 +42,7 @@ async function customize() {
 try {
   await page.goto(url + '/?photo&new')
   await click('Create project')
-  await click('Export')
+  await click('Save or share')
   await click('Sticker PNG')
   await page.getByText(/Show a layer with visible artwork/).waitFor()
   await click('Back')

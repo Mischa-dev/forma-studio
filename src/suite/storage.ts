@@ -432,15 +432,16 @@ export async function linkPicture(key: string, fileId: string) {
 }
 export const linkedPicture = (key: string) => read<string | undefined>('handoffs', 'picture:' + key)
 export type Transfer = Awaited<ReturnType<typeof receive>>
-export async function transferURL(app: Workspace, data: Handoff) {
+export async function transferURL(app: Workspace, data: Handoff, into?: string) {
   const id = nano()
   const { folderHere } = await import('./projectFolders')
   data = { ...data, folder: data.folder ?? (await folderHere()) }
   await put('handoffs', id, data)
-  return '/?' + app + '&transfer=' + id + (data.folder ? '&folder=' + data.folder : '')
+  // With a project named, the files join it instead of starting a new one.
+  return '/?' + app + '&transfer=' + id + (into ? '#' + app + '=' + into : data.folder ? '&folder=' + data.folder : '')
 }
-export async function sendTo(app: Workspace, data: Handoff) {
-  location.assign(await transferURL(app, data))
+export async function sendTo(app: Workspace, data: Handoff, into?: string) {
+  location.assign(await transferURL(app, data, into))
 }
 /** Loose files exist only in the handoff. Free them once they are in a project. */
 export async function finishTransfer(id: string, data: Pick<Handoff, 'loose'>) {

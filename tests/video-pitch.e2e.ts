@@ -122,7 +122,7 @@ try {
   await page.getByText('Clip', { exact: true }).first().click()
   await page.locator('button[aria-pressed=false]', { hasText: /^Keep pitch$/ }).waitFor()
 
-  await click('Export')
+  await click('Save or share')
   await click('WebM')
   await page.getByLabel('Frame size', { exact: true }).first().selectOption('Source')
   const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), click('Export WebM')])
@@ -139,7 +139,7 @@ try {
     return most
   }
   assert.ok(step(out, 2.1, 9.9) < 0.075, 'a click in the movie: ' + step(out, 2.1, 9.9))
-  await click('Export')
+  await click('Save or share')
   await click('WAV')
   const [sound] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), click('Export WAV')])
   const plain = await listen(await sound.path())

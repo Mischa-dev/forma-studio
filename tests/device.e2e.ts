@@ -79,7 +79,7 @@ try {
   await page.goto(url + '/?studio&demo')
   await page.getByRole('dialog').getByRole('button', { name: 'Open demo' }).click()
   await saved()
-  await click('Export')
+  await click('Save or share')
   await page.getByLabel('WAV depth').selectOption('32')
   await page.getByLabel('Sample rate').selectOption('48000')
   await page.getByLabel('Range', { exact: true }).selectOption('1')

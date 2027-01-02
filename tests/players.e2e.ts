@@ -11,7 +11,7 @@ const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
 const click = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).first().click()
 async function saved(): Promise<Project> {
-  await click('Export')
+  await click('Save or share')
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: /^Forma project/ }).click(),

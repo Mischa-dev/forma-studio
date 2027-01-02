@@ -128,7 +128,7 @@ try {
     await page.locator('.region').first().waitFor({ state: 'detached' })
   }
   async function midiFile() {
-    await click('Export')
+    await click('Save or share')
     const [file] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('dialog').locator('button', { hasText: 'MIDI file' }).first().click(),

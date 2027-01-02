@@ -22,7 +22,7 @@ const archive = async () => {
   return { doc: JSON.parse(strFromU8(files['project.json'])) as Doc, files }
 }
 async function png() {
-  await click('Export')
+  await click('Save or share')
   return (await download('Export PNG')).toString('base64')
 }
 const trim = 'Trim transparent edges'

@@ -36,7 +36,7 @@ try {
     await p.waitForSelector('.dock > :last-child:not(.tabs,.empty)')
     assert.equal(await p.locator('.compact-panel').inputValue(), panel)
   }
-  for (const name of ['Export', 'Share', 'Record (R)', 'Add track']) {
+  for (const name of ['Save or share', 'Record (R)', 'Add track']) {
     await p.getByLabel(name, { exact: true }).first().click()
     await p.waitForSelector('.dialog')
     assert(await p.locator('.dialog').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), name)
@@ -50,7 +50,7 @@ try {
     await p.setViewportSize({ width, height: 640 })
     await button('Show assistant').tap()
     await button('Sounds').tap({ position: { x: 3, y: 20 } })
-    await p.locator('.assistant.library').waitFor()
+    await p.locator('.assistant.sounds-panel').waitFor()
     await button('Sounds').tap({ position: { x: 3, y: 20 } })
     await button('Assistant').tap()
     await button('Hide assistant').tap()

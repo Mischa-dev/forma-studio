@@ -366,13 +366,14 @@ export default function Header({ s }: S) {
         <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')}>
           <span className="lbl">Search</span>
         </Btn>
-        {!demo && (
+        {/* Working together lives in Save or share, until there is someone to work with. */}
+        {!demo && (home.hosted || s.room) && (
           <Btn cls="share" icon={s.room ? Users : UserRoundPlus} label="Share" onClick={() => s.show('share')}>
             <span>{s.room ? (s.status === 'Live' ? s.peers.length + 1 + ' live' : s.status) : 'Share'}</span>
           </Btn>
         )}
-        <Btn cls="export" label="Export" icon={Download} size={16} onClick={() => s.show('export')}>
-          <span>Export</span>
+        <Btn cls="export" label="Save or share" icon={Download} size={16} onClick={() => s.show('export')}>
+          <span>Save or share</span>
         </Btn>
       </div>
     </header>

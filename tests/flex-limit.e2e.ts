@@ -41,7 +41,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?studio')
   const btn = (name: string) => page.getByRole('button', { name, exact: true }).first()
-  await btn('Share').waitFor()
+  await btn('Save or share').waitFor()
   await page
     .locator('input[type=file][accept*=".forma"]')
     .setInputFiles({

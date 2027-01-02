@@ -20,7 +20,7 @@ async function idle() {
 const size = 480
 /** Read pixels of the exported picture. */
 async function exported(points: number[][]) {
-  await click('Export')
+  await click('Save or share')
   const [dl] = await Promise.all([page.waitForEvent('download'), click('Export PNG')])
   return page.evaluate(
     async ({ src, points }) => {

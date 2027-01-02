@@ -28,11 +28,12 @@ try {
   vocals.clips = [{ id: 'a', name: 'Chords', start: 0, duration: 4, notes: [] }]
   song.tracks = [vocals]
   await one.goto(url + '/?studio')
-  await btn(one, 'Share').waitFor()
+  await btn(one, 'Save or share').waitFor()
   const input = one.locator('input[type=file][accept*=".forma"]').first()
   await input.setInputFiles({ name: 'Ours.forma', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(song)) })
   await btn(one, 'Mute Piano').waitFor()
-  await btn(one, 'Share').click()
+  await btn(one, 'Save or share').click()
+  await btn(one, 'Share with people').click()
   await btn(one, 'Start session').click()
   await one.getByText('Live', { exact: true }).waitFor()
   await two.goto(one.url())

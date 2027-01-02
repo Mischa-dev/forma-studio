@@ -22,6 +22,7 @@ import { type PrintColors, type Workspace, clamp } from './model'
 import { canvas, draw, encode, mini, safeFilename, download } from './media'
 import { resizeDoc } from './geometry'
 import { linkTo } from './projectFolders'
+import { AddTo } from './AddTo'
 import { sendTo, toShelf } from './storage'
 import { Help, IconButton, Slider, Color, Num, Tabs, Select } from './widgets'
 
@@ -35,6 +36,8 @@ export async function passOn(
   extra?: Partial<import('./storage').Handoff>,
   /** The file shows this whole project, so it can follow it from now on. */
   whole = false,
+  /** A project in that workspace to add it to, instead of starting a new one. */
+  into?: string,
 ) {
   const stored = await toShelf(file, name, w.d.kind, bpm, thumb)
   if (app) {
@@ -44,7 +47,7 @@ export async function passOn(
     // Location changes must occur after the export has left its busy state.
     window.setTimeout(
       () =>
-        void sendTo(app, { name: name.replace(/\.[^.]+$/, ''), files: [stored.id], bpm, ...extra }).catch(
+        void sendTo(app, { name: name.replace(/\.[^.]+$/, ''), files: [stored.id], bpm, ...extra }, into).catch(
           (e) => w.s.tell(e.message),
         ),
       0,
@@ -156,7 +159,7 @@ export function ImageOutput({
       alive = false
     }
   }, [format, matte, withoutCanvas, fine, safe, print && press])
-  async function save(target: 'download' | 'shelf' | 'copy' | Workspace) {
+  async function save(target: 'download' | 'shelf' | 'copy' | Workspace, into?: string) {
     await w.s.task('Rendering ' + (print ? sheet : format) + '…', async () => {
       if (print) {
         const { loadPress, inks } = await import('../photo/print/print')
@@ -224,6 +227,7 @@ export function ImageOutput({
           undefined,
           // Updates are drawn up to this size, so a larger picture stays as it was sent.
           !render && format === 'PNG' && Math.max(c.width, c.height) <= 4096 && !w.outer,
+          into,
         )
       w.close()
     })
@@ -260,7 +264,7 @@ export function ImageOutput({
       {send ? (
         <>
           <Help>
-            Save a copy to this device’s media shelf. Sending it to another editor opens a new project.
+            Save a copy to this device’s media shelf. Sending it to another editor opens a new project, or add it to one you already have.
           </Help>
           <button className="s-action" onClick={() => save('shelf')}>
             <HardDrive size={16} /> Add PNG to media shelf
@@ -272,6 +276,7 @@ export function ImageOutput({
               <ArrowUpRight size={14} />
             </button>
           ))}
+          <AddTo apps={targets.map(([id]) => id)} add={save} />
         </>
       ) : (
         <>
@@ -528,7 +533,8 @@ export function Resize({ w }: WorkProps) {
   const { d } = w
   const [[width, height], size] = useState([d.width, d.height])
   const [how, change] = useState<'scale' | 'canvas' | 'contain' | 'cover'>(
-    d.kind === 'video' ? 'contain' : 'scale',
+    // Nothing looks squashed unless someone asks for it.
+    'contain',
   )
   const [anchor, move] = useState(4)
   const [fps, rate] = useState(d.fps)
@@ -549,9 +555,9 @@ export function Resize({ w }: WorkProps) {
         label="Resize method"
         value={how}
         set={change}
-        values={['scale', 'canvas', 'contain', 'cover'] as const}
+        values={['contain', 'cover', 'canvas', 'scale'] as const}
         format={(t) =>
-          ({ scale: 'Stretch to fit', canvas: 'Canvas only', contain: 'Fit artwork', cover: 'Fill frame' })[t]
+          ({ scale: 'Stretch to fit', canvas: 'Canvas only', contain: 'Fit everything in', cover: 'Fill the frame' })[t]
         }
       />
       {how !== 'scale' && (

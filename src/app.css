@@ -734,8 +734,18 @@ input[type='range']:hover::-webkit-slider-thumb {
   background: var(--lime);
   transform: scaleY(0);
 }
-.lane,
-.filler {
+.lane {
+  background:
+    linear-gradient(90deg, #ffffff0c 1px, transparent 1px) 0 0 / calc(100% / var(--bars)) 100%,
+    linear-gradient(90deg, #ffffff06 1px, transparent 1px) 0 0 / calc(100% / var(--bars) / var(--beats)) 100%,
+    linear-gradient(90deg, #161719 50%, #141517 50%) 0 0 / calc(800% / var(--bars)) 100%;
+}
+/* The bar lines begin where the tracks' own lines do, after the track names. */
+.filler::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 var(--side);
+  pointer-events: none;
   background:
     linear-gradient(90deg, #ffffff0c 1px, transparent 1px) 0 0 / calc(100% / var(--bars)) 100%,
     linear-gradient(90deg, #ffffff06 1px, transparent 1px) 0 0 / calc(100% / var(--bars) / var(--beats)) 100%,
@@ -748,6 +758,7 @@ input[type='range']:hover::-webkit-slider-thumb {
   touch-action: pan-x pan-y;
 }
 .filler {
+  position: relative;
   flex: 1;
 }
 .filler button {
@@ -1236,6 +1247,9 @@ input[type='range']:hover::-webkit-slider-thumb {
   background: #eceeed;
   color: #1d1f20;
   max-width: 90%;
+}
+.dialog:focus {
+  outline: none;
 }
 .dialog {
   width: min(440px, 94vw);

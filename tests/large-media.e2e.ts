@@ -107,7 +107,7 @@ try {
     })
   })
   const setup = async () => {
-    await click('Export')
+    await click('Save or share')
     await click('WebM')
     await fill('Frame rate', '1')
     await label('Video bitrate').fill('100')

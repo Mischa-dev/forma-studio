@@ -17,12 +17,12 @@ try {
   page.setDefaultTimeout(60000)
   await page.goto(url + '/?studio')
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).first()
-  await button('Share').waitFor()
+  await button('Save or share').waitFor()
   await page.locator('input[type=file][accept*=".forma"]').setInputFiles('Candy-Circuit.forma')
   await button('Mute Chords').waitFor()
 
   async function wav() {
-    await button('Export').click()
+    await button('Save or share').click()
     const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Stereo WAV/ }).click()])
     const sound = pcm(await readFile((await file.path())!))
     const found = await analyze({
@@ -35,7 +35,7 @@ try {
   }
   const before = await wav()
 
-  await button('Export').click()
+  await button('Save or share').click()
   await page.getByRole('button', { name: /^Master the song first/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Master your song' })
   const choose = (name: string | RegExp) => dialog.getByRole('button', { name }).first()
@@ -84,7 +84,7 @@ try {
   assert.ok(after.peak <= -0.95, 'peak ' + after.peak)
 
   // The MP3 is the same finished song.
-  await button('Export').click()
+  await button('Save or share').click()
   const [small] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^MP3/ }).click()])
   const sides = await page.evaluate(async (file) => {
     const bytes = Uint8Array.from(atob(file), (c) => c.charCodeAt(0))
@@ -102,7 +102,7 @@ try {
   assert.ok(Math.abs(mp3.loudness() - after.lufs) < 0.2, 'MP3 ' + mp3.loudness() + ', WAV ' + after.lufs)
 
   // Nothing is stacked, and it can come off again.
-  await button('Export').click()
+  await button('Save or share').click()
   await page.getByRole('button', { name: /^Mastered · Punchy/ }).click()
   await ready()
   assert.ok(Math.abs((await numbers(0))[0] - before.lufs) < 0.15)

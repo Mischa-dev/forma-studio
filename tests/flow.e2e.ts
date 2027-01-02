@@ -101,7 +101,7 @@ try {
   assert.equal(i.source, imported.items[0].source)
   assert.equal(updated.sources[0].bytes, media.length)
   assert.ok(i.keys!.every((k) => Number.isFinite(k.values.x) && Number.isFinite(k.values.y)))
-  await click('Export')
+  await click('Save or share')
   await click('WebM')
   await field('Frame size').selectOption('Source')
   const video = await download('Export WebM')

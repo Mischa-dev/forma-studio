@@ -73,7 +73,7 @@ export function PrintColorsPanel({
           <PrintSetup value={d.print || usualPrint} set={(print) => s.update({ print }, 'Print colors')} />
         </>
       )}
-      <Help>The preview changes only what you see. Choose Export, then Print, to save a CMYK file.</Help>
+      <Help>The preview changes only what you see. Choose Save or share, then Print, to save a CMYK file.</Help>
     </>
   )
 }

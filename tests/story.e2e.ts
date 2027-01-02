@@ -115,6 +115,7 @@ try {
   await click('Shot information')
   await shot('story-player')
   await click('Stop presenting')
+  await click('Save or share')
   await click('Send to workspace')
   await label('Frames per second').selectOption('24')
   await shot('story-transfer')

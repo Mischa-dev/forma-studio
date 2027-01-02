@@ -11,7 +11,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(10000)
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:34678') + '/?studio')
-  await button(page, 'Share').waitFor()
+  await button(page, 'Save or share').waitFor()
   await page
     .locator('input[type=file][accept*=".forma"]')
     .setInputFiles({

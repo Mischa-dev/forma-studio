@@ -15,7 +15,7 @@ try {
   await p.getByRole('button', { name: 'Write a song', exact: true }).click()
   await p.getByRole('button', { name: 'Create project' }).click()
   const save = async (name: string) => {
-    await p.getByRole('button', { name: 'Export', exact: true }).first().click()
+    await p.getByRole('button', { name: 'Save or share', exact: true }).first().click()
     if (process.env.TEST_SHOTS) await p.screenshot({ path: '/tmp/mp3-export.png' })
     const [dl] = await Promise.all([
       p.waitForEvent('download'),

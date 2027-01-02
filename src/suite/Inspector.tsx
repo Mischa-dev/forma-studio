@@ -515,6 +515,8 @@ export function TypeTools({
           e.currentTarget.blur()
         }}
         onChange={(e) => {
+          // Letters picked before are gone once they are typed over. The select event can come too late to say so.
+          selected(e.currentTarget)
           picture?.moved(e.currentTarget)
           set(
             {

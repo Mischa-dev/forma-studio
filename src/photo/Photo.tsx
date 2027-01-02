@@ -194,7 +194,7 @@ export default function Photo({ w }: WorkProps) {
   const isText = i?.type === 'text'
   /** The caret in the text field, shown on the picture too. */
   const [typing, type] = useState<Typing>()
-  const began = useRef<{ id: string; h: number }>(undefined)
+  const began = useRef<{ id: string; h: number; size?: number; shrunk?: number }>(undefined)
   const onPicture: OnPicture = {
     moved: (t) => {
       if (!t || !i) began.current = undefined
@@ -215,7 +215,14 @@ export default function Photo({ w }: WorkProps) {
         at = step(rows(i), back ? t.selectionStart : t.selectionEnd, e.key)
       pickLetters(t, e.shiftKey ? fixed : at, at)
     },
-    fit: (next, before, typed) => fitText(next, w.d, typed ? began.current?.h : undefined, before),
+    fit: (next, before, typed) => {
+      const b = typed ? began.current : undefined
+      // Letters made smaller by typing grow again when words are taken out. A size someone chose stays.
+      const full = b?.shrunk !== undefined && b.shrunk === next.size ? b.size : undefined
+      const out = fitText(next, w.d, b?.h, before, full)
+      if (b && out.size !== undefined) Object.assign(b, { size: full ?? next.size, shrunk: out.size })
+      return out
+    },
   }
   function pickLetters(t: HTMLTextAreaElement, fixed: number, at: number) {
     t.setSelectionRange(Math.min(fixed, at), Math.max(fixed, at), at < fixed ? 'backward' : 'forward')

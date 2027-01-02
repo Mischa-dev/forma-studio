@@ -97,7 +97,7 @@ const fixture = () => {
   }
 }
 async function frame() {
-  await click('Export')
+  await click('Save or share')
   await click('Frame')
   const [file] = await Promise.all([page.waitForEvent('download'), click('Export Frame')])
   const bytes = await readFile(await file.path())

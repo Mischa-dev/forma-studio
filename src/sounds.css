@@ -1,4 +1,4 @@
-.library {
+.sounds-panel {
   container-type: inline-size;
 }
 .sound-top {
@@ -429,7 +429,7 @@
   .sound-detail {
     max-height: 23%;
   }
-  .library .sound-footer {
+  .sounds-panel .sound-footer {
     height: 34px;
   }
 }

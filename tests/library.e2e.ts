@@ -116,7 +116,8 @@ try {
   await wait(500)
   await snap('effects')
   await click('Stop and rewind')
-  await click('Share')
+  await click('Save or share')
+  await click('Share with people')
   await click('Start session')
   await page.getByText('Live', { exact: true }).waitFor()
   const guest = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -133,7 +134,7 @@ try {
   await click('Pitch')
   await page.locator('select[aria-label="Correction root"]:disabled').waitFor()
   await guest.close()
-  await click('Export')
+  await click('Save or share')
   const [dl] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('.option').filter({ hasText: 'Forma project' }).click(),

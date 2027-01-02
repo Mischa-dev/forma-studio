@@ -67,7 +67,7 @@ function sample(kind: Kind, font?: string) {
 }
 /** Share of the exported picture that is ink. Three blocks fill far more than "III". */
 async function ink() {
-  await click('Export')
+  await click('Save or share')
   await button('PNG').click()
   const [file] = await Promise.all([page.waitForEvent('download'), click('Export PNG')])
   const data = (await readFile(await file.path())).toString('base64')
@@ -144,7 +144,7 @@ try {
   assert.equal((await archive()).doc.fonts!.length, 2)
 
   // Outlines come from the added file too.
-  await click('Export')
+  await click('Save or share')
   await button('SVG').click()
   const [svg] = await Promise.all([page.waitForEvent('download'), click('Export SVG')])
   const drawing = await readFile(await svg.path(), 'utf8')

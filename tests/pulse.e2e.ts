@@ -23,7 +23,7 @@ const archive = async () => {
   return JSON.parse(strFromU8(unzipSync((await contents('Download project')).bytes)['project.json'])) as Doc
 }
 async function width() {
-  await click('Export')
+  await click('Save or share')
   await click('Frame')
   const png = await contents('Export Frame')
   return page.evaluate(async (raw) => {

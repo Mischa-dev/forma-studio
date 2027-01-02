@@ -29,7 +29,7 @@ try {
     p.on('pageerror', (e) => errors.push(e.message))
   }
   await one.goto(url + '/?studio')
-  await button(one, 'Share').waitFor()
+  await button(one, 'Save or share').waitFor()
   const input = one.locator('input[type=file][accept*=".forma"]')
   const bent = structuredClone(song)
   bent.tracks[0].name = 'Bent'
@@ -55,7 +55,8 @@ try {
     buffer: Buffer.from(JSON.stringify(song)),
   })
   await button(one, 'Mute Chops').waitFor()
-  await button(one, 'Share').click()
+  await button(one, 'Save or share').click()
+  await button(one, 'Share with people').click()
   await button(one, 'Start session').click()
   await one.getByText('Live', { exact: true }).waitFor()
   await two.goto(one.url())
@@ -93,7 +94,7 @@ try {
     .first()
     .waitFor({ state: 'attached' })
   assert.deepEqual((await save(one)).tracks, songWithCuts.tracks)
-  await button(two, 'Export').click()
+  await button(two, 'Save or share').click()
   const [file] = await Promise.all([
     two.waitForEvent('download'),
     two.getByRole('dialog').locator('button', { hasText: 'MIDI file' }).first().click(),
@@ -110,7 +111,7 @@ try {
   )
   // Render this sampler in isolation. Each slice window must contain audio,
   // including the last note, after export by the second musician.
-  await button(two, 'Export').click()
+  await button(two, 'Save or share').click()
   await two.getByLabel('WAV depth').selectOption('32')
   await two.getByLabel('Sample rate').selectOption('48000')
   const [wav] = await Promise.all([

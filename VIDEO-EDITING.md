@@ -86,13 +86,13 @@ Tap the button on a cut, or press **Shift + T**, to open the transitions. Hover 
 
 ## Exports for apps and GIFs
 
-In **Export**, choose YouTube, YouTube Shorts, TikTok, an Instagram Reel, post or Story, or GIF. Forma sets the size, frame rate and quality, and warns when the movie is longer than the app allows. If the shape differs, choose blurred edges, fill or bars; the project itself does not change. A GIF can be up to 60 seconds and has no sound.
+In **Save or share**, choose YouTube, YouTube Shorts, TikTok, an Instagram Reel, post or Story, or GIF. Forma sets the size, frame rate and quality, and warns when the movie is longer than the app allows. If the shape differs, choose blurred edges, fill or bars; the project itself does not change. A GIF can be up to 60 seconds and has no sound.
 
 Older copies of Forma cannot open a project that uses the newer transitions.
 
 ## Smaller files with HEVC and AV1
 
-Under Export, Compression offers H.264, HEVC and AV1. H.264 plays everywhere. HEVC
+Under Save or share, Compression offers H.264, HEVC and AV1. H.264 plays everywhere. HEVC
 and AV1 look the same in a file 40 to 50% smaller, but some older devices can't
 play them, and exporting takes longer. Forma says so when your browser can't make
 one of them.

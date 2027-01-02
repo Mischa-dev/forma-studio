@@ -17,7 +17,7 @@ const tree = '245 × 265',
   expanded = '255 × 270'
 
 async function alpha() {
-  await button('Export').click()
+  await button('Save or share').click()
   const [file] = await Promise.all([page.waitForEvent('download'), button('Export PNG').click()])
   return page.evaluate(
     async (png) => {

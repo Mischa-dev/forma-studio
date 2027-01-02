@@ -79,7 +79,7 @@ try {
   song.tracks = [click, voice]
   song.masterMode = 'clean'
   await page.goto(url + '/?studio')
-  await btn('Share').waitFor()
+  await btn('Save or share').waitFor()
   await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Timing.forma',
     mimeType: 'application/json',

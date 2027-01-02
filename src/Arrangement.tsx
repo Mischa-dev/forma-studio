@@ -226,17 +226,36 @@ function Toolbar({ s }: S) {
 
 function ChordStrip({ s, total }: S & { total: number }) {
   const p = s.project
+  const strip = useRef<HTMLDivElement>(null)
+  const [width, measure] = useState(0)
+  useEffect(() => {
+    const see = new ResizeObserver(([e]) => measure(e.contentRect.width))
+    see.observe(strip.current!)
+    return () => see.disconnect()
+  }, [])
+  const chords = songChords(p).map((c) => ({ ...c, label: chordName(c, p.key) }))
+  // Name a chord only where its whole name fits before the next name begins.
+  let free = -1
+  const named = new Set<string>()
+  const at = (beat: number) => (beat / total) * width
+  for (const c of width ? chords : []) {
+    if (at(c.beat) < free) continue
+    named.add(c.id)
+    free = at(c.beat) + c.label.length * 6 + 3
+  }
+  const shares = chords.some((c) => at(c.duration) < c.label.length * 7 + 10)
   return (
     <div className="marker-row chord-strip">
       <button className="marker-title" aria-label="Edit chord track" onClick={() => s.show('harmony')}>
         <Piano size={12} /> CHORDS <Plus size={12} />
       </button>
-      <div>
-        {songChords(p).map((c) => (
+      <div ref={strip}>
+        {chords.map((c) => (
           <button
-            className="marker"
+            className={'marker' + (shares ? ' shares' : '') + (width && !named.has(c.id) ? ' under' : '')}
             key={c.id}
-            title={chordName(c, p.key) + ' · Click to edit'}
+            title={c.label + ' · Click to edit'}
+            aria-label={c.label}
             onClick={() => {
               s.seek(c.beat)
               s.show('harmony')
@@ -247,7 +266,7 @@ function ChordStrip({ s, total }: S & { total: number }) {
               width: (100 * c.duration) / total + '%',
             })}
           >
-            {chordName(c, p.key)}
+            {(!width || named.has(c.id)) && c.label}
           </button>
         ))}
       </div>

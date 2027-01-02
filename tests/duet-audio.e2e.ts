@@ -35,14 +35,15 @@ async function race(mic: boolean) {
     p.on('pageerror', (e) => errors.push(e.message))
   }
   await one.goto(url + '/?studio')
-  await button(one, 'Share').waitFor()
+  await button(one, 'Save or share').waitFor()
   await input(one).setInputFiles({
     name: 'Takes.forma',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(song)),
   })
   await button(one, 'Mute Vocals').waitFor()
-  await button(one, 'Share').click()
+  await button(one, 'Save or share').click()
+  await button(one, 'Share with people').click()
   await button(one, 'Start session').click()
   await one.getByText('Live', { exact: true }).waitFor()
   await two.goto(one.url())

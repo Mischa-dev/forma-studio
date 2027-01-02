@@ -13,7 +13,7 @@ try {
   page.setDefaultTimeout(15000)
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?studio')
   const button = (name: string) => page.getByRole('button', { name, exact: true }).first()
-  await button('Share').waitFor()
+  await button('Save or share').waitFor()
   const song = JSON.parse(readFileSync('Candy-Circuit.forma', 'utf8'))
   const { exact: _, ...older } = makeFx('compressor', { ratio: 6 })
   song.tracks = song.tracks.filter((t: { name: string }) => t.name === 'Chords')

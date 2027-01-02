@@ -1842,3 +1842,21 @@
     opacity: 0;
   }
 }
+
+.s-add-to {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+}
+.s-add-to b {
+  font-size: 12px;
+}
+.s-add-to button {
+  justify-content: start;
+}
+.s-add-to span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}

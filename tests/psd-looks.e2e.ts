@@ -216,7 +216,7 @@ try {
   await page.getByText('left out: the color lookup adjustment').first().waitFor()
   await page.locator('.s-title small').filter({ hasText: 'Saved' }).waitFor()
   const png = await download(async () => {
-    await click('Export')
+    await click('Save or share')
     await click('PNG')
     await click('Export PNG')
   })

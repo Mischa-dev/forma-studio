@@ -1,0 +1,23 @@
+.save-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.save-ways button {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: #e4e6e9;
+  background: transparent;
+  border: 1px solid #41444b;
+  border-radius: 7px;
+}
+.save-ways button:hover {
+  background: #ffffff0c;
+}

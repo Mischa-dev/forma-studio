@@ -85,7 +85,7 @@ const fixture = async () => {
   }
 }
 async function output(format: string) {
-  await click('Export')
+  await click('Save or share')
   await click(format)
   if (format === 'WebM') await label('Frame size').selectOption('Source')
   const [file] = await Promise.all([

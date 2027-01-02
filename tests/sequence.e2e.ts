@@ -151,7 +151,7 @@ try {
       [1, 1, 3],
     ],
   )
-  await click('Export')
+  await click('Save or share')
   await click('WebM')
   await field('Frame size').selectOption('Source')
   const movie = await download('Export WebM')

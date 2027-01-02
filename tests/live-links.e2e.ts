@@ -50,6 +50,7 @@ await photo.keyboard.press('Control+s')
 await saved(photo)
 const cover = await idOf(photo),
   address = photo.url()
+await button(photo, 'Save or share').click()
 await button(photo, 'Send to workspace').click()
 await button(photo, 'Use in Video').click()
 await photo.waitForURL(/video/)

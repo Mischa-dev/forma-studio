@@ -29,7 +29,7 @@ async function fill(name: string, value: string) {
   await el.press('Enter')
 }
 async function pixels() {
-  await click('Export')
+  await click('Save or share')
   const [dl] = await Promise.all([page.waitForEvent('download'), click('Export PNG')])
   return await page.evaluate(
     async (src) => {

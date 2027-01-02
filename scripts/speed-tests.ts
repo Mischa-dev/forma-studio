@@ -104,7 +104,8 @@ async function openSong(page: Page, url: string, count: number) {
     name: 'Part ' + (i + 1),
   }))
   await page.goto(url + '/?studio')
-  await button(page, 'Share').waitFor()
+  // The version before may still call it Share.
+  await page.getByRole('button', { name: /^(Share|Save or share)$/ }).first().waitFor()
   await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: song.name + '.forma',
     mimeType: 'application/json',

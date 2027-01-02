@@ -172,7 +172,7 @@ async function run(kind: 'video' | 'photo', enlarged = false) {
     assert.deepEqual(doc.items[0], original.doc.items[0])
     assert.deepEqual(doc.items[1].grade, { ...key, invert: 100 })
     assert.deepEqual(files['media/' + doc.sources[0].id], new Uint8Array(png))
-    await click('Export')
+    await click('Save or share')
     if (movie) await click('Frame')
     const pixels = await page.evaluate(
       async (data) => {

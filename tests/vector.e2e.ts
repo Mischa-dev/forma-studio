@@ -42,7 +42,7 @@ async function create() {
   await page.waitForFunction(() => document.querySelector<HTMLCanvasElement>('.s-surface')!.width > 350)
 }
 async function picture(format: string, editable = false) {
-  await click('Export')
+  await click('Save or share')
   await click(format)
   if (editable) await label('Convert text to paths').uncheck()
   const [file] = await Promise.all([page.waitForEvent('download'), click('Export ' + format)])

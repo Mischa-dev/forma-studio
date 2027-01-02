@@ -46,7 +46,7 @@
   background: #151618;
 }
 .close .lane,
-.close .filler,
+.close .filler::before,
 .close .ruler > div {
   background: none;
 }

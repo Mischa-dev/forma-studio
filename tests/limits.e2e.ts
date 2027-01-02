@@ -54,7 +54,7 @@ async function recordOverBudget(full = false) {
     })
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(url + '/?studio')
-  await button(p, 'Share').waitFor()
+  await button(p, 'Save or share').waitFor()
   await p.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Banks.forma',
     mimeType: 'application/json',
@@ -147,7 +147,7 @@ try {
   p.setDefaultTimeout(15000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(url + '/?studio')
-  await button(p, 'Share').waitFor()
+  await button(p, 'Save or share').waitFor()
   await p.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Take.forma',
     mimeType: 'application/json',

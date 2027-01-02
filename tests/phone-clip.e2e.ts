@@ -72,7 +72,7 @@ try {
   await p.keyboard.press('Escape')
   console.log('PASS · A new caption is ready to type in.')
 
-  await btn('Export').click()
+  await btn('Save or share').click()
   assert.equal(await p.getByRole('button', { name: 'TikTok', exact: true }).getAttribute('aria-pressed'), 'true')
   await p.getByText('1080 × 1920, 30 fps').waitFor()
   await shot('export')
@@ -93,7 +93,7 @@ try {
   await p.locator('.suite>input[type=file]').setInputFiles(wide)
   await p.getByText('wide.webm').first().waitFor()
   await shape(16 / 9)
-  await btn('Export').click()
+  await btn('Save or share').click()
   assert.equal(await p.getByRole('button', { name: 'Custom', exact: true }).getAttribute('aria-pressed'), 'true')
   console.log('PASS · The first clip shapes an untouched movie, and later ones don’t.')
   assert.deepEqual(errors, [])

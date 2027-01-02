@@ -79,7 +79,7 @@ try {
     return readProject(await readFile(await dl.path(), 'utf8'))
   }
   async function exportMix() {
-    await click('Export')
+    await click('Save or share')
     await page.getByLabel('WAV depth').selectOption('16')
     const [dl] = await Promise.all([
       page.waitForEvent('download', { timeout: 60000 }),

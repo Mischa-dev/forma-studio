@@ -40,7 +40,7 @@ async function pixels(format = 'PNG') {
   )
 }
 async function png() {
-  await click('Export')
+  await click('Save or share')
   return pixels()
 }
 const coverage = (strips: number[][]) => strips.map((p) => p[3])
@@ -144,7 +144,7 @@ try {
   // A solid project keeps its canvas by default. Omit it only in this file.
   await open('Dark canvas')
   const before = await archive()
-  await click('Export')
+  await click('Save or share')
   assert.equal(await transparent.isChecked(), false)
   await preview.waitFor()
   const src = await preview.getAttribute('src')
@@ -159,11 +159,11 @@ try {
   assert.deepEqual(coverage(masked), alpha)
   assert.ok(masked[4].slice(0, 3).every((v) => Math.abs(v - 128) <= 2))
   assert.deepEqual(masked[7], [0, 255, 255, 255])
-  await click('Export')
+  await click('Save or share')
   await click('WebP')
   await transparent.tap()
   assert.deepEqual(coverage(await pixels('WebP')), alpha)
-  await click('Export')
+  await click('Save or share')
   await transparent.check()
   await click('JPEG')
   assert.equal(await transparent.count(), 0)

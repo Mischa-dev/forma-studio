@@ -24,7 +24,7 @@ async function recover(kind: 'audio' | 'decode' | 'midi') {
   p.setDefaultTimeout(15000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(url + '/?studio')
-  await button(p, 'Share').waitFor()
+  await button(p, 'Save or share').waitFor()
   const song = blank()
   song.tracks = Array.from({ length: kind === 'decode' ? 2 : 128 }, (_, i) => makeTrack('piano', i))
   song.tracks[0].clips = [{ id: 'used', name: 'Occupied', start: 0, duration: 4, notes: [] }]

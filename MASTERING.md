@@ -2,7 +2,7 @@
 
 ## Finish a song in one step
 
-Open **Export** and choose **Master the song first**, or **Master the song** in the File menu or on the Master channel. Forma listens to your mix, then you choose:
+Open **Save or share** and choose **Master the song first**, or **Master the song** in the File menu or on the Master channel. Forma listens to your mix, then you choose:
 
 - **Style**: Balanced, Warm, Bright, Punchy or Wide.
 - **Strength**: how much the style changes, and how far the loudest hits may be turned down.
