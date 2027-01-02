@@ -14,7 +14,9 @@ const changed =
     const had = new Map(before.d.items.map((i) => [i.id, i]))
     return now.d.items.some((i) => {
       const old = had.get(i.id)
-      return old && fields.some((f) => old[f] !== i[f])
+      // A text box grows while someone types in it, which isn't moving it.
+      const typed = old?.text !== i.text && !fields.includes('text')
+      return old && !typed && fields.some((f) => old[f] !== i[f])
     })
   }
 const either =

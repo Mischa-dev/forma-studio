@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { themed } from '../look/look'
 import { dropped } from '../dropped'
-import { ArrowUpRight, Compass, Layers, Plus, X } from 'lucide-react'
+import { ArrowUpRight, Compass, FileUp, ImageUp, Layers, Plus, X } from 'lucide-react'
 import { home } from '../home'
 import { Destination } from '../Access'
 import { accents, names, type Doc, type Kind, type Workspace } from '../suite/model'
@@ -9,7 +9,9 @@ import { ProjectForm, roomy } from '../suite/Projects'
 import { appIcons, apps, route } from '../suite/Workspaces'
 import { musicCover } from '../suite/covers'
 import { recentProjects, type Recent } from './recent'
-import { guided, startTour } from './tour'
+import { guided, startTour, startTourNext } from './tour'
+import { useOpenHere } from './openHere'
+import { anyFile } from '../fileKinds'
 import { artURL, templates } from './visual'
 import { exampleSong, shownStyles, songTemplates, styleTemplates, type SongTemplate } from './songs'
 import { blank } from '../music'
@@ -18,6 +20,12 @@ import '../suite/workspace.css'
 import './start.css'
 
 const nouns = { studio: 'song', photo: 'picture', video: 'video', board: 'board' }
+const bring = {
+  studio: { name: 'Open a sound or MIDI', info: 'Or drop files anywhere here' },
+  photo: { name: 'Open a picture', info: 'Or drop one anywhere here' },
+  video: { name: 'Open clips', info: 'Or drop them anywhere here' },
+  board: { name: 'Add pictures', info: 'Or drop them anywhere here' },
+}
 const examples = {
   studio: { name: 'Neon Drift', art: '' },
   photo: { name: 'Afterglow · Cover', art: '/art/afterglow.png' },
@@ -182,6 +190,12 @@ export default function Start(
   const chosen = song || design
   const cancel = () => location.assign('/')
   const folder = Number(new URLSearchParams(location.search).get('folder')) || 0
+  const files = useOpenHere(app, folder, false, (url) => {
+    const next = new URL(url, location.href).searchParams
+    const to = apps.find((a) => next.has(a))
+    if (guide && to && (to === app || !guided(to))) startTourNext(to)
+  }, design?.design)
+  const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
     document.title = 'New ' + nouns[app] + ' · Forma ' + names[app]
     let live = true
@@ -224,7 +238,7 @@ export default function Start(
     } else location.assign(route(app, 'demo'))
   }
   /** Stems from another studio open in an empty song, which they then fill. */
-  const bring = (files: File[]) => {
+  const bringStems = (files: File[]) => {
     if (props.app === 'studio' && files.length) props.create(blank(), folder, files)
   }
   const Icon = appIcons[app]
@@ -275,8 +289,21 @@ export default function Start(
           <X size={18} />
         </button>
       </header>
+      {files.notice}
       <main className="st-main">
         <div className="st-choices">
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            multiple
+            accept={anyFile}
+            aria-label={bring[app].name}
+            onChange={(e) => {
+              void files.open([...(e.target.files || [])])
+              e.target.value = ''
+            }}
+          />
           <h1>Start a new {nouns[app]}</h1>
           {!!recent.length && (
             <section aria-labelledby="st-recent">
@@ -289,8 +316,20 @@ export default function Start(
             </section>
           )}
           <section aria-labelledby="st-new">
-            <h2 id="st-new">Start fresh or from a template</h2>
+            <h2 id="st-new">Start from a file, fresh or from a template</h2>
             <div className="st-grid">
+              <Card
+                name={bring[app].name}
+                info={bring[app].info}
+                choose={() => {
+                  pick('')
+                  picker.current?.click()
+                }}
+              >
+                <span className="st-blank st-bring">
+                  {app === 'photo' || app === 'board' ? <ImageUp size={26} /> : <FileUp size={26} />}
+                </span>
+              </Card>
               <Card
                 name="Blank"
                 info={app === 'studio' ? 'One synth track and silence' : 'Your size, nothing on it'}
@@ -326,7 +365,7 @@ export default function Start(
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault()
-                  void dropped(e.dataTransfer).then(bring)
+                  void dropped(e.dataTransfer).then(bringStems)
                 }}
               >
                 <input
@@ -334,7 +373,7 @@ export default function Start(
                   multiple
                   aria-label="Bring in stems"
                   accept="audio/*,.mid,.midi,.zip,.caf,.aif,.aiff"
-                  onChange={(e) => bring([...(e.target.files || [])])}
+                  onChange={(e) => bringStems([...(e.target.files || [])])}
                 />
                 <span>
                   <b>
@@ -388,6 +427,14 @@ export default function Start(
               <small>{chosen?.info || 'Start from nothing'}</small>
             </div>
           </div>
+          {design?.design && (
+            <div className="st-own">
+              <button type="button" className="s-action" onClick={() => picker.current?.click()}>
+                <ImageUp size={16} /> Choose your picture
+              </button>
+              <p>Then type your words on it. Or create it now with a stand-in picture.</p>
+            </div>
+          )}
           {props.app === 'studio' ? (
             <SongForm
               chosen={song}

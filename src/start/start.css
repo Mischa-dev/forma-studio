@@ -194,6 +194,11 @@
   border: 1.5px dashed #ffffff3d;
   color: var(--accent);
 }
+.st-bring {
+  border-style: solid;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
 .st .st-more {
   margin-top: 14px;
 }
@@ -455,4 +460,15 @@
   .st-top nav a svg {
     display: none;
   }
+}
+.st-own {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.st-own p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
 }
