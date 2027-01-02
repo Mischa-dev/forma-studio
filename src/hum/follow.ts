@@ -17,6 +17,8 @@ const hop = 0.01
 const lowest = 65,
   highest = 3200
 const tries = 6
+/** A wave also repeats after two or three turns, so of two that fit alike the higher is better. */
+const worth = (fit: number, pitch: number) => fit + 0.0035 * pitch
 
 export function followVoice(sound: Float32Array, rate: number): Voiced {
   const stride = Math.max(1, Math.round(rate / 16000)),
@@ -91,13 +93,17 @@ export function followVoice(sound: Float32Array, rate: number): Voiced {
       const turn = Math.acos(Math.max(-1, Math.min(1, (a + c) / (2 * b)))),
         part = turn > 1e-4 ? Math.atan((c - a) / (2 * b * Math.sin(turn))) / turn : 0
       const value = Math.min(1, b / Math.cos(part * turn))
+      const heard = 69 + 12 * Math.log2(slow / (n + part) / 440)
       let slot = found
       if (found === tries) {
-        slot = 0
-        for (let k = 1; k < tries; k++) if (fit[f * tries + k] < fit[f * tries + slot]) slot = k
-        if (fit[f * tries + slot] >= value) continue
+        // A high note fits at a dozen lags at once, so its own, the shortest, must not be the one to go.
+        slot = f * tries
+        for (let k = slot; k < (f + 1) * tries; k++)
+          if (worth(fit[k], lag[k]) < worth(fit[slot], lag[slot])) slot = k
+        if (worth(fit[slot], lag[slot]) >= worth(value, heard)) continue
+        slot -= f * tries
       } else found++
-      lag[f * tries + slot] = 69 + 12 * Math.log2(slow / (n + part) / 440)
+      lag[f * tries + slot] = heard
       fit[f * tries + slot] = value
     }
   }
@@ -114,8 +120,7 @@ export function followVoice(sound: Float32Array, rate: number): Voiced {
         next[s] = 1e9
         continue
       }
-      // A wave also repeats after two or three turns, so prefer the shorter one.
-      const own = s === tries ? (level[f] < floor ? 0 : 0.33) : 1 - fit[f * tries + s] + 0.0035 * (84 - p)
+      const own = s === tries ? (level[f] < floor ? 0 : 0.33) : 1.294 - worth(fit[f * tries + s], p)
       let best = Infinity
       for (let r = 0; r < states; r++) {
         if (cost[r] >= 1e9) continue

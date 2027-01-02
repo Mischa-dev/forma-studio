@@ -104,8 +104,8 @@ if (kind === 'made') {
       .map((l) => l.split(','))
       .map(([id, singer]) => [Number(id), Number(singer.slice(1))]),
   )
-  const rows = { seen: row(), fresh: row(), before: row(), people: row() }
-  const heard = { seen: 0, fresh: 0 }
+  const rows = { seen: row(), fresh: row(), keys: row(), before: row(), people: row() }
+  const heard = { seen: 0, fresh: 0, keys: 0 }
   for (const [id, singer] of singers) {
     const file = readFileSync(join(folder, `Audio/vocadito_${id}.wav`))
     let at = 12
@@ -148,13 +148,18 @@ if (kind === 'made') {
     )
     heard[which] += notes.length
     if (which === 'fresh') {
+      // What lands in the song is the nearest key, which is further from a voice that sits between two.
+      tally(rows.keys, real, notes)
+      heard.keys += notes.length
       if (!process.env.QUICK) tally(rows.before, real, before(sound, hz))
       tally(rows.people, [real[0]], real[1])
     }
   }
   per.set(rows.seen, heard.seen)
   per.set(rows.fresh, heard.fresh)
+  per.set(rows.keys, heard.keys)
   print('Singers never used (even)', rows.fresh)
+  print('The same, as the keys written down', rows.keys)
   print('Singers used for settings (odd)', rows.seen)
   print('Two people against each other', rows.people, false)
   if (!process.env.QUICK) print('Forma’s pitch editor before this', rows.before, false)
