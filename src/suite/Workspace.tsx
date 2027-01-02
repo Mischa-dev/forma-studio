@@ -170,6 +170,13 @@ export default function Workspace({ kind, mod }: { kind: Kind; mod: Module }) {
     }
   }, [kind, mod])
   useEffect(() => {
+    // From a plain link, picking recent work or pasting a project's link only changes what follows the #.
+    if (!creating) return
+    const refresh = () => location.reload()
+    window.addEventListener('hashchange', refresh)
+    return () => window.removeEventListener('hashchange', refresh)
+  }, [creating])
+  useEffect(() => {
     if (!current) return
     const refresh = () => location.reload()
     window.addEventListener('hashchange', refresh)

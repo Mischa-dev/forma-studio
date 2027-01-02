@@ -92,7 +92,18 @@ async function photoLink() {
   await p.getByLabel('Project name').fill('Kept')
   await btn(p, 'Create project').click()
   await p.waitForURL(/\?photo#photo=/)
+  const link = p.url()
   await p.reload()
+  await p.locator('.s-title', { hasText: 'Kept' }).waitFor()
+  await p.locator('.s-title small', { hasText: 'Saved' }).waitFor()
+  // So does picking it from the plain link, where only the end of the address changes.
+  await p.goto(url + '/?photo')
+  await p.getByRole('link', { name: 'Continue Kept' }).click()
+  await p.locator('.s-title', { hasText: 'Kept' }).waitFor()
+  assert.equal(p.url(), link)
+  await p.goto(url + '/?photo')
+  await p.getByRole('heading', { name: 'Start a new picture' }).waitFor()
+  await p.evaluate((to) => (location.href = to), link)
   await p.locator('.s-title', { hasText: 'Kept' }).waitFor()
   console.log('PASS · Photo → a plain link opens the start screen, and the example is one button away.')
 }
