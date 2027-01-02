@@ -13,7 +13,7 @@ export type MasterReport = {
   outputPeakDb: number
   limited: boolean
 }
-type Signal = Pick<AudioBuffer, 'sampleRate' | 'length' | 'numberOfChannels' | 'getChannelData'>
+export type Signal = Pick<AudioBuffer, 'sampleRate' | 'length' | 'numberOfChannels' | 'getChannelData'>
 
 const chunkFrames = 65536
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0))

@@ -202,18 +202,19 @@ const credits = notices(root, packages)
 add('THIRD-PARTY-LICENSES.txt', credits)
 put(source, 'Forma-source/THIRD-PARTY-LICENSES.txt', credits)
 await sourcePackages(lock, add)
-for (const pkg of ['mediabunny', '@mediabunny/aac-encoder']) {
+for (const pkg of ['mediabunny', '@mediabunny/aac-encoder', '@mediabunny/mp3-encoder']) {
   const folder = 'node_modules/' + pkg
   const file = 'Forma Studio/Source/Upstream/' + pkg.split('/').at(-1)
   tree(files, join(root, folder, 'src'), file + '/src')
   for (const name of ['README.md', 'LICENSE', 'package.json'])
     put(files, file + '/' + name, text(folder + '/' + name))
 }
-tree(
-  files,
-  join(root, 'node_modules/@mediabunny/aac-encoder/licenses'),
-  'Forma Studio/Source/Upstream/aac-encoder/licenses',
-)
+for (const name of ['aac-encoder', 'mp3-encoder'])
+  tree(
+    files,
+    join(root, 'node_modules/@mediabunny', name, 'licenses'),
+    'Forma Studio/Source/Upstream/' + name + '/licenses',
+  )
 add('Source/Upstream/README.txt', text('third-party/SOURCES.txt'))
 
 // Keep the development instructions intact in the source archive. The copies

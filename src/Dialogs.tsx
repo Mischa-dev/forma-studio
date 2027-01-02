@@ -16,6 +16,7 @@ import {
   MicVocal,
   Plug,
   Mic,
+  Music,
   KeyboardMusic,
   Download,
   FileMusic,
@@ -700,50 +701,13 @@ export default function Dialogs({ s }: S) {
         <PrintStems s={s} bits={bits} rate={rate} fixed={fixed} back={() => setPrinting(false)} />
       ) : (
         <>
-          <div className="hbox">
-            <label>
-              WAV depth
-              <select value={bits} onChange={(e) => depth(+e.target.value as typeof bits)}>
-                <option value={16}>16-bit PCM</option>
-                <option value={24}>24-bit PCM</option>
-                <option value={32}>32-bit float</option>
-              </select>
-            </label>
-            <label>
-              Sample rate
-              <select value={rate} onChange={(e) => hz(+e.target.value as typeof rate)}>
-                <option value={44100}>44.1 kHz</option>
-                <option value={48000}>48 kHz</option>
-              </select>
-            </label>
-          </div>
-          <div className="hbox">
-            <label>
-              WAV loudness
-              <select
-                value={target ?? 0}
-                onChange={(e) => loudness((+e.target.value as -10 | -14 | -16) || null)}
-              >
-                <option value={0}>Keep mix level</option>
-                {[-16, -14, -10].map((n) => (
-                  <option key={n} value={n}>
-                    {n} LUFS
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              WAV range
-              <select value={fixed ? 1 : 0} onChange={(e) => range(e.target.value === '1')}>
-                <option value={0}>Song + tails</option>
-                <option value={1}>Loop only</option>
-              </select>
-            </label>
-          </div>
-          {target && (
-            <p>Gain adjusts toward the target with a peak ceiling of −1 dBTP. Dynamics stay intact.</p>
-          )}
           <div className="options">
+            <Option
+              label="MP3"
+              info="A small file to send or post anywhere · 320 kbps"
+              icon={Music}
+              run={() => s.saveFile('mp3', { rate, target, fixed })}
+            />
             <Option
               label="Stereo WAV"
               info={
@@ -771,6 +735,49 @@ export default function Dialogs({ s }: S) {
               run={() => s.saveFile('forma')}
             />
           </div>
+          <div className="hbox">
+            <label>
+              WAV depth
+              <select value={bits} onChange={(e) => depth(+e.target.value as typeof bits)}>
+                <option value={16}>16-bit PCM</option>
+                <option value={24}>24-bit PCM</option>
+                <option value={32}>32-bit float</option>
+              </select>
+            </label>
+            <label>
+              Sample rate
+              <select value={rate} onChange={(e) => hz(+e.target.value as typeof rate)}>
+                <option value={44100}>44.1 kHz</option>
+                <option value={48000}>48 kHz</option>
+              </select>
+            </label>
+          </div>
+          <div className="hbox">
+            <label>
+              Loudness
+              <select
+                value={target ?? 0}
+                onChange={(e) => loudness((+e.target.value as -10 | -14 | -16) || null)}
+              >
+                <option value={0}>Keep mix level</option>
+                {[-16, -14, -10].map((n) => (
+                  <option key={n} value={n}>
+                    {n} LUFS
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Range
+              <select value={fixed ? 1 : 0} onChange={(e) => range(e.target.value === '1')}>
+                <option value={0}>Song + tails</option>
+                <option value={1}>Loop only</option>
+              </select>
+            </label>
+          </div>
+          {target && (
+            <p>Gain adjusts toward the target with a peak ceiling of −1 dBTP. Dynamics stay intact.</p>
+          )}
         </>
       )
       break

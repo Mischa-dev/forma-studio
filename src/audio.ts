@@ -23,6 +23,8 @@ import { canFreeze, chip, fits, sameSound, staysLive, toFreeze, weigh, type Ice 
 import { dropVoices, voicesFor, prepareVoices } from './engine/output'
 
 export type RenderOptions = MasterOptions & {
+  /** An MP3 instead of a WAV. */
+  mp3?: boolean
   rate?: number
   fixed?: boolean
   capture?: import('./stemPlan').Stem
@@ -738,16 +740,14 @@ export class AudioEngine {
 
   async render(project: Project, options?: RenderOptions) {
     const { buffer, length, rate, lookahead } = await this.bounce(project, options)
-    const { masterWav } = await import('./mastering')
-    return masterWav(
-      {
-        sampleRate: rate,
-        length,
-        numberOfChannels: buffer.numberOfChannels,
-        getChannelData: (channel) => buffer.getChannelData(channel).subarray(lookahead),
-      },
-      options,
-    )
+    const mixed = {
+      sampleRate: rate,
+      length,
+      numberOfChannels: buffer.numberOfChannels,
+      getChannelData: (channel: number) => buffer.getChannelData(channel).subarray(lookahead),
+    }
+    if (options?.mp3) return (await import('./mp3')).masterMp3(mixed, { ...options, onProgress: undefined, title: project.name })
+    return (await import('./mastering')).masterWav(mixed, options)
   }
 
   private async bounce(source: Project, options?: RenderOptions) {

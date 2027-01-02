@@ -33,6 +33,7 @@
     "@jitl/quickjs-singlefile-mjs-release-sync": "^0.32.0",
     "@lezer/highlight": "^1.2.5",
     "@mediabunny/aac-encoder": "^1.66.7",
+    "@mediabunny/mp3-encoder": "^1.66.7",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tonejs/midi": "^2.0.28",
     "@vexflow-fonts/bravura": "^1.0.2",
