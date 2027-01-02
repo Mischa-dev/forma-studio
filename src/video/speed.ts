@@ -118,6 +118,13 @@ export function speedValues(i: Timed, from: number, length: number) {
     return (sourceTime(i, b) - sourceTime(i, a)) / (b - a)
   })
 }
+/** Whether a clip plays away from its own pace at all. */
+export const retimes = (i: Pick<Item, 'speed' | 'ramp'>) => ramped(i) || i.speed !== 1
+/** Whether its sound keeps its pitch there. Clips retimed before 2027 don't say, and change pitch. */
+export const holdsPitch = (i: Pick<Item, 'speed' | 'ramp' | 'holdPitch'>) => !!i.holdPitch && retimes(i)
+/** The choice to store when a clip's speed is about to change. */
+export const keepPitch = (i: Item): Partial<Item> =>
+  i.holdPitch !== undefined || (i.type !== 'video' && i.type !== 'audio') ? {} : { holdPitch: !retimes(i) }
 export const topSpeed = (i: Pick<Item, 'speed' | 'ramp'>) =>
   i.speed * (ramped(i) ? Math.max(...i.ramp.map((p) => p.speed)) : 1)
 
@@ -127,7 +134,7 @@ export const topSpeed = (i: Pick<Item, 'speed' | 'ramp'>) =>
  */
 export function setRamp(i: Item, points?: RampPoint[]): Item {
   const ramp = points?.length ? points.slice().sort((a, b) => a.at - b.at) : undefined
-  const next = { ...i, ramp }
+  const next = { ...i, ...keepPitch(i), ramp }
   const last = sourceEnd(i)
   const duration = clamp(timeOf(next, last) - i.start, 0.001, 86400)
   const move = <T extends { at: number }>(k: T) => ({
