@@ -59,11 +59,11 @@ Check it before you add it:
 - **Timing** keeps the notes as you sang them, or puts them on the beat.
 - In an empty song, **Set the song’s speed** makes the song follow your pace. If it counted twice too fast or slow, use **Half** or **Double**.
 
-After a new recording, your humming stays in the song on its own muted track. An existing recording stays as it was.
+If you close the window before adding the notes, **Hum a tune** brings your recording back until you leave Music. After a new recording, your humming stays in the song on its own muted track. An existing recording stays as it was.
 
 “Da da da” reads better than “mmm”, because every note gets a clear start. Use one voice, with no music playing. All of it runs on your device.
 
-How good is it? On 40 recordings of real singers, Forma agreed with a person’s written notes about as often as two people agreed with each other: 71% against 70%, counting only singers that weren’t used to set it up. The orange marks catch about half of the notes that neither person agreed with, so listen once through as well. Steady noise 20 dB below the voice made no difference. At 10 dB the score fell to 65%. `scripts/hum-accuracy.ts` repeats these measurements with [Vocadito](https://zenodo.org/records/5557945) by Rachel Bittner and others (CC BY 4.0), which isn’t part of Forma.
+How good is it? On 40 recordings of real singers, Forma agreed with a person’s written notes about as often as two people agreed with each other: 70% each, counting only singers that weren’t used to set it up. The orange marks catch about half of the notes that neither person agreed with, so listen once through as well. Steady noise 20 dB below the voice made no difference. At 10 dB the score fell to 65%. `scripts/hum-accuracy.ts` repeats these measurements with [Vocadito](https://zenodo.org/records/5557945) by Rachel Bittner and others (CC BY 4.0), which isn’t part of Forma.
 
 ## Play with session players
 

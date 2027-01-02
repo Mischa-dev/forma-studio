@@ -64,9 +64,16 @@ const patch = (program: number): Partial<Track> => {
 }
 const longestHum = 5 * 60
 
+/** A recording that was closed before its notes were added, so a stray Escape doesn't lose it. */
+let unfinished: Clip | undefined
+
 export default function HumDialog({ s }: S) {
   const [source] = useState(() => (s.dialog === 'voiceNotes' ? s.clip : undefined))
-  const [take, keep] = useState<Clip>()
+  const [take, setTake] = useState(() => (source ? undefined : unfinished))
+  const keep = (clip?: Clip) => {
+    unfinished = clip
+    setTake(clip)
+  }
   const clip = source ?? take
   const fresh = !source
   return (
@@ -75,7 +82,11 @@ export default function HumDialog({ s }: S) {
       subtitle={clip && source ? 'Audio  /  ' + source.name : 'New track'}
       width={clip ? 920 : 560}
       cls="parts hum"
-      close={() => s.show('')}
+      close={() => {
+        s.show('')
+        if (fresh && take)
+          s.tell('Your humming is kept until you leave Music. Choose Hum a tune to go back to it.')
+      }}
     >
       {s.dialog === 'voiceNotes' && !source?.audio ? (
         <p>Select an audio region first.</p>
@@ -502,6 +513,7 @@ function Notes({
     const loopEnd =
       follow && now.loopStart === 0 ? Math.max(now.loopEnd, part.start + part.duration) : now.loopEnd
     if (!s.edit({ ...p, tracks: [...tracks, ...added], loopEnd })) return tell('The notes couldn’t be added.')
+    if (fresh) unfinished = undefined
     s.choose(added[0], added[0].clips[0])
     s.openPanel('Piano Roll')
     s.scrollTrack(added[0].id)

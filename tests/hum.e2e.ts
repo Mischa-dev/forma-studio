@@ -105,6 +105,14 @@ try {
   const real = ['A3', 'A3', 'E4', 'E4', 'F#4', 'F#4', 'E4', 'D4', 'D4', 'C#4', 'C#4', 'B3', 'B3', 'A3']
   assert.deepEqual(await names(), real)
 
+  // Closing by mistake doesn't lose the recording.
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await click('More track tools')
+  await click('Hum a tune')
+  await notes.first().waitFor()
+  assert.deepEqual(await names(), real)
+
   // Change one note, take it back, then cut and join another.
   await notes.nth(2).focus()
   await notes.nth(2).click()

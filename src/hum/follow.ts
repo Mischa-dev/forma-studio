@@ -15,7 +15,7 @@ export type Voiced = {
 }
 const hop = 0.01
 const lowest = 65,
-  highest = 2100
+  highest = 3200
 const tries = 6
 
 export function followVoice(sound: Float32Array, rate: number): Voiced {
@@ -86,9 +86,11 @@ export function followVoice(sound: Float32Array, rate: number): Voiced {
         b = score[n],
         c = score[n + 1]
       if (b < 0.35 || a > b || b <= c) continue
-      const bend = a + c - 2 * b,
-        part = bend ? (0.5 * (a - c)) / bend : 0
-      const value = Math.min(1, b - 0.25 * (a - c) * part)
+      // Near its top the match is a cosine. Reading it as one keeps the high notes of a whistle, only a
+      // few samples long, from losing to their own echoes an octave or two down.
+      const turn = Math.acos(Math.max(-1, Math.min(1, (a + c) / (2 * b)))),
+        part = turn > 1e-4 ? Math.atan((c - a) / (2 * b * Math.sin(turn))) / turn : 0
+      const value = Math.min(1, b / Math.cos(part * turn))
       let slot = found
       if (found === tries) {
         slot = 0

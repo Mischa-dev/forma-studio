@@ -178,3 +178,22 @@ test('the recording is kept beside its notes, silent and in line', () => {
   assert.ok(!isBare(full))
   assert.ok(isBare(full, clip.id))
 })
+
+test('a whistle keeps its octave', () => {
+  const steps = [0, 2, 4, 5, 7, 4, 0]
+  for (const home of [84, 91]) {
+    let turn = 0
+    const sound = Float32Array.from({ length: rate * 5 }, (_, i) => {
+      const t = i / rate - 0.4,
+        n = Math.floor(t / 0.6),
+        since = t - n * 0.6
+      turn += (440 * 2 ** ((home + (steps[n] ?? 0) + 0.15 * Math.sin(t * 33) - 69) / 12)) / rate
+      const on = n >= 0 && n < steps.length && since < 0.54
+      return on ? 0.2 * Math.min(1, since / 0.02, (0.54 - since) / 0.03) * Math.sin(2 * Math.PI * turn) : 0
+    })
+    assert.deepEqual(
+      readNotes(followVoice(sound, rate)).map((n) => n.pitch),
+      steps.map((s) => home + s),
+    )
+  }
+})
