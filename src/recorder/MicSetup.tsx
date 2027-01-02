@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../explain'
 import type { S } from '../ui'
 import { estimatedDelay, setDelay, setInput, useInput, longest, type Channels } from './input'
-import { closeInput, listen, openInput } from './mic'
+import { closeInput, listen, openInput, standIn } from './mic'
 import { measureDelay } from './measure'
 import './recorder.css'
 
@@ -47,6 +47,8 @@ export default function MicSetup({ s }: S) {
       const ctx = await s.soundClock()
       const stream = await openInput(input.device)
       if (!live) return closeInput(stream)
+      const other = standIn(stream)
+      if (other) say('The input you chose isn’t connected, so this is “' + other + '”.')
       close = () => closeInput(stream)
       const heard = await listen(ctx, stream, ({ left: l, right: r }) => {
         heard?.pieces.splice(0)

@@ -101,7 +101,8 @@ import { checkpoint, saveVersion } from './library'
 import { errorText, readingTime } from './explain'
 import { anyFile, type Sorted } from './fileKinds'
 import { awayText, importProject, planFiles, prepareFile, sortFiles } from './openFiles'
-import { untouched } from './stemImport/song'
+import { roomLeft, untouched } from './stemImport/song'
+import { setInput } from './recorder/input'
 import { looksLikeStems } from './stemImport/names'
 import { recordMic, type MicTake } from './recorder/mic'
 import { inputSettings } from './recorder/input'
@@ -1364,8 +1365,13 @@ export function useStudio() {
   }
   function micLost() {
     if (!recordingRef.current?.mic) return
+    const { started } = recordingRef.current
     ref.current.stop()
-    tell('The microphone was disconnected. Forma kept what it had recorded.')
+    tell(
+      started
+        ? 'The microphone was disconnected. Forma kept what it had recorded.'
+        : 'The microphone was disconnected during the count-in, so nothing was recorded.',
+    )
   }
   async function record(mic: boolean, bars = 0, punch = false) {
     if (inGrid.current) setGrid(false)
@@ -1402,6 +1408,7 @@ export function useStudio() {
       setRecording(true)
       setArm(t.id)
       await play(from)
+      if (stream?.instead) tell('The input you chose isn’t connected. Recording from “' + stream.instead + '”.')
     } catch (e) {
       tell('Recording unavailable. ' + errorText(e))
     } finally {
@@ -1467,7 +1474,7 @@ export function useStudio() {
       // The singer followed what they heard, which is behind the song by the wait for
       // slow effects, and the sound took time to leave the computer and come back in.
       const end = r.began + timing(p).span(r.from, r.from + Math.max(0, duration))
-      const done = await r.mic.stop(r.began, end, r.late, home.hosted || !!room)
+      const done = await r.mic.stop(r.began, end, r.late, home.hosted || !!room, roomLeft(p, false))
       captured = done.file
       let c = await importAudio(captured, takeName(t, p.tracks), p, r.from)
       const late = timing(p).advance(r.from, done.skip) - r.from
@@ -1699,6 +1706,27 @@ export function useStudio() {
       { folder },
     )
   }
+  /** A session holds less sound than a device, so a long song goes in with smaller copies. */
+  async function share() {
+    if (recordingRef.current || finishing.current || busy) return
+    const song = current.current
+    const { fitsServer, lighten } = await import('./stemImport/lighten')
+    if (fitsServer(song)) return session(roomId(), song)
+    setBusy('Getting the song ready to share…')
+    try {
+      const light = await lighten(song, setBusy)
+      if (current.current !== song) throw Error('The song changed while it was getting ready. Start the session again.')
+      // The recordings as they were stay in Version history.
+      await saveVersion(song, 'Before sharing · ' + song.name)
+      if (current.current !== song) throw Error('The song changed while it was getting ready. Start the session again.')
+      session(roomId(), light)
+      tell('Long recordings were shared as smaller copies. The originals are in Version history.')
+    } catch (e) {
+      tell(errorText(e))
+    } finally {
+      setBusy('')
+    }
+  }
   function leave(returnHome = true) {
     const restore = guest.current && returnHome
     guest.current = false
@@ -1743,6 +1771,20 @@ export function useStudio() {
       if (current.current !== before || recordingRef.current)
         throw Error('The project changed during import. Try again.')
     }
+    if (home.hosted) {
+      const { fitsServer, lighten } = await import('./stemImport/lighten')
+      if (!fitsServer(p))
+        try {
+          p = await lighten(p, setBusy)
+        } catch (e) {
+          tell(errorText(e))
+          return false
+        } finally {
+          setBusy('')
+        }
+    }
+    // Recording into the loop belongs to the song it was chosen for.
+    setInput({ punch: false })
     if (room) leave(false)
     else if (!prepare && current.current.tracks.some((t) => t.clips.length))
       saveVersion(current.current, 'Autosave').catch(() =>
@@ -3105,7 +3147,7 @@ export function useStudio() {
       guest.current = true
       session(id, null)
     },
-    share: () => session(roomId(), project),
+    share,
     leave,
     status,
     peers,

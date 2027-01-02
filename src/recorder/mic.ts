@@ -1,5 +1,6 @@
 import { masterWav } from '../mastering'
 import { startMic } from '../microphone'
+import { stored } from '../stemImport/song'
 import captureUrl from './capture.worklet.ts?worker&url'
 import { estimatedDelay, inputSettings, longest, setInput } from './input'
 import { choose, cut, loudest, type Piece, type Sound } from './take'
@@ -27,6 +28,13 @@ export async function openInput(device = inputSettings().device) {
   const label = stream.getAudioTracks()[0]?.label || ''
   if (label !== inputSettings().label) setInput({ label })
   return stream
+}
+/** Whether another input had to stand in for the chosen one, and its name. */
+export function standIn(stream: MediaStream) {
+  const track = stream.getAudioTracks()[0],
+    used = track?.getSettings().deviceId,
+    { device } = inputSettings()
+  return device && used && used !== device ? track.label || 'the default input' : undefined
 }
 export const closeInput = (stream?: MediaStream) => stream?.getTracks().forEach((t) => t.stop())
 
@@ -103,6 +111,7 @@ export async function recordMic(ctx: AudioContext, lost: () => void) {
   const stream = await openInput()
   const track = stream.getAudioTracks()[0]
   const settings = inputSettings()
+  const instead = standIn(stream)
   const round = () => settings.delays[track?.label || ''] ?? estimatedDelay(ctx, stream)
   const ended = () => lost()
   track?.addEventListener('ended', ended)
@@ -118,6 +127,7 @@ export async function recordMic(ctx: AudioContext, lost: () => void) {
     close()
     const old = await startMic(192000, settings.device)
     return {
+      instead,
       start: () => old.start(),
       cancel: () => old.cancel(),
       async stop(_from: number, _to: number, late: number) {
@@ -126,13 +136,14 @@ export async function recordMic(ctx: AudioContext, lost: () => void) {
     }
   }
   return {
+    instead,
     start() {},
     cancel() {
       input.close()
       close()
     },
     /** What was sung to the song between two moments, `late` seconds behind its clock. */
-    async stop(from: number, to: number, late: number, compact: boolean) {
+    async stop(from: number, to: number, late: number, compact: boolean, room: number) {
       const delay = late + Math.min(longest, round())
       try {
         await input.until(to + delay)
@@ -145,9 +156,12 @@ export async function recordMic(ctx: AudioContext, lost: () => void) {
       const kept = choose(all.left, all.right, settings.channels)
       if (!kept.left.length) throw Error('No audio captured. Try another take.')
       const sound = { ...kept, rate }
-      const ready = compact ? import('./small').then((m) => m.opus(sound)) : flac(sound)
+      const small = () => import('./small').then((m) => m.opus(sound))
       // Whatever goes wrong here, the take itself must not be lost.
-      const file = await ready.catch(() => flac(sound)).catch(() => wav(sound))
+      const whole = () => flac(sound).catch(() => wav(sound))
+      let file = compact ? await small().catch(whole) : await whole()
+      // A song that is nearly full still has room for a smaller copy.
+      if (!compact && stored(file.size) > room) file = await small().catch(() => file)
       return { file, skip: 0, clipped: loudest(kept.left, kept.right) >= 0.999 }
     },
   }
