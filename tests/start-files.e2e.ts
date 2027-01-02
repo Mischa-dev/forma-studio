@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
+import { deflateSync, crc32 } from 'node:zlib'
+import { rawFixture } from './dng.mjs'
 import { chromium, type Page } from 'playwright-core'
 
 // Begin with a file: from the start screen's button, dropped on a start screen, or dropped on the home page.
@@ -46,6 +48,42 @@ async function drop(p: Page, files: { name: string; mimeType: string; buffer: Bu
   await p.dispatchEvent('[role=main], .st-main', 'drop', { dataTransfer: data })
 }
 const png = (name: string, buffer: Buffer) => ({ name, mimeType: 'image/png', buffer })
+/** Files still waiting to be opened. None should be left once they are in a project. */
+const waiting = (p: Page) =>
+  p.evaluate(async () => {
+    const open = indexedDB.open((await indexedDB.databases()).find((d) => d.name?.includes('suite'))!.name!)
+    await new Promise((done) => (open.onsuccess = done))
+    const rows = open.result.transaction('handoffs').objectStore('handoffs').getAll()
+    await new Promise((done) => (rows.onsuccess = done))
+    open.result.close()
+    return rows.result.filter((r) => r?.loose).length
+  })
+const settled = async (p: Page) => {
+  for (let n = 0; n < 50 && (await waiting(p)); n++) await p.waitForTimeout(100)
+  assert.equal(await waiting(p), 0)
+}
+/** A black PNG of any size, small as a file. */
+function hugePng(width: number, height: number) {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]),
+      out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width)
+  head.writeUInt32BE(height, 4)
+  head[8] = 1
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(Buffer.alloc((Math.ceil(width / 8) + 1) * height))),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+const broken = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from('not really a picture'.repeat(20))])
 const size = (p: Page, text: string) => p.locator('.suite-photo').getByText(text).first().waitFor()
 try {
   {
@@ -104,6 +142,120 @@ try {
     await p.locator('.open-here-error').waitFor({ state: 'detached' })
     assert.equal(new URL(p.url()).search, '')
     console.log('PASS · A file Forma can’t use says so and leaves the page as it was.')
+  }
+  {
+    // Nothing is made for files that can't be opened, and the reason stays on the page.
+    const p = await visit('/?photo&new')
+    const before = p.url()
+    for (const [file, reason] of [
+      [png('broken.png', broken), 'Could not read the image'],
+      [png('huge.png', hugePng(12000, 9000)), 'over 100 megapixels'],
+      [{ name: 'broken.raf', mimeType: '', buffer: broken.subarray(8) }, 'RAW photo can’t be read'],
+      [{ name: 'broken.psd', mimeType: '', buffer: Buffer.from('8BPS' + 'x'.repeat(60)) }, 'standard PSD'],
+    ] as const) {
+      await drop(p, [file])
+      await p.locator('.open-here-error', { hasText: reason }).waitFor()
+      assert.equal(p.url(), before)
+      await btn(p, 'Close').last().click()
+    }
+    assert.equal(await waiting(p), 0)
+    // One bad file doesn't take the good ones with it.
+    await drop(p, [png('good.png', await picture(p, 700, 500)), png('broken.png', broken)])
+    await p.waitForURL(/\?photo#photo=/)
+    await size(p, '700 × 500 px')
+    await p.getByText('“broken.png” wasn’t opened').first().waitFor()
+    await settled(p)
+    // A RAW photo opens to be developed, alone.
+    const raw = rawFixture()
+    await p.goto(url + '/?photo&new')
+    await drop(p, [raw, png('good.png', await picture(p, 700, 500))])
+    await p.getByText('Open the camera RAW photo by itself').first().waitFor()
+    await p.goto(url + '/?photo&new')
+    await drop(p, [raw])
+    await p.locator('.pd-modal').waitFor()
+    console.log('PASS · Files that can’t be opened leave the page alone, and good ones still open.')
+  }
+  {
+    // Office apps copy a picture of the words. In a text field the words go in.
+    const p = await visit('/?photo&new')
+    const data = (await picture(p, 50, 50)).toString('base64')
+    const paste = (selector: string) =>
+      p.locator(selector).evaluate((el, data) => {
+        const dt = new DataTransfer()
+        dt.setData('text/plain', 'Beach day')
+        dt.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }))
+        return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+      }, data)
+    assert.equal(await paste('input[name=name]'), true)
+    await p.waitForTimeout(500)
+    assert.equal(await p.locator('.open-here').count(), 0)
+    assert.equal(await paste('.st-main'), false)
+    await size(p, '50 × 50 px')
+    console.log('PASS · Pasting into a text field stays in the field.')
+  }
+  {
+    // A logo with clear areas sits on the white page. A photo that fills it replaces it.
+    const p = await visit('/?photo&new')
+    await btn(p, 'Create project').click()
+    await size(p, '1600 × 1600 px')
+    const logo = await p.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = c.height = 300
+      const ctx = c.getContext('2d')!
+      ctx.arc(150, 150, 100, 0, 7)
+      ctx.fill()
+      return c.toDataURL('image/png').split(',')[1]
+    })
+    await p.locator('.suite>input[type=file]').setInputFiles(png('logo.png', Buffer.from(logo, 'base64')))
+    await size(p, '300 × 300 px')
+    await p.locator('.s-title small', { hasText: 'Saved' }).waitFor()
+    const background = () =>
+      p.evaluate(async () => {
+        const id = location.hash.split('=')[1]
+        const open = indexedDB.open((await indexedDB.databases()).find((d) => d.name?.includes('suite'))!.name!)
+        await new Promise((done) => (open.onsuccess = done))
+        const row = open.result.transaction('docs').objectStore('docs').get(id)
+        await new Promise((done) => (row.onsuccess = done))
+        open.result.close()
+        return row.result.doc.background
+      })
+    assert.equal(await background(), '#ffffff')
+    console.log('PASS · A see-through logo keeps the white page behind it.')
+  }
+  {
+    // A sound waits for a choice in Music, and isn't kept twice afterward. The guide follows it in.
+    const p = await visit('/?studio&new')
+    const wav = Buffer.alloc(44 + 8000)
+    wav.write('RIFF')
+    wav.writeUInt32LE(8036, 4)
+    wav.write('WAVEfmt ', 8)
+    wav.writeUInt32LE(16, 16)
+    wav.writeUInt16LE(1, 20)
+    wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(8000, 24)
+    wav.writeUInt32LE(16000, 28)
+    wav.writeUInt16LE(2, 32)
+    wav.writeUInt16LE(16, 34)
+    wav.write('data', 36)
+    wav.writeUInt32LE(8000, 40)
+    assert(await p.getByRole('checkbox', { name: /Show me around/ }).isChecked())
+    await drop(p, [{ name: 'hum.wav', mimeType: 'audio/wav', buffer: wav }])
+    await btn(p, 'Create new song').click()
+    await p.locator('.tour').waitFor()
+    await settled(p)
+    console.log('PASS · A sound becomes a song, frees its copy, and the guide starts.')
+  }
+  {
+    const p = await visit('/?photo&new')
+    await drop(p, [png('first.png', await picture(p, 600, 400))])
+    await p.locator('.tour').waitFor()
+    await p.goto(url + '/?photo&new')
+    await p.getByText('Pick up where you left off').waitFor()
+    assert.equal(await p.getByRole('checkbox', { name: /Show me around/ }).isChecked(), false)
+    await drop(p, [png('second.png', await picture(p, 500, 400))])
+    await size(p, '500 × 400 px')
+    assert.equal(await p.locator('.tour').count(), 0)
+    console.log('PASS · The guide follows an opened picture only when it was asked for.')
   }
   assert.deepEqual(errors, [])
 } finally {

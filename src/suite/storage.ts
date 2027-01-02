@@ -420,6 +420,8 @@ export type Handoff = {
   videoOffset?: number
   /** The project folder this work comes from. What is made from it belongs there too. */
   folder?: number
+  /** Shown once the files are in, such as which others could not be opened. */
+  notice?: string
   /** Projects that some of the files are renders of, by position in `files`. */
   links?: Record<number, import('./model').Reference>
 }

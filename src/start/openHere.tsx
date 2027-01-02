@@ -1,9 +1,65 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
+import type { Sorted } from '../fileKinds'
 import { destinations, importProject, planFiles, prepareFile, sortFiles } from '../openFiles'
-import { errorText, type Workspace } from '../suite/model'
+import { errorText, nano, type Workspace } from '../suite/model'
 
 const waiting = { studio: 'sounds', photo: 'pictures', video: 'clips', board: 'pictures' }
+
+/** Throws in plain words when a file can't be opened, before a project is made for it. */
+async function mustOpen({ kind }: Sorted, to: Workspace, file: File) {
+  if (kind === 'photoshop') {
+    const { checkPsd } = await import('../photo/psd')
+    return checkPsd(file).catch((e) => {
+      throw /^(Choose|PSD|This)/.test(errorText(e)) ? e : Error('This Photoshop file is damaged. Save it again in Photoshop.')
+    })
+  }
+  if (kind === 'raw') {
+    const worker = new Worker(new URL('../photo/develop/raw.worker.ts', import.meta.url), { type: 'module' })
+    try {
+      const ok = await new Promise<boolean>((done) => {
+        worker.onmessage = (e) => done(e.data.ok)
+        worker.onerror = () => done(false)
+        worker.postMessage({ check: file })
+      })
+      if (!ok) throw Error('This camera RAW photo can’t be read. Export it as a JPEG or PNG first.')
+    } finally {
+      worker.terminate()
+    }
+    return
+  }
+  if (!['image', 'vector', 'video', 'audio'].includes(kind)) return
+  const { loadImage, openVideo, releaseMedia, when } = await import('../suite/media')
+  if (kind === 'vector' && to === 'photo') {
+    const { readSvg } = await import('../vector/readSvg')
+    const { Resources } = await import('../suite/media')
+    const { Files } = await import('../suite/storage')
+    const scratch = new Files(nano())
+    try {
+      await readSvg(file, new Resources(scratch))
+    } finally {
+      scratch.dispose()
+    }
+    return
+  }
+  const url = URL.createObjectURL(file)
+  try {
+    if (kind === 'image' || kind === 'vector') {
+      await loadImage(url)
+      return
+    }
+    const media = kind === 'video' ? openVideo(url) : new Audio(url)
+    try {
+      if (media.readyState < 1) await when(media, 'loadedmetadata')
+      if (media instanceof HTMLVideoElement && !media.videoWidth)
+        throw Error('This browser can’t play this kind of video. Convert it to an H.264 MP4, then try again.')
+    } finally {
+      releaseMedia(media)
+    }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 /** Start a project from someone's own files and return its address. Without a workspace, the files choose one. */
 export async function projectFrom(
@@ -16,32 +72,48 @@ export async function projectFrom(
   const plan = planFiles(app || 'board', sorted)
   if (plan.project) return importProject(plan.project, progress)
   const media = sorted.filter((s) => plan.use.includes(s) || plan.away.includes(s))
-  if (plan.problems.length) throw Error(plan.problems.join(' '))
-  if (!media.length) {
+  const notes = [...plan.problems]
+  if (plan.fonts.length) {
     const { fontMessage, installFonts } = await import('../suite/fonts')
-    throw Error(fontMessage(await installFonts(plan.fonts.map((s) => s.file))))
+    notes.push(fontMessage(await installFonts(plan.fonts.map((s) => s.file))))
   }
+  if (!media.length) throw Error(notes.join(' '))
   const places = destinations(media)
   const to = app && places.includes(app) ? app : places[0]
   if (!to) throw Error('These belong in different workspaces. Drop them in one kind at a time.')
   if (to === 'studio' && media.length > 1)
     throw Error('Open one sound here first. Then drop the others onto its timeline, and each gets its own track.')
+  // A camera RAW photo opens in its own developing window, so it can't come in with others.
+  const others = to === 'photo' && media.length > 1 ? media.filter((s) => s.kind !== 'raw') : media
+  const ready = others.length ? others : media.slice(0, 1)
+  const later = media.filter((s) => !ready.includes(s)).length
+  if (later)
+    notes.push(later === 1 ? 'Open the camera RAW photo by itself.' : 'Open camera RAW photos one at a time.')
   const loose: File[] = []
-  for (const [i, s] of media.entries()) {
-    if (media.length > 1) progress('Opening ' + (i + 1) + ' / ' + media.length + '…')
-    loose.push(await prepareFile(to, s))
+  for (const [i, s] of ready.entries()) {
+    if (ready.length > 1) progress('Opening ' + (i + 1) + ' / ' + ready.length + '…')
+    try {
+      const file = await prepareFile(to, s)
+      await mustOpen(s, to, file)
+      loose.push(file)
+    } catch (e) {
+      notes.push('“' + s.file.name.slice(0, 80) + '” wasn’t opened. ' + errorText(e))
+    }
   }
+  // Nothing is made until something can be opened.
+  if (!loose.length) throw Error(notes.join(' '))
   const { transferURL } = await import('../suite/storage')
   return transferURL(to, {
     files: [],
     loose,
-    name: media[0].file.name.replace(/\.[^.]+$/, '') || 'Untitled',
+    name: loose[0].name.replace(/\.[^.]+$/, '') || 'Untitled',
     ...(folder > 0 && { folder }),
+    ...(notes.length && { notice: notes.join(' ') }),
   })
 }
 
 /** Lets files be dropped or pasted anywhere on a page that has no project open yet. */
-export function useOpenHere(app?: Workspace, folder = 0, locked = false) {
+export function useOpenHere(app?: Workspace, folder = 0, locked = false, leaving?: (url: string) => void) {
   const [over, hover] = useState(false)
   const [busy, work] = useState('')
   const [error, warn] = useState('')
@@ -52,7 +124,9 @@ export function useOpenHere(app?: Workspace, folder = 0, locked = false) {
     warn('')
     work('Opening…')
     try {
-      location.assign(await projectFrom(files, app, folder, work))
+      const url = await projectFrom(files, app, folder, work)
+      leaving?.(url)
+      location.assign(url)
     } catch (e) {
       warn(errorText(e))
       work('')
@@ -87,6 +161,8 @@ export function useOpenHere(app?: Workspace, folder = 0, locked = false) {
     }
     const paste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files || [])]
+      // Office apps copy a picture of the words along with them. In a text field, the words are wanted.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (!files.length || !ours(e)) return
       e.preventDefault()
       void latest.current(files)
