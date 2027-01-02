@@ -118,7 +118,12 @@ try {
   midi.header.setTempo(songBpm)
   midi.addTrack().addNote({ midi: 60, time: 0, duration: 1 })
   midi.tracks[0].name = 'Keys notes'
-  await input.setInputFiles([
+  await btn('File menu').click()
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: /Import stems/ }).or(page.getByRole('menuitem', { name: /Import stems/ })).first().click(),
+  ])
+  await chooser.setFiles([
     wave('Drums.wav', files[0].data),
     wave('Bass.wav', files[1].data),
     wave('Broken.wav', Buffer.concat([files[2].data.subarray(0, 40), Buffer.alloc(1.5e6)]).fill(85, 20, 22)),
@@ -134,6 +139,22 @@ try {
   assert.equal(other.tracks.length, 3)
   assert.ok(other.tracks.find((t) => t.clips[0].notes.length)!.mute)
 
+  // Two recordings dropped on a song that has something in it land where they were
+  // dropped, with no window in between.
+  const loose = await mkdtemp(join(tmpdir(), 'takes-'))
+  const takes = [join(loose, 'Verse.wav'), join(loose, 'Chorus.wav')]
+  for (const t of takes) await writeFile(t, files[4].data)
+  const lanes = (await page.locator('.region').first().boundingBox())!
+  const mouse = await page.context().newCDPSession(page)
+  const two = { items: [], files: takes, dragOperationsMask: 1 }
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const)
+    await mouse.send('Input.dispatchDragEvent', { type, x: lanes.x + 200, y: lanes.y + 20, data: two })
+  await page.locator('.region', { hasText: 'Chorus' }).first().waitFor()
+  assert.equal(await dialog.count(), 0)
+  const landed = (await project()).tracks.flatMap((t) => t.clips).filter((c) => /Verse|Chorus/.test(c.name))
+  assert.equal(landed.length, 2)
+  for (const c of landed) assert.ok(c.start > 1, c.name + ' landed at ' + c.start)
+
   // A folder dropped on the song.
   const folder = join(await mkdtemp(join(tmpdir(), 'stems-')), 'Night Bus 140bpm')
   await mkdir(folder)
@@ -144,12 +165,15 @@ try {
   for (const type of ['dragEnter', 'dragOver', 'drop'] as const)
     await cdp.send('Input.dispatchDragEvent', { type, x: box.x + 30, y: box.y + 20, data })
   await ready(3).waitFor()
+  // The folder names the song and its speed.
+  assert.equal(await dialog.getByLabel('Song name').inputValue(), 'Night Bus')
+  assert.equal(await dialog.getByLabel('Speed').inputValue(), '140')
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   assert.equal((await project()).name, 'Second try')
 
   // Dropped in the wrong workspace, they are handed over and arrive as stems.
-  await page.goto(url + '/?photo&example')
+  await page.goto(url + '/?photo&demo')
   await page.locator('.s-hist').waitFor()
   await page.locator('input[type=file]').first().setInputFiles(files.slice(0, 3).map((f) => wave(f.name, f.data)))
   await btn('Open in Music').click()
@@ -157,6 +181,33 @@ try {
   await page.getByText('Added 3 tracks').waitFor()
   assert.equal((await project()).tracks.length, 3)
   assert.ok(!page.url().includes('transfer='), page.url())
+  // What was handed over is stored once, in the song, and not left behind as well.
+  const left = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((done, fail) => {
+          const open = indexedDB.open('forma-suite-v1-local')
+          open.onerror = () => fail(open.error)
+          open.onsuccess = () => {
+            const count = open.result.transaction('handoffs').objectStore('handoffs').getAll()
+            count.onsuccess = () => {
+              open.result.close()
+              done(count.result.filter((h) => h.loose?.length).length)
+            }
+          }
+        }),
+    )
+  await page.goto(url + '/?photo&demo')
+  await page.locator('.s-hist').waitFor()
+  await page.locator('input[type=file]').first().setInputFiles([
+    wave(files[0].name, files[0].data),
+    { name: 'Keys.mid', mimeType: 'audio/midi', buffer: Buffer.from(midi.toArray()) },
+  ])
+  await btn('Open in Music').click()
+  await ready(2).click({ timeout: 40000 })
+  await page.getByText('Added 2 tracks').waitFor()
+  await page.waitForTimeout(500)
+  assert.equal(await left(), 0)
 
   // Choosing files the moment a first visit opens must not lose them.
   for (let n = 0; n < 3; n++) {

@@ -101,6 +101,7 @@ import { checkpoint, saveVersion } from './library'
 import { errorText, readingTime } from './explain'
 import { anyFile, type Sorted } from './fileKinds'
 import { awayText, importProject, planFiles, prepareFile, sortFiles } from './openFiles'
+import { untouched } from './stemImport/song'
 import { looksLikeStems } from './stemImport/names'
 import { safeFilename } from './suite/media'
 import { openDraft, saveDraft } from './songDraft'
@@ -1801,7 +1802,9 @@ export function useStudio() {
         location.assign(url)
         return true
       }
-      if (!plan.fonts.length && (place.stems ? plan.use.length : looksLikeStems(plan.use))) {
+      // In a song that has something in it, loose recordings land where they were dropped.
+      const together = untouched(current.current) || plan.use.some((f) => f.from)
+      if (!plan.fonts.length && (place.stems ? plan.use.length : together && looksLikeStems(plan.use))) {
         const { use, away } = plan
         const wanted = use.filter((f) => f.kind === 'audio' || f.kind === 'midi')
         const problems = [
