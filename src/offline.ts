@@ -1,8 +1,10 @@
+import { demo } from './demo/flag'
 // Public built-ins only, on a local copy of Studio. The cache contains no
 // home responses, authentication, project data or media imports.
 const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
 export const available =
   import.meta.env.PROD &&
+  !demo &&
   local &&
   isSecureContext &&
   'serviceWorker' in navigator &&

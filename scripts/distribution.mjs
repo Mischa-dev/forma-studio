@@ -6,6 +6,7 @@ import { join } from 'node:path'
 // DEPLOY-HANDOFF.md beside README.md. The same inputs drive both archives.
 export const guides = [
   'ASSISTANT.md',
+  'DEMO.md',
   'FLEX.md',
   'FX.md',
   'HOSTING.md',
@@ -27,7 +28,7 @@ export const guides = [
   'TUNING.md',
   'VIDEO-EDITING.md',
 ]
-const folders = /^(?:src|server|tests|scripts|third-party|public)\//
+const folders = /^(?:src|server|tests|scripts|third-party|public|demo)\//
 const rootFiles = new Set([
   ...guides,
   '.gitignore',

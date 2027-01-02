@@ -1,5 +1,6 @@
 import { dropped } from './dropped'
 import { home } from './home'
+import { demo } from './demo/flag'
 import { describeProject } from './report/report'
 import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
@@ -42,6 +43,7 @@ const Picture = live(lazy(() => import('./Picture')))
 const MusicTour = lazy(() => import('./start/MusicTour'))
 const Dialogs = lazy(() => import('./Dialogs'))
 const SoundBrowser = live(lazy(() => import('./SoundBrowser')))
+const DemoNotice = demo ? lazy(() => import('./demo/DemoNotice')) : undefined
 export default function Music() {
   const s = useSteady(useStudio())
   const touring = useTour() === 'studio'
@@ -118,6 +120,11 @@ export default function Music() {
       {s.dialog !== 'transfer' && <SaveRecovery s={s} />}
       <MissingAudio s={s} />
       <SpaceNotice />
+      {DemoNotice && (
+        <Suspense fallback={null}>
+          <DemoNotice name={s.project.name} download={() => void s.saveFile('forma')} />
+        </Suspense>
+      )}
       {touring && (
         <Suspense fallback={null}>
           <MusicTour s={s} />
