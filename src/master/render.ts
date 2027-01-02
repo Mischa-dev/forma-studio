@@ -143,13 +143,14 @@ export async function listen(project: Project, signal: AbortSignal, say: (done: 
   return { before, clean, levels: { lufs, peaks: usualPeak(tops) } }
 }
 
-export type Master = { heard: Heard; chain: Fx[]; /** Stopped short of the loudness asked for. */ short: boolean }
+export type Master = { heard: Heard; chain: Fx[]; /** Why it stopped short of the loudness asked for, if it did. */ short?: 'peaks' | 'quiet' }
 /** Master the mix, and turn it up until it measures what was asked for. */
 export async function master(mix: Mix, choice: Choice, signal: AbortSignal): Promise<Master> {
   const shape = shaping(choice, mix.levels)
   const shaped = await through(mix.clean, shape, signal)
   const start = (await analyze(shaped, false)).loudness()
-  const most = Math.min(20, headroom(choice.strength, usualPeak(await outline(shaped))))
+  const room = headroom(choice.strength, usualPeak(await outline(shaped))),
+    most = Math.min(20, room)
   signal.throwIfAborted()
   let input = Math.max(0, Math.min(most, choice.target - start))
   for (let pass = 0; ; pass++) {
@@ -160,7 +161,7 @@ export async function master(mix: Mix, choice: Choice, signal: AbortSignal): Pro
     const off = choice.target - got
     const next = Math.max(0, Math.min(most, input + off * 1.15))
     if (Math.abs(off) < 0.1 || Math.abs(next - input) < 0.05 || pass === 3)
-      return { heard: await hear(sound), chain: [...shape, limit], short: off > 0.3 }
+      return { heard: await hear(sound), chain: [...shape, limit], short: off > 0.3 ? (room > 20 ? 'quiet' : 'peaks') : undefined }
     input = next
   }
 }

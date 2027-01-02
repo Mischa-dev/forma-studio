@@ -18,6 +18,7 @@ import {
 import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
+import { restored } from './master/chain'
 import { singing, monkPatch } from './monk/schema'
 import { hosted, pluginPatch, type Plugin } from './plugins/schema'
 import { findSession, plugins } from './plugins/session'
@@ -659,7 +660,7 @@ export function useStudio() {
   function edit(p: Project, group?: string) {
     if (current.current === p) return true
     const previous = current.current
-    p = tidyFolders(refreshPlayers(p, previous))
+    p = restored(tidyFolders(refreshPlayers(p, previous)), previous)
     const reason = editSizeError(previous.tracks, p.tracks)
     if (reason) {
       tell(reason)

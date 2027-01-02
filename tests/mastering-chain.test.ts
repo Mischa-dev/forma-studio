@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { headroom, limiting, mastered, mastering, shaping, strengthNames, styleNames, targets, unmastered } from '../src/master/chain'
+import { headroom, limiting, mastered, mastering, restored, shaping, strengthNames, styleNames, targets, unmastered } from '../src/master/chain'
 import { fxSchema } from '../src/fxSchema'
 import { makeFx } from '../src/fx'
 import { apply, codeOf, type Files } from '../src/code'
@@ -30,6 +30,26 @@ test('Every style makes valid effects that differ from each other, ending in the
         (f) => fxSchema.parse(f),
       )
   assert.ok(headroom('strong', -6) > headroom('light', -6))
+})
+
+test('A very quiet song is brought up to the same level as any other', () => {
+  const gain = (lufs: number) =>
+    shaping({ style: 'balanced', strength: 'normal', target: -14 }, { lufs, peaks: lufs + 14 }).reduce((a, f) => a + (f.params.level || 0), 0)
+  for (const lufs of [-8, -20, -32, -40, -44]) assert.ok(Math.abs(lufs + gain(lufs) + 20) < 0.02, String(lufs))
+  assert.equal(gain(-60), 24)
+})
+
+test('Removing the mastering effects by hand gives back the Master mode and fader', () => {
+  const own = makeFx('eq')
+  let song = mastered({ fx: [own], masterMode: 'studio', master: 0.8 }, { style: 'warm', strength: 'normal', target: -14 }, chain('warm'))
+  while (song.fx!.length > 2) {
+    song = restored({ ...song, fx: song.fx!.slice(0, -1) }, song)
+    assert.deepEqual([song.masterMode, song.master], ['clean', 1])
+  }
+  assert.deepEqual(restored({ ...song, fx: [own] }, song), { fx: [own], masterMode: 'studio', master: 0.8 })
+  // A setting changed since then is kept.
+  const turned = { ...song, master: 0.5 }
+  assert.equal(restored({ ...turned, fx: [own] }, turned).master, 0.5)
 })
 
 test('Mastering keeps your own effects, is replaced rather than stacked, and comes off exactly', () => {

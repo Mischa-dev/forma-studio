@@ -265,9 +265,11 @@ function Mastering({ s, close }: S & { close: () => void }) {
         {error ||
           (used
             ? 'Done. Your song now plays and exports like this. Undo takes it back.'
+            : ready && result.short === 'quiet'
+              ? 'This mix is very quiet, so it stops short of the loudness you chose. Turn up its tracks, then master it again.'
             : ready && result.short
               ? 'This is as loud as it gets without flattening your drums and accents. ' +
-                (choice.strength === 'strong' ? 'Turning down the loudest hits in the mix makes room for more.' : 'A higher strength goes further.')
+                (choice.strength === 'strong' ? 'Turning down the loudest hits in the mix makes room for more.' : 'A higher strength often goes further.')
               : ready && mix.before.peakDb > 0
                 ? 'Your mix goes over 0 dB, which distorts. The mastered version stays under ' + db(ceiling) + '.'
                 : 'Most streaming services turn louder songs down, so “Streaming” loses little there.')}
