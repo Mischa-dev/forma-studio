@@ -90,6 +90,8 @@ export function fitText(
   page: { width: number; height: number },
   /** Set while typing: the height before it began, which the box goes back to when words are taken out again. */
   least?: number,
+  /** The layer before this change. Nothing moves unless its lines now need a different amount of room. */
+  before?: Item,
   ctx = measuring(),
 ): Partial<Item> {
   if (i.type !== 'text' || i.inside || i.lettering || i.warp) return {}
@@ -97,6 +99,11 @@ export function fitText(
   const needed = (q: Item) => layoutText(ctx, q).reduce((n, l) => n + l.size * (q.leading || 1.14), 0) + (q.textBox ? (q.size || 48) * 0.64 : 0)
   let next = i,
     h = needed(i)
+  const used = before ? needed(before) : 0
+  if (before && Math.abs(h - used) < 0.5) {
+    ctx.restore()
+    return {}
+  }
   const room = (page.height * 0.96) / i.scale
   if (least !== undefined && h > room && !i.styles) {
     let lo = 1,
@@ -113,11 +120,15 @@ export function fitText(
   const out: Partial<Item> = next.size !== i.size ? { size: next.size } : {}
   h = Math.max(h, least ?? i.h)
   if (Math.abs(h - i.h) < 0.5) return out
-  // Keep the top edge where it is, whichever way the layer is turned.
-  const down = ((h - i.h) / 2) * i.scale * (i.flipY ? -1 : 1),
+  // Keep the top line where it is, whichever way the layer is turned. Lines too tall for their box stick out
+  // of it evenly, so then the top line starts above the box.
+  const down = ((h - Math.max(i.h, used)) / 2) * i.scale * (i.flipY ? -1 : 1),
     turn = (i.rotation * Math.PI) / 180
   const grown = { ...next, h, x: i.x - Math.sin(turn) * down, y: i.y + Math.cos(turn) * down }
-  const b = bounds(grown)
-  if (b.h <= page.height) grown.y -= Math.max(0, b.y + b.h - page.height) || Math.min(0, b.y)
+  const b = bounds(grown),
+    old = bounds(i)
+  // Words near the bottom keep their distance from it and grow upward.
+  const floor = Math.min(page.height, Math.max(old.y + old.h, page.height * 0.97))
+  if (b.h <= floor) grown.y -= Math.max(0, b.y + b.h - floor) || Math.min(0, b.y)
   return { ...out, h, x: grown.x, y: grown.y }
 }
