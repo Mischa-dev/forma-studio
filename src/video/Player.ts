@@ -10,7 +10,7 @@ import { type Image } from '../suite/render'
 import { type Spectrum, analyse, spectrumAt } from '../suite/analysis'
 import { canHear, active, frame, monitorTime, end, sourceTime, hasAudio, audible, enabled } from './timeline'
 import { holdsPitch, speedAt } from './speed'
-import { HeldPitch } from './heldPitch'
+import { type Flow, type HeldClip, flows, heldClip, land } from './heldPitch'
 import { speedCurve, clipGain, gainEnvelope, fitPan } from './mix'
 import { SoundRack } from './SoundRack'
 import { activeRepairs, keyOf } from '../repair/model'
@@ -60,6 +60,9 @@ export class Player {
   private slots = new Map<string, ElementEntry>()
   private loading = new Map<string, Promise<ElementEntry | undefined>>()
   private voices = new Map<string, Playing>()
+  /** Sound that keeps its pitch, by the first of the clips that share it. */
+  private held = new Map<string, { head: Item; clip: HeldClip }>()
+  private joins?: { items: Item[]; flow: Map<string, Flow> }
   private doc?: Doc
   private anim = 0
   private marked = 0
@@ -450,6 +453,7 @@ export class Player {
       v.pan.disconnect()
     }
     this.voices.clear()
+    this.held.clear()
     for (const entry of this.slots.values()) entry.media.pause()
   }
   play = async () => {
@@ -576,27 +580,31 @@ export class Player {
       rate: b.sampleRate,
       origin: 0,
     }
-    const start = Math.round((from - i.start) * rate),
-      end = start + Math.round(length * rate),
+    const { head, lands } = this.flow(i)
+    const start = Math.round((from - head.start) * rate),
+      last = Math.round((from + length - head.start) * rate),
       begin = Math.round(when * rate)
-    const pitch = new HeldPitch(rate, start, (t) => sourceTime(i, i.start + t))
+    let held = this.held.get(head.id)
+    if (held?.head !== head) this.held.set(head.id, (held = { head, clip: heldClip(rate, head) }))
+    const { clip } = held
+    let at = start
     const nodes = new Set<AudioBufferSourceNode>()
     const fill = () => {
       // A background tab may only get a turn once a second.
-      while (pitch.at < end && pitch.at - start + begin < (c.currentTime + 3) * rate) {
-        const at = pitch.at
-        const made = pitch.until(Math.min(end, at + rate * 1.5), sound)
+      while (at < last && at - start + begin < (c.currentTime + 3) * rate) {
+        const made = clip.read(at, Math.min(last - at, Math.round(rate * 1.5)), sound)
+        if (lands) land(made, rate, last - at, sourceTime(i, end(i)), sound)
         const buffer = c.createBuffer(made.length, made[0].length, rate)
         made.forEach((d, k) => buffer.copyToChannel(d as Float32Array<ArrayBuffer>, k))
         const node = c.createBufferSource()
         node.buffer = buffer
         node.connect(to)
         const time = (begin + at - start) / rate
+        at += made[0].length
         // After a long stall, pick up where the picture is.
         const late = Math.max(0, c.currentTime - time)
         if (late < buffer.duration) {
           node.start(time + late, late)
-          node.stop((begin + end - start) / rate)
           nodes.add(node)
           node.onended = () => {
             nodes.delete(node)
@@ -604,7 +612,7 @@ export class Player {
           }
         }
       }
-      if (pitch.at >= end) clearInterval(timer)
+      if (at >= last) clearInterval(timer)
     }
     const timer = setInterval(fill, 500)
     fill()
@@ -619,6 +627,10 @@ export class Player {
       }
     }
   }
+  private flow(i: Item) {
+    if (this.joins?.items !== this.d.items) this.joins = { items: this.d.items, flow: flows(this.d.items) }
+    return this.joins.flow.get(i.id) || { head: i, lands: false }
+  }
   private bufferVoice(i: Item, b: AudioBuffer, t: number) {
     if (this.voices.has(i.id)) return
     const c = this.context!
@@ -626,14 +638,15 @@ export class Player {
       length = end(i) - from,
       offset = sourceTime(i, from)
     if (offset >= b.duration || length < 0.0001) return
-    const when = Math.max(c.currentTime, this.clock + (from - this.marked))
+    const due = this.clock + (from - this.marked),
+      when = Math.max(c.currentTime, due)
     const gain = c.createGain(),
       pan = c.createStereoPanner()
     pan.pan.value = fitPan(this.d, i)
     gainEnvelope(gain.gain, this.d, i, from, length, when)
     gain.connect(pan).connect(this.rack!.input(i.lane!))
     if (holdsPitch(i)) {
-      this.voices.set(i.id, { stop: this.heldVoice(i, b, from, length, when, gain), gain, pan })
+      this.voices.set(i.id, { stop: this.heldVoice(i, b, from, length, due, gain), gain, pan })
       return
     }
     const node = c.createBufferSource()
@@ -658,7 +671,8 @@ export class Player {
     const show = new Set(enabled(d).map((l) => l.id))
     const images = this.w.media.sounds
     let offline: Spectrum | undefined
-    const keep = new Set<string>()
+    const keep = new Set<string>(),
+      starting: [Item, AudioBuffer][] = []
     const motion = d.items.some((i) => i.type === 'motion' && active(i, t))
     for (const i of d.items) {
       if (
@@ -676,7 +690,7 @@ export class Player {
       const sound = audible(d, i) && src.hasAudio !== false
       const prepared = this.repairs.get(i.id)
       const b = sound ? (prepared ? prepared.buffer : images.get(src.id)) : undefined
-      if (b && this.running && t < end(i) && t + 0.18 >= i.start) this.bufferVoice(i, b, t)
+      if (b && this.running && t < end(i) && t + 0.18 >= i.start) starting.push([i, b])
       if (b && now && !this.running && motion) offline = spectrumAt(b, sourceTime(i, t))
       const useBuffer = !!prepared || !!b || this.voices.has(i.id)
       if (i.type !== 'video' && (!sound || useBuffer || !this.running)) continue
@@ -704,6 +718,8 @@ export class Player {
         })
       if (now && el instanceof HTMLVideoElement && el.readyState >= 2) media.set(i.id, el)
     }
+    // In order, because a cut clip carries on the sound of the one before.
+    for (const [i, b] of starting.sort((a, b) => a[0].start - b[0].start)) this.bufferVoice(i, b, t)
     for (const v of this.slots.values())
       if (!keep.has(v.id)) {
         v.media.pause()

@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HeldClip, HeldPitch, type Sound } from '../src/video/heldPitch'
+import { HeldClip, HeldPitch, flows, heldClip, land, type Sound } from '../src/video/heldPitch'
 import { item, docSchema, blank, nano } from '../src/suite/model'
 import { holdsPitch, setRamp, shapeRamp, sourceTime, timeOf } from '../src/video/speed'
-import { changeSpeed, end } from '../src/video/timeline'
+import { changeSpeed, end, split } from '../src/video/timeline'
 
 const rate = 48000
 const sound = (seconds: number, fn: (t: number) => number, r = rate): Sound => ({
@@ -93,4 +93,64 @@ test('Clips retimed from now on keep their pitch. Ones from before stay as they 
   assert.equal(picture.holdPitch, undefined)
   const saved = docSchema.parse({ ...d, items: [{ ...older, lane: d.lanes[0].id, source: undefined }] })
   assert.equal(saved.items[0].holdPitch, undefined)
+})
+
+/** Every clip one after another, as the mixer lays them down. */
+function film(items: ReturnType<typeof clip>[], s: Sound, seconds: number) {
+  const out = new Float32Array(seconds * rate),
+    flow = flows(items),
+    held = new Map<string, HeldClip>()
+  for (const i of items.slice().sort((a, b) => a.start - b.start)) {
+    const first = Math.round(i.start * rate),
+      last = Math.round(end(i) * rate)
+    if (!holdsPitch(i)) {
+      for (let n = first; n < last; n++) out[n] = s.channels[0][Math.round(sourceTime(i, n / rate) * rate)]
+      continue
+    }
+    const { head, lands } = flow.get(i.id)!
+    const made = held.get(head.id) || heldClip(rate, head)
+    held.set(head.id, made)
+    const part = made.read(first - Math.round(head.start * rate), last - first, s)
+    if (lands) land(part, rate, last - first, sourceTime(i, end(i)), s)
+    out.set(part[0], first)
+  }
+  return out
+}
+const jump = (d: Float32Array, at: number) => {
+  let most = 0
+  for (let n = Math.round((at - 0.03) * rate); n < (at + 0.03) * rate; n++) most = Math.max(most, Math.abs(d[n + 1] - d[n]))
+  return most
+}
+test('Cutting a clip changes nothing that is heard', () => {
+  const s = sound(30, (t) => 0.5 * Math.sin(2 * Math.PI * 437 * t))
+  const d = blank('video', 160, 90)
+  const lane = d.lanes.find((l) => l.type === 'audio')!.id
+  for (const speed of [0.5, 0.8, 1.5, 2]) {
+    const whole = { ...clip(speed, 9), lane }
+    const file = { id: whole.source!, name: 'Tone.wav', mime: 'audio/wav', bytes: 9, width: 0, height: 0, duration: 30, hasAudio: true }
+    let cut = { ...d, sources: [file], items: [whole] as typeof d.items }
+    for (const at of [1.0417, 4.25, 4.3, 6]) cut = split(cut, [], at).doc
+    assert.equal(cut.items.length, 5)
+    // In any order in the project.
+    const a = film([whole], s, 9),
+      b = film(cut.items.reverse() as ReturnType<typeof clip>[], s, 9)
+    assert.ok(a.every((v, n) => Math.abs(v - b[n]) < 1e-3), 'at ' + speed)
+  }
+})
+test('Slowing one part of a cut clip has no click on either side', () => {
+  const s = sound(30, (t) => 0.5 * Math.sin(2 * Math.PI * 437 * t))
+  for (const speeds of [[1, 0.5, 1], [0.5, 1, 2], [0.5, 2, 0.8]]) {
+    let start = 0,
+      offset = 1.0013
+    const cuts: number[] = []
+    const items = speeds.map((speed) => {
+      const i = { ...clip(speed, 2.02), lane: 'sound', source: 'same', start, offset }
+      start = end(i)
+      cuts.push(start)
+      offset += speed * i.duration
+      return i
+    })
+    const out = film(items, s, 7)
+    for (const at of cuts.slice(0, 2)) assert.ok(jump(out, at) < 0.06, speeds + ' at ' + at + ': ' + jump(out, at))
+  }
 })
