@@ -43,8 +43,11 @@ async function drop(p: Page, files: { name: string; mimeType: string; buffer: Bu
     },
     files.map((f) => ({ name: f.name, type: f.mimeType, data: f.buffer.toString('base64') })),
   )
-  await p.dispatchEvent('[role=main], .st-main', 'dragover', { dataTransfer: data })
-  await p.locator('.open-here').waitFor()
+  // Like a real drag, keep going until the page has noticed it.
+  for (let n = 0; n < 40; n++) {
+    await p.dispatchEvent('[role=main], .st-main', 'dragover', { dataTransfer: data })
+    if (await p.locator('.open-here').waitFor({ timeout: 300 }).then(() => true, () => false)) break
+  }
   await p.dispatchEvent('[role=main], .st-main', 'drop', { dataTransfer: data })
 }
 const png = (name: string, buffer: Buffer) => ({ name, mimeType: 'image/png', buffer })
