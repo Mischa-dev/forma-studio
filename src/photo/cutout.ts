@@ -475,14 +475,16 @@ export function tracePlain(
   // A pixel on the rim mixes the subject with the backdrop. Measure it against
   // the subject's own color beside it, or dark twigs keep a pale outline.
   // Look no further than two pixels, so a pale border on the subject stays solid.
+  const near = (limit: number) =>
+    distance &&
+    peaks(
+      distance.map((d) => (d <= limit ? 1 : 0)),
+      w,
+      h,
+    )
   const peak = distance && peaks(distance, w, h),
-    empty =
-      distance &&
-      peaks(
-        distance.map((d) => (d <= threshold + 24 ? 1 : 0)),
-        w,
-        h,
-      )
+    empty = near(threshold + 24),
+    bare = hints?.includes(1) ? near(threshold) : undefined
   const share = (1 - Math.max(0, detail - 65) / 50) * (1 - Math.max(0, bias) * 0.007)
   for (let p = 0; p < n; p++) {
     if (!data[p * 4 + 3]) continue
@@ -494,7 +496,7 @@ export function tracePlain(
     if (hints?.[p] === 1 && alpha[p]) {
       touched = true
       // Keep brings back faint parts, but half-white pixels around a twig stay half clear.
-      alpha[p] = peak ? Math.max(alpha[p], Math.min(255, Math.round((270 * distance![p]) / peak[p]))) : 255
+      alpha[p] = bare?.[p] ? Math.max(alpha[p], Math.min(255, Math.round((270 * distance![p]) / peak![p]))) : 255
     }
   }
   // A deliberate Keep on the background asks for a different interpretation.

@@ -161,6 +161,13 @@ test('a dark subject keeps soft edges as soft as they are, without a pale outlin
         : white,
   )
   assert.equal(plain(faint, { marks: [sample(true, [0.5, 0.5])] })![100 * 200 + 100], 255)
+  // Inside an outline, Keep fills right up to the line.
+  const outlined = image(200, 200, (u, v) => {
+    const far = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 200
+    return far < 54 ? [225, 225, 225, 255] : far < 60 ? [0, 0, 0, 255] : white
+  })
+  const filled = plain(outlined, { marks: [{ keep: true, radius: 0.4, path: [[0.5, 0.5]] }] })!
+  for (let x = 42; x < 158; x++) assert.equal(filled[100 * 200 + x], 255)
   // A light border around a dark shape is part of the subject.
   const framed = image(200, 200, (u, v) => {
     const far = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 200
