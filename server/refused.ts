@@ -3,11 +3,22 @@
 export type Refusal = { status: number; type: string; code: string; message: string; requestId: string }
 const most = 65536
 
+const ours = (link: string) => {
+  try {
+    return /(^|\.)(anthropic|claude|openai)\.com$/.test(new URL(link).hostname)
+  } catch {
+    return false
+  }
+}
 const hide = (text: string, secrets: (string | undefined)[]) => {
   for (const s of secrets) if (s && s.length > 5) text = text.replaceAll(s, '[key]')
   return text
     .replace(/\b(?:sk|pk)-[\w*.-]{6,}/gi, '[key]')
     .replace(/\bBearer\s+\S+/gi, '[key]')
+    // Anyone signed in can read the reason, so leave out account IDs and the server's own addresses.
+    .replace(/\borg[-_]\w{6,}|\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi, '[account]')
+    .replace(/\bhttps?:\/\/[^\s"'”)]+/gi, (link) => (ours(link) ? link : '[address]'))
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b|\blocalhost(?::\d+)?\b/gi, '[address]')
 }
 /** Read a failed response. A broken, huge or missing body only loses the reason. */
 export async function readRefusal(response: Response, secrets: (string | undefined)[] = []): Promise<Refusal> {
@@ -20,7 +31,8 @@ export async function readRefusal(response: Response, secrets: (string | undefin
       if (part.done) break
       text += decoder.decode(part.value, { stream: true })
     }
-    await reader?.cancel()
+    // Not awaited: on a cloned body this waits for the other half to be read.
+    void reader?.cancel().catch(() => {})
   } catch {
     /* The status still says something. */
   }
@@ -31,16 +43,14 @@ export async function readRefusal(response: Response, secrets: (string | undefin
     /* A proxy's own error page is no use to anyone here. */
   }
   const e = body?.error
-  const word = (v: unknown) => (typeof v === 'string' ? hide(v, secrets).slice(0, 100) : '')
+  const clean = (v: string) => hide(v, secrets).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()
+  const word = (v: unknown) => (typeof v === 'string' ? clean(v).slice(0, 100) : '')
   const message = typeof e?.message === 'string' ? e.message : typeof e === 'string' ? e : ''
   return {
     status: response.status,
     type: word(e?.type),
     code: word(e?.details?.error_code ?? e?.code),
-    message: hide(message, secrets)
-      .replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ')
-      .trim()
-      .slice(0, 300),
+    message: clean(message).slice(0, 300),
     requestId: word(body?.request_id ?? response.headers.get('request-id')),
   }
 }
@@ -49,7 +59,7 @@ export async function readRefusal(response: Response, secrets: (string | undefin
  * Whether the provider certainly did no work, so the request shouldn't count
  * toward the day's limit. A gateway that gave up waiting can hide a paid reply.
  */
-export const unused = (status: number) => status >= 400 && ![408, 502, 504, 524].includes(status)
+export const unused = (status: number) => status >= 400 && ![408, 502, 504, 520, 522, 524].includes(status)
 /** The request never left this server. */
 export function neverSent(error: unknown) {
   const cause = (error as { cause?: { code?: unknown } } | undefined)?.cause?.code
