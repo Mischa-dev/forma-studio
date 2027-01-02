@@ -121,6 +121,57 @@ test('plain silhouettes keep one-pixel diagonals, holes, frame edges and stroke 
   assert.deepEqual(src.data, initial)
 })
 
+test('a dark subject keeps soft edges as soft as they are, without a pale outline', () => {
+  // A disc and a thin twig, mixed with white by how much of each pixel they cover.
+  const cover = (x: number, y: number) =>
+    Math.max(
+      Math.min(1, Math.max(0, 60.5 - Math.hypot(x - 150, y - 100))),
+      x > 200 ? Math.min(1, Math.max(0, 1.2 - Math.abs(y - 100.3))) : 0,
+    )
+  const dark = [40, 52, 30]
+  const src = image(400, 200, (u, v) => {
+    const a = cover(Math.floor(u * 400), Math.floor(v * 200))
+    return [...dark.map((c) => Math.round(c * a + 255 * (1 - a))), 255]
+  })
+  const result = plain(src)!
+  let pale = 0,
+    edge = 0
+  for (let p = 0; p < result.length; p++) {
+    const a = cover(p % 400, Math.floor(p / 400))
+    if (a === 1) assert.ok(result[p] > 250, 'The subject itself must stay solid')
+    if (a === 0) assert.equal(result[p], 0)
+    if (a > 0.05 && a < 0.95) {
+      edge++
+      pale += Math.max(0, result[p] / 255 - a)
+    }
+  }
+  assert.ok(edge > 200 && pale / edge < 0.06, 'Pale outline ' + pale / edge)
+  // A Keep stroke across the twig must not turn its soft edges white again.
+  const marked = plain(src, { marks: [sample(true, [0.6, 0.5], [0.95, 0.5])] })!
+  for (let p = 0; p < marked.length; p++) {
+    const a = cover(p % 400, Math.floor(p / 400))
+    if (a > 0.05 && a < 0.95) assert.ok(marked[p] / 255 - a < 0.2, 'Keep left a pale edge')
+  }
+  // It still restores a part that barely differs from the backdrop.
+  const faint = image(200, 200, (u, v) =>
+    Math.abs(u - 0.5) < 0.1 && Math.abs(v - 0.5) < 0.1
+      ? [225, 225, 225, 255]
+      : u > 0.8 && u < 0.9
+        ? [...dark, 255]
+        : white,
+  )
+  assert.equal(plain(faint, { marks: [sample(true, [0.5, 0.5])] })![100 * 200 + 100], 255)
+  // A light border around a dark shape is part of the subject.
+  const framed = image(200, 200, (u, v) => {
+    const far = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 200
+    return far < 60 ? [...dark, 255] : far < 66 ? [150, 150, 150, 255] : white
+  })
+  assert.ok(
+    plain(framed)!.every((a, p) => (framed.data[p * 4] === 255 ? a === 0 : a > 250)),
+    'A pale border must stay solid',
+  )
+})
+
 test('balance recovers faint detail on a flat coloured background without admitting the background', () => {
   const src = image(320, 200, (x, y) =>
     Math.hypot(x - 0.5, y - 0.5) < 0.2

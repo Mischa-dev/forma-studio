@@ -416,6 +416,37 @@ export function plainBackground({ width: w, height: h, data }: Raster) {
   if (matching >= w * h * 0.25 && distinct >= w * h * 0.001) return { r, g, b }
 }
 
+// Walk every row, then every column, of a picture in one typed array.
+function sweep(w: number, h: number, visit: (start: number, step: number, length: number) => void) {
+  for (let y = 0; y < h; y++) visit(y * w, 1, w)
+  for (let x = 0; x < w; x++) visit(x, w, h)
+}
+
+// The strongest value within two pixels.
+function peaks(input: Uint8Array, w: number, h: number) {
+  const out = input.slice()
+  sweep(w, h, (start, step, length) => {
+    let a = 0,
+      b = 0,
+      c = out[start],
+      d = length > 1 ? out[start + step] : 0
+    for (let k = 0, p = start; k < length; k++, p += step) {
+      const e = k + 2 < length ? out[p + 2 * step] : 0
+      let v = c
+      if (a > v) v = a
+      if (b > v) v = b
+      if (d > v) v = d
+      if (e > v) v = e
+      out[p] = v
+      a = b
+      b = c
+      c = d
+      d = e
+    }
+  })
+  return out
+}
+
 // Trace in source pixels, including hairlines too narrow to appear on the guide.
 // Partial source alpha belongs to the layer, not the mask (otherwise it squares).
 export function tracePlain(
@@ -432,17 +463,38 @@ export function tracePlain(
   const threshold = 8 + (100 - detail) * 0.2 + Math.max(0, -bias) * 0.45
   const ramp = Math.min(96 - threshold, (112 - detail * 0.64) * (1 - bias * 0.007))
   let touched = false
+  const distance = bg === 'transparent' ? undefined : new Uint8Array(n)
+  if (distance && bg !== 'transparent')
+    for (let p = 0, i = 0; p < n; p++, i += 4)
+      if (data[i + 3])
+        distance[p] = Math.max(
+          Math.abs(data[i] - bg.r),
+          Math.abs(data[i + 1] - bg.g),
+          Math.abs(data[i + 2] - bg.b),
+        )
+  // A pixel on the rim mixes the subject with the backdrop. Measure it against
+  // the subject's own color beside it, or dark twigs keep a pale outline.
+  // Look no further than two pixels, so a pale border on the subject stays solid.
+  const peak = distance && peaks(distance, w, h),
+    empty =
+      distance &&
+      peaks(
+        distance.map((d) => (d <= threshold + 24 ? 1 : 0)),
+        w,
+        h,
+      )
+  const share = (1 - Math.max(0, detail - 65) / 50) * (1 - Math.max(0, bias) * 0.007)
   for (let p = 0; p < n; p++) {
-    const i = p * 4
-    if (!data[i + 3]) continue
-    if (bg === 'transparent') alpha[p] = 255
-    else {
-      const d = Math.max(Math.abs(data[i] - bg.r), Math.abs(data[i + 1] - bg.g), Math.abs(data[i + 2] - bg.b))
-      if (d > threshold) alpha[p] = Math.min(255, Math.round((255 * (d - threshold)) / ramp))
+    if (!data[p * 4 + 3]) continue
+    if (!distance) alpha[p] = 255
+    else if (distance[p] > threshold) {
+      const reach = empty![p] ? Math.max(ramp, share * (peak![p] - threshold)) : ramp
+      alpha[p] = Math.min(255, Math.round((255 * (distance[p] - threshold)) / reach))
     }
     if (hints?.[p] === 1 && alpha[p]) {
       touched = true
-      alpha[p] = 255
+      // Keep brings back faint parts, but half-white pixels around a twig stay half clear.
+      alpha[p] = peak ? Math.max(alpha[p], Math.min(255, Math.round((270 * distance![p]) / peak[p]))) : 255
     }
   }
   // A deliberate Keep on the background asks for a different interpretation.
