@@ -24,6 +24,20 @@ function infoOf(raw: LibRaw) {
   return labels.join('   ·   ') || 'Camera RAW'
 }
 
+/** Throws when a file isn’t a RAW photo this build of LibRaw can read. */
+export async function checkCamera(file: Blob) {
+  if (file.size > 250 * 1024 ** 2) throw Error('Choose a RAW file under 250 MB.')
+  await LibRaw.initialize()
+  const raw = new LibRaw()
+  await raw.waitUntilReady()
+  try {
+    raw.open(await file.arrayBuffer())
+    const size = raw.getActiveWidth() * raw.getActiveHeight()
+    if (!size || size > 150e6) throw Error('This sensor size is unsupported. Use a smaller RAW file.')
+  } finally {
+    raw.dispose()
+  }
+}
 export async function camera(file: Blob, small = false): Promise<Negative> {
   if (file.size > 250 * 1024 ** 2) throw Error('Choose a RAW file under 250 MB.')
   await LibRaw.initialize()

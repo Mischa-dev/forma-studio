@@ -4,6 +4,7 @@ import { home } from './home'
 import { openReport } from './report/report'
 import { Tiles, LocalProjects, Credits } from './suite/Workspaces'
 import { SignIn } from './House'
+import { useOpenHere } from './start/openHere'
 import { openLook, setLook, tones, useLook, type Tone } from './look/look'
 
 export function Palette() {
@@ -207,8 +208,10 @@ export function Landing() {
       Release kit
     </button>
   )
+  const files = useOpenHere(undefined, 0, locked)
   return (
     <div role="main" className={'landing creative' + (locked ? ' locked' : '')}>
+      {files.notice}
       <div className="front">
         <nav>
           <b>
@@ -242,7 +245,7 @@ export function Landing() {
             <h1>
               What do you want to <em>make?</em>
             </h1>
-            <p>Pick a place to start. You can bring your work from one into another at any time.</p>
+            <p>Pick a place to start, or drop a picture, clip or sound anywhere on this page.</p>
             <div className="s-start-actions">
               {projects}
               {kit}

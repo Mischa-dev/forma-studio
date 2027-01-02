@@ -259,7 +259,9 @@ function Header({ desk }: DeskProps) {
             <span className="vt-long">Lyric film</span>
           </IconButton>
         )}
-        <IconButton icon={Plus} label="Add caption" run={() => desk.newGraphic('caption')} />
+        <IconButton icon={Plus} label="Add caption" run={() => desk.newGraphic('caption')}>
+          <span>Caption</span>
+        </IconButton>
         <IconButton icon={Camera} label="Record screen or camera" run={desk.record}>
           Record
         </IconButton>

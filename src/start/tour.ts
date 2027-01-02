@@ -20,6 +20,20 @@ function change(next: Workspace | '') {
 }
 export const guided = (app: Workspace) => seen().includes(app)
 export const startTour = (app: Workspace) => change(app)
+const waiting = 'forma-guide-next'
+/** Start the guide in the project that opens next, once it is ready. */
+export function startTourNext(app: Workspace) {
+  try {
+    sessionStorage.setItem(waiting, app)
+  } catch {}
+}
+export function resumeTour(app: Workspace) {
+  try {
+    const next = sessionStorage.getItem(waiting)
+    sessionStorage.removeItem(waiting)
+    if (next === app) startTour(app)
+  } catch {}
+}
 export function endTour() {
   if (active)
     try {
