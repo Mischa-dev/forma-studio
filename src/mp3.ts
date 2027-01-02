@@ -7,7 +7,14 @@ async function encoder(sampleRate: number, numberOfChannels: number) {
   const options = { sampleRate, numberOfChannels, bitrate: mp3Bitrate }
   // No browser makes MP3 by itself yet, so this is where the encoder loads.
   if (!(await canEncodeAudio('mp3', options)))
-    await (ready ??= import('@mediabunny/mp3-encoder').then((m) => m.registerMp3Encoder()))
+    ready ??= import('@mediabunny/mp3-encoder')
+      .then((m) => m.registerMp3Encoder())
+      .catch((e) => {
+        // The next try loads it again.
+        ready = undefined
+        throw e
+      })
+    await ready
   return new AudioSampleSource({ codec: 'mp3', bitrate: mp3Bitrate })
 }
 

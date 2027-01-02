@@ -113,6 +113,7 @@ test('Sounds are found by how people describe them', () => {
   const banjo = findSounds(all, 'banjo solo')
   assert.ok(banjo.near)
   assert.match(banjo.list[0].name, /banjo/i)
+  for (const word of ['constructor', '__proto__', 'toString']) assert.deepEqual(findSounds(all, word).list, [])
   assert.deepEqual(findSounds(all, 'zzzz'), { list: [], near: false })
   assert.equal(findSounds(all, ' ').list, all)
 })

@@ -119,7 +119,7 @@ const filler = new Set(
   'a an and the of for with in on to my me some something any that like sound sounds song songs music type style really very'.split(' '),
 )
 /** What people call a feeling or a thing, and the words the library uses for it. */
-const alike: Record<string, string> = {
+const alike = new Map(Object.entries({
   sad: 'minor mellow ballad gentle slow',
   happy: 'sunny upbeat bright major',
   cheerful: 'sunny upbeat bright major',
@@ -167,7 +167,7 @@ const alike: Record<string, string> = {
   robot: 'robotic electro vocoder',
   soft: 'gentle mellow',
   loud: 'heavy distorted aggressive',
-}
+}))
 /** Search the way people ask for things, such as "sad guitar". `near` means nothing fits every word, so these are the closest. */
 export function findSounds(entries: Entry[], q: string): { list: Entry[]; near: boolean } {
   const all = clean(q).split(/\s+/).filter(Boolean)
@@ -186,7 +186,7 @@ export function findSounds(entries: Entry[], q: string): { list: Entry[]; near: 
     for (const typed of words) {
       const word = single(typed)
       // Half of all music is in a minor key, so that alone says less about the mood than the other words do.
-      const other = (alike[typed] ?? alike[word] ?? '')
+      const other = (alike.get(typed) ?? alike.get(word) ?? '')
         .split(' ')
         .reduce((n, o) => n + (text.includes(' ' + o + ' ') ? (o === 'minor' || o === 'major' ? 0.5 : 1) : 0), 0)
       const points = starts(name, word)

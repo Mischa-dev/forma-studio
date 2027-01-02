@@ -23,8 +23,12 @@ try {
     ])
     return { name: dl.suggestedFilename(), bytes: await readFile(await dl.path()) }
   }
-  const mp3 = await save('MP3')
-  const said = await p.locator('.toast').innerText()
+  // The message can be gone by the time the file is saved.
+  const message = p.locator('.toast', { hasText: 'MP3' }).first()
+  const [said, mp3] = await Promise.all([
+    message.waitFor().then(() => message.innerText()),
+    save('MP3'),
+  ])
   const wav = await save('Stereo WAV')
   assert.match(mp3.name, /\.mp3$/)
   if (process.env.TEST_SHOTS) await writeFile('/tmp/song.mp3', mp3.bytes)
