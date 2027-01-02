@@ -62,12 +62,14 @@ export type Levels = {
 export function shaping({ style, strength }: Choice, mix: Levels): Fx[] {
   const s = shapes[style],
     { tone, squeeze } = strengths[strength]
-  const level = Math.max(-24, Math.min(12, working - mix.lufs))
+  const level = Math.max(-24, Math.min(24, working - mix.lufs))
+  // One effect adds 12 dB at most. A very quiet song needs the next one too.
+  const first = Math.min(12, level)
   // Far enough down that the loudest moments are turned down by this much.
   const threshold = mix.peaks + level - squeeze / (1 - 1 / s.ratio)
   const list: [string, FxType, Record<string, number>][] = [
-    ['tone', 'tilt', { tilt: round(s.tilt * tone), pivot: 850, level: round(level) }],
-    ['shape', 'contour', { low: round(s.low * tone), high: round(s.high * tone), level: 0 }],
+    ['tone', 'tilt', { tilt: round(s.tilt * tone), pivot: 850, level: round(first) }],
+    ['shape', 'contour', { low: round(s.low * tone), high: round(s.high * tone), level: round(level - first) }],
   ]
   if (s.air) list.push(['air', 'airBand', { freq: 9000, gain: round(s.air * tone) }])
   list.push([
@@ -120,6 +122,12 @@ export function unmastered(p: Parts): Parts {
   const made = mastering(p)
   if (!made) return { fx: p.fx, masterMode: p.masterMode, master: p.master }
   return { fx: p.fx!.filter((f) => !isMastering(f.id)), ...made.before }
+}
+/** When the last mastering effect is removed by hand, the Master goes back to how it was set before. */
+export function restored<P extends Parts>(now: P, previous: Parts): P {
+  if (now.fx === previous.fx || now.masterMode !== 'clean' || now.master !== 1) return now
+  const made = mastering(previous)
+  return made && previous.masterMode === 'clean' && previous.master === 1 && !mastering(now) ? { ...now, ...made.before } : now
 }
 /** The same song with this mastering in place of any it had. */
 export function mastered(p: Parts, choice: Choice, chain: Fx[]): Parts {
