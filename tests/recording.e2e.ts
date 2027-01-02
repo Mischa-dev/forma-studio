@@ -51,7 +51,7 @@ try {
   assert.equal(await page.locator('.midi-take').count(), 0)
   await button('Play (Space)').waitFor()
   await page.locator('.region').filter({ hasText: 'Mic take' }).first().waitFor()
-  await click('Export')
+  await click('Save or share')
   const p = readProject((await file('Forma project')).toString('utf8'))
   const take = p.tracks.find((t) => t.name === 'Glass Lead take')!.clips[0]
   assert.deepEqual(
@@ -63,7 +63,7 @@ try {
   const mic = p.tracks.at(-1)!.clips[0]
   assert.equal(mic.start, 0)
   assert.ok(mic.duration > 3 && mic.duration <= 4)
-  await click('Export')
+  await click('Save or share')
   await page.getByLabel('WAV depth').selectOption('32')
   await page.getByLabel('Sample rate').selectOption('48000')
   await page.getByLabel('Loudness').selectOption('-14')

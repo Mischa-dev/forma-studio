@@ -127,7 +127,7 @@ const move = async (cls: string, dx: number, dy: number) => {
   await page.mouse.up()
 }
 async function file(format: 'WAV' | 'WebM') {
-  await click('Export')
+  await click('Save or share')
   await click(format)
   const [dl] = await Promise.all([
     page.waitForEvent('download', { timeout: 60000 }),

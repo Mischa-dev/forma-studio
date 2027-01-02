@@ -36,7 +36,7 @@ try {
     await p.waitForSelector('.dock > :last-child:not(.tabs,.empty)')
     assert.equal(await p.locator('.compact-panel').inputValue(), panel)
   }
-  for (const name of ['Export', 'Share', 'Record (R)', 'Add track']) {
+  for (const name of ['Save or share', 'Record (R)', 'Add track']) {
     await p.getByLabel(name, { exact: true }).first().click()
     await p.waitForSelector('.dialog')
     assert(await p.locator('.dialog').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), name)

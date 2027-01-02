@@ -48,14 +48,15 @@ try {
     await one.getByText('5 detected').waitFor()
   }
   await one.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?studio')
-  await button(one, 'Share').waitFor()
+  await button(one, 'Save or share').waitFor()
   await one.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Taps.forma',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(song)),
   })
   await region(one, 'Table rhythm').waitFor()
-  await button(one, 'Share').click()
+  await button(one, 'Save or share').click()
+  await button(one, 'Share with people').click()
   await button(one, 'Start session').click()
   await one.getByText('Live', { exact: true }).waitFor()
   await two.goto(one.url())
@@ -86,7 +87,7 @@ try {
   assert.equal(c.duration, 4)
   assert.equal(c.notes.length, 4)
   assert.ok(c.notes[0].velocity > c.notes[1].velocity)
-  await button(two, 'Export').click()
+  await button(two, 'Save or share').click()
   const [file] = await Promise.all([
     two.waitForEvent('download'),
     two.getByRole('dialog').locator('button', { hasText: 'MIDI file' }).first().click(),

@@ -51,7 +51,7 @@ await runHosted(36641, async ({ client, btn, click, label, text, post, shot, sav
     await p.keyboard.press('Home')
   }
   const frame = async (p) => {
-    await click(p, 'Export')
+    await click(p, 'Save or share')
     await click(p, 'Frame')
     const [f] = await Promise.all([p.waitForEvent('download'), click(p, 'Export Frame')])
     const file = await readFile(await f.path())

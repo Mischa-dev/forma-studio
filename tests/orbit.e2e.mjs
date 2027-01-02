@@ -66,7 +66,7 @@ await runHosted(36639, async ({ client, btn, click, text, label, shot, restart }
   await shot(b, 'orbit-shared')
   for (const p of [a, b]) await click(p, 'Close')
   const bounce = async (p) => {
-    await click(p, 'Export')
+    await click(p, 'Save or share')
     await p.locator('label', { hasText: 'WAV depth' }).locator('select').selectOption('32')
     const [dl] = await Promise.all([
       p.waitForEvent('download', { timeout: 60000 }),

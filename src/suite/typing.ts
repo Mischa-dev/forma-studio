@@ -92,22 +92,24 @@ export function fitText(
   least?: number,
   /** The layer before this change. Nothing moves unless its lines now need a different amount of room. */
   before?: Item,
+  /** The font size before typing made it smaller. It comes back as far as the words leave room for it. */
+  full?: number,
   ctx = measuring(),
 ): Partial<Item> {
   if (i.type !== 'text' || i.inside || i.lettering || i.warp) return {}
   ctx.save()
   const needed = (q: Item) => layoutText(ctx, q).reduce((n, l) => n + l.size * (q.leading || 1.14), 0) + (q.textBox ? (q.size || 48) * 0.64 : 0)
-  let next = i,
-    h = needed(i)
+  let next = full && !i.styles ? { ...i, size: full } : i,
+    h = needed(next)
   const used = before ? needed(before) : 0
-  if (before && Math.abs(h - used) < 0.5) {
+  if (before && next.size === i.size && Math.abs(h - used) < 0.5) {
     ctx.restore()
     return {}
   }
   const room = (page.height * 0.96) / i.scale
   if (least !== undefined && h > room && !i.styles) {
     let lo = 1,
-      hi = i.size || 48
+      hi = next.size || 48
     while (hi - lo > 0.25) {
       const size = (lo + hi) / 2
       if (needed({ ...i, size }) > room) hi = size

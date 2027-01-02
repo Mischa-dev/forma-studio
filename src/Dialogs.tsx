@@ -36,6 +36,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
+import { SaveWays } from './SaveWays'
 import { Btn, type S, instruments, studioStarters } from './ui'
 import { catalog } from './instruments'
 import { uid, type Instrument } from './model'
@@ -534,7 +535,7 @@ const titles: Record<Dialog, string> = {
   add: 'Add track',
   record: 'Record a take',
   midi: 'MIDI devices',
-  export: 'Export',
+  export: 'Save or share',
   help: 'Workspace guide',
   project: 'Rename project',
   new: 'New project',
@@ -704,6 +705,10 @@ export default function Dialogs({ s }: S) {
         <PrintStems s={s} bits={bits} rate={rate} fixed={fixed} back={() => setPrinting(false)} />
       ) : (
         <>
+          <SaveWays
+            share={() => s.show('share')}
+            send={() => s.show('send')}
+          />
           <div className="options">
             <Option
               label="MP3"

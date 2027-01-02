@@ -389,7 +389,7 @@ try {
   }
   await click('Leave them')
   const toned = pick(await doc(), 'Tone')
-  await click('Export')
+  await click('Save or share')
   await click('WAV')
   const mix = await download('Export WAV')
   const pitch = await page.evaluate(
@@ -414,7 +414,7 @@ try {
   assert.ok(pitch.jump < 0.06, 'no clicks: ' + pitch.jump)
 
   // An app's export has its own shape, and a GIF really moves.
-  await click('Export')
+  await click('Save or share')
   await click('TikTok')
   await page.screenshot({ path: '/tmp/video-export.png' })
   const tall = await download('Export for TikTok')
@@ -439,7 +439,7 @@ try {
   )
   assert.deepEqual([frame.w, frame.h], [1080, 1920])
   assert.ok(frame.top > 3 && frame.middle > 30, JSON.stringify(frame))
-  await click('Export')
+  await click('Save or share')
   await click('Animated GIF')
   const gif = await download('Export GIF')
   const moving = await page.evaluate(async (data) => {

@@ -51,7 +51,7 @@ try {
     ),
   })
   await page.locator('.vt-clip').filter({ hasText: 'Numbers' }).first().waitFor()
-  await click('Export')
+  await click('Save or share')
   await click('WebM')
   await page.getByLabel('Frame size', { exact: true }).first().selectOption('Source')
   const [file] = await Promise.all([

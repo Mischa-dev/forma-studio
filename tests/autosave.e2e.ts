@@ -36,6 +36,7 @@ async function cancelTransfer() {
   await handoff.goto(url + '/?video')
   await handoff.locator('.vt-clip').first().waitFor()
   const click = (name: string) => handoff.getByRole('button', { name, exact: true }).click()
+  await click('Save or share')
   await click('Send to workspace')
   await click('Open soundtrack in Music')
   const createSong = handoff.getByRole('button', { name: 'Create new song', exact: true })

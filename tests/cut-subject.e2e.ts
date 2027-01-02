@@ -61,7 +61,7 @@ try {
   await page.keyboard.press('Enter')
   await btn('Cutout').waitFor({ timeout: 180000 })
   await page.locator('.s-busy').waitFor({ state: 'detached' })
-  await btn('Export').click()
+  await btn('Save or share').click()
   const [dl] = await Promise.all([page.waitForEvent('download'), btn('Export PNG').click()])
   const seen = await page.evaluate(
     async (src) => {

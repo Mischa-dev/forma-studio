@@ -58,7 +58,7 @@ async function open(project: typeof song) {
   await page.locator('.region', { hasText: project.tracks[0].clips[0].name }).first().waitFor()
 }
 async function dump(name: string, rate = 48000, fixed = false, target = '0') {
-  await btn('Export').click()
+  await btn('Save or share').click()
   const panel = page.getByRole('dialog')
   await page.getByLabel('WAV depth').selectOption('32')
   await page.getByLabel('Sample rate').selectOption(String(rate))
@@ -95,7 +95,7 @@ function stats(bytes: Uint8Array, rate = 48000) {
 
 try {
   await page.goto(url + '/?studio')
-  await btn('Share').waitFor()
+  await btn('Save or share').waitFor()
   await open(song)
   const portable = readProject((await dump('Forma project')).toString('utf8'))
   assert.equal(portable.tracks[0].clips[0].audio, audio)

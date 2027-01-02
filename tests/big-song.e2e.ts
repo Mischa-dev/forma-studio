@@ -36,7 +36,7 @@ async function save() {
 }
 try {
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?studio')
-  await button('Share').waitFor()
+  await button('Save or share').waitFor()
   await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Big.forma',
     mimeType: 'application/json',

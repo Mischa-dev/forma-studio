@@ -30,8 +30,8 @@ await runHosted(37822, async ({ client, btn, click, library, url }) => {
   assert.ok(song, 'The song is not in the library')
   // Someone coming back later hears the same thing.
   await p.reload()
-  await btn(p, 'Export').waitFor()
-  await click(p, 'Export')
+  await btn(p, 'Save or share').waitFor()
+  await click(p, 'Save or share')
   await p.getByLabel('WAV depth').selectOption('32')
   await p.getByLabel('Sample rate').selectOption('44100')
   await p.getByLabel('WAV range').selectOption('0')

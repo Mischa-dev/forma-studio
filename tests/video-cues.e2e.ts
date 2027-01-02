@@ -60,6 +60,7 @@ const song = {
 try {
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?photo&demo')
   await page.locator('.s-hist').waitFor()
+  await click('Save or share')
   await click('Send to workspace')
   await click('Add PNG to media shelf')
   await page.locator('dialog[open]').waitFor({ state: 'detached' })

@@ -132,7 +132,7 @@ try {
   assert.equal((await project()).doc.items.length, 4)
 
   // Newer compression, where this computer has it.
-  await click('Export')
+  await click('Save or share')
   await field('Frame size').selectOption('360p')
   const kinds = await field('Compression').locator('option').allInnerTexts()
   assert.equal(kinds.length, 3)

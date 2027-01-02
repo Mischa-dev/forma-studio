@@ -97,6 +97,7 @@ const Start = lazy(() => import('../start/Start'))
 const VisualTour = lazy(() => import('../start/VisualTour'))
 const SuiteCode = lazy(() => import('../code/SuiteCode'))
 const Ask = lazy(() => import('./assist/Ask'))
+import { SaveWays } from '../SaveWays'
 import { visualCover, sendPreview } from './covers'
 const CutoutPanel = lazy(() => import('../photo/CutoutPanel'))
 const WarpPanel = lazy(() => import('./WarpPanel'))
@@ -617,7 +618,7 @@ function Editor({
       warp: 'Warp & liquify',
       replace: 'Replace media',
       links: 'Project links',
-      export: 'Export',
+      export: 'Save or share',
       share: 'Share project',
       send: 'Send to a workspace',
       shelf: 'Media shelf',
@@ -717,14 +718,15 @@ function Editor({
           {!demo && (
             <>
               <IconButton cls="s-optional" icon={Bug} label="Report a problem" run={openReport} />
-              <IconButton icon={Users} label="Share project" run={() => show('share')}>
-                {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
-              </IconButton>
+              {(home.hosted || !!people.length) && (
+                <IconButton icon={Users} label="Share project" run={() => show('share')}>
+                  {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
+                </IconButton>
+              )}
             </>
           )}
-          <IconButton icon={ArrowRightLeft} label="Send to workspace" run={() => show('send')} />
-          <button className="s-action" aria-label="Export" onClick={() => show('export')}>
-            Export <ArrowUpRight size={15} />
+          <button className="s-action" onClick={() => show('export')}>
+            Save or share
           </button>
         </div>
       </div>
@@ -955,6 +957,13 @@ function Editor({
           {dialog === 'resize' && (w.tools?.resize?.() || <Resize w={w} />)}
           {dialog === 'layout' && <DockSettings dock={dock} />}
           {dialog === 'versions' && <Versions w={w} />}
+          {dialog === 'export' && (
+            <SaveWays
+              share={() => show('share')}
+              send={w.tools?.send && (() => show('send'))}
+              keep={() => void saveArchive(w)}
+            />
+          )}
           {dialog === 'export' && w.tools?.export()}
           {dialog === 'send' && w.tools?.send?.()}
           {dialog === 'help' && <Guide w={w} />}

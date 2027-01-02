@@ -12,7 +12,7 @@ const btn = (name: string) => p.getByRole('button', { name, exact: true })
 try {
   await p.goto(url + '/?studio&new')
   await btn('Create project').click()
-  await btn('Export').waitFor()
+  await btn('Save or share').waitFor()
 
   // Six choices, and the rest behind one button. All of it fits without scrolling.
   await btn('Add track').first().click()

@@ -236,7 +236,7 @@ try {
   await label('Outer glow').check()
 
   // Photoshop keeps the effects and the contents.
-  await click('Export')
+  await click('Save or share')
   await click('PSD')
   await page.getByText('2 smart objects').waitFor()
   const psd = await download(() => click('Export PSD'))

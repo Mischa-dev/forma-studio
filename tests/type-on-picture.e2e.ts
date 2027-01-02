@@ -72,6 +72,7 @@ try {
   assert.ok((await num('Font size')) < size)
   assert.ok(full.top >= -0.5 && full.bottom <= 1600.5)
   await field.fill('SHORT')
+  assert.equal(await num('Font size'), size)
   await p.keyboard.press('Escape')
   await caret.waitFor({ state: 'detached' })
 

@@ -4,6 +4,7 @@ import Tour, { type Step } from './Tour'
 
 type Look = { d: Doc; time: number }
 const tool = (name: string) => [`[aria-label^="${name}"]`]
+const finish = ['.s-bar-actions .s-action']
 const added = (test: (i: Doc['items'][number]) => boolean) => (before: Look, now: Look) => {
   const had = new Set(before.d.items.map((i) => i.id))
   return now.d.items.some((i) => !had.has(i.id) && test(i))
@@ -61,8 +62,8 @@ function photo(d: Doc): Step<Look>[] {
     {
       id: 'end',
       title: 'That’s the idea.',
-      how: 'Drop in your own pictures any time. Everything saves by itself, and Export makes a finished image.',
-      at: tool('Export'),
+      how: 'Drop in your own pictures any time. Everything saves by itself, and Save or share makes a finished image.',
+      at: finish,
     },
   ]
 }

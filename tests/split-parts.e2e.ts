@@ -35,7 +35,7 @@ try {
   const shot = (name: string) =>
     process.env.TEST_SHOTS ? page.screenshot({ path: '/tmp/forma-' + name + '.png' }) : undefined
   await page.goto(home + '/?studio')
-  await button(page, 'Share').waitFor()
+  await button(page, 'Save or share').waitFor()
   await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Demo.forma',
     mimeType: 'application/json',

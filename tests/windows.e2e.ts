@@ -85,7 +85,7 @@ async function fixture() {
   }
 }
 async function output(format: 'WebM' | 'Frame') {
-  await click('Export')
+  await click('Save or share')
   await click(format)
   const [file] = await Promise.all([
     page.waitForEvent('download', { timeout: 70000 }),

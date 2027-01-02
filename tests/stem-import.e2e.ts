@@ -24,7 +24,7 @@ const ready = (n: number) => dialog.getByRole('button', { name: new RegExp('· '
 const heads = () =>
   page.getByRole('region', { name: 'Mixer' }).locator('input[aria-label$=" name"]').evaluateAll((x) => x.map((e) => (e as HTMLInputElement).value))
 async function save(name: string, more?: () => Promise<void>) {
-  await btn('Export').click()
+  await btn('Save or share').click()
   const panel = page.getByRole('dialog')
   if (name !== 'Forma project') {
     await page.getByLabel('WAV depth').selectOption('32')
@@ -86,7 +86,7 @@ try {
   await page.keyboard.press('Control+Shift+z')
   await page.getByText('Saved', { exact: true }).first().waitFor()
   await page.reload()
-  await btn('Export').waitFor()
+  await btn('Save or share').waitFor()
   const again = await project()
   assert.equal(again.tracks.find((t) => t.name === 'Drums')!.mute, true)
   const drums = pcm(files.find((f) => f.name.includes('Drums'))!.data)

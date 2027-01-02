@@ -38,7 +38,7 @@ try {
   page.setDefaultTimeout(10000)
   const button = (name: string) => page.getByRole('button', { name, exact: true }).first()
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?studio')
-  await button('Share').waitFor()
+  await button('Save or share').waitFor()
   await page.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Continuity.forma',
     mimeType: 'application/json',
