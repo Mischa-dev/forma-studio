@@ -16,7 +16,7 @@ import type { Clip, Instrument, Project, Selection, Track } from './model'
 import { makePattern, makeTrack } from './music'
 import { inferIntent } from './intent'
 import { defaultTuning, type Tuning } from './tuning'
-import { fxTypes, fxCatalog, fxPresets, makeFx, makeFxPreset, type Fx, type FxType } from './fx'
+import { adjustFx, fxTypes, fxCatalog, fxPresets, makeFx, makeFxPreset, type Fx, type FxType } from './fx'
 import { catalog } from './instruments'
 import { naturalSound, richest } from './studioPatches'
 import { loops, presets, loopTrack, presetTrack } from './packs'
@@ -351,9 +351,9 @@ export function editEffect(
     for (const field of Object.keys(options.params || {}))
       if (!Object.hasOwn(fxCatalog[type].params, field))
         throw new Error('Unknown parameter for ' + fxCatalog[type].name + '.')
-    const fx = makeFx(type, { ...current?.params, ...options.params }, options.mix ?? current?.mix)
-    if (action === 'insert') next.splice(options.position ?? next.length, 0, fx)
-    else next[index] = { ...fx, id: current.id, bypass: current.bypass }
+    if (action === 'insert')
+      next.splice(options.position ?? next.length, 0, makeFx(type, options.params, options.mix))
+    else next[index] = adjustFx(current, options.params, options.mix)
   } else {
     if (!current) throw new Error('That effect isn’t in this rack.')
     if (action === 'move') {
