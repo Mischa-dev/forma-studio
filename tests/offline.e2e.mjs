@@ -115,7 +115,7 @@ try {
   await stop()
   await open()
   for (const workspace of ['photo', 'video', 'board', 'studio']) {
-    await page.goto(url + '/?' + workspace)
+    await page.goto(url + '/?' + workspace + (workspace === 'photo' ? '&demo' : ''))
     if (workspace === 'studio') await page.locator('.track-name').first().waitFor()
     else await page.locator('.s-stage').waitFor()
     assert.equal(await page.locator('html').getAttribute('data-forma-offline'), 'true')

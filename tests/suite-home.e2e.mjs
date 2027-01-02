@@ -118,7 +118,7 @@ try {
   const owner = await client('north'),
     other = await client('south')
   await click(owner, 'Open Photo')
-  await click(owner, 'Explore an example')
+  await click(owner, 'See an example')
   await click(owner, 'Noir')
   await saved(owner)
   const original = owner.url(),

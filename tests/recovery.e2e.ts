@@ -26,7 +26,7 @@ async function title(name: string) {
 }
 try {
   page.setDefaultTimeout(8000)
-  await page.goto(url + '/?photo')
+  await page.goto(url + '/?photo&demo')
   await click('Noir')
   await saved()
   const link = page.url()
