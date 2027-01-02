@@ -40,6 +40,21 @@ Unpack the LibRaw tree at packages/libraw.wasm/LibRaw in the libraw-wasm
 sources. Follow the project's build instructions, replace the binding in
 node_modules/@colorhythm/libraw-wasm after npm ci and rebuild Forma.
 
+iPhone photos (HEIC)
+libheif-js 1.23.7, LGPL 3.0, an unmodified WebAssembly build of libheif
+https://github.com/catdad-experiments/libheif-js
+
+libheif 1.23.7, LGPL 3.0
+https://github.com/strukturag/libheif/tree/12a259a5882dd99d45ec5fc77e296a3b620d1e2e
+libde265 1.0.15, LGPL 3.0
+https://github.com/strukturag/libde265/tree/17bb8d9fcea62db8cdeb0fc7ef8d15dbd19a22e4
+
+The decoder is a separate file that loads only when a browser can't open a HEIC
+photo itself. To use a different build, run build-emscripten.sh from the libheif
+sources, replace the files in node_modules/libheif-js after npm ci and rebuild
+Forma. You may modify, reverse engineer for debugging and relink it as provided
+in its license.
+
 Local speech recognition
 The third-party licensing files for ONNX Runtime Web 1.31.1 are from
 https://github.com/microsoft/onnxruntime/tree/v1.31.1

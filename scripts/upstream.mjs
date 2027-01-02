@@ -23,12 +23,25 @@ const distributions = [
     '9b0f59a5e0f6d3d12a8f6fa594015ef4f30a6e95',
     '58de7e723dfd86beb9bf31aa6fd10d6c19022a28688ecf25cfed7b3959838863',
   ],
+  [
+    'libheif',
+    'strukturag/libheif',
+    '12a259a5882dd99d45ec5fc77e296a3b620d1e2e',
+    'e08529036ec998e6f27ab5c88a487f2ba3fb6a8eb9bb3b51b1d69563e0f9450c',
+  ],
+  [
+    'libde265',
+    'strukturag/libde265',
+    '17bb8d9fcea62db8cdeb0fc7ef8d15dbd19a22e4',
+    '84c331a8a5a397eba6dcf36dc0378b685eb82885ee08042f0071ef008bad2092',
+  ],
 ]
 export async function sourcePackages(lock, add) {
   for (const [name, version] of Object.entries({
     '@mediabunny/aac-encoder': '1.66.7',
     mediabunny: '1.66.7',
     '@colorhythm/libraw-wasm': '1.1.1',
+    'libheif-js': '1.23.7',
     'onnxruntime-web': '1.31.1',
     'onnxruntime-common': '1.31.1',
   })) {

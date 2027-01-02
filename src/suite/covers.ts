@@ -1,4 +1,5 @@
 import { home } from '../home'
+import { openable } from '../convertMedia'
 import type { Project } from '../model'
 import { type Doc, validID } from './model'
 import { canvas, draw, encode } from './media'
@@ -38,7 +39,8 @@ export async function sendPreview(
   })
   if (!response.ok) throw Error('Could not update the preview. Check your access and try again.')
 }
-export async function customCover(id: string, file: File) {
+export async function customCover(id: string, picked: File) {
+  const file = await openable(picked)
   if (!/^(image\/(png|jpeg|webp|avif|gif|bmp))$/.test(file.type))
     throw Error('Choose a PNG, JPEG, WebP or another supported picture.')
   if (file.size > 64 * 1024 * 1024) throw Error('Choose a cover image under 64 MB.')
