@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { openable } from '../convertMedia'
+import { attachCredit, creditOf } from './credit'
 import { FileUp, ArrowRightLeft } from 'lucide-react'
 import type { Source, Reference } from './model'
 import { isMatte, mediaOf, sizeText, errorText, timecode } from './model'
@@ -60,7 +62,7 @@ function Preview({ file, w, row }: { file?: File; row?: Source } & WorkProps) {
 function Change({ w, old }: WorkProps & { old: Source }) {
   const { s, d } = w
   const [file, set] = useState<File>(),
-    [id, choose] = useState('')
+    [id, pick] = useState('')
   const [page, tab] = useState<'File' | 'In project' | 'Link project'>('File')
   const [fit, fitEnds] = useState(false),
     [partial, limit] = useState(false)
@@ -86,6 +88,11 @@ function Change({ w, old }: WorkProps & { old: Source }) {
       alive = false
     }
   }, [page])
+  async function choose(picked: File) {
+    // The preview needs a picture this browser can show, so an iPhone photo opens now.
+    const next = await s.task('Opening file…', () => openable(picked))
+    if (next) set(next === picked ? next : attachCredit(next, creditOf(picked)))
+  }
   async function apply(input?: Reference) {
     const controller = (w.abort = new AbortController())
     try {
@@ -181,8 +188,9 @@ function Change({ w, old }: WorkProps & { old: Source }) {
                 aria-label="Replacement file"
                 accept={type === 'image' ? pictureAccept : type + '/*'}
                 onChange={(e) => {
-                  set(e.target.files?.[0])
+                  const picked = e.target.files?.[0]
                   e.target.value = ''
+                  if (picked) void choose(picked)
                 }}
               />
             </label>
@@ -191,7 +199,7 @@ function Change({ w, old }: WorkProps & { old: Source }) {
               label="Use instead"
               values={options.map((q) => q.id)}
               value={replacement.id}
-              set={choose}
+              set={pick}
               format={(id) => options.find((q) => q.id === id)?.name || ''}
             />
           ) : (

@@ -7,6 +7,7 @@ import { mediaMimes, errorText, nano, type Grade, type Workspace } from './model
 import { mimeOf } from './media'
 import { fetchEntry } from './accountShelf'
 import { attachCredit, creditOf } from './credit'
+import { openable } from '../convertMedia'
 import { applyGrade } from './grade'
 import { fontAccept, fontMessage, installFonts } from './fonts'
 import { shelfFile, toShelf, type Files } from './storage'
@@ -230,7 +231,11 @@ export default function LibraryPanel({ app, current, use, color, colorUse, palet
   async function add(files: File[]) {
     const media: File[] = [],
       type: File[] = []
-    for (const f of files) (mediaMimes.has(mimeOf(f) || '') ? media : type).push(f)
+    for (const picked of files) {
+      const file = await openable(picked)
+      const f = file === picked ? file : attachCredit(file, creditOf(picked))
+      ;(mediaMimes.has(mimeOf(f) || '') ? media : type).push(f)
+    }
     for (const f of media) {
       const mime = mimeOf(f)!
       const from = mime.startsWith('image/') ? 'photo' : mime.startsWith('audio/') ? 'studio' : 'video'

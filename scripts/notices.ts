@@ -24,6 +24,7 @@ const packages = [
   'unicode-trie',
   'unicode-properties',
   '@colorhythm/libraw-wasm',
+  'libheif-js',
   'typed-cstruct',
   'onnxruntime-web',
   'onnxruntime-common',
@@ -72,6 +73,7 @@ const extras: Record<string, string[]> = {
   '@colorhythm/libraw-wasm': ['COPYRIGHT', 'LICENSE.LGPL', 'LICENSE.CDDL'].map(
     (p) => 'node_modules/@colorhythm/libraw-wasm/LibRaw/' + p,
   ),
+  'libheif-js': ['node_modules/libheif-js/libheif-wasm/LICENSE'],
 }
 export function notices(root: string, additional: Iterable<string> = []) {
   const read = (name: string) => readFileSync(join(root, name), 'utf8')

@@ -1,3 +1,5 @@
+import { openable } from '../convertMedia'
+
 const longest = 1920
 export const screenCapture = () => !!navigator.mediaDevices?.getDisplayMedia
 
@@ -39,7 +41,7 @@ export async function capturePicture() {
 }
 
 export async function pictureFromFile(file: File) {
-  const image = await createImageBitmap(file)
+  const image = await createImageBitmap(await openable(file))
   try {
     return await encode(image, image.width, image.height)
   } finally {

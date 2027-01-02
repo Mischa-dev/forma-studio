@@ -640,7 +640,7 @@ export default function Library() {
                     <input
                       type="file"
                       aria-label="Project cover image"
-                      accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif,.heic,.heif"
                       hidden
                       disabled={busy}
                       onChange={(e) => {

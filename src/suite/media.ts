@@ -1,5 +1,6 @@
 import { noteDownload } from '../demo/flag'
 import { creditOf } from './credit'
+import { openable } from '../convertMedia'
 import { ObjectMatte, matteMime } from './objectMatte'
 import type { Files } from './storage'
 import { adoptFonts } from './fonts'
@@ -130,7 +131,7 @@ export function mimeOf(file: File) {
   const type = file.type.split(';')[0].toLowerCase()
   return mediaMimes.has(type) ? type : extensions[file.name.split('.').at(-1)!.toLowerCase()] || ''
 }
-export const pictureAccept = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp'
+export const pictureAccept = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif,.heic,.heif'
 export const boardAccept = pictureAccept + ',audio/*,video/*,.mov,.m4v'
 export const videoAccept = boardAccept + ',.srt,.vtt,.lrc'
 export function sourceItem(src: Source, doc: Doc, props: Partial<Item> = {}) {
@@ -185,14 +186,15 @@ export class Resources {
     this.decoding.set(src.id, request)
     return request
   }
-  async add(file: File) {
+  async add(picked: File) {
+    const file = await openable(picked)
     const mime = mimeOf(file)
     if (!mime) throw Error('Forma can’t use “' + file.name + '” here. Try a picture, sound or video.')
     if (!file.size || file.size > 2 ** 31) throw Error('Choose a nonempty media file under 2 GB.')
     const src: Source = {
       id: nano(),
       name: file.name.slice(0, 240),
-      ...(creditOf(file)?{credit:creditOf(file)}:{}),
+      ...(creditOf(picked)?{credit:creditOf(picked)}:{}),
       width: 0,
       height: 0,
       duration: 0,
@@ -200,7 +202,7 @@ export class Resources {
       bytes: file.size,
     }
     const blob = file.type !== mime ? file.slice(0, file.size, mime) : file
-    const link = this.links.get(file)
+    const link = this.links.get(picked)
     if (link) src.project = link
     this.files.add(src, blob)
     if (mime.startsWith('image/')) {

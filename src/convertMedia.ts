@@ -1,3 +1,5 @@
+import { sortFile } from './fileKinds'
+
 // Sound files from a Mac, including Logic's own recordings, are often AIFF or
 // CAF. Most browsers cannot play them, but uncompressed ones hold the same
 // samples as a WAV in a different order.
@@ -112,19 +114,27 @@ export async function convertMedia(file: File): Promise<File> {
   }
   if (file.type === 'image/heic' || file.type === 'image/tiff') {
     const heic = file.type === 'image/heic'
+    if (heic) {
+      const { incomplete, whole } = await import('./heic/whole')
+      if (!(await whole(file))) throw Error(incomplete)
+    }
     // Safari opens both. Other browsers may not.
-    const image = await createImageBitmap(file).catch(() => {
-      throw Error(
-        heic
-          ? 'This browser can’t open iPhone HEIC photos. Open Forma in Safari, or export the photo as a JPEG first.'
-          : 'This browser can’t open TIFF pictures. Save it as a PNG or JPEG first.',
-      )
-    })
+    const image = await createImageBitmap(file).catch(() => undefined)
+    if (!image) {
+      if (!heic) throw Error('This browser can’t open TIFF pictures. Save it as a PNG or JPEG first.')
+      const { openHeic } = await import('./heic/heic')
+      const blob = await openHeic(file)
+      return new File([blob], rename(file, blob.type === 'image/png' ? 'png' : 'jpg'), {
+        type: blob.type,
+        lastModified: file.lastModified,
+      })
+    }
     try {
       const c = document.createElement('canvas')
       c.width = image.width
       c.height = image.height
-      c.getContext('2d')!.drawImage(image, 0, 0)
+      // iPhone photos hold more color than sRGB can.
+      c.getContext('2d', { colorSpace: heic ? 'display-p3' : 'srgb' })!.drawImage(image, 0, 0)
       const type = heic ? 'image/jpeg' : 'image/png'
       const blob = await new Promise<Blob | null>((done) => c.toBlob(done, type, 0.95))
       if (!blob) throw Error('This picture is too large for the browser. Save a smaller copy first.')
@@ -134,4 +144,12 @@ export async function convertMedia(file: File): Promise<File> {
     }
   }
   return file
+}
+
+/** An iPhone photo as a picture every part of Forma can use. Any other file comes back as it is. */
+export async function openable(file: File): Promise<File> {
+  if (!/^image\/hei[cf]/.test(file.type) && !/\.hei[cf]$/i.test(file.name)) return file
+  // Phones and messages sometimes put a JPEG behind this name.
+  const { file: known, kind } = await sortFile(file)
+  return kind === 'image' ? convertMedia(known) : file
 }
