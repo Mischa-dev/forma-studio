@@ -157,6 +157,16 @@ try {
   await page.getByText('Added 3 tracks').waitFor()
   assert.equal((await project()).tracks.length, 3)
   assert.ok(!page.url().includes('transfer='), page.url())
+
+  // Choosing files the moment a first visit opens must not lose them.
+  for (let n = 0; n < 3; n++) {
+    const visit = await browser.newContext()
+    const first = await visit.newPage()
+    await first.goto(url + '/?studio&new')
+    await first.getByLabel('Bring in stems').setInputFiles(files.slice(0, 2).map((f) => wave(f.name, f.data)))
+    await first.getByRole('button', { name: /· 2 tracks$/ }).waitFor()
+    await visit.close()
+  }
   assert.deepEqual(errors, [])
   console.log('stem import passed', seconds.toFixed(0) + ' s song')
 } catch (e) {
