@@ -194,6 +194,11 @@
   border: 1.5px dashed #ffffff3d;
   color: var(--accent);
 }
+.st-bring {
+  border-style: solid;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
 .st .st-more {
   margin-top: 14px;
 }

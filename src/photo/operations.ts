@@ -1,5 +1,5 @@
 import { paper, tone } from '../suite/paper'
-import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit } from '../suite/model'
+import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit, canvasFor, unshaped } from '../suite/model'
 import { encode, canvas, draw, sourceItem } from '../suite/media'
 import { pathOf, withPath } from '../suite/groups'
 import { type Workbench } from '../suite/workbench'
@@ -279,7 +279,8 @@ export async function isPsd(file?: File) {
 export async function addPictures(w: Workbench, files: File[], at?: Point, flatten = false) {
   const sources: Source[] = [],
     layers: Item[] = []
-  const d = w.d
+  let d = w.d
+  const open = !w.outer && unshaped(d)
   if (files.some((file) => /\.svg$/i.test(file.name) || file.type === 'image/svg+xml')) {
     if (files.length !== 1) throw Error('Place one SVG at a time.')
     return (await import('../vector/readSvg')).placeSvg(w, files[0], at)
@@ -326,6 +327,8 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
     const src = await w.media.add(file)
     if (!src.mime.startsWith('image/')) throw Error('Use a photo or a PSD. For movies and sound, open Video.')
     sources.push(src)
+    // An empty picture takes the shape of the first photo, so no bands show around it.
+    if (sources.length === 1 && open) d = { ...d, ...canvasFor('photo', src.width, src.height) }
     const dims = fit(src.width, src.height, d.width, d.height)
     const size = d.items.length || sources.length > 1 ? Math.min(1, dims.w / src.width) : dims.w / src.width
     layers.push(
@@ -337,5 +340,8 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
       }),
     )
   }
-  w.add(layers, 'Import photos', { sources: [...w.d.sources, ...sources] })
+  w.add(layers, 'Import photos', {
+    sources: [...w.d.sources, ...sources],
+    ...(open && { width: d.width, height: d.height }),
+  })
 }

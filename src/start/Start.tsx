@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { themed } from '../look/look'
-import { ArrowUpRight, Compass, Plus, X } from 'lucide-react'
+import { ArrowUpRight, Compass, FileUp, ImageUp, Plus, X } from 'lucide-react'
 import { home } from '../home'
 import { Destination } from '../Access'
 import { accents, names, type Doc, type Kind, type Workspace } from '../suite/model'
@@ -9,6 +9,8 @@ import { appIcons, apps, route } from '../suite/Workspaces'
 import { musicCover } from '../suite/covers'
 import { recentProjects, type Recent } from './recent'
 import { guided, startTour } from './tour'
+import { useOpenHere } from './openHere'
+import { anyFile } from '../fileKinds'
 import { artURL, templates } from './visual'
 import { exampleSong, shownStyles, songTemplates, styleTemplates, type SongTemplate } from './songs'
 import { blank } from '../music'
@@ -17,6 +19,12 @@ import '../suite/workspace.css'
 import './start.css'
 
 const nouns = { studio: 'song', photo: 'picture', video: 'video', board: 'board' }
+const bring = {
+  studio: { name: 'Open a sound or MIDI', info: 'Or drop a file anywhere here' },
+  photo: { name: 'Open a picture', info: 'Or drop one anywhere here' },
+  video: { name: 'Open clips', info: 'Or drop them anywhere here' },
+  board: { name: 'Add pictures', info: 'Or drop them anywhere here' },
+}
 const examples = {
   studio: { name: 'Neon Drift', art: '' },
   photo: { name: 'Afterglow · Cover', art: '/art/afterglow.png' },
@@ -181,6 +189,8 @@ export default function Start(
   const chosen = song || design
   const cancel = () => location.assign('/')
   const folder = Number(new URLSearchParams(location.search).get('folder')) || 0
+  const files = useOpenHere(app, folder)
+  const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
     document.title = 'New ' + nouns[app] + ' · Forma ' + names[app]
     let live = true
@@ -270,6 +280,19 @@ export default function Start(
           <X size={18} />
         </button>
       </header>
+      <input
+        ref={picker}
+        hidden
+        type="file"
+        multiple={app !== 'studio'}
+        accept={anyFile}
+        aria-label={bring[app].name}
+        onChange={(e) => {
+          void files.open([...(e.target.files || [])])
+          e.target.value = ''
+        }}
+      />
+      {files.notice}
       <main className="st-main">
         <div className="st-choices">
           <h1>Start a new {nouns[app]}</h1>
@@ -284,8 +307,17 @@ export default function Start(
             </section>
           )}
           <section aria-labelledby="st-new">
-            <h2 id="st-new">Start fresh or from a template</h2>
+            <h2 id="st-new">Start from a file, fresh or from a template</h2>
             <div className="st-grid">
+              <Card
+                name={bring[app].name}
+                info={bring[app].info}
+                choose={() => picker.current?.click()}
+              >
+                <span className="st-blank st-bring">
+                  {app === 'photo' || app === 'board' ? <ImageUp size={26} /> : <FileUp size={26} />}
+                </span>
+              </Card>
               <Card
                 name="Blank"
                 info={app === 'studio' ? 'One synth track and silence' : 'Your size, nothing on it'}

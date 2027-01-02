@@ -60,7 +60,7 @@ import { describeProject, openReport } from '../report/report'
 import { openLook, themed } from '../look/look'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
-import { names, accents, nano, validID, blank, type Kind, type Doc, errorText } from './model'
+import { names, accents, nano, validID, blank, canvasFor, type Kind, type Doc, errorText } from './model'
 import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
 import { Contents } from './contents'
@@ -345,16 +345,7 @@ function Editor({
           ? await createImageBitmap(data.files[0]).catch(() => undefined)
           : undefined
       if (img) {
-        const k = Math.min(
-          1,
-          16384 / Math.max(img.width, img.height),
-          Math.sqrt((64 * 1024 * 1024) / (img.width * img.height)),
-        )
-        next = {
-          ...next,
-          width: Math.max(1, Math.floor(img.width * k)),
-          height: Math.max(1, Math.floor(img.height * k)),
-        }
+        next = { ...next, ...canvasFor(kind, img.width, img.height) }
         img.close()
       }
       s.begin()

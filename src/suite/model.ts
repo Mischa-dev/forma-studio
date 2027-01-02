@@ -1065,6 +1065,22 @@ export const sizeText = (n: number) =>
       : n < 1073741824
         ? (n / 1048576).toFixed(1) + ' MB'
         : (n / 1073741824).toFixed(1) + ' GB'
+/** The canvas a picture or clip fits exactly, within what a project can hold. */
+export function canvasFor(kind: Kind, w: number, h: number) {
+  // A clip plays at up to 1080 lines while editing. Exporting larger still uses its full detail.
+  const k =
+    kind === 'video'
+      ? Math.min(1, 1080 / Math.min(w, h), 3840 / Math.max(w, h))
+      : Math.min(1, 16384 / Math.max(w, h), Math.sqrt((64 * 1024 * 1024) / (w * h)))
+  const side = (n: number) =>
+    kind === 'video' ? Math.max(2, Math.round((n * k) / 2) * 2) : Math.max(1, Math.floor(n * k))
+  return { width: side(w), height: side(h) }
+}
+/** Nothing is in this project yet and nobody chose its size, so the first picture or clip may. */
+export function unshaped(d: Doc) {
+  const plain = blank(d.kind)
+  return !d.items.length && !d.sources.length && d.width === plain.width && d.height === plain.height
+}
 export { errorText } from '../explain'
 export const projectURL = (kind: Workspace, id: string) =>
   location.origin + '/' + (kind === 'studio' ? '?studio#room=' : '?' + kind + '#' + kind + '=') + id

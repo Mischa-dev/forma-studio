@@ -38,6 +38,7 @@ import {
   Grid2X2,
   Link,
 } from 'lucide-react'
+import { useOpenHere } from './start/openHere'
 import { home, request } from './home'
 import { openReport } from './report/report'
 import { openLook, themed } from './look/look'
@@ -254,8 +255,10 @@ export default function Library() {
       : x.bpm
         ? [x.bpm + ' BPM', x.scale, x.tracks + ' tracks'].join('  ·  ')
         : 'Shared project'
+  const files = useOpenHere(undefined, Math.max(0, filter))
   return (
     <div className="library" role="main">
+      {files.notice}
       <div className="lib-inner">
         <nav>
           <b>
