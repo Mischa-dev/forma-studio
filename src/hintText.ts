@@ -6,7 +6,7 @@ const known: Record<string, Omit<Hint, 'title'>> = {
   'Stop and rewind': { text: 'Stop and go back to the beginning.', command: 'stop' },
   Play: { command: 'play' },
   Pause: { command: 'play' },
-  Record: { text: 'Record your voice, an instrument or notes.', command: 'record' },
+  Record: { text: 'Record your voice, an instrument or notes. Starts at once on an armed track. Right-click for settings.', command: 'record' },
   'Loop playback': { text: 'Repeat the part marked at the top of the ruler.', command: 'loop' },
   Metronome: { text: 'Play a click to keep time with.', command: 'metro' },
   Tempo: { text: 'How fast the song plays, in beats per minute.' },
@@ -73,7 +73,7 @@ const patterns: [RegExp, Omit<Hint, 'title'>][] = [
     /^Solo /,
     { text: 'Hear only this track. Alt-click to solo it alone or to clear every solo.', command: 'solo' },
   ],
-  [/^Arm /, { text: 'Choose this track to record on.', command: 'arm' }],
+  [/^Arm /, { text: 'Choose this track to record on. Then the record button starts right away.', command: 'arm' }],
   [/^Audio FX/, { text: 'Effects, EQ and sends for this track.' }],
   [/ options$/, { text: 'Rename, move, copy or delete this track.' }],
 ]
