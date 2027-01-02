@@ -518,6 +518,7 @@ const titles: Record<Dialog, string> = {
   repair: 'Audio repair',
   drumHits: 'Hits to MIDI',
   split: 'Split into parts',
+  stems: 'Bring in your stems',
   chords: 'Find chords',
   release: 'Release kit',
   linkVideo: 'Score to picture',

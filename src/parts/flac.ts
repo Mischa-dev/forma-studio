@@ -1,4 +1,4 @@
-// A small FLAC writer for 16-bit stereo. Four parts of a song as WAV would
+// A small FLAC writer for 16-bit and 24-bit stereo. Four parts of a song as WAV would
 // fill most of a project file. FLAC loses nothing and every browser plays it.
 const block = 4096
 
@@ -73,13 +73,13 @@ function plan(x: Int32Array): Plan {
   return best
 }
 const fold = (n: number) => (n < 0 ? -2 * n - 1 : 2 * n)
-function parameter(r: Int32Array, from: number, to: number) {
+function parameter(r: Int32Array, from: number, to: number, most: number) {
   let sum = 0
   for (let i = from; i < to; i++) sum += fold(r[i])
   const count = to - from
   let best = 0,
     cost = Infinity
-  for (let k = 0; k < 15; k++) {
+  for (let k = 0; k <= most; k++) {
     // Close enough to the exact size, without a second pass over the block.
     const size = count * (k + 1) + sum / 2 ** k - (k ? count / 2 : 0)
     if (size < cost) {
@@ -100,22 +100,30 @@ function subframe(out: Bits, x: Int32Array, depth: number, { order, residual }: 
   // Sixteen sections, each coded to suit how loud it is.
   const split = x.length === block ? 4 : 0,
     part = x.length >> split
-  out.write(0, 2)
+  // Loud 24-bit sound needs the coding that allows longer steps.
+  const long = depth > 17
+  out.write(long ? 1 : 0, 2)
   out.write(split, 4)
   for (let p = 0; p < 1 << split; p++) {
     const from = p ? p * part : order,
       to = (p + 1) * part
-    const k = parameter(residual, from, to)
-    out.write(k, 4)
+    const k = parameter(residual, from, to, long ? 30 : 14)
+    out.write(k, long ? 5 : 4)
     for (let i = from; i < to; i++) {
       const n = fold(residual[i])
-      out.zeros(n >>> k)
-      out.write((1 << k) | (n & ((1 << k) - 1)), k + 1)
+      out.zeros(Math.floor(n / 2 ** k))
+      out.write(1, 1)
+      out.write(n & (2 ** k - 1), k)
     }
   }
 }
 
-export function encodeFlac(left: Int16Array, right: Int16Array, rate: number): Uint8Array<ArrayBuffer> {
+export function encodeFlac(
+  left: Int16Array | Int32Array,
+  right: Int16Array | Int32Array,
+  rate: number,
+  bits: 16 | 24 = 16,
+): Uint8Array<ArrayBuffer> {
   const out = new Bits()
   for (const c of 'fLaC') out.write(c.charCodeAt(0), 8)
   out.write(0x80, 8)
@@ -126,7 +134,7 @@ export function encodeFlac(left: Int16Array, right: Int16Array, rate: number): U
   out.write(0, 24)
   out.write(rate, 20)
   out.write(1, 3)
-  out.write(15, 5)
+  out.write(bits - 1, 5)
   out.write(Math.floor(left.length / 2 ** 32), 4)
   out.write(left.length >>> 0, 32)
   for (let i = 0; i < 4; i++) out.write(0, 32)
@@ -146,7 +154,7 @@ export function encodeFlac(left: Int16Array, right: Int16Array, rate: number): U
     out.write(l.length === block ? 12 : 7, 4)
     out.write(0, 4) // the rate is in the file header
     out.write(middle ? 10 : 1, 4)
-    out.write(8, 4)
+    out.write(bits === 24 ? 12 : 8, 4)
     // The frame number, written the way UTF-8 writes a letter.
     if (n < 0x80) out.write(n, 8)
     else if (n < 0x800) out.write(0xc080 | ((n >> 6) << 8) | (n & 63), 16)
@@ -154,11 +162,11 @@ export function encodeFlac(left: Int16Array, right: Int16Array, rate: number): U
     if (l.length !== block) out.write(l.length - 1, 16)
     out.write(crc8(out.bytes, start, out.length), 8)
     if (middle) {
-      subframe(out, mid, 16, pm)
-      subframe(out, side, 17, ps)
+      subframe(out, mid, bits, pm)
+      subframe(out, side, bits + 1, ps)
     } else {
-      subframe(out, l, 16, pl)
-      subframe(out, r, 16, pr)
+      subframe(out, l, bits, pl)
+      subframe(out, r, bits, pr)
     }
     out.align()
     out.write(crc16(out.bytes, start, out.length), 16)

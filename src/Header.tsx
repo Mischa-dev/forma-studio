@@ -4,6 +4,7 @@ import { home } from './home'
 import { Switcher } from './suite/Workspaces'
 import { Bug, SunMoon, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film, Images } from 'lucide-react'
 import {
+  Layers,
   LayoutGrid,
   BookOpen,
   FileDown,
@@ -160,6 +161,12 @@ export default function Header({ s }: S) {
         run: () => s.pickFile(),
         keys: s.keyFor('import'),
         hint: 'Any kind. You can also drop files in',
+      },
+      {
+        name: 'Import stems…',
+        icon: Layers,
+        run: () => s.pickFile('stems'),
+        hint: 'Keep mixing a song from BandLab or another studio',
       },
       { name: 'Import tracks', icon: FileMusic, run: halt('copyTracks'), hint: 'From another song' },
       { name: 'Open demo', icon: FileMusic, run: () => s.show('demo') },
