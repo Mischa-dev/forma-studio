@@ -12,8 +12,9 @@ const browser = await chromium.launch({
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:3000'
 const errors: string[] = []
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).first()
-async function open(song: object) {
+async function open(song: object, ready: string, before?: (p: Page) => Promise<unknown>) {
   const p = await browser.newPage()
+  await before?.(p)
   p.setDefaultTimeout(40000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(url + '/?studio')
@@ -23,6 +24,7 @@ async function open(song: object) {
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(song)),
   })
+  await button(p, ready).waitFor()
   return p
 }
 try {
@@ -38,7 +40,7 @@ try {
   assert.ok(audio.length > 33 * 1024 * 1024)
   const song = blank()
   song.tracks = [{ ...makeTrack('audio'), name: 'Long take', clips: [{ id: 'long', name: 'Long take', start: 0, duration: 400, notes: [], audio }] }]
-  const one = await open(song)
+  const one = await open(song, 'Arm Long take for recording')
   await one.locator('.region', { hasText: 'Long take' }).first().waitFor()
   await button(one, 'Share').click()
   await button(one, 'Start session').click()
@@ -59,17 +61,19 @@ try {
 
   const short = blank()
   short.tracks = [{ ...makeTrack('audio'), name: 'Voice' }]
-  const p = await open(short)
-  await p.evaluate(() => {
-    localStorage.setItem('forma-recording-input', JSON.stringify({ device: 'unplugged', label: 'My interface' }))
-    const media = navigator.mediaDevices
-    const real = media.getUserMedia.bind(media)
-    media.getUserMedia = async (c) => {
-      const stream = await real(c)
-      Reflect.set(window, 'mic', stream.getAudioTracks()[0])
-      return stream
-    }
-  })
+  // The saved input is read once, so it has to be there before the page opens.
+  const p = await open(short, 'Arm Voice for recording', (p) =>
+    p.addInitScript(() => {
+      localStorage.setItem('forma-recording-input', JSON.stringify({ device: 'unplugged', label: 'My interface' }))
+      const media = navigator.mediaDevices
+      const real = media.getUserMedia.bind(media)
+      media.getUserMedia = async (c) => {
+        const stream = await real(c)
+        Reflect.set(window, 'mic', stream.getAudioTracks()[0])
+        return stream
+      }
+    }),
+  )
   await button(p, 'Arm Voice for recording').click()
   await button(p, 'Record (R)').click({ button: 'right' })
   const pick = button(p, 'Choose and test an input')
