@@ -340,8 +340,16 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
       }),
     )
   }
+  // A first photo that fills a white page is the page now, so removing its background leaves it clear.
+  const covers =
+    !w.outer &&
+    !w.d.items.length &&
+    d.background === '#ffffff' &&
+    layers[0].w >= d.width - 1 &&
+    layers[0].h >= d.height - 1
   w.add(layers, 'Import photos', {
     sources: [...w.d.sources, ...sources],
     ...(open && { width: d.width, height: d.height }),
+    ...(covers && { background: 'transparent' }),
   })
 }
