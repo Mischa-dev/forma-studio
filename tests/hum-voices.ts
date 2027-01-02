@@ -90,7 +90,7 @@ export function hum(tune: [number, number][], home: number, bpm: number, v: Voic
     if (join === 'hum' && before && note.start - before.end < 0.03)
       // Nothing but a gentle lean on the new note.
       level = Math.max(level, note.pitch === before.pitch && t - note.start < 0.05 ? 0.35 : 0.72)
-    if (join === 'hum' && n < sung.length - 1 && sung[n + 1].start - note.end < 0.03)
+    if (join === 'hum' && t > note.start && n < sung.length - 1 && sung[n + 1].start - note.end < 0.03)
       level = Math.max(level, sung[n + 1].pitch === note.pitch && note.end - t < 0.03 ? 0.35 : 0.72)
     level *= 1 + shimmer * 2
     let x = 0
