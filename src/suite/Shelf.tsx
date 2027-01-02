@@ -41,8 +41,9 @@ import './workspace.css'
 import './shelf.css'
 import { Discover } from './Discover'
 import { Credits } from './Credits'
-import { creditOf, creditText } from './credit'
+import { attachCredit, creditOf, creditText } from './credit'
 import { setShelfCredit } from './storage'
+import { openable } from '../convertMedia'
 
 function Sample({ entry }: { entry: Entry }) {
   const [url, set] = useState('')
@@ -244,8 +245,11 @@ export function Shelf({ app, bring, beforeSwitch, close, folder, builtins }: Pro
       let id = ''
       for (let i = 0; i < files.length; i++) {
         signal.throwIfAborted()
-        const f = files[i],
+        const picked = files[i],
+          file = await openable(picked),
+          f = file === picked ? file : attachCredit(file, creditOf(picked)),
           mime = mimeOf(f)
+        signal.throwIfAborted()
         if (!mime) throw Error('Choose an image, video or audio file.')
         const source =
           app || (mime.startsWith('image/') ? 'photo' : mime.startsWith('audio/') ? 'studio' : 'video')

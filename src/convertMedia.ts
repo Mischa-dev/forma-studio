@@ -114,6 +114,10 @@ export async function convertMedia(file: File): Promise<File> {
   }
   if (file.type === 'image/heic' || file.type === 'image/tiff') {
     const heic = file.type === 'image/heic'
+    if (heic) {
+      const { incomplete, whole } = await import('./heic/whole')
+      if (!(await whole(file))) throw Error(incomplete)
+    }
     // Safari opens both. Other browsers may not.
     const image = await createImageBitmap(file).catch(() => undefined)
     if (!image) {

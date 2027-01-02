@@ -62,6 +62,31 @@ try {
   await input.setInputFiles({ ...whole, buffer: whole.buffer.subarray(0, 700) })
   await page.getByText('This HEIC photo is damaged or incomplete.').first().waitFor({ timeout: 15000 })
 
+  // So does one that stopped downloading, which would otherwise open half blank.
+  await page.getByText('This HEIC photo is damaged or incomplete.').first().waitFor({ state: 'hidden', timeout: 15000 })
+  const tiled = await fixture('tiled.heic', 'Half.heic')
+  await input.setInputFiles({ ...tiled, buffer: tiled.buffer.subarray(0, tiled.buffer.length * 0.6) })
+  await page.getByText('This HEIC photo is damaged or incomplete.').first().waitFor({ timeout: 15000 })
+  assert.equal(await page.locator('.p-layers').getByText('Half').count(), 0)
+
+  // Replace media shows the new photo before using it.
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('replace media')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('Replacement file', { exact: true }).setInputFiles(await fixture('phone.heic', 'New.heic'))
+  const preview = page.locator('.lr-view').last()
+  await preview.getByText('New.jpg', { exact: true }).waitFor()
+  await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.lr-view img')].at(-1)?.naturalWidth === 240)
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-replace.png' })
+  await page.getByRole('button', { name: /^Replace (all uses|selection|source)$/ }).click()
+  await page.getByText('Media replaced.').first().waitFor()
+
+  // The media shelf keeps one too.
+  await page.getByRole('button', { name: 'Media shelf', exact: true }).first().click()
+  await page.getByLabel('Import shelf files', { exact: true }).setInputFiles(await fixture('tiled.heic', 'Shelf.heic'))
+  await page.locator('.s-sample strong', { hasText: 'Shelf.jpg' }).waitFor()
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-shelf.png' })
+
   for (const file of phone) {
     const t = Date.now()
     await input.setInputFiles(file)

@@ -1,4 +1,5 @@
 import make from 'libheif-js/libheif-wasm/libheif-bundle.mjs'
+import { incomplete } from './whole'
 
 /** The part of libheif's C interface used here. Errors come back in the first argument. */
 type Heif = {
@@ -17,6 +18,8 @@ type Heif = {
   _heif_image_handle_get_raw_color_profile(error: number, handle: number, to: number): void
   _heif_image_handle_get_nclx_color_profile(error: number, handle: number, to: number): void
   _heif_nclx_color_profile_free(profile: number): void
+  _heif_decoding_options_alloc(): number
+  _heif_decoding_options_free(options: number): void
   _heif_decode_image(error: number, handle: number, to: number, space: number, chroma: number, options: number): void
   _heif_image_get_plane_readonly(image: number, channel: number, stride: number): number
   _heif_image_release(image: number): void
@@ -35,7 +38,9 @@ export type Photo = {
 
 const RGB = 1,
   RGBA = 11,
-  interleaved = 10
+  interleaved = 10,
+  /** Where `strict_decoding` sits in `heif_decoding_options`. Later versions only add to its end. */
+  strict = 21
 export const largest = 100e6
 
 let ready: Promise<Heif> | undefined
@@ -47,7 +52,7 @@ export async function decodeHeic(file: Uint8Array): Promise<Photo> {
     bytes = heif._malloc(file.length)
   const number = (at: number) => new DataView(heif.HEAPU8.buffer).getUint32(at, true)
   const check = () => {
-    if (number(out)) throw Error('This HEIC photo is damaged or incomplete. Try another copy of it.')
+    if (number(out)) throw Error(incomplete)
   }
   const context = heif._heif_context_alloc()
   let handle = 0,
@@ -84,7 +89,11 @@ export async function decodeHeic(file: Uint8Array): Promise<Photo> {
       }
     }
 
-    heif._heif_decode_image(out, handle, out + 16, RGB, RGBA, 0)
+    // Phones save a photo as many small tiles. Without this, a tile that can't be read is left blank.
+    const options = heif._heif_decoding_options_alloc()
+    heif.HEAPU8[options + strict] = 1
+    heif._heif_decode_image(out, handle, out + 16, RGB, RGBA, options)
+    heif._heif_decoding_options_free(options)
     check()
     image = number(out + 16)
     const from = heif._heif_image_get_plane_readonly(image, interleaved, out + 20),
