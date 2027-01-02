@@ -10,6 +10,7 @@ export const fxSchema = z
     bypass: z.boolean(),
     mix: z.number().min(0).max(1),
     params: z.record(z.string(), z.number()),
+    exact: z.literal(true).optional(),
   })
   .refine((fx) => {
     const definitions = fxCatalog[fx.type].params
