@@ -1,5 +1,17 @@
 import { useState } from 'react'
-import { Camera, Scan, Brush, Blend, Contrast, Trash2, Eye, EyeOff, Save, CircleDashed } from 'lucide-react'
+import {
+  Camera,
+  Scan,
+  Brush,
+  Blend,
+  Contrast,
+  Trash2,
+  Eye,
+  EyeOff,
+  Save,
+  CircleDashed,
+  RotateCcw,
+} from 'lucide-react'
 import { nano } from '../../suite/model'
 import { Slider, IconButton, Tabs, Help, Reset } from '../../suite/widgets'
 import { type Settings, type Key, type Pin, type Tone, neutral, profiles, settingsSchema } from './profile'
@@ -35,22 +47,38 @@ function range(k: Key) {
 
 export function Adjust({ mode, s, set }: { mode: Exclude<Panel, 'Masks'>; s: Settings; set: Modify }) {
   const keys = mode === 'Light' ? light : mode === 'Color' ? color : detail
+  const changed = keys.filter((k) => s[k] !== neutral[k])
+  const mono = mode === 'Color' && s.mono
+  function reset() {
+    const patch: Partial<Tone> = mono ? { mono: false } : {}
+    for (const key of changed) patch[key] = neutral[key]
+    set(patch)
+  }
   return (
     <div className="pd-sliders">
-      {mode === 'Color' && (
-        <div className="s-strip">
+      <div className="s-strip">
+        {mode === 'Color' ? (
           <button className="s-chip grow" aria-pressed={s.mono} onClick={() => set({ mono: !s.mono })}>
             <Contrast size={14} />
             Black & white
           </button>
-          <Reset
-            label="Reset color"
-            run={() => set({ warmth: 0, tint: 0, vibrance: 0, saturation: 0, mono: false })}
-          />
-        </div>
-      )}
+        ) : (
+          <span className="grow pd-count">
+            {changed.length} of {keys.length} adjusted
+          </span>
+        )}
+        <IconButton
+          label={'Reset ' + mode.toLowerCase()}
+          icon={RotateCcw}
+          disabled={!changed.length && !mono}
+          run={reset}
+          size={13}
+        >
+          Reset {mode.toLowerCase()}
+        </IconButton>
+      </div>
       {keys.map((k) => (
-        <div key={k} className={'pd-' + k}>
+        <div key={k} className={'pd-' + k} data-adjusted={s[k] !== neutral[k]}>
           <Slider {...range(k)} label={labels[k]} value={s[k]} set={(v) => set({ [k]: v }, k)} />
         </div>
       ))}
@@ -191,7 +219,7 @@ export function Masks({ s, pin, pick, set, patch, overlay, tint, brush, size, er
             <>
               <Help>
                 {pin.shape === 'Linear' ? 'Drag from full effect to zero.' : 'Drag from the center outwards.'}{' '}
-                Use the dots to move or resize.
+                Drag the dots or focus one and press the arrow keys. Hold Shift for larger steps.
               </Help>
               {pin.shape === 'Radial' && (
                 <Slider
@@ -200,7 +228,7 @@ export function Masks({ s, pin, pick, set, patch, overlay, tint, brush, size, er
                   step={1}
                   min={10}
                   max={350}
-                  reset={100}
+                  reset={72}
                   unit="%"
                   set={(n) => patch({ ratio: n / 100 }, 'ratio')}
                 />
@@ -209,7 +237,7 @@ export function Masks({ s, pin, pick, set, patch, overlay, tint, brush, size, er
           )}
           <Slider
             value={pin.feather * 100}
-            reset={56}
+            reset={pin.shape === 'Linear' ? 100 : 56}
             label="Feather"
             unit="%"
             set={(v) => patch({ feather: v / 100 }, 'feather')}
@@ -222,7 +250,7 @@ export function Masks({ s, pin, pick, set, patch, overlay, tint, brush, size, er
             />
           </div>
           {local.map((k) => (
-            <div key={k} className={'pd-' + k}>
+            <div key={k} className={'pd-' + k} data-adjusted={pin[k] !== neutral[k]}>
               <Slider
                 {...range(k)}
                 label={'Local ' + labels[k].toLowerCase()}
