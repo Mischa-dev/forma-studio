@@ -35,10 +35,16 @@ The X and Y menus can target any two different knobs in the chain, even on separ
 | Space | Tempo delay, Ping pong, Slapback, Hall reverb, Plate reverb, Reverse reverb, Shimmer, Ducking echo, Stereo taps, Micro double | Hall uses a diffuse feedback network. Plate has a quicker onset. Shimmer sends an octave-up signal through a hall. |
 | Creative | Ring mod, Pitch shifter, Resonator, Telephone, Robot, Wobble, Beat repeat, Vowel resonator, Pocket radio | Blend a pitched harmony, excite a tuned delay, or synchronize a filter sweep to the beat. |
 
+## Compressor, limiter and Parallel crush
+
+These follow their settings. Sound under the threshold passes through unchanged. Above it, the level rises by 1 dB for every *Ratio* dB that goes in, with the corner rounded off over 4 dB around the threshold. Attack and Release are the time the gain takes to get 63% of the way to where it's going. Both sides are always turned down together. The compressor and Parallel crush add no delay.
+
+Before January 2027, all three ran on the browser's built-in compressor, which changed quiet sound too, took too little off loud peaks and let the limiter go past its ceiling. Songs, saved chains and effects from before then keep that sound, so nothing you've finished changes. To move one over, open the effect and choose **Use the corrected version**, then check its level by ear. Effects you add now, in any song, always use the corrected version. In a browser without audio worklets, such as one on a plain HTTP address, the built-in compressor stands in while you play, and exporting asks you to bypass these effects first.
+
 ## Routing and export
 
 Track inserts run after the channel filter, drive and three-band EQ, before panning, track volume and the shared reverb and delay sends. **Channel** opens these other controls. **Inserts** brings the rack back. The master rack receives the summed tracks and returns before the output compressor, master volume and safety ceiling. Sessions without inserts retain the original signal path.
 
 A stereo WAV includes master processing. Stem exports are taken before master effects and normalization. Choose dry sources for edited audio and instruments before the channel strip. Processed tracks include EQ, inserts, sidechain, fader and pan. Choose groups and returns to include shared buses and send effects. Dynamics on the master can make a stereo export sound different from the sum of the stems.
 
-The engine reserves time for effect tails on export, up to 12 seconds per tempo echo and 18 seconds per insert rack. Very long feedback trails can fade beyond that window. Changing effect order crossfades into a new graph and discards the old delay history. The pitch shifter uses overlapping delay windows and can add texture to vocals or chords. The limiter controls sample peaks. It does not measure intersample true peaks. Large racks use more CPU, especially those with many stereo delays and reverbs.
+The engine reserves time for effect tails on export, up to 12 seconds per tempo echo and 18 seconds per insert rack. Very long feedback trails can fade beyond that window. Changing effect order crossfades into a new graph and discards the old delay history. The pitch shifter uses overlapping delay windows and can add texture to vocals or chords. The limiter looks 6 ms ahead and keeps the peaks between samples under its ceiling too, aiming 0.2 dB below it to be safe. Large racks use more CPU, especially those with many stereo delays and reverbs.

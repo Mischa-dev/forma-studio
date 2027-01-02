@@ -14,7 +14,7 @@ import { uid } from './model'
 import { richest } from './studioPatches'
 import { makeTrack } from './music'
 import { validateProject } from './validate'
-import { fxCatalog, makeFxPreset, makeFx, type FxType } from './fx'
+import { adjustFx, fxCatalog, makeFxPreset, makeFx, type FxType } from './fx'
 import { loadSound, localCommand, type AssistantReply } from './assistant'
 
 export function summary(
@@ -223,8 +223,7 @@ export function execute(
       fx.splice(a.slot - 1, 1)
       if (!a.remove)
         fx.splice((a.to ?? a.slot) - 1, 0, {
-          ...makeFx(prev.type, { ...prev.params, ...a.params }, a.wet ?? prev.mix),
-          id: prev.id,
+          ...adjustFx(prev, a.params, a.wet),
           bypass: a.bypass ?? prev.bypass,
         })
       p = a.track === 0 ? { ...p, fx } : { ...p, tracks: p.tracks.map((x) => (x === t ? { ...x, fx } : x)) }
