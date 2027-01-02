@@ -194,7 +194,7 @@ export default function Start(
     const next = new URL(url, location.href).searchParams
     const to = apps.find((a) => next.has(a))
     if (guide && to && (to === app || !guided(to))) startTourNext(to)
-  })
+  }, design?.design)
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
     document.title = 'New ' + nouns[app] + ' · Forma ' + names[app]
@@ -321,7 +321,10 @@ export default function Start(
               <Card
                 name={bring[app].name}
                 info={bring[app].info}
-                choose={() => picker.current?.click()}
+                choose={() => {
+                  pick('')
+                  picker.current?.click()
+                }}
               >
                 <span className="st-blank st-bring">
                   {app === 'photo' || app === 'board' ? <ImageUp size={26} /> : <FileUp size={26} />}
@@ -424,6 +427,14 @@ export default function Start(
               <small>{chosen?.info || 'Start from nothing'}</small>
             </div>
           </div>
+          {design?.design && (
+            <div className="st-own">
+              <button type="button" className="s-action" onClick={() => picker.current?.click()}>
+                <ImageUp size={16} /> Choose your picture
+              </button>
+              <p>Then type your words on it. Or create it now with a stand-in picture.</p>
+            </div>
+          )}
           {props.app === 'studio' ? (
             <SongForm
               chosen={song}

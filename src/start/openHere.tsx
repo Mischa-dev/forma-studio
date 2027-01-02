@@ -68,6 +68,7 @@ export async function projectFrom(
   app: Workspace | undefined,
   folder: number,
   progress: (text: string) => void,
+  design?: 'meme',
 ) {
   const sorted = await sortFiles(files, progress)
   const plan = planFiles(app || 'board', sorted)
@@ -124,12 +125,13 @@ export async function projectFrom(
     loose,
     name: loose[0].name.replace(/\.[^.]+$/, '') || 'Untitled',
     ...(folder > 0 && { folder }),
+    ...(to === 'photo' && design && { design }),
     ...(notes.length && { notice: notes.join(' ') }),
   })
 }
 
 /** Lets files be dropped or pasted anywhere on a page that has no project open yet. */
-export function useOpenHere(app?: Workspace, folder = 0, locked = false, leaving?: (url: string) => void) {
+export function useOpenHere(app?: Workspace, folder = 0, locked = false, leaving?: (url: string) => void, design?: 'meme') {
   const [over, hover] = useState(false)
   const [busy, work] = useState('')
   const [error, warn] = useState('')
@@ -140,7 +142,7 @@ export function useOpenHere(app?: Workspace, folder = 0, locked = false, leaving
     warn('')
     work('Opening…')
     try {
-      const url = await projectFrom(files, app, folder, work)
+      const url = await projectFrom(files, app, folder, work, design)
       leaving?.(url)
       location.assign(url)
     } catch (e) {

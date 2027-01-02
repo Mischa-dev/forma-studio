@@ -25,12 +25,20 @@ export const fillOf = (i: Item) => (i.effects?.hidden ? 1 : (i.effects?.fill ?? 
 export const hasEffects = (i: Item) =>
   !!i.effects && i.type !== 'adjust' && (fillOf(i) < 1 || effectNames.some((key) => effect(i.effects, key)))
 
+/** Light letters or a light shape, where a white outline couldn't be seen. */
+const pale = (i: Item) => ['text', 'shape', 'path'].includes(i.type) && isPale(i.color)
+export function isPale(color = '') {
+  const hex = /^#([0-9a-f]{6})/i.exec(color)?.[1]
+  if (!hex) return false
+  const [r, g, b] = [0, 2, 4].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6
+}
 /** Starting values that suit the size of a layer. */
 export function newEffect<K extends EffectName>(key: K, i: Item): NonNullable<Effects[K]> {
   const n = i.type === 'text' ? (i.size || 48) * 0.9 : Math.min(i.w, i.h) * 0.6
   const size = (part: number) => clamp(Math.round(n * part), 1, 200)
   const all: { [N in EffectName]: NonNullable<Effects[N]> } = {
-    outline: { color: '#ffffff', opacity: 1, size: size(0.05), position: 'Outside' },
+    outline: { color: pale(i) ? '#000000' : '#ffffff', opacity: 1, size: size(0.05), position: 'Outside' },
     glow: { color: '#ffd27a', opacity: 0.85, size: size(0.3), spread: 0.1 },
     innerGlow: { color: '#fff1c4', opacity: 0.8, size: size(0.15) },
     innerShadow: { color: '#000000', opacity: 0.6, size: size(0.08), x: size(0.03), y: size(0.05) },
