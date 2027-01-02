@@ -71,7 +71,7 @@ async function open(app: string) {
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   p.setDefaultTimeout(15000)
   p.on('pageerror', (e) => errors.push(app + ': ' + e.message))
-  await p.goto(url + '/?' + app)
+  await p.goto(url + '/?' + app + (app === 'photo' ? '&demo' : ''))
   return p
 }
 try {

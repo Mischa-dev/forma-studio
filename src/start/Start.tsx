@@ -329,13 +329,13 @@ export default function Start(
           )}
           <section aria-labelledby="st-example">
             <h2 id="st-example">Just looking?</h2>
-            <button type="button" className="st-example" aria-label="Explore an example" onClick={example}>
+            <button type="button" className="st-example" aria-label="See an example" onClick={example}>
               <span className="st-art">
                 {app === 'studio' ? <SongArt make={exampleSong} /> : <img src={examples[app].art} alt="" />}
               </span>
               <span>
                 <b>
-                  <Compass size={16} /> Explore an example
+                  <Compass size={16} /> See an example
                 </b>
                 <small>
                   “{examples[app].name}” is a finished {nouns[app]}. Poke at anything, it’s your own copy.

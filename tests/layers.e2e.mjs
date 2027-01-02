@@ -13,7 +13,7 @@ await runHosted(
     }
     const id = (p) => p.url().split('=').pop()
     await click(a, 'Open Photo')
-    await click(a, 'Explore an example')
+    await click(a, 'See an example')
     await click(a, 'Noir')
     await saved(a)
     const source = id(a)

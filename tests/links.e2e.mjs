@@ -12,7 +12,7 @@ await runHosted(
     }
     const name = 'Afterglow · Cover'
     await click(a, 'Open Photo')
-    await click(a, 'Explore an example')
+    await click(a, 'See an example')
     await a.locator('.s-hist').waitFor()
     await a.keyboard.press('Control+s')
     await saved(a)
@@ -20,7 +20,7 @@ await runHosted(
       image = (await library(a)).songs[0]
     await home(a)
     await click(a, 'Open Music')
-    await click(a, 'Explore an example')
+    await click(a, 'See an example')
     await text(a, '1 live').waitFor()
     const song = (await library(a)).songs.find((x) => x.kind === 'studio')
     assert.equal((await post(b, 'song', { id: song.id })).status(), 403)

@@ -26,7 +26,7 @@ async function mark(x: number, y: number, toX = x, toY = y) {
   await page.mouse.up()
 }
 async function open(kind: string) {
-  await page.goto(url + '/?' + kind)
+  await page.goto(url + '/?' + kind + (kind === 'photo' ? '&demo' : ''))
   await page
     .locator(kind === 'studio' ? '.region' : '.suite .s-bar')
     .first()

@@ -19,7 +19,7 @@ try {
     await new Promise((r) => setTimeout(r, 150))
   }
   const page = await browser.newPage()
-  await page.goto(url + '/?photo') // Loads the fonts that the templates use.
+  await page.goto(url + '/?photo&demo') // Loads the fonts that the templates use.
   await page.locator('.s-stage').waitFor({ timeout: 60000 })
   const art = await page.evaluate(async () => {
     const [{ templates }, { Session }, { Workbench }, { snapshot }, { docSchema }] = await Promise.all(

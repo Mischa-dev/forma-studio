@@ -50,7 +50,7 @@ try {
   await page.getByRole('dialog').first().waitFor()
   console.log('PASS · Music → a band, direction, a follow-up, a folder, hear before, undo and a tool.')
 
-  await page.goto(url + '/?photo')
+  await page.goto(url + '/?photo&demo')
   await page.locator('.s-hist').waitFor()
   const layers = await page.locator('.s-layer').count()
   const prompt = page.locator('textarea[aria-label="Ask Forma"]')
