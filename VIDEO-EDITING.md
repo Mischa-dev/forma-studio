@@ -101,4 +101,17 @@ one of them.
 
 Color grading and warping run on the graphics card in Photo and Video. Computers without a usable card, and browsers without WebGL 2, use the processor and give the same picture. To rule out a graphics driver, open the browser console, run `localStorage.setItem('forma-renderer', 'processor')` and reload. Remove the item to go back.
 
+Measured on January 2, 2027 on a MacBook with an Apple graphics chip, in Safari. Times are milliseconds per frame for one effect. Each is the middle one of nine runs. The check used the rendering code from December 21, 2026 (#65), before later changes to Photo color.
+
+| Frame | Effect | Processor | Graphics card | Faster by |
+| --- | --- | --- | --- | --- |
+| 1080p | Color grade | 79 | 10.67 | 7.4 times |
+| 1080p | Warp | 62 | 8.67 | 7.2 times |
+| 4K | Color grade | 350 | 42.17 | 8.3 times |
+| 4K | Warp | 264 | 43.67 | 6.0 times |
+
+4K still runs at only about 23 frames a second with one effect. The targets were under 8 ms for a 1080p grade and under 16 ms for a 4K grade, and neither is met. A weaker computer hasn't been tried.
+
+The two ways were compared on a 640 × 400 picture, as color values from 0 to 255. Graded pictures never differed by more than 1. Warped pictures differed by more than 3 in 18 of 1,024,000 values, by 64 at most.
+
 A movie estimated above 256 MB is written to disk while it renders. Chrome and Edge ask where to save it first. Other browsers use their own storage and then download the file, so they need free space for it. The media shelf accepts movies up to 2 GB.
