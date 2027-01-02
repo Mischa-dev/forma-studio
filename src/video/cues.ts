@@ -3,7 +3,7 @@ import { words, wordTimes, syncText } from '../suite/karaoke'
 import { end, frame, sorted, unlocked, caption } from './timeline'
 import type { Section } from './alignment'
 import type { Resources } from '../suite/media'
-import { mix } from './mix'
+import { mix, type Held } from './mix'
 
 export const presets = ['Studio', 'Subtitles', 'Headline', 'Pulse', 'Ballad', 'Typewriter'] as const
 export type CaptionPreset = (typeof presets)[number]
@@ -275,10 +275,11 @@ export async function speechPCM(
     ? { ...d, lanes: d.lanes.map((l) => ({ ...l, solo: l.id === track, mute: l.id !== track })) }
     : d
   const mono = new Float32Array(Math.ceil(length * 16000))
+  const held: Held = new Map()
   for (let k = 0; k < length; k += 20) {
     signal.throwIfAborted()
     progress?.(k / length)
-    const buffer = await mix(r, music, a + k, Math.min(20, length - k), signal)
+    const buffer = await mix(r, music, a + k, Math.min(20, length - k), signal, held)
     const x = buffer.getChannelData(0),
       y = buffer.getChannelData(1)
     for (let i = 0; i + 2 < buffer.length; i += 3)

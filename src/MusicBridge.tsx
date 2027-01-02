@@ -183,7 +183,8 @@ export function commands(s: S['s']): Command[] {
       : []),
     action('Add track', () => s.show('add'), undefined, 'Studio'),
     action('Add session players', () => s.show('players'), undefined, 'Studio'),
-    action('Record a take', () => s.show('record'), s.keyFor('record'), 'Studio'),
+    action('Record a take', () => s.startRecording(), s.keyFor('record'), 'Studio'),
+    action('Recording settings', () => s.show('record'), '', 'Studio'),
     action('Connect MIDI keyboard', () => s.show('midi'), undefined, 'Studio'),
     action('Add marker', () => s.marker(), s.keyFor('marker'), 'Studio'),
     ...(audio

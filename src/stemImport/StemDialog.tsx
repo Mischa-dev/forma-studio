@@ -46,9 +46,11 @@ export default function StemDialog({ s }: S) {
   const [job] = useState(s.stems)
   const close = () => s.show('')
   // Opening the new song closes this window before the answer is known.
-  const taking = useRef(false)
+  const taking = useRef(false),
+    gone = useRef(false)
   useEffect(
     () => () => {
+      gone.current = true
       if (!taking.current) job?.done(false)
     },
     [],
@@ -62,7 +64,7 @@ export default function StemDialog({ s }: S) {
       cls="stems"
       close={close}
     >
-      <Stems s={s} job={job} close={close} taking={taking} />
+      <Stems s={s} job={job} close={close} taking={taking} gone={gone} />
     </Modal>
   )
 }
@@ -72,7 +74,8 @@ function Stems({
   job,
   close,
   taking,
-}: S & { job: NonNullable<S['s']['stems']>; close: () => void; taking: RefObject<boolean> }) {
+  gone,
+}: S & { job: NonNullable<S['s']['stems']>; close: () => void; taking: RefObject<boolean>; gone: RefObject<boolean> }) {
   // Someone else may be editing this song at the same time.
   const base = s.project
   const empty = untouched(base)
@@ -227,7 +230,8 @@ function Stems({
         done = await s.takeStems(project, now, here ? 'here' : 'new', tracks.length > 0)
       } finally {
         taking.current = false
-        job.done(done)
+        // While the window is still open, the person can try again.
+        if (done || gone.current) job.done(done)
       }
       if (!done) throw Error('The stems couldn’t be added. Your files are unchanged. Try again.')
       close()

@@ -17,7 +17,7 @@ import { type Doc, type Item, type Source, getTime } from '../suite/model'
 import { type Resources, canvas, mini, openVideo, releaseMedia, when } from '../suite/media'
 import { type Image, Painter } from '../suite/render'
 import { spectrumAt } from '../suite/analysis'
-import { audioInRange, mix, mixRate } from './mix'
+import { audioInRange, mix, mixRate, type Held } from './mix'
 import { movieFrame } from './composite'
 import { type Framing, innerSize, putInFrame } from './framing'
 import { openDestination, type SaveTo } from './exportFile'
@@ -240,13 +240,14 @@ export async function encodeMovie(
     signal.throwIfAborted()
     await output.start()
     const batch = fps * 3
+    const held: Held = new Map()
     let last = 0
     for (let first = 0; first < count; first += batch) {
       signal.throwIfAborted()
       const next = Math.min(count, first + batch),
         offset = first / fps
       const samples =
-        audio || motion ? await mix(r, d, from + offset, (next - first) / fps, signal) : undefined
+        audio || motion ? await mix(r, d, from + offset, (next - first) / fps, signal, held) : undefined
       async function writeVideo() {
         for (let n = first; n < next; n++) {
           signal.throwIfAborted()

@@ -65,6 +65,8 @@ export function layerBase(row: Obj, stage: Stage, source?: Source, order = 1): O
   }
   if (source && kind !== 'photo' && (type === 'video' || type === 'audio') && source.duration)
     base.duration = Math.max(0.001, (source.duration - ((row.offset as number) || 0)) / ((row.speed as number) || 1))
+  // Footage that plays at another speed keeps its pitch unless it says otherwise.
+  if ((type === 'video' || type === 'audio') && ((row.speed ?? 1) !== 1 || row.ramp)) base.holdPitch = true
   return base
 }
 export const windowBase = { shape: 'Ellipse', effect: 'Blur', strength: 1, feather: 0.2 }

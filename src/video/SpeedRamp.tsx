@@ -260,7 +260,7 @@ export function SpeedRamp({ desk, i }: { i: Item } & DeskProps) {
           />
           <Help>
             Drag a dot up to speed up or down to slow down. Double-click the graph to add one. The slow part
-            stays on the same moment when you trim. Sound changes pitch with the speed.
+            stays on the same moment when you trim.
             {i.type === 'video' &&
               !i.flow &&
               ' Turn on Optical flow below for smoother slow motion in exports.'}
