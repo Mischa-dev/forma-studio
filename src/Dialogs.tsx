@@ -34,6 +34,7 @@ import {
   Repeat2,
   ChevronRight,
   Sparkles,
+  Gem,
   type LucideIcon,
 } from 'lucide-react'
 import { Btn, type S, instruments, studioStarters } from './ui'
@@ -43,6 +44,7 @@ import { deleteVersion, restoreVersion, saveVersion, listVersions, type Snapshot
 import { type Dialog } from './studio'
 import type { BeatUnit } from './model'
 import { meter } from './conductor'
+import { mastering, styles } from './master/chain'
 
 function Option({
   label,
@@ -521,6 +523,7 @@ const titles: Record<Dialog, string> = {
   drumHits: 'Hits to MIDI',
   split: 'Split into parts',
   stems: 'Bring in your stems',
+  master: 'Master your song',
   chords: 'Find chords',
   release: 'Release kit',
   linkVideo: 'Score to picture',
@@ -582,6 +585,7 @@ export default function Dialogs({ s }: S) {
   const [target, loudness] = useState<-14 | -10 | -16 | null>(null)
   const [fixed, range] = useState(false)
   const [printing, setPrinting] = useState(false)
+  const made = mastering(p)
   const recTrack = p.tracks.find((a) => a.id === s.arm) || t
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -747,6 +751,13 @@ export default function Dialogs({ s }: S) {
             <p>Gain adjusts toward the target with a peak ceiling of −1 dBTP. Dynamics stay intact.</p>
           )}
           <div className="options">
+            <Option
+              label={made ? 'Mastered · ' + styles[made.style].name : 'Master the song first'}
+              info={made ? 'Listen again or change it' : 'Finish it in one step, so it’s loud and even everywhere'}
+              icon={Gem}
+              disabled={!!s.recording}
+              run={() => s.show('master')}
+            />
             <Option
               label="Stereo WAV"
               info={

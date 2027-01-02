@@ -4,6 +4,7 @@ import { defaultMap } from '../samplerVoice'
 import { defaultPad } from '../drumVoice'
 import { bundledKit, drumPrograms } from '../percussion'
 import { fxCatalog, hasExact, type Fx } from '../fx'
+import { isMastering } from '../master/chain'
 import { neutral } from '../performanceMap'
 import { duckSettings } from '../routing'
 import { instrumentEntries } from '../browse'
@@ -108,10 +109,10 @@ export function names(rows: { id: string; name: string }[] = []) {
 
 const withoutId = <T extends { id?: string }>({ id: _, ...rest }: T) => rest
 const fxCode = (list: Fx[]) =>
-  list.map(({ id: _, type, params, mix, bypass, exact, ...rest }) => {
+  list.map(({ id, type, params, mix, bypass, exact, ...rest }) => {
     const spec = fxCatalog[type]
     const changed = Object.fromEntries(Object.entries(params).filter(([k, v]) => !close(v, spec.params[k]?.initial)))
-    return new Raw(call('fx', [type, changed, { ...rest, mix: close(mix, spec.mix) ? undefined : mix, bypass: bypass || undefined, exact: hasExact(type) && !exact ? false : undefined }]))
+    return new Raw(call('fx', [type, changed, { id: isMastering(id) ? id : undefined, ...rest, mix: close(mix, spec.mix) ? undefined : mix, bypass: bypass || undefined, exact: hasExact(type) && !exact ? false : undefined }]))
   })
 const eqCode = (list: Band[]) => list.map((b) => ({ type: b.type, freq: b.freq, ...differences(withoutId(b), bandBase, ['type', 'freq']) }))
 

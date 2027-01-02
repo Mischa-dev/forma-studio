@@ -13,6 +13,7 @@ import {
   Power,
   Ellipsis,
   Activity,
+  Gem,
   Trash2,
   ArrowUpRight,
   Route,
@@ -21,6 +22,7 @@ import {
   ArrowDownUp,
 } from 'lucide-react'
 import { type S, Btn, css, Menu } from './ui'
+import { mastering, styles } from './master/chain'
 import { type Track, type Bus, type Duck, clamp } from './model'
 import { engine } from './audio'
 import {
@@ -596,6 +598,7 @@ function BusView({ s, b }: { b: Bus } & S) {
   )
 }
 function Output({ s }: S) {
+  const made = mastering(s.project)
   const clean = s.project.masterMode === 'clean'
   return (
     <>
@@ -621,8 +624,12 @@ function Output({ s }: S) {
         <Layers size={14} />
         Master inserts
       </button>
+      <button className="cs-action" onClick={() => s.show('master')}>
+        <Gem size={14} />
+        {made ? 'Mastered · ' + styles[made.style].name : 'Master the song'}
+      </button>
       <button className="cs-action" onClick={() => s.show('export')}>
-        Master and export <ArrowUpRight size={14} />
+        Export <ArrowUpRight size={14} />
       </button>
     </>
   )
