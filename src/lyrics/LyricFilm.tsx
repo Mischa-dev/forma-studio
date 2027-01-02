@@ -21,7 +21,7 @@ import { addCues, captionStyle, applyCaptionStyle, cueTracks, onTrack } from '..
 import { end, hasAudio, unlocked } from '../video/timeline'
 import { syncText, wordTimes, words } from '../suite/karaoke'
 import { replaceItems } from '../suite/geometry'
-import { type Doc, type Item, clamp, errorText, lane, nano, timecode } from '../suite/model'
+import { type Doc, type Item, clamp, errorText, nano, timecode } from '../suite/model'
 import { Help, IconButton, Modal, Tabs, trackPointer } from '../suite/widgets'
 import { Ear, soundKey, soundLength } from './listen'
 import { hasListener } from './model'
@@ -207,7 +207,7 @@ function SongStep({ desk, memory, remember, list, track, warn, go, pick }: Tools
         <div className="s-strip">
           <b className="grow">Lyrics</b>
           <small>{lines.length ? lines.length + (lines.length === 1 ? ' line' : ' lines') : ''}</small>
-          <label className="sub-load s-chip">
+          <label className="lf-load s-chip">
             <Upload size={13} /> Open a text file
             <input
               type="file"
@@ -255,8 +255,7 @@ function SongStep({ desk, memory, remember, list, track, warn, go, pick }: Tools
             </label>
             <Help>
               Forma separates the voice from the music, then finds where each word is sung. It all happens on this
-              computer.{' '}
-              {ready ? '' : 'The first time, it downloads 95 MB.'}
+              computer.{ready ? '' : ' The first time, it downloads 95\u00a0MB.'}
             </Help>
             {foreign && (
               <div className="lf-note">

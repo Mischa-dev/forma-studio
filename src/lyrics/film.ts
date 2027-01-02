@@ -49,6 +49,10 @@ const gaps = (lines: Item[], length: number) => lines.map((l, k) => (lines[k + 1
 type Layer = { name: string; color: string; items: Item[] }
 type Build = (d: Doc, lines: Item[], o: Options, measure: Measure) => Layer[]
 
+/** Little words that should neither end a row nor be the one in color. */
+const small =
+  /^(a|an|the|and|or|but|so|of|in|on|at|to|for|from|by|with|as|if|is|are|was|be|i|i'm|you|he|she|it|we|they|my|your|his|her|our|their|me|that|this|past|let|just|de|la|le|les|un|une|et|el|y|der|die|das|und|ein|eine)$/i
+const isSmall = (w: string) => small.test(w.replace(/’/g, "'"))
 /** Break a line into rows so that the words, each row stretched to one width, fill the space best. */
 export function stackWords(list: string[], type: Type, measure: Measure, W: number, H: number) {
   const space = measure('n n', type).width - measure('nn', type).width
@@ -87,8 +91,11 @@ export function stackWords(list: string[], type: Type, measure: Measure, W: numb
     const sizes = rows.map((r) => r.size)
     // One tiny row above a huge one looks like a mistake.
     const even = Math.min(1, (Math.min(...sizes) / Math.max(...sizes)) * 2.6)
-    if (filled * even > score) {
-      score = filled * even
+    // A row reads best when it ends on a word that matters.
+    const ends = rows.slice(0, -1).filter((r) => isSmall(list[r.to - 1])).length
+    const good = filled * even * 0.8 ** ends
+    if (good > score) {
+      score = good
       best = rows
     }
   }
@@ -115,7 +122,7 @@ function onLine(type: Type, measure: Measure, text: string, size: number, base: 
 const poster: Build = (d, lines, o, measure) => {
   const u = Math.min(d.width, d.height) / 100
   const face = { font: 'Anton', weight: 400 } satisfies Type
-  const small = { font: 'IBM Plex Mono', weight: 500 } satisfies Type
+  const note = { font: 'IBM Plex Mono', weight: 500 } satisfies Type
   const hot = choruses(lines),
     wait = gaps(lines, o.length)
   const fields = [
@@ -184,7 +191,9 @@ const poster: Build = (d, lines, o, measure) => {
     const lean = spots.length > 2 && k % 3 === 2 ? -3.5 : 0
     const a = (lean * Math.PI) / 180,
       shrink = lean ? 0.93 : 1
-    const biggest = spots.reduce((m, w) => (w.size > m.size ? w : m), spots[0])
+    const weight = (row: number) =>
+      spots.filter((w) => w.row === row && !isSmall(w.text)).reduce((n, w) => n + w.width * w.size, 0)
+    const loudest = spots.reduce((m, w) => (weight(w.row) > weight(m) ? w.row : m), 0)
     if (!o.over)
       back.push(
         mark(
@@ -213,7 +222,7 @@ const poster: Build = (d, lines, o, measure) => {
             y: d.height / 2 - u * 1.5 + x * Math.sin(a) + y * Math.cos(a),
             w: w.width * shrink * 1.08,
             rotation: lean,
-            color: w.row === biggest.row && spots.at(-1)!.row > 0 ? pop : ink,
+            color: w.row === loudest && spots.at(-1)!.row > 0 ? pop : ink,
             start,
             duration: off - start,
             ...(o.over ? { shadow: u * 2.4, shadowColor: '#000000', shadowY: u * 0.5 } : {}),
@@ -232,7 +241,7 @@ const poster: Build = (d, lines, o, measure) => {
     const foot = d.height - edge * 0.62 - u * 1.4
     const tag = (name: string, text: string, align: 'left' | 'right') =>
       item('text', name, {
-        ...onLine(small, measure, text, u * 2.5, foot),
+        ...onLine(note, measure, text, u * 2.5, foot),
         h: u * 5,
         x: align === 'left' ? edge + W * 0.35 : d.width - edge - W * 0.15,
         w: align === 'left' ? W * 0.7 : W * 0.3,
@@ -303,7 +312,7 @@ export function pages(lines: Item[]) {
 const letter: Build = (d, lines, o, measure) => {
   const u = Math.min(d.width, d.height) / 100
   const face = { font: 'Bodoni Moda Variable', weight: 560, italic: true } satisfies Type
-  const small = { font: 'Bodoni Moda Variable', weight: 500 } satisfies Type
+  const plain = { font: 'Bodoni Moda Variable', weight: 500 } satisfies Type
   const ink = o.over ? '#ffffff' : '#33211f',
     faint = o.over ? '#b9b3ad' : '#d3bfa9',
     red = o.over ? '#ffd9b8' : '#a8402f'
@@ -312,7 +321,7 @@ const letter: Build = (d, lines, o, measure) => {
     marks: Item[] = [],
     light: Item[] = []
   const full = { x: d.width / 2, y: d.height / 2, w: d.width, h: d.height }
-  const W = d.width * (tall ? 0.84 : 0.76)
+  const W = d.width * (tall ? 0.84 : 0.8)
   const book = pages(lines)
   const first = lines[0]?.start ?? o.length
   if (first > 2.2) {
@@ -361,7 +370,7 @@ const letter: Build = (d, lines, o, measure) => {
     const last = end(page.at(-1)!)
     const off = Math.min(following - 0.25, last + 2.4)
     const size = Math.min(
-      u * (tall ? 7.6 : 8.6),
+      u * (tall ? 8.2 : 9.6),
       ...page.map((l) => (W * (tall ? 1.72 : 0.97)) / Math.max(1, measure(l.text || '', face).width)),
     )
     const rows = page.map((l) => Math.ceil((measure(l.text || '', face).width * size * 1.02) / W))
@@ -414,7 +423,7 @@ const letter: Build = (d, lines, o, measure) => {
     marks.push(
       mark(
         item('text', 'Page ' + (n + 1), {
-          ...small,
+          ...plain,
           x: d.width / 2,
           y: d.height * 0.915,
           w: u * 30,
@@ -452,8 +461,8 @@ const letter: Build = (d, lines, o, measure) => {
         color,
         ink: {
           kind: 'Radial',
-          a: { x: s / 2, y: s / 2 },
-          b: { x: s, y: s / 2 },
+          a: { x: 0.5, y: 0.5 },
+          b: { x: 1, y: 0.5 },
           stops: [
             { pos: 0, color, alpha },
             { pos: 0.45, color, alpha: alpha * 0.55 },
@@ -472,10 +481,53 @@ const letter: Build = (d, lines, o, measure) => {
     )
   }
   light.push(
-    glow('Window light', 0.16, 0.12, 130, '#fffdf4', 0.95, 0.12, 0.1),
-    glow('Warm corner', 0.9, 0.95, 120, '#e2a986', 0.62, -0.1, -0.12),
-    glow('Rose light', 0.95, 0.1, 85, '#efc3b0', 0.5, -0.08, 0.16),
+    glow('Window light', 0.2, 0.15, 150, '#fffdf6', 1, 0.1, 0.08),
+    glow('Warm corner', 0.92, 0.98, 150, '#d99a75', 0.6, -0.08, -0.1),
+    glow('Rose light', 0.98, 0.08, 110, '#eebbaa', 0.55, -0.06, 0.14),
   )
+  // The shadow of a window falls across the page and moves with the day.
+  const reach = Math.hypot(d.width, d.height)
+  const drift = reach * 0.07
+  for (let k = 0; k < 6; k++) {
+    const across = (k - 2.5) * reach * 0.17,
+      turn = -28,
+      a = ((turn + 90) * Math.PI) / 180
+    const x = d.width / 2 + across * Math.cos(a),
+      y = d.height / 2 + across * Math.sin(a)
+    light.push(
+      mark(
+        item('shape', 'Window shadow', {
+          shape: 'box',
+          x,
+          y,
+          w: reach * 1.5,
+          h: reach * 0.075,
+          rotation: turn,
+          color: '#b98a6c',
+          blend: 'multiply',
+          ink: {
+            kind: 'Linear',
+            a: { x: 0, y: 0 },
+            b: { x: 0, y: 1 },
+            stops: [
+              { pos: 0, color: '#b98a6c', alpha: 0 },
+              { pos: 0.3, color: '#b98a6c', alpha: 0.2 },
+              { pos: 0.7, color: '#b98a6c', alpha: 0.2 },
+              { pos: 1, color: '#b98a6c', alpha: 0 },
+            ],
+          },
+          start: 0,
+          duration: o.length,
+          keys: [
+            key(0, 'linear', { x: x - (drift / 2) * Math.cos(a), y: y - (drift / 2) * Math.sin(a) }),
+            key(o.length, 'linear', { x: x + (drift / 2) * Math.cos(a), y: y + (drift / 2) * Math.sin(a) }),
+          ],
+          group: 'window',
+          groupName: 'Window shadow',
+        }),
+      ),
+    )
+  }
   const paper = mark(
     item('shape', 'Paper', {
       ...full,
@@ -502,9 +554,9 @@ const night: Build = (d, lines, o, measure) => {
   const u = Math.min(d.width, d.height) / 100
   const face = { font: 'Space Grotesk Variable', weight: 700 } satisfies Type
   const tall = d.height > d.width
-  const W = d.width * (tall ? 0.88 : 0.82)
+  const W = d.width * (tall ? 0.88 : 0.86)
   const full = { x: d.width / 2, y: d.height / 2, w: d.width + 2, h: d.height + 2 }
-  const middle = d.height * (tall ? 0.44 : 0.46)
+  const middle = d.height * (tall ? 0.38 : 0.37)
   const first = lines[0]?.start ?? o.length
   const text: Item[] = []
   const neon = { shadow: u * 3.4, shadowColor: '#ff3fa0', shadowY: 0, shadowX: 0 }
@@ -533,13 +585,20 @@ const night: Build = (d, lines, o, measure) => {
       ),
     )
   }
-  const size = u * (tall ? 9.2 : 10.4)
+  const size = u * (tall ? 9.6 : 10.8)
+  // One row is easiest to read, so a line gets somewhat smaller before it takes two.
+  const fits = lines.map((l) => {
+    const own = measure(l.text || '', face).width * size * 1.01
+    if (own <= W) return { size, rows: 1 }
+    if (own * 0.72 <= W) return { size: (size * W) / own, rows: 1 }
+    const fitted = Math.min(size, (size * W * 1.8) / own)
+    return { size: fitted, rows: Math.ceil(((own * fitted) / size / W) * 1.02) }
+  })
+  const deep = (k: number) => fits[k].size * 1.1 * fits[k].rows
   for (const [k, line] of lines.entries()) {
-    const own = measure(line.text || '', face).width * size
-    // A long line may take two rows. Anything longer gets smaller.
-    const fitted = own <= W * 1.85 ? size : (size * W * 1.85) / own
-    const rows = Math.ceil(((own * fitted) / size / W) * 1.02)
-    const step = u * (tall ? 19 : 17)
+    const { size: fitted, rows } = fits[k]
+    // Far enough from the line in the middle, however many rows each of them has.
+    const away = (other: number) => (other in fits ? deep(other) / 2 : 0) + (deep(k) * 0.62) / 2 + u * 5.5
     const before = lines[k - 1],
       after = lines[k + 1]
     const near = before && line.start - end(before) < 4
@@ -566,7 +625,7 @@ const night: Build = (d, lines, o, measure) => {
           leading: 1.1,
           align: 'center',
           tracking: -fitted * 0.018,
-          color: '#8f7cc4',
+          color: '#a292e0',
           outline: undefined,
           strokeColor: undefined,
           textBox: undefined,
@@ -578,13 +637,13 @@ const night: Build = (d, lines, o, measure) => {
           transitionOut: 'fade',
           fadeOut: 0.4,
           keys: [
-            key(0, 'smooth', { y: middle + step * (near ? 1.06 : 0.3), scale: near ? 0.62 : 0.9, opacity: near ? 0.5 : 0.2 }),
-            key(come, 'smooth', { y: middle + step * (near ? 1 : 0.3), scale: near ? 0.62 : 0.9, opacity: near ? 0.6 : 0.4 }),
+            key(0, 'smooth', { y: middle + (near ? away(k - 1) * 1.06 : u * 5), scale: near ? 0.62 : 0.9, opacity: near ? 0.5 : 0.2 }),
+            key(come, 'smooth', { y: middle + (near ? away(k - 1) : u * 5), scale: near ? 0.62 : 0.9, opacity: near ? 0.6 : 0.4 }),
             key(here, 'linear', { y: middle, scale: 1, opacity: 1 }),
             ...(leaves
               ? [
                   key(go, 'smooth', { y: middle, scale: 1, opacity: 1 }),
-                  key(after.start - on - 0.06, 'linear', { y: middle - step, scale: 0.6, opacity: 0.32 }),
+                  key(after.start - on - 0.06, 'linear', { y: middle - away(k + 1), scale: 0.6, opacity: 0.32 }),
                 ]
               : []),
           ],
@@ -606,8 +665,8 @@ const night: Build = (d, lines, o, measure) => {
     })
     return layers
   }
-  const horizon = d.height * (tall ? 0.76 : 0.79),
-    sun = u * (tall ? 62 : 54)
+  const horizon = d.height * (tall ? 0.77 : 0.84),
+    sun = u * (tall ? 66 : 50)
   const sky = item('shape', 'Night sky', {
     ...full,
     ...long,
@@ -616,13 +675,13 @@ const night: Build = (d, lines, o, measure) => {
     ink: {
       kind: 'Linear',
       a: { x: 0, y: 0 },
-      b: { x: 0, y: d.height },
+      b: { x: 0, y: 1 },
       stops: [
-        { pos: 0, color: '#070416', alpha: 1 },
-        { pos: 0.42, color: '#1d0d42', alpha: 1 },
-        { pos: horizon / d.height - 0.02, color: '#6a1c6b', alpha: 1 },
-        { pos: horizon / d.height, color: '#160a33', alpha: 1 },
-        { pos: 1, color: '#05030f', alpha: 1 },
+        { pos: 0, color: '#060315', alpha: 1 },
+        { pos: 0.4, color: '#170a3a', alpha: 1 },
+        { pos: 0.66, color: '#3d1160', alpha: 1 },
+        { pos: horizon / d.height, color: '#8a2277', alpha: 1 },
+        { pos: 1, color: '#8a2277', alpha: 1 },
       ],
     },
   })
@@ -632,14 +691,14 @@ const night: Build = (d, lines, o, measure) => {
       shape: 'ellipse',
       x: d.width / 2,
       y: horizon,
-      w: size * 2.4,
-      h: size * 0.9,
+      w: size,
+      h: size,
       color,
       blend: 'screen',
       ink: {
         kind: 'Radial',
-        a: { x: size * 1.2, y: size * 0.45 },
-        b: { x: size * 2.4, y: size * 0.45 },
+        a: { x: 0.5, y: 0.5 },
+        b: { x: 1, y: 0.5 },
         stops: [
           { pos: 0, color, alpha },
           { pos: 0.5, color, alpha: alpha * 0.3 },
@@ -694,8 +753,8 @@ const night: Build = (d, lines, o, measure) => {
       h: u * 14,
       density: tall ? 44 : 84,
       intensity: 1.35,
-      color: '#b04cff',
-      opacity: 0.55,
+      color: '#a53cf0',
+      opacity: 0.5,
     }),
     item('motion', 'Stars', {
       ...long,
@@ -704,8 +763,8 @@ const night: Build = (d, lines, o, measure) => {
       y: horizon / 2,
       w: d.width,
       h: horizon,
-      density: 70,
-      intensity: 0.5,
+      density: 60,
+      intensity: 0.28,
       rate: 0.3,
       color: '#cfc4ff',
       opacity: 0.5,
@@ -719,13 +778,12 @@ const night: Build = (d, lines, o, measure) => {
     w: sun,
     h: sun,
     color: '#ff5f8f',
-    opacity: 0.5,
     ink: {
       kind: 'Linear',
       a: { x: 0, y: 0 },
-      b: { x: 0, y: sun / 2 },
+      b: { x: 0, y: 0.5 },
       stops: [
-        { pos: 0, color: '#ffb35c', alpha: 1 },
+        { pos: 0, color: '#ffc46b', alpha: 1 },
         { pos: 1, color: '#ff2f8e', alpha: 1 },
       ],
     },
@@ -738,14 +796,38 @@ const night: Build = (d, lines, o, measure) => {
     w: d.width + 2,
     h: d.height - horizon + 2,
     color: '#0c0620',
+    ink: {
+      kind: 'Linear',
+      a: { x: 0, y: 0 },
+      b: { x: 0, y: 1 },
+      stops: [
+        { pos: 0, color: '#4a1160', alpha: 1 },
+        { pos: 0.35, color: '#1b0939', alpha: 1 },
+        { pos: 1, color: '#080418', alpha: 1 },
+      ],
+    },
   })
+  // Gaps across the lower half of the sun, wider toward the ground.
+  const gaps = [0.1, 0.24, 0.37, 0.49, 0.6].map((up, k) =>
+    item('shape', 'Gap in the sun', {
+      ...long,
+      shape: 'box',
+      x: d.width / 2,
+      y: horizon - (sun / 2) * up,
+      w: sun,
+      h: u * (2 - k * 0.34),
+      color: ['#842075', '#7a1e72', '#6f1c6f', '#651a6b', '#5b1868'][k],
+      group: 'sun',
+      groupName: 'Sun',
+    }),
+  )
   return [
     ...layers,
-    { name: 'Night drive · Music', color: '#b04cff', items: music.map((i) => mark(i)) },
-    { name: 'Night drive · Glow', color: '#ff5f8f', items: [mark(halo('Glow', u * 90, '#ff4f9a', 0.6))] },
     { name: 'Night drive · Road', color: '#ff4fa8', items: road.map((i) => mark(i)) },
     { name: 'Night drive · Ground', color: '#3b2670', items: [mark(ground)] },
-    { name: 'Night drive · Sun', color: '#ffb35c', items: [mark(disc)] },
+    { name: 'Night drive · Sun', color: '#ffb35c', items: [...gaps, disc].map((i) => mark(i)) },
+    { name: 'Night drive · Music', color: '#b04cff', items: music.map((i) => mark(i)) },
+    { name: 'Night drive · Glow', color: '#ff5f8f', items: [mark(halo('Glow', u * 150, '#ff4f9a', 0.75))] },
     { name: 'Night drive · Sky', color: '#1d0d42', items: [mark(sky)] },
   ]
 }
@@ -766,7 +848,13 @@ export function makeFilm(d: Doc, track: string, style: FilmStyle, o: Options, me
   const layers = builders[style](d, lines, o, measure).filter((l) => l.items.length)
   const lanes = layers.map((l) => lane('title', l.name, l.color))
   if (kept.lanes.length + lanes.length > 64) throw Error('There are too many tracks. Remove an empty one first.')
-  const items = layers.flatMap((l, k) => l.items.map((i) => ({ ...i, lane: lanes[k].id })))
+  const items = layers.flatMap((l, k) => 
+    l.items.map((i) => ({
+      ...i,
+      lane: lanes[k].id,
+      duration: round(clamp(o.length - i.start, 0.04, i.duration), 5),
+    })),
+  )
   if (kept.items.length + items.length > 3000)
     throw Error('This song has more words than one film can hold. Try the Love letter style, or a shorter song.')
   return {
@@ -808,6 +896,9 @@ export function followTiming(d: Doc, before: Item[], after: Item[]): Doc {
     let k = from.length - 1
     while (k > 0 && from[k] > t) k--
     if (k === from.length - 1) return t > from[k] + 3 ? t : Math.max(to[k], t + Math.max(0, to[k] - from[k]))
+    // Words land a moment early. That head start stays the same, however far a word moved.
+    const early = from[k + 1] - t
+    if (early < 0.13) return Math.max(to[k], to[k + 1] - early)
     return to[k] + ((t - from[k]) * (to[k + 1] - to[k])) / (from[k + 1] - from[k])
   }
   return {
