@@ -7,13 +7,20 @@ const tidy = (s: string) =>
     .replace(/^[\s\-–—.,·|]+|[\s\-–—.,·|]+$/g, '')
 export const bare = (file: string) => tidy(file.replace(extension, ''))
 
+/** Words that say what a part is. "Lead Vocal" and "Backing Vocal" both need theirs. */
+const parts =
+  /^(vocals?|vox|voices?|guitars?|gtr|drums?|bass|keys|keyboards?|pianos?|synths?|strings|pads?|lead|brass|horns?|organ|percussion|perc|takes?|808|left|right)$/i
+
 /** Words every name starts or ends with. */
 function shared(names: string[][], end = false) {
   const rows = end ? names.map((n) => [...n].reverse()) : names
   let n = 0
   // Leave each name at least one word of its own.
-  while (rows.every((r) => r.length > n + 1 && r[n].toLowerCase() === rows[0][n].toLowerCase())) n++
-  return n
+  while (rows.every((r) => r.length > n + 1 && r[n].toLowerCase() === rows[0][n].toLowerCase())) {
+    if (end && parts.test(rows[0][n])) return n
+    n++
+  }
+  return !end && rows[0].slice(0, n).every((w) => parts.test(w)) ? 0 : n
 }
 export type Named = {
   /** One for each file, in the order given. */

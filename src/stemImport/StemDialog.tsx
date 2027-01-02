@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Music2, Play, Square } from 'lucide-react'
 import { errorText } from '../explain'
 import type { Sorted } from '../fileKinds'
 import { importMidi } from '../media'
-import type { Project } from '../model'
 import { cx, Modal, Num, Select, Tabs } from '../suite/widgets'
 import type { S } from '../ui'
 import { home } from '../home'
@@ -11,7 +10,7 @@ import { clickTrack, earRate } from './compare'
 import { nameStems, soundsLikeMix } from './names'
 import { StemReader, type Read, type Speed } from './read'
 import { canShrink, fits, shrink } from './shrink'
-import { addStems, roomLeft, roundSpeed, stemSong, untouched, type Part, type Timing } from './song'
+import { addStems, pack, roomLeft, roundSpeed, stemSong, untouched, type Part } from './song'
 import './stems.css'
 
 const keys = ['major', 'minor'].flatMap((mode) =>
@@ -46,7 +45,14 @@ function Shape({ read, longest }: { read: Read; longest: number }) {
 export default function StemDialog({ s }: S) {
   const [job] = useState(s.stems)
   const close = () => s.show('')
-  useEffect(() => () => job?.done(false), [])
+  // Opening the new song closes this window before the answer is known.
+  const taking = useRef(false)
+  useEffect(
+    () => () => {
+      if (!taking.current) job?.done(false)
+    },
+    [],
+  )
   if (!job) return null
   return (
     <Modal
@@ -56,13 +62,19 @@ export default function StemDialog({ s }: S) {
       cls="stems"
       close={close}
     >
-      <Stems s={s} job={job} close={close} />
+      <Stems s={s} job={job} close={close} taking={taking} />
     </Modal>
   )
 }
 
-function Stems({ s, job, close }: S & { job: NonNullable<S['s']['stems']>; close: () => void }) {
-  const [base] = useState(() => s.current.current)
+function Stems({
+  s,
+  job,
+  close,
+  taking,
+}: S & { job: NonNullable<S['s']['stems']>; close: () => void; taking: RefObject<boolean> }) {
+  // Someone else may be editing this song at the same time.
+  const base = s.project
   const empty = untouched(base)
   const [named] = useState(() => {
     const sounds = job.files.filter((f) => f.kind !== 'midi')
@@ -189,27 +201,35 @@ function Stems({ s, job, close }: S & { job: NonNullable<S['s']['stems']>; close
       const ready = small ? parts : await shrink(parts, room, say, abort.signal)
       say('Putting the song together…')
       const tracks = notes.flatMap((n) => n.tracks)
-      let project: Project
-      if (adding) project = await addStems(base, ready, tracks)
-      else {
-        const time: Timing = {
-          key: songKey,
-          bpm: tempo,
-          // A tempo typed by hand replaces the changes in a MIDI file.
-          ...(midi && typed === undefined
-            ? { beats: midi.beats, beatUnit: midi.beatUnit, tempos: midi.tempos, meters: midi.meters }
-            : {}),
-        }
-        project = await stemSong(title.trim() || 'My song', ready, tracks, time)
-      }
+      const packed = await pack(ready)
       abort.signal.throwIfAborted()
+      // The song as it is now. Nothing below waits until it has been handed over.
+      const now = s.current.current
+      if (adding && !fits(ready, roomLeft(now, shared)))
+        throw Error('Someone added to this song, and these stems no longer fit. Try again.')
+      const project = adding
+        ? addStems(now, packed, tracks)
+        : stemSong(title.trim() || 'My song', packed, tracks, {
+            key: songKey,
+            bpm: tempo,
+            // A tempo typed by hand replaces the changes in a MIDI file.
+            ...(midi && typed === undefined
+              ? { beats: midi.beats, beatUnit: midi.beatUnit, tempos: midi.tempos, meters: midi.meters }
+              : {}),
+          })
       // A blank song that is already open becomes this one. Files sent from another
       // workspace arrive before there is a song to fill.
       const sent = new URLSearchParams(location.search).has('transfer')
-      const here = adding || (empty && !sent && (!home.hosted || !!s.room))
-      const done = await s.takeStems(project, base, here ? 'here' : 'new', tracks.length > 0)
-      if (!done) throw Error('The song changed while the stems were being added. Try again.')
-      job.done(true)
+      const here = adding || (untouched(now) && !sent && (!home.hosted || !!s.room))
+      taking.current = true
+      let done = false
+      try {
+        done = await s.takeStems(project, now, here ? 'here' : 'new', tracks.length > 0)
+      } finally {
+        taking.current = false
+        job.done(done)
+      }
+      if (!done) throw Error('The stems couldn’t be added. Your files are unchanged. Try again.')
       close()
     } catch (e) {
       if (abort.signal.aborted) return
