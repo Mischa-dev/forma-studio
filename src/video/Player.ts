@@ -9,7 +9,8 @@ import { openVideo, when, releaseMedia, mini, getPeaks } from '../suite/media'
 import { type Image } from '../suite/render'
 import { type Spectrum, analyse, spectrumAt } from '../suite/analysis'
 import { canHear, active, frame, monitorTime, end, sourceTime, hasAudio, audible, enabled } from './timeline'
-import { speedAt } from './speed'
+import { holdsPitch, speedAt } from './speed'
+import { HeldPitch } from './heldPitch'
 import { speedCurve, clipGain, gainEnvelope, fitPan } from './mix'
 import { SoundRack } from './SoundRack'
 import { activeRepairs, keyOf } from '../repair/model'
@@ -27,7 +28,7 @@ type ElementEntry = {
   failed?: boolean
 }
 type Playing = {
-  node: AudioBufferSourceNode
+  stop: () => void
   gain: GainNode
   pan: StereoPannerNode
 }
@@ -353,7 +354,6 @@ export class Player {
     const media = i.type === 'video' ? openVideo(url) : new Audio(url)
     media.muted = true
     media.preload = 'auto'
-    media.preservesPitch = false
     const entry: ElementEntry = { id: i.id, src: src.id, media }
     this.slots.set(i.id, entry)
     const preview = () => {
@@ -445,10 +445,7 @@ export class Player {
   }
   private stopVoices() {
     for (const v of this.voices.values()) {
-      try {
-        v.node.stop()
-      } catch {}
-      v.node.disconnect()
+      v.stop()
       v.gain.disconnect()
       v.pan.disconnect()
     }
@@ -570,6 +567,58 @@ export class Player {
     e.pan!.pan.value = fitPan(this.d, i)
     e.media.muted = false
   }
+  /** Make a clip's sound at its new speed a few seconds ahead of where it's playing. */
+  private heldVoice(i: Item, b: AudioBuffer, from: number, length: number, when: number, to: AudioNode) {
+    const c = this.context!,
+      rate = c.sampleRate
+    const sound = {
+      channels: Array.from({ length: b.numberOfChannels }, (_, k) => b.getChannelData(k)),
+      rate: b.sampleRate,
+      origin: 0,
+    }
+    const start = Math.round((from - i.start) * rate),
+      end = start + Math.round(length * rate),
+      begin = Math.round(when * rate)
+    const pitch = new HeldPitch(rate, start, (t) => sourceTime(i, i.start + t))
+    const nodes = new Set<AudioBufferSourceNode>()
+    const fill = () => {
+      // A background tab may only get a turn once a second.
+      while (pitch.at < end && pitch.at - start + begin < (c.currentTime + 3) * rate) {
+        const at = pitch.at
+        const made = pitch.until(Math.min(end, at + rate * 1.5), sound)
+        const buffer = c.createBuffer(made.length, made[0].length, rate)
+        made.forEach((d, k) => buffer.copyToChannel(d as Float32Array<ArrayBuffer>, k))
+        const node = c.createBufferSource()
+        node.buffer = buffer
+        node.connect(to)
+        const time = (begin + at - start) / rate
+        // After a long stall, pick up where the picture is.
+        const late = Math.max(0, c.currentTime - time)
+        if (late < buffer.duration) {
+          node.start(time + late, late)
+          node.stop((begin + end - start) / rate)
+          nodes.add(node)
+          node.onended = () => {
+            nodes.delete(node)
+            node.disconnect()
+          }
+        }
+      }
+      if (pitch.at >= end) clearInterval(timer)
+    }
+    const timer = setInterval(fill, 500)
+    fill()
+    return () => {
+      clearInterval(timer)
+      for (const node of nodes) {
+        node.onended = null
+        try {
+          node.stop()
+        } catch {}
+        node.disconnect()
+      }
+    }
+  }
   private bufferVoice(i: Item, b: AudioBuffer, t: number) {
     if (this.voices.has(i.id)) return
     const c = this.context!
@@ -578,17 +627,28 @@ export class Player {
       offset = sourceTime(i, from)
     if (offset >= b.duration || length < 0.0001) return
     const when = Math.max(c.currentTime, this.clock + (from - this.marked))
-    const node = c.createBufferSource(),
-      gain = c.createGain(),
+    const gain = c.createGain(),
       pan = c.createStereoPanner()
-    node.buffer = b
-    speedCurve(node.playbackRate, i, from, length, when)
     pan.pan.value = fitPan(this.d, i)
     gainEnvelope(gain.gain, this.d, i, from, length, when)
-    node.connect(gain).connect(pan).connect(this.rack!.input(i.lane!))
+    gain.connect(pan).connect(this.rack!.input(i.lane!))
+    if (holdsPitch(i)) {
+      this.voices.set(i.id, { stop: this.heldVoice(i, b, from, length, when, gain), gain, pan })
+      return
+    }
+    const node = c.createBufferSource()
+    node.buffer = b
+    speedCurve(node.playbackRate, i, from, length, when)
+    node.connect(gain)
     node.start(when, offset)
     node.stop(when + length)
-    this.voices.set(i.id, { node, gain, pan })
+    const stop = () => {
+      try {
+        node.stop()
+      } catch {}
+      node.disconnect()
+    }
+    this.voices.set(i.id, { stop, gain, pan })
   }
   private render(t: number) {
     const node = this.node
@@ -634,6 +694,7 @@ export class Player {
       if (!el.seeking && Math.abs(el.currentTime - target) > (live ? 0.11 : 0.5 / d.fps))
         el.currentTime = target
       const speed = clamp(speedAt(i, t), 0.0625, 16)
+      el.preservesPitch = !!i.holdPitch
       if (el.playbackRate !== speed) el.playbackRate = speed
       if (sound && !useBuffer && live) this.audioElement(slot, i, t)
       else el.muted = true
