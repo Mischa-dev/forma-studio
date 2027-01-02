@@ -474,7 +474,8 @@ export function tracePlain(
         )
   // A pixel on the rim mixes the subject with the backdrop. Measure it against
   // the subject's own color beside it, or dark twigs keep a pale outline.
-  // Look no further than two pixels, so a pale border on the subject stays solid.
+  // Look no further than two pixels. A pale border on the subject can turn partly
+  // clear when it is up to about four pixels wide, and stays solid beyond that.
   const near = (limit: number) =>
     distance &&
     peaks(
@@ -495,8 +496,12 @@ export function tracePlain(
     }
     if (hints?.[p] === 1 && alpha[p]) {
       touched = true
-      // Keep brings back faint parts, but half-white pixels around a twig stay half clear.
-      alpha[p] = bare?.[p] ? Math.max(alpha[p], Math.min(255, Math.round((270 * distance![p]) / peak![p]))) : 255
+      // Keep makes faint parts solid, even with specks of backdrop color in them.
+      // Only a half-white pixel beside something much stronger stays half clear.
+      alpha[p] =
+        bare?.[p] && peak![p] > threshold + ramp
+          ? Math.max(alpha[p], Math.min(255, Math.round((270 * distance![p]) / peak![p])))
+          : 255
     }
   }
   // A deliberate Keep on the background asks for a different interpretation.

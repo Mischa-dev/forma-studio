@@ -161,6 +161,20 @@ test('a dark subject keeps soft edges as soft as they are, without a pale outlin
         : white,
   )
   assert.equal(plain(faint, { marks: [sample(true, [0.5, 0.5])] })![100 * 200 + 100], 255)
+  // That holds for a faint texture with specks as light as the backdrop.
+  const textured = image(200, 200, (u, v) => {
+    const x = Math.floor(u * 200),
+      y = Math.floor(v * 200)
+    if (x >= 180 && x < 190) return [...dark, 255]
+    if (x < 40 || x >= 140 || y < 40 || y >= 160) return white
+    const light = 255 - ((x * 37 + y * 61) % 71)
+    return [light, light, light, 255]
+  })
+  const rubbed = plain(textured, { marks: [{ keep: true, radius: 0.4, path: [[0.45, 0.5]] }] })!
+  for (let y = 60; y < 140; y++)
+    for (let x = 60; x < 120; x++)
+      if (textured.data[(y * 200 + x) * 4] < 235)
+        assert.equal(rubbed[y * 200 + x], 255, 'Keep left a faint part half clear')
   // Inside an outline, Keep fills right up to the line.
   const outlined = image(200, 200, (u, v) => {
     const far = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 200
