@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { LinkedNote } from '../suite/LinkedNote'
 import { DockEdge } from '../suite/Dock'
 import { lazy, Suspense, useEffect, useRef, useState, useReducer } from 'react'
@@ -344,6 +345,7 @@ function CardTools({ w, i, set, plan }: { i: Item; set: Update; plan: () => void
           </button>
           <button
             className="s-chip"
+            hidden={demo}
             disabled={!webURL(i.url || '')}
             onClick={() =>
               void w.s.task('Reading the page…', async () => {
@@ -819,7 +821,8 @@ export default function Board({ w }: WorkProps) {
         return opens ? projectCard(opens) : linkCard(url)
       })
       const pages = addCards(cards, 'Add links', p).filter((c) => c.url)
-      void Promise.all(pages.map((c) => fillLink(w, c.id, c.url!).catch((e) => e as Error))).then(
+      if (!demo)
+        void Promise.all(pages.map((c) => fillLink(w, c.id, c.url!).catch((e) => e as Error))).then(
         (results) => {
           const failed = results.find((r) => r instanceof Error)
           if (failed) s.tell(errorText(failed))

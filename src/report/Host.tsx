@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { openReport } from './report'
+import { demo } from '../demo/flag'
 const Panel = lazy(() => import('./Panel'))
 
 /** Lives beside the workspace, so a report survives a workspace that fails. */
@@ -35,11 +36,15 @@ export class CrashScreen extends Component<{ children: ReactNode }, { failed: bo
       <div className="overlay">
         <div className="dialog" role="alert">
           <h2>Forma ran into a problem</h2>
-          <p>Your last saved work is safe. Tell us what you were doing, then reload to carry on.</p>
+          <p>
+            Your last saved work is safe. {demo ? 'Reload' : 'Tell us what you were doing, then reload'} to carry on.
+          </p>
           <div className="actions">
-            <button className="secondary" onClick={openReport}>
-              Report a problem
-            </button>
+            {!demo && (
+              <button className="secondary" onClick={openReport}>
+                Report a problem
+              </button>
+            )}
             <button className="primary" onClick={() => location.reload()}>
               Reload
             </button>

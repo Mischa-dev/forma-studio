@@ -7,6 +7,7 @@ import { Access, Destination } from './Access'
 import { ProjectNotes } from './StudioLibrary'
 import { House } from './House'
 import { home } from './home'
+import { demo } from './demo/flag'
 import { songTemplates, styleTemplates } from './start/songs'
 import { startTour } from './start/tour'
 import { useState, useMemo, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
@@ -796,9 +797,11 @@ export default function Dialogs({ s }: S) {
           <button className="secondary" type="button" onClick={() => s.monk(true, pattern)}>
             <MicVocal size={16} /> MonkSynth singing voice
           </button>
-          <button className="secondary" type="button" onClick={() => s.plugin(true, pattern)}>
-            <Plug size={16} /> Plugin on this computer
-          </button>
+          {!demo && (
+            <button className="secondary" type="button" onClick={() => s.plugin(true, pattern)}>
+              <Plug size={16} /> Plugin on this computer
+            </button>
+          )}
           <div className="options">
             {studioStarters.map(([program, label, icon, info]) => (
               <Option

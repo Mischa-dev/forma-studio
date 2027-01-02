@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { useEffect, useState, useRef, useMemo } from 'react'
 import { Mic2, Download, Play, Trash2, Check, HardDrive, LockKeyhole, RotateCcw } from 'lucide-react'
 import type { Desk } from './Desk'
@@ -170,6 +171,15 @@ export default function SpeechPanel({
             />
           </div>
         ))}
+      </div>
+    )
+  if (demo)
+    return (
+      <div className="sub-fields">
+        <Help>
+          Turning speech into captions isn’t in the demo, because it downloads a model from another site. You can
+          still type captions or import an SRT, VTT or LRC file.
+        </Help>
       </div>
     )
   return (
