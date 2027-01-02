@@ -10,7 +10,7 @@ Open **Save or share** and choose **Master the song first**, or **Master the son
 
 **Listen** plays from the loudest part. Switch between **Before** and **Mastered** while it plays. **Equally loud** is on, because the louder of two versions nearly always seems better. Turn it off to hear the real difference in level.
 
-**Use this master** adds the mastering to the end of the Master effects, where a musician can adjust every setting: tone, compressor, width and limiter. It switches the Master to **Clean** and its fader to the top, so nothing after the limiter can push a peak over the ceiling. Undo takes it back in one step. **Take mastering off**, in the same window, also brings back the Master mode and fader you had. Mastering again replaces the last one.
+**Use this master** adds the mastering to the end of the Master effects, where a musician can adjust every setting: tone, compressor, width and limiter. It switches the Master to **Clean** and its fader to the top, so nothing after the limiter can push a peak over the ceiling. Undo takes it back in one step. **Take mastering off**, in the same window, also brings back the Master mode and fader you had. So does removing its last effect from the rack. Mastering again replaces the last one.
 
 Songs you don't master never change. If you change the mix afterwards, open the window again so the levels fit the new mix. Effects added after the limiter can go over the ceiling. Mastering again puts them in front of it.
 
