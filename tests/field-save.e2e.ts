@@ -19,7 +19,7 @@ async function save(target: Locator, key = 'Control+s') {
   await page.reload()
 }
 try {
-  await page.goto(url + '/?photo')
+  await page.goto(url + '/?photo&demo')
   await layer.click()
   const x = field('Position X')
   await x.fill('137')

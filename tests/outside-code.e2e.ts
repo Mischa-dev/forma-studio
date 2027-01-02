@@ -12,7 +12,7 @@ async function pair(kind: string, share: boolean) {
   p.setDefaultTimeout(20000)
   p.on('pageerror', (e) => errors.push(e.message))
   const click = (name: string) => p.getByRole('button', { name, exact: true }).first().click()
-  await p.goto(url + '/?' + kind)
+  await p.goto(url + '/?' + kind + (kind === 'photo' ? '&demo' : ''))
   await click(kind === 'studio' ? 'Assistant' : 'Ask Forma')
   await click('Connect an agent')
   await p.locator('.agent-pair input[type=checkbox]').first().check()

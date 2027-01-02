@@ -42,7 +42,7 @@ const working = () =>
 try {
   // One-pixel stripes turn gray in a reduced preview. At 100% a 24 megapixel
   // photo has to show every one of them.
-  await page.goto(url + '/?photo')
+  await page.goto(url + '/?photo&demo')
   const pixels = await page.evaluate(async () => {
     const c = document.createElement('canvas')
     c.width = 6000

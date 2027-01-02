@@ -280,7 +280,7 @@ function channel(
     key === 'pan' || key === 'reverb' || key === 'delay' ? slowest : hold.seconds
   const parameters: Binding[] = [
     { key: 'pan', param: pan.pan },
-    { key: 'cutoff', param: filter.frequency, transform: (v) => Math.min(v, ctx.sampleRate * 0.48) },
+    { key: 'cutoff', param: filter.frequency, transform: (v) => (v >= 24000 ? ctx.sampleRate / 2 : Math.min(v, ctx.sampleRate * 0.48)) },
     { key: 'resonance', param: filter.Q, transform: (v) => v * 16 - 3 },
     { key: 'drive', param: clean.gain, transform: (v) => 1 - v },
     { key: 'drive', param: saturated.gain },

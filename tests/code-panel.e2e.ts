@@ -59,7 +59,7 @@ try {
   const sky = `const hue = colorKnob('Sun', '#ffb347')
 rect('Sky', { x: 540, y: 540, w: 1080, h: 1080, fill: '#1b2350' })
 ellipse('Sun disc', { x: 540, y: 540, w: 360, h: 360, fill: hue })`
-  const photo = await open('/?photo', [
+  const photo = await open('/?photo&demo', [
     (m) => {
       assert.match(last(m), /a new script/)
       assert.match(last(m), /Request: Paint a sunset/)

@@ -69,7 +69,7 @@ try {
   }
   for (const app of ['studio', 'photo', 'video', 'board']) {
     await p.setViewportSize({ width: 1440, height: 920 })
-    await p.goto(url + '/?' + app)
+    await p.goto(url + '/?' + app + (app === 'photo' ? '&demo' : ''))
     const items = p.locator(app === 'studio' ? '.region' : app === 'video' ? '.vt-clip' : '.s-layer')
     await items.first().click()
     await check('Switch workspace', items)

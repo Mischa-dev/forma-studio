@@ -41,7 +41,7 @@ try {
     ['board', 'Toggle properties and frames'],
     ['video', 'Toggle inspector'],
   ]) {
-    await p.goto(url + '/?' + kind)
+    await p.goto(url + '/?' + kind + (kind === 'photo' ? '&demo' : ''))
     await edge.waitFor()
     await side(false)
     const start = await width()
@@ -114,7 +114,7 @@ try {
       'keyboard, focus, context menu, drag, persisted layout, compact drawers and palette',
     )
   }
-  await p.goto(url + '/?photo')
+  await p.goto(url + '/?photo&demo')
   await edge.waitFor()
   const doc = blank('photo', 1600, 900)
   doc.name = 'Five hundred swatches'

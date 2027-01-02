@@ -172,7 +172,7 @@ try {
   await page.keyboard.press('Control+z')
   await saved()
   assert.equal((await archive()).doc.items[0].develop?.settings.pins.length, 2)
-  await page.goto(url + '/?photo')
+  await page.goto(url + '/?photo&demo')
   await click('Develop photo')
   await btn('Auto light').waitFor()
   assert.equal(await label('New layer').isDisabled(), true)

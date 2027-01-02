@@ -41,7 +41,7 @@ try {
   assert.deepEqual(added.orbit, patch.orbit)
   await p.keyboard.press('Control+z')
   assert.equal((await save(p)).tracks.length, first.tracks.length - 1)
-  await p.goto(url + '/?photo')
+  await p.goto(url + '/?photo&demo')
   await click('Media shelf')
   await click('Browse artwork & type')
   await query('Twill')
