@@ -76,7 +76,7 @@ background are easily missed. Pictures are checked every one to four seconds.
 
 Select a clip with footage or sound and open **Clip → Speed ramp**. Pick a shape, such as Slow moment, Hero or Speed up, then drag the dots: up is faster and left or right moves the change through the footage. The same line shows on the clip in the timeline. **Point at playhead** adds a dot, and each one can ease smoothly, change evenly or hold until the next.
 
-A ramp keeps the same footage, so the clip gets longer or shorter. Choose whether later clips on the track move with it or stay put. Splits, trims and slips leave the ramp on the same moments. Overall speed multiplies the whole ramp. Sound changes pitch with the picture.
+A ramp keeps the same footage, so the clip gets longer or shorter. Choose whether later clips on the track move with it or stay put. Splits, trims and slips leave the ramp on the same moments. Overall speed multiplies the whole ramp. Voices and music keep their pitch. Turn **Keep pitch** off under the ramp to let sound rise and fall with the speed, like tape. Clips slowed or sped up before this choice existed keep their old sound until you turn it on.
 
 ## Transitions, effects and titles
 

@@ -7,6 +7,9 @@ const fromDb = Math.LN10 / 20
 /** Gain changes smaller than this become none at all, so untouched sound stays exactly as it was. */
 const settled = 1e-4
 
+/** A broken sample would otherwise silence everything after it. */
+const sane = (v: number) => (v - v === 0 ? v : 0)
+
 /** The largest of the last few values, without looking through them all each time. */
 class Highest {
   private readonly at: Float64Array
@@ -72,8 +75,8 @@ export class Compressor {
       right = output[1]
     let amount = this.amount
     for (let i = 0; i < left.length; i++) {
-      const l = a ? a[i] : 0,
-        r = b ? b[i] : 0
+      const l = a ? sane(a[i]) : 0,
+        r = b ? sane(b[i]) : 0
       const peak = this.loudest.push(Math.max(Math.abs(l), Math.abs(r)), this.n++, hold)
       const target = peak > quiet ? reduction(Math.log(peak) * toDb, threshold, ratio) : 0
       if (amount || target) {
@@ -178,8 +181,8 @@ export class Limiter {
     const size = left.length
     for (let i = 0; i < size; i++) {
       const at = (this.n + i) & mask
-      const l = (pl[at] = pl[at + mask + 1] = a ? a[i] : 0),
-        r = (pr[at] = pr[at + mask + 1] = b ? b[i] : 0)
+      const l = (pl[at] = pl[at + mask + 1] = a ? sane(a[i]) : 0),
+        r = (pr[at] = pr[at + mask + 1] = b ? sane(b[i]) : 0)
       peak = Math.max(peak, Math.abs(l), Math.abs(r))
     }
     const loud = Math.max(peak, this.lastPeak) * rise > top
