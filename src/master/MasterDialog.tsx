@@ -270,7 +270,7 @@ function Mastering({ s, close }: S & { close: () => void }) {
                 (choice.strength === 'strong' ? 'Turning down the loudest hits in the mix makes room for more.' : 'A higher strength goes further.')
               : ready && mix.before.peakDb > 0
                 ? 'Your mix goes over 0 dB, which distorts. The mastered version stays under ' + db(ceiling) + '.'
-                : 'Streaming services turn louder songs down, so “Streaming” loses nothing there.')}
+                : 'Most streaming services turn louder songs down, so “Streaming” loses little there.')}
       </p>
       <div className="mastering-end">
         {used ? (

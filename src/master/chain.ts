@@ -108,6 +108,12 @@ export function mastering(p: Pick<Project, 'fx'>): (Choice & { before: Before; o
   }
 }
 
+/** What the song's mastering is called where it can be opened, if it has any. */
+export function masterLabel(p: Pick<Project, 'fx'>) {
+  const made = mastering(p)
+  return made && (made.off ? 'Mastering is bypassed' : 'Mastered · ' + styles[made.style].name)
+}
+
 type Parts = Pick<Project, 'fx' | 'masterMode' | 'master'>
 /** A song's own Master settings, without the mastering. */
 export function unmastered(p: Parts): Parts {
