@@ -8,7 +8,7 @@ import { ProjectForm, roomy } from '../suite/Projects'
 import { appIcons, apps, route } from '../suite/Workspaces'
 import { musicCover } from '../suite/covers'
 import { recentProjects, type Recent } from './recent'
-import { guided, startTour } from './tour'
+import { guided, startTour, startTourNext } from './tour'
 import { useOpenHere } from './openHere'
 import { anyFile } from '../fileKinds'
 import { artURL, templates } from './visual'
@@ -189,7 +189,11 @@ export default function Start(
   const chosen = song || design
   const cancel = () => location.assign('/')
   const folder = Number(new URLSearchParams(location.search).get('folder')) || 0
-  const files = useOpenHere(app, folder)
+  const files = useOpenHere(app, folder, false, (url) => {
+    const next = new URL(url, location.href).searchParams
+    const to = apps.find((a) => next.has(a))
+    if (guide && to && (to === app || !guided(to))) startTourNext(to)
+  })
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
     document.title = 'New ' + nouns[app] + ' · Forma ' + names[app]
@@ -280,21 +284,21 @@ export default function Start(
           <X size={18} />
         </button>
       </header>
-      <input
-        ref={picker}
-        hidden
-        type="file"
-        multiple={app !== 'studio'}
-        accept={anyFile}
-        aria-label={bring[app].name}
-        onChange={(e) => {
-          void files.open([...(e.target.files || [])])
-          e.target.value = ''
-        }}
-      />
       {files.notice}
       <main className="st-main">
         <div className="st-choices">
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            multiple={app !== 'studio'}
+            accept={anyFile}
+            aria-label={bring[app].name}
+            onChange={(e) => {
+              void files.open([...(e.target.files || [])])
+              e.target.value = ''
+            }}
+          />
           <h1>Start a new {nouns[app]}</h1>
           {!!recent.length && (
             <section aria-labelledby="st-recent">

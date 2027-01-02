@@ -14,7 +14,8 @@ import { psdText, asText, prepareType } from './psdType'
 import { readMask, writeMask, masked } from './psdMask'
 import { readAdjustment } from './psdAdjust'
 
-export async function readLayers(file: File, r: Resources, flatten = false, depth = 0) {
+const outline = { skipThumbnail: true, skipLayerImageData: true, skipCompositeImageData: true }
+async function bytesOf(file: File, depth = 0) {
   if (file.size > 450 * 1024 ** 2) throw Error('PSD import supports files up to 450 MB.')
   // Photoshop keeps smart objects in its large document format.
   const kinds = depth ? [1, 2] : [1]
@@ -25,8 +26,15 @@ export async function readLayers(file: File, r: Resources, flatten = false, dept
     h = header.getUint32(14)
   if (!w || !h || w > 16384 || h > 16384 || w * h > 64 * 1024 * 1024)
     throw Error('This Photoshop file is over 64 megapixels or 16,384 pixels on one side. Save a smaller copy, then try again.')
-  const buffer = await file.arrayBuffer()
-  const look = readPsd(buffer, { skipThumbnail: true, skipLayerImageData: true, skipCompositeImageData: true })
+  return file.arrayBuffer()
+}
+/** Throws in plain words when a Photoshop file can’t be opened. Much quicker than reading its pixels. */
+export async function checkPsd(file: File) {
+  readPsd(await bytesOf(file), outline)
+}
+export async function readLayers(file: File, r: Resources, flatten = false, depth = 0) {
+  const buffer = await bytesOf(file, depth)
+  const look = readPsd(buffer, outline)
   const space = spaceOf(look.imageResources?.iccProfile),
     deep = look.bitsPerChannel === 16 || space !== 'srgb'
   const psd = readPsd(buffer, { skipThumbnail: true, skipLayerImageData: flatten, useImageData: deep })

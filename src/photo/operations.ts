@@ -286,6 +286,16 @@ export async function isPsd(file?: File) {
   if (/\.psd$/i.test(file.name)) return true
   return file.size >= 26 && (await file.slice(0, 4).text()) === '8BPS'
 }
+/** Whether a picture covers everything behind it. Checked on a small copy, where any clear area still shows. */
+function solid(img: HTMLImageElement) {
+  const size = fit(img.naturalWidth, img.naturalHeight, 512, 512)
+  const c = canvas(Math.max(1, Math.round(size.w)), Math.max(1, Math.round(size.h)))
+  const ctx = draw(c)
+  ctx.drawImage(img, 0, 0, c.width, c.height)
+  const { data } = ctx.getImageData(1, 1, Math.max(1, c.width - 2), Math.max(1, c.height - 2))
+  for (let k = 3; k < data.length; k += 4) if (data[k] < 250) return false
+  return true
+}
 export async function addPictures(w: Workbench, files: File[], at?: Point, flatten = false) {
   const sources: Source[] = [],
     layers: Item[] = []
@@ -338,7 +348,7 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
     if (!src.mime.startsWith('image/')) throw Error('Use a photo or a PSD. For movies and sound, open Video.')
     sources.push(src)
     // An empty picture takes the shape of the first photo, so no bands show around it.
-    if (sources.length === 1 && open) d = { ...d, ...canvasFor('photo', src.width, src.height) }
+    if (sources.length === 1 && open) d = { ...d, ...canvasFor(src.width, src.height) }
     const dims = fit(src.width, src.height, d.width, d.height)
     const size = d.items.length || sources.length > 1 ? Math.min(1, dims.w / src.width) : dims.w / src.width
     layers.push(
@@ -356,7 +366,8 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
     !w.d.items.length &&
     d.background === '#ffffff' &&
     layers[0].w >= d.width - 1 &&
-    layers[0].h >= d.height - 1
+    layers[0].h >= d.height - 1 &&
+    solid(await w.media.image(sources[0]))
   w.add(layers, 'Import photos', {
     sources: [...w.d.sources, ...sources],
     ...(open && { width: d.width, height: d.height }),

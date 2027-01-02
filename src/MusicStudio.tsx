@@ -4,7 +4,7 @@ import { musicCover, previewBlob, sendPreview } from './suite/covers'
 import { lazy, Suspense, useEffect } from 'react'
 import { useStudio } from './studio'
 import { live, useSteady } from './view'
-import { useTour } from './start/tour'
+import { resumeTour, useTour } from './start/tour'
 import HeaderView from './Header'
 import SpaceNotice from './SpaceNotice'
 import SaveRecovery, { MissingAudio, TakeRecovery } from './SaveRecovery'
@@ -43,6 +43,10 @@ const SoundBrowser = live(lazy(() => import('./SoundBrowser')))
 export default function Music() {
   const s = useSteady(useStudio())
   const touring = useTour() === 'studio'
+  useEffect(() => {
+    // A sound on its way in starts the guide itself, once it has landed.
+    if (!new URLSearchParams(location.search).has('transfer')) resumeTour('studio')
+  }, [])
   useEffect(
     () =>
       describeProject(() => ({

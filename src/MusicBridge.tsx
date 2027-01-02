@@ -1,3 +1,4 @@
+import { resumeTour } from './start/tour'
 import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
@@ -330,8 +331,9 @@ function TransferPrompt({ s, close }: S & Done) {
     [error, warn] = useState(''),
     [name, title] = useState(''),
     [busy, working] = useState(false)
+  // The address changes as soon as the new song loads.
+  const [id] = useState(() => new URLSearchParams(location.search).get('transfer'))
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get('transfer')
     if (!id) {
       warn('Open the media shelf to choose a file.')
       return
@@ -343,6 +345,7 @@ function TransferPrompt({ s, close }: S & Done) {
         if (kind === 'song' || kind === 'midi' || kind === 'score') {
           close()
           if (await s.importFiles(x.files, { fresh: true })) await finishTransfer(id, x)
+          resumeTour('studio')
           return
         }
         show(x)
@@ -359,7 +362,11 @@ function TransferPrompt({ s, close }: S & Done) {
     working(true)
     warn('')
     try {
-      if (await attach(s, data, kind, name)) close()
+      if (await attach(s, data, kind, name)) {
+        if (id) await finishTransfer(id, data)
+        close()
+        resumeTour('studio')
+      }
     } catch (e) {
       warn(errorText(e))
     } finally {

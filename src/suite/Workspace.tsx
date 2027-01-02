@@ -81,7 +81,7 @@ import {
   saveField,
   useHotkeys,
 } from './widgets'
-import { startTour, useTour } from '../start/tour'
+import { resumeTour, startTour, useTour } from '../start/tour'
 import { Shelf } from './Shelf'
 import { MoodColors } from './moodColors'
 import { MissingFonts } from './FontPicker'
@@ -338,7 +338,10 @@ function Editor({
     document.title = d.name + ' · Forma ' + names[kind]
   }, [d.name, kind])
   useEffect(() => {
-    if (!transfer) return
+    if (!transfer) {
+      if (!w.outer) resumeTour(kind)
+      return
+    }
     const id = transfer
     void s.task('Opening media…', async () => {
       const data = await receive(id)
@@ -352,7 +355,7 @@ function Editor({
           ? await createImageBitmap(data.files[0]).catch(() => undefined)
           : undefined
       if (img) {
-        next = { ...next, ...canvasFor(kind, img.width, img.height) }
+        next = { ...next, ...canvasFor(img.width, img.height) }
         img.close()
       }
       s.begin()
@@ -363,9 +366,18 @@ function Editor({
       } finally {
         s.end()
       }
-      s.tell(data.ids.length ? 'Media added from the shelf' : 'Added ' + data.name)
+      s.tell(data.notice || (data.ids.length ? 'Media added from the shelf' : 'Added ' + data.name))
+      resumeTour(kind)
       await s.flush()
       if (s.doc.items.length) await finishTransfer(id, data)
+      else {
+        // A RAW photo is placed later, once it is developed. Until then a reload opens it again.
+        const stop = s.subscribe(() => {
+          if (!s.doc.items.length) return
+          stop()
+          void s.flush().then(() => finishTransfer(id, data), () => {})
+        })
+      }
     })
   }, [])
   useEffect(() => {
