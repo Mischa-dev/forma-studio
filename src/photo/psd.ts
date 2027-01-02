@@ -342,6 +342,7 @@ function baseOf(items: Item[], n: number) {
   while (n >= 0 && items[n].clipBelow) n--
   return items[n]
 }
+const unseen = (i: Item) => i.hidden || i.opacity <= 0
 /** An adjustment for Photoshop, or why it can't be one. */
 function lookOf(d: Doc, n: number, painter: Painter): Look | string {
   const i = d.items[n]
@@ -353,11 +354,12 @@ function lookOf(d: Doc, n: number, painter: Painter): Look | string {
   const base = baseOf(d.items, n),
     extra = !!look.vignette || !!look.grain,
     several = look.steps.length > 1 || extra
-  if (base && base.type !== 'adjust') {
+  // Nothing shows what is clipped to a hidden layer, here or there.
+  if (base && base.type !== 'adjust' && !unseen(base)) {
     // Photoshop changes only the layer itself here, and Forma changes what shows through it too.
-    if (base.hidden || base.opacity < 1 || base.blend !== 'source-over' || hasEffects(base)) return 'how it is clipped'
-    if (several && !ordinary(i)) return 'how it is clipped'
+    if (base.opacity < 1 || base.blend !== 'source-over' || hasEffects(base)) return 'how it is clipped'
   }
+  if (several && base && base.type !== 'adjust' && !ordinary(i)) return 'how it is clipped'
   if (several && i.blend !== 'source-over') return 'its blend mode'
   if (extra && d.background === 'transparent') {
     // Those layers hold pixels, which would fill the empty parts of the picture.
@@ -379,13 +381,18 @@ type Plan = {
   merged: string[]
   omitted: string[]
 }
+const plans = new WeakMap<Item[], { d: Doc; plan: Plan }>()
 function planFor(d: Doc, painter: Painter): Plan {
+  // Checking for empty areas draws the picture, so do it once.
+  const old = plans.get(d.items)
+  if (old && old.d.width === d.width && old.d.height === d.height && old.d.background === d.background) return old.plan
   const plan: Plan = { through: -1, looks: new Map(), merged: [], omitted: [] }
   for (const [n, i] of d.items.entries()) {
     if (i.type !== 'adjust') continue
-    const look = lookOf(d, n, painter)
+    const look = lookOf(d, n, painter),
+      base = baseOf(d.items, n)
     if (typeof look !== 'string') plan.looks.set(i, look)
-    else if (i.hidden || i.opacity <= 0) plan.omitted.push(i.name)
+    else if (unseen(i) || (base && base.type !== 'adjust' && unseen(base))) plan.omitted.push(i.name)
     else {
       plan.through = n
       plan.merged.push('“' + i.name + '” (' + look + ')')
@@ -393,6 +400,7 @@ function planFor(d: Doc, painter: Painter): Plan {
   }
   // What is clipped to a merged layer has to go with it.
   while (plan.through >= 0 && d.items[plan.through + 1]?.clipBelow) plan.through++
+  plans.set(d.items, { d, plan })
   return plan
 }
 /** The color settings of one layer, if Photoshop can have them as a layer clipped to it. */
@@ -406,6 +414,8 @@ const plain = (i: Item) => (ownLook(i) ? { ...i, grade: undefined } : i)
 function asGroup(d: Doc, i: Item, painter: Painter) {
   const s = i.smart
   if (!s || !i.photoshop?.group || !liveSmart(i) || s.background || i.rotation || i.flipX || i.flipY) return
+  // Photoshop can't clip a group to a layer.
+  if (i.clipBelow) return
   if (i.scale !== 1 || i.w !== s.width || i.h !== s.height) return
   const x = i.x - i.w / 2,
     y = i.y - i.h / 2,
@@ -427,34 +437,44 @@ function asGroup(d: Doc, i: Item, painter: Painter) {
   if (plan.through < 0) return { inner, plan }
 }
 /** What a saved Photoshop file keeps, and what it can't. */
-export function psdSummary(d: Doc, painter: Painter) {
-  const { through, looks, merged, omitted } = planFor(d, painter)
-  const layers = d.items.filter((i) => i.type !== 'adjust'),
-    bare = layers.map(plain)
+export async function psdSummary(d: Doc, painter: Painter) {
+  const merged: string[] = [],
+    omitted: string[] = [],
+    notes: string[] = []
   // What is inside smart objects has the same limits.
   const inside = new Set<string>()
-  const visit = (doc: Doc) => {
-    for (const i of doc.items) {
-      if (!i.smart || !liveSmart(plain(i)) || inside.has(i.smart.id)) continue
+  async function visit(doc: Doc) {
+    // A picture that is too large for any file says so when it is saved.
+    const cuts = await cutsFor(doc, painter, true).catch(() => ({ slim: false, merge: false })),
+      plan = planFor(doc, painter),
+      through = mergedThrough(doc, plan, { editable: true, merge: cuts.merge })
+    notes.push(...cutNotes(doc, cuts, painter))
+    if (!cuts.merge) merged.push(...plan.merged)
+    omitted.push(...plan.omitted)
+    for (const i of doc.items.slice(cuts.merge ? through + 1 : 0)) {
+      if (!i.smart || !liveSmart(plain(i)) || inside.has(i.smart.id) || wholePicture(doc, i)) continue
       inside.add(i.smart.id)
-      const inner = contentsOf(doc, i),
-        plan = planFor(inner, painter)
-      merged.push(...plan.merged)
-      omitted.push(...plan.omitted)
-      visit(inner)
+      await visit(sharpContents(doc, i))
     }
+    return { cuts, looks: plan.looks, through }
   }
-  visit(d)
+  const { cuts, looks, through } = await visit(d)
+  // Layers under a merged picture stay in the file, except in very large ones.
+  const kept = cuts.merge ? d.items.slice(through + 1) : d.items,
+    live = (i: Item) => looks.has(i) && !(cuts.slim && heavy(i, looks.get(i)!))
+  const layers = kept.filter((i) => i.type !== 'adjust'),
+    bare = layers.map(plain)
   return {
     through,
     merged,
     omitted,
-    adjusts: looks.size + layers.filter(ownLook).length,
+    notes: [...new Set(notes)],
+    adjusts: kept.filter(live).length + layers.filter(ownLook).length,
     baked: layers.filter((i) => hasGrade(i.grade) && !ownLook(i)).length,
     type: bare.filter(liveType).length,
-    masks: d.items.filter((i) => masked(i) && (i.type !== 'adjust' || looks.has(i))).length,
+    masks: kept.filter((i) => masked(i) && (i.type !== 'adjust' || live(i))).length,
     effects: layers.filter((i) => i.shadow || hasEffects(i)).length,
-    smart: bare.filter((i) => liveSmart(i) && !asGroup(d, i, painter)).length,
+    smart: bare.filter((i) => liveSmart(i) && (cuts.slim || !asGroup(d, i, painter))).length,
     layers: layers.length,
   }
 }
@@ -505,31 +525,43 @@ function unwarped({ warp }: PlacedLayer) {
       Math.abs(p.y - b.top.value - (h * Math.floor(n / 4)) / 3) < 0.5 + h * 0.001,
   )
 }
+/** The one picture that a smart object holds, if the file itself can be its contents. */
+function wholePicture(d: Doc, i: Item) {
+  const { width, height, items, background } = i.smart!
+  const only = items.length === 1 && !background ? items[0] : undefined,
+    source = only && d.sources.find((s) => s.id === only.source)
+  if (source && /^image\/(png|jpeg)$/.test(source.mime) && untouched(only, width, height)) return source
+}
+/**
+ * Pixels in a Photoshop file have one size, so the contents are as large as
+ * the sharpest picture inside deserves.
+ */
+function sharpContents(d: Doc, i: Item) {
+  const { width, height, items } = i.smart!,
+    doc = contentsOf(d, i)
+  const sharpest = Math.max(
+    1,
+    ...allItems(items).map((q) => {
+      const image = d.sources.find((s) => s.id === q.source)
+      return image && q.type === 'image' ? image.width / (q.w * q.scale) : 0
+    }),
+  )
+  const k = Math.min(sharpest, Math.sqrt(16e6 / (width * height)), 16384 / Math.max(width, height))
+  return k > 1.01 ? resizeDoc(doc, Math.round(width * k), Math.round(height * k), 'scale') : doc
+}
 const guid = () => nano().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 /** Put the contents of a smart object in the file, and return where they are placed. */
 async function writeSmart(d: Doc, i: Item, { painter, linked, notes }: Output) {
-  const { id, width, height, items, background } = i.smart!
+  const { id, items } = i.smart!
   // Copies share one file, as they do here.
   let link = linked.get(id)
   if (!link) {
-    const only = items.length === 1 && !background ? items[0] : undefined,
-      source = only && d.sources.find((s) => s.id === only.source)
-    if (source && /^image\/(png|jpeg)$/.test(source.mime) && untouched(only, width, height)) {
+    const source = wholePicture(d, i)
+    if (source) {
       const bytes = new Uint8Array(await (await painter.resources.files.blob(source)).arrayBuffer())
       link = { id: guid(), name: source.name, data: bytes }
     } else {
-      // Pixels in a Photoshop file have one size, so write the contents as
-      // large as the sharpest picture inside deserves.
-      let doc = contentsOf(d, i)
-      const sharpest = Math.max(
-        1,
-        ...allItems(items).map((q) => {
-          const image = d.sources.find((s) => s.id === q.source)
-          return image && q.type === 'image' ? image.width / (q.w * q.scale) : 0
-        }),
-      )
-      const k = Math.min(sharpest, Math.sqrt(16e6 / (width * height)), 16384 / Math.max(width, height))
-      if (k > 1.01) doc = resizeDoc(doc, Math.round(width * k), Math.round(height * k), 'scale')
+      const doc = sharpContents(d, i)
       const blob = await writeLayers(doc, painter, true, notes)
       link = {
         id: guid(),
@@ -581,7 +613,17 @@ class TooLarge extends Error {
     super('This layer stack exceeds the PSD memory budget. Merge or resize layers before exporting.')
   }
 }
-type Output = { painter: Painter; linked: Map<string, LinkedFile>; notes: string[]; pixels: number; editable: boolean }
+/** What to give up when a file would be too large. */
+type Cuts = { slim: boolean; merge: boolean }
+type Output = Cuts & {
+  painter: Painter
+  linked: Map<string, LinkedFile>
+  notes: string[]
+  pixels: number
+  editable: boolean
+  /** Only add up the pixels. */
+  dry: boolean
+}
 function take(out: Output, pixels: number) {
   out.pixels += pixels
   if (out.pixels > 100e6) throw new TooLarge()
@@ -589,7 +631,6 @@ function take(out: Output, pixels: number) {
 /** Darker or brighter edges, and noise, as layers of pixels. */
 function extras(d: Doc, i: Item, look: Look, out: Output): Layer[] {
   const page = (color: string, grade: NonNullable<Item['grade']>) => {
-    take(out, d.width * d.height)
     const c = canvas(d.width, d.height),
       ctx = draw(c, true)
     ctx.fillStyle = color
@@ -598,6 +639,8 @@ function extras(d: Doc, i: Item, look: Look, out: Output): Layer[] {
     return { c, ctx }
   }
   const rows: Layer[] = []
+  take(out, d.width * d.height * ((look.vignette ? 1 : 0) + (look.grain ? 1 : 0)))
+  if (out.dry) return rows
   if (look.vignette) {
     const dark = look.vignette > 0,
       start = dark ? 255 : 110
@@ -629,7 +672,7 @@ function writeLook(d: Doc, i: Item, look: Look, clipping: boolean, out: Output):
   const shared: Layer = { name: i.name, hidden: i.hidden, opacity: i.opacity, clipping, blendMode: psdBlend(i.blend) }
   if (masked(i)) {
     take(out, d.width * d.height)
-    shared.mask = writeMask(i, out.painter, 0, 0, d.width, d.height)
+    if (!out.dry) shared.mask = writeMask(i, out.painter, 0, 0, d.width, d.height, true)
   }
   const steps = look.steps.map((adjustment): Layer => ({ name: i.name, adjustment })),
     rows = [...steps, ...extras(d, i, look, out)]
@@ -637,6 +680,8 @@ function writeLook(d: Doc, i: Item, look: Look, clipping: boolean, out: Output):
   if (clipping) return rows.map((l) => ({ ...l, clipping, hidden: i.hidden }))
   return [{ ...shared, blendMode: 'pass through', opened: false, children: rows }]
 }
+/** A hidden adjustment that takes as much room as a layer. */
+const heavy = (i: Item, look: Look) => unseen(i) && (masked(i) || !!look.vignette || !!look.grain)
 /** Layers from the bottom up. */
 async function writeStack(d: Doc, items: Item[], looks: Plan['looks'], out: Output): Promise<Layer[]> {
   const { painter, editable } = out,
@@ -650,7 +695,7 @@ async function writeStack(d: Doc, items: Item[], looks: Plan['looks'], out: Outp
     const rows: Layer[] = []
     if (whole.type === 'adjust') {
       const look = looks.get(whole)
-      if (!look) continue
+      if (!look || (out.slim && heavy(whole, look))) continue
       rows.push(...writeLook(d, whole, look, clipping, out))
     } else {
       const own = editable ? ownLook(whole) : undefined,
@@ -664,7 +709,7 @@ async function writeStack(d: Doc, items: Item[], looks: Plan['looks'], out: Outp
       const width = Math.ceil(box.x + box.w + pad) - x,
         height = Math.ceil(box.y + box.h + pad) - y
       const hasMask = editable && masked(i),
-        group = editable ? asGroup(d, i, painter) : undefined
+        group = editable && !out.slim ? asGroup(d, i, painter) : undefined
       if (width > 16384 || height > 16384) throw new TooLarge()
       take(out, width * height * ((group ? 0 : 1) + (hasMask ? 1 : 0)))
       const layer: Layer = {
@@ -681,7 +726,7 @@ async function writeStack(d: Doc, items: Item[], looks: Plan['looks'], out: Outp
         delete layer.top
         layer.opened = false
         layer.children = await writeStack(group.inner, group.inner.items, group.plan.looks, out)
-      } else {
+      } else if (!out.dry) {
         const c = canvas(width, height),
           ctx = draw(c)
         ctx.translate(-x, -y)
@@ -694,12 +739,12 @@ async function writeStack(d: Doc, items: Item[], looks: Plan['looks'], out: Outp
         })
         layer.canvas = c
       }
-      if (editable) {
+      if (editable && !out.dry) {
         layer.text = psdText(i)
         Object.assign(layer, writeEffects(i))
         if (!group && liveSmart(i)) layer.placedLayer = await writeSmart(d, i, out)
       }
-      if (hasMask) layer.mask = writeMask(i, painter, x, y, width, height)
+      if (hasMask && !out.dry) layer.mask = writeMask(i, painter, x, y, width, height)
       rows.push(layer)
       if (own) rows.push({ name: colorName(i.name), adjustment: own, clipping: true, blendMode: 'normal', opacity: 1 })
     }
@@ -718,16 +763,20 @@ async function writeStack(d: Doc, items: Item[], looks: Plan['looks'], out: Outp
   }
   return layers
 }
-async function writeTree(d: Doc, to: Pick<Output, 'painter' | 'linked' | 'notes' | 'editable'>, merge = false) {
-  const { painter, editable } = to,
+/** The last layer that becomes part of a merged picture. */
+function mergedThrough(d: Doc, plan: Plan, { editable, merge }: Pick<Output, 'editable' | 'merge'>) {
+  if (editable && !merge) return plan.through
+  let through = d.items.findLastIndex((i) => i.type === 'adjust' && !i.hidden)
+  while (through >= 0 && d.items[through + 1]?.clipBelow) through++
+  return through
+}
+async function writeTree(d: Doc, to: Omit<Output, 'pixels'>) {
+  const { painter, editable, merge, dry } = to,
     out: Output = { ...to, pixels: d.width * d.height }
   const plan = planFor(d, painter),
-    picture = (items: Item[]) => painter.render({ ...d, items })
-  if (!editable || merge) {
-    plan.through = d.items.findLastIndex((i) => i.type === 'adjust' && !i.hidden)
-    while (plan.through >= 0 && d.items[plan.through + 1]?.clipBelow) plan.through++
-  }
-  const { through, looks } = plan,
+    picture = (items: Item[]) => (dry ? undefined : painter.render({ ...d, items }))
+  const through = mergedThrough(d, plan, to),
+    { looks } = plan,
     under = d.items.slice(0, through + 1)
   const layers: Layer[] = []
   const background = (): Layer[] =>
@@ -749,21 +798,45 @@ async function writeTree(d: Doc, to: Pick<Output, 'painter' | 'linked' | 'notes'
   layers.push(...(await writeStack(d, d.items.slice(through + 1), looks, out)))
   return layers
 }
+/** The least that has to be given up to fit everything in one file. */
+async function cutsFor(d: Doc, painter: Painter, editable: boolean): Promise<Cuts> {
+  const choices = [
+    { slim: false, merge: false },
+    { slim: true, merge: false },
+    { slim: true, merge: true },
+  ]
+  for (const cuts of choices)
+    try {
+      await writeTree(d, { ...cuts, painter, editable, linked: new Map(), notes: [], dry: true })
+      return cuts
+    } catch (e) {
+      if (!(e instanceof TooLarge)) throw e
+    }
+  throw new TooLarge()
+}
+/** What a large picture gives up, in words for the person who saves it. */
+function cutNotes(d: Doc, { slim, merge }: Cuts, painter: Painter) {
+  if (!slim) return []
+  const { looks } = planFor(d, painter),
+    notes: string[] = [],
+    above = merge ? mergedThrough(d, planFor(d, painter), { editable: true, merge }) : -1
+  if (above >= 0) notes.push('the adjustments are merged with the layers below them')
+  const left = d.items.filter((i, n) => n > above && looks.has(i) && heavy(i, looks.get(i)!))
+  if (left.length) notes.push('hidden adjustments are left out (' + left.map((i) => i.name).join(', ') + ')')
+  if (d.items.some((i, n) => n > above && asGroup(d, plain(i), painter))) notes.push('groups become smart objects')
+  return notes.length ? ['This picture is too large to keep every layer, so ' + notes.join(', and ') + '.'] : []
+}
 // Preserve appearance with a composite and per-layer canvases. Write editable
 // type, adjustments and greyscale masks where they match the Photoshop
-// composition model. Anything that had to be merged only because the file would
-// be too large is named in `notes`.
+// composition model. What had to be given up only because the file would be too
+// large is named in `notes`.
 export async function writeLayers(d: Doc, painter: Painter, editable = true, notes: string[] = []): Promise<Blob> {
   await painter.resources.ready(d)
+  const cuts = await cutsFor(d, painter, editable)
+  if (editable) notes.push(...cutNotes(d, cuts, painter))
   const composite = painter.render(d)
-  let linked = new Map<string, LinkedFile>()
-  const layers = await writeTree(d, { painter, linked, notes, editable }).catch((e) => {
-    if (!(e instanceof TooLarge) || !editable || !d.items.some((i) => i.type === 'adjust' && !i.hidden)) throw e
-    // Large pictures have no room for every layer. Merge what the adjustments cover instead.
-    notes.push('This picture is too large to keep every layer, so the adjustments were merged with the layers below them.')
-    linked = new Map()
-    return writeTree(d, { painter, linked, notes, editable }, true)
-  })
+  const linked = new Map<string, LinkedFile>()
+  const layers = await writeTree(d, { ...cuts, painter, linked, notes, editable, dry: false })
   if (!layers.length) layers.push({ name: 'Canvas', canvas: composite })
   const psd: Psd = {
     width: d.width,

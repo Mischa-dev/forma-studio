@@ -132,9 +132,20 @@ try {
     scene('bright edges', [base({ grade: undefined }), adjust({ vignette: -40 })])
     scene('faint film', [base(), adjust({ vignette: 60, grain: 20, saturation: 30 }, { opacity: 0.5, strokes: hole })])
     scene('faint and masked', [base(), adjust({ saturation: 80 }, { opacity: 0.6, strokes: hole })])
+    scene('soft mask', [base(), adjust({ invert: 100 }, { strokes: hole, maskFeather: 10 }), title])
+    const corners = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]
+    const rim = corners.map((from, n) => ({ id: 'm' + n, color: '#000000', size: 120, softness: 0, opacity: 1, mode: 'hide', points: [from, corners[(n + 1) % 4]] }))
+    scene('soft mask inside', [base(), adjust({ invert: 100 }, { strokes: rim, maskFeather: 10 })])
+    scene('soft and fainter mask', [base(), adjust({ invert: 100 }, { strokes: hole, maskFeather: 10, maskDensity: 0.6 })])
+    scene('soft photo', [base({ x: 100, y: 90, rotation: 20, w: 150, h: 100, strokes: hole.map((s) => ({ ...s, size: 30 })), maskFeather: 6 })])
     scene('blended', [base(), adjust({ contrast: 40 }, { blend: 'multiply', opacity: 0.7 })])
     scene('two', [base(), adjust({ contrast: 20 }), box(), adjust({ saturation: -60 }), title])
     scene('clipped', [base(), box(), adjust({ hue: 90, contrast: 10 }, { clipBelow: true }), title])
+    scene('clipped to hidden', [base(), box({ hidden: true }), adjust({ hue: 90 }, { clipBelow: true }), title])
+    scene('clipped to nothing', [base(), box({ opacity: 0 }), adjust({ grain: 30 }, { clipBelow: true }), title])
+    const group = { id: 'g'.repeat(32), width: W, height: H, items: [box({ x: 110 }), box({ x: 150, y: 120, color: '#c83c28' })] }
+    scene('clipped group', [base(), box({ x: 100, y: 80 }), item('smart', 'Group', { ...all, smart: group, photoshop: { group: true }, clipBelow: true, opacity: 0.5 })])
+    scene('clipped to group', [base(), item('smart', 'Group', { ...all, smart: group, photoshop: { group: true } }), box({ clipBelow: true, color: '#ffcc00', w: 80 })])
     scene('see-through', [box({ opacity: 0.5 }), adjust({ saturation: 60, shadows: 20 })], 'transparent')
     scene('see-through film', [box(), adjust({ grain: 30 }), title], 'transparent')
     scene('hidden', [base(), adjust({ invert: 100 }, { hidden: true }), adjust({ blur: 5 }, { hidden: true, name: 'Haze' })])
@@ -171,7 +182,7 @@ try {
       setPaper(paperOf(d))
       const painter = new Painter(media)
       const notes: string[] = [],
-        summary = psdSummary(d, painter),
+        summary = await psdSummary(d, painter),
         want = painter.render(d)
       const file = new File([await writeLayers(d, painter, true, notes)], name + '.psd')
       const { doc } = await readLayers(file, media)
@@ -191,9 +202,25 @@ try {
     // Too many pixels for separate layers.
     const large = { ...blank('photo', 6000, 5000), background: '#ffffff', sources: [source], items: [0, 1, 2, 3].map(() => base({ x: 3000, y: 2500, w: 6000, h: 5000 })) }
     large.items.splice(3, 0, item('adjust', 'Look', { x: 3000, y: 2500, w: 6000, h: 5000, grade: { contrast: 20 } }))
-    const notes: string[] = []
-    await writeLayers(large, new Painter(media), true, notes)
-    return { out, notes }
+    const sheet = { x: 3000, y: 2000, w: 6000, h: 4000 },
+      big = (items: any[]) => ({ ...blank('photo', 6000, 4000), background: '#ffffff', sources: [source], items: [base(sheet), ...items] }),
+      noir = (o = {}) => item('adjust', 'Noir', { ...sheet, grade: looks.Noir, strokes: hole, ...o })
+    const inGroup = { id: 'l'.repeat(32), width: 6000, height: 4000, items: [0, 1, 2].map(() => base(sheet)) }
+    const sizes: Record<string, any> = {}
+    const size = async (name: string, d: any, editable = true) => {
+      const painter = new Painter(media),
+        notes: string[] = []
+      await media.ready(d)
+      const summary = await psdSummary(d, painter)
+      const { doc } = await readLayers(new File([await writeLayers(d, painter, editable, notes)], name + '.psd'), media)
+      sizes[name] = { notes, summary, types: doc.items.map((i: any) => i.type) }
+    }
+    await size('visible', large)
+    await size('hidden', big([noir({ hidden: true })]))
+    await size('hidden, pixels only', big([noir({ hidden: true })]), false)
+    await size('film', big([noir()]))
+    await size('group', big([item('smart', 'Three', { ...sheet, smart: inGroup, photoshop: { group: true }, opacity: 0.5 })]))
+    return { out, sizes }
   }, original.toString('base64'))
   if (keep) await mkdir(keep, { recursive: true })
   const found: Record<string, { rows: Row[]; kinds: string[]; psd: ReturnType<typeof readPsd>; summary: any; notes: string[]; types: string[] }> = {}
@@ -249,7 +276,29 @@ try {
   const levels = found.opened.psd.children![3].adjustment as Extract<Layer['adjustment'], { type: 'levels' }>
   assert.equal(levels.channels![0].highlightInput, 220)
   assert.equal(found['opened and changed'].rows[3].kind, 'color lookup')
-  assert.match(results.notes.join(), /too large/)
+  // Clipped to a layer that doesn't show, an adjustment changes nothing and stays.
+  is('clipped to hidden', 'pixels', 'pixels', 'pixels', 'channel mixer', 'pixels')
+  assert.equal(found['clipped to hidden'].rows[3].clipping, true)
+  assert.deepEqual(found['clipped to nothing'].summary.merged, [])
+  // Photoshop can't clip a group, but it can clip to one.
+  assert.ok(found['clipped group'].psd.children![3].placedLayer)
+  is('clipped to group', 'pixels', 'pixels', 'group normal(pixels, pixels)', 'pixels')
+  // A soft mask that reaches the edge of the page fades there in Forma, and only its pixels can say so.
+  const soft = (name: string) => found[name].psd.children![2].mask!.userMaskFeather || 0
+  assert.equal(soft('soft mask'), 0)
+  assert.equal(soft('soft mask inside'), 10)
+  // A file that is too large gives up as little as it can, and says so before it is saved.
+  const { sizes } = results
+  for (const s of Object.values(sizes)) if (s !== sizes['hidden, pixels only']) assert.deepEqual(s.notes, s.summary.notes)
+  assert.match(sizes.visible.notes.join(), /adjustments are merged/)
+  assert.match(sizes.hidden.notes.join(), /left out \(Noir\)/)
+  assert.deepEqual(sizes.hidden.types, ['image', 'image'])
+  assert.equal(sizes.hidden.summary.adjusts, 0)
+  assert.deepEqual(sizes['hidden, pixels only'].types, ['image', 'image'])
+  assert.match(sizes.film.notes.join(), /adjustments are merged/)
+  assert.equal(sizes.film.summary.adjusts, 0)
+  assert.match(sizes.group.notes.join(), /groups become smart objects/)
+  assert.deepEqual(sizes.group.types, ['image', 'image', 'smart'])
 
   // The export window says what has to be merged before anything is saved.
   const blurred = Buffer.from(results.out.find((r) => r.name === 'two').psd, 'base64')

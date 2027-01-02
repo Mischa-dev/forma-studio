@@ -94,8 +94,9 @@ export function ImageOutput({
     let alive = true
     if (psd)
       void Promise.all([import('../photo/psd'), w.media.ready(d)])
-        .then(([m]) => {
-          if (alive) inspect(m.psdSummary(d, w.paint))
+        .then(([m]) => m.psdSummary(d, w.paint))
+        .then((found) => {
+          if (alive) inspect(found)
         })
         .catch(() => {})
     return () => {
@@ -206,7 +207,7 @@ export function ImageOutput({
       size(blob.size)
       if (target === 'download') {
         download(blob, filename)
-        if (psd && editable && summary?.merged.length && !notes.length)
+        if (psd && editable && summary?.merged.length)
           notes.push('Merged for Photoshop: ' + summary.merged.join(', ') + '. The separate layers are in a hidden group.')
         if (notes.length) w.s.tell('PSD saved · ' + [...new Set(notes)].join(' '))
       } else if (target === 'copy') {
@@ -382,6 +383,11 @@ export function ImageOutput({
                     ? ' · ' + summary.smart + (summary.smart === 1 ? ' smart object' : ' smart objects')
                     : ''}
                 </div>
+              )}
+              {editable && summary && !!summary.notes.length && (
+                <p role="status" className="s-help">
+                  <b>{summary.notes.join(' ')}</b> Save a Forma project too, or make the picture smaller first.
+                </p>
               )}
               {editable && summary && !!summary.merged.length && (
                 <p role="status" className="s-help">
