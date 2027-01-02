@@ -275,6 +275,8 @@ export default function Assistant({ s }: S) {
     type('')
     setBusy(true)
     const entry = { prompt: text.trim(), answer: '', target }
+    // A request that came to nothing goes back in the box, unless something new is there.
+    const giveBack = () => type((now) => now || text.trim())
     set([...entries, entry])
     try {
       const command = prompt.toLowerCase().replace(/[.!?]+$/, '')
@@ -422,6 +424,7 @@ export default function Assistant({ s }: S) {
             answer: 'The song changed while I was working. Send that again to use the latest version.',
           },
         ])
+        giveBack()
         return
       }
       if (model && result.project) {
@@ -496,6 +499,7 @@ export default function Assistant({ s }: S) {
         ].slice(-24),
       )
     } catch (err) {
+      giveBack()
       set([
         ...entries,
         {

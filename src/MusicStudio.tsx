@@ -1,3 +1,4 @@
+import { dropped } from './dropped'
 import { home } from './home'
 import { describeProject } from './report/report'
 import { musicCover, previewBlob, sendPreview } from './suite/covers'
@@ -29,6 +30,7 @@ const TrackImport = lazy(() => import('./TrackImport'))
 const MusicRepair = lazy(() => import('./repair/Bridge').then((m) => ({ default: m.MusicRepair })))
 const HitDialog = lazy(() => import('./HitDialog'))
 const SplitDialog = lazy(() => import('./parts/SplitDialog'))
+const StemDialog = lazy(() => import('./stemImport/StemDialog'))
 const FindChords = lazy(() => import('./listen/FindChords'))
 const Release = lazy(() => import('./release/Release'))
 const MusicBridge = lazy(() => import('./MusicBridge'))
@@ -108,7 +110,7 @@ export default function Music() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault()
-        void s.importFiles([...e.dataTransfer.files])
+        void dropped(e.dataTransfer).then((files) => s.importFiles(files))
       }}
     >
       <Header s={s} />
@@ -146,7 +148,7 @@ export default function Music() {
         multiple
         accept={anyFile}
         onChange={(e) => {
-          void s.importFiles([...(e.target.files || [])])
+          void s.importFiles([...(e.target.files || [])], { stems: s.pickingStems.current })
           e.target.value = ''
         }}
       />
@@ -170,6 +172,8 @@ export default function Music() {
             <HitDialog s={s} />
           ) : s.dialog === 'split' ? (
             <SplitDialog s={s} />
+          ) : s.dialog === 'stems' ? (
+            <StemDialog s={s} />
           ) : s.dialog === 'chords' ? (
             <FindChords s={s} />
           ) : s.dialog === 'release' ? (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import type { Sorted } from '../fileKinds'
 import { destinations, importProject, planFiles, prepareFile, sortFiles } from '../openFiles'
+import { dropped } from '../dropped'
 import { errorText, nano, type Workspace } from '../suite/model'
 
 const waiting = { studio: 'sounds', photo: 'pictures', video: 'clips', board: 'pictures' }
@@ -82,8 +83,6 @@ export async function projectFrom(
   const places = destinations(media)
   const to = app && places.includes(app) ? app : places[0]
   if (!to) throw Error('These belong in different workspaces. Drop them in one kind at a time.')
-  if (to === 'studio' && media.length > 1)
-    throw Error('Open one sound here first. Then drop the others onto its timeline, and each gets its own track.')
   // A camera RAW photo opens in its own developing window, so it can't come in with others.
   const others = to === 'photo' && media.length > 1 ? media.filter((s) => s.kind !== 'raw') : media
   const ready = others.length ? others : media.slice(0, 1)
@@ -159,7 +158,7 @@ export function useOpenHere(app?: Workspace, folder = 0, locked = false, leaving
       hover(false)
       if (!carries(e) || !ours(e)) return
       e.preventDefault()
-      void latest.current([...e.dataTransfer!.files])
+      void dropped(e.dataTransfer!).then((files) => latest.current(files))
     }
     const paste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files || [])]

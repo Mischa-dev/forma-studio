@@ -74,7 +74,7 @@ export function everySong(): Project {
     duration: 4,
     low: 20, high: 90, soft: 10, hard: 100, floor: 5, ceiling: 100,
     end: 900, profile: [1, 2], from: 0.2, to: 0.9,
-    fx: [{ ...makeFx('reverb'), id: 'fx1', bypass: true, mix: 0.123 }, { ...makeFx('delay', { feedback: 21 }), id: 'fx2' }],
+    fx: [{ ...makeFx('reverb'), id: 'fx1', bypass: true, mix: 0.123 }, { ...makeFx('delay', { feedback: 21 }), id: 'fx2' }, { ...makeFx('compressor', { ratio: 7 }), id: 'fx3' }, { ...makeFx('limiter'), id: 'fx4', exact: undefined }],
     'song.loopStart': 2, 'song.loopEnd': 9,
     pads: [{ id: '36', sample: hit, tune: 2, level: 0.4, pan: 0.2, decay: 0.5, from: 0.1, to: 0.8, reverse: true, choke: 2, mute: true, solo: true }],
     kitName: 'My own kit',

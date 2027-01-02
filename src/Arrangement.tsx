@@ -1,3 +1,4 @@
+import { dropped } from './dropped'
 import { points } from './automation'
 import { chordName, songChords, chordEnd } from './chords'
 import {
@@ -1022,7 +1023,7 @@ const TrackRow = live(function TrackRow({
             e.preventDefault()
             e.stopPropagation()
             const at = beatAt(e, e.currentTarget, total, s.snap)
-            void s.importFiles([...e.dataTransfer.files], { at, track: t })
+            void dropped(e.dataTransfer).then((files) => s.importFiles(files, { at, track: t }))
             return
           }
           if (!e.dataTransfer.types.includes('application/x-forma')) return

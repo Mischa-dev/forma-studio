@@ -1,6 +1,7 @@
 import { projectTools } from './projectTools'
-import { claudeOptions, defaultClaude, stopped, thinks } from './claude'
-import { remaining, reserve, receipt, type Usage } from './usage'
+import { askClaude, claudeOptions, defaultClaude, stopped, thinks } from './claude'
+import { logRefusal, neverSent, plainReason, readRefusal, unused } from './refused'
+import { release, remaining, reserve, receipt, type Usage } from './usage'
 import type { DatabaseSync } from 'node:sqlite'
 import { scoreGuide } from '../src/sdk/score'
 import { capabilities, content } from './attachments'
@@ -101,11 +102,10 @@ export async function generate(
       ? {
           model: p.model,
           ...tools.options,
-          ...claude?.body,
           ...(p.provider === 'OpenAI' ? { max_completion_tokens: max } : { max_tokens: max }),
         }
       : anthropic
-        ? { model: p.model, system, max_tokens: max, messages: [message], ...claude?.body }
+        ? { model: p.model, system, max_tokens: max, messages: [message] }
         : {
             model: p.model,
             ...(p.provider === 'Compatible'
@@ -121,7 +121,6 @@ export async function generate(
     if (anthropic) {
       headers['x-api-key'] = p.key!
       headers['anthropic-version'] = '2023-06-01'
-      Object.assign(headers, claude?.headers)
     } else headers.Authorization = 'Bearer ' + p.key
     const budget = reserve(user, options.db)
     if (!budget) {
@@ -133,17 +132,33 @@ export async function generate(
     options.meter?.(budget)
     const timeout = AbortSignal.timeout(90000)
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-    const r = await fetch(p.base.replace(/\/$/, '') + (anthropic ? '/messages' : '/chat/completions'), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-      redirect: 'error',
-      signal,
-    })
-    if (!r.ok)
-      return {
-        error: 'Provider returned ' + r.status + '. Check model access, credit and API configuration.',
-      }
+    const send = (more: object = {}, extra: Record<string, string> = {}) =>
+      fetch(p.base.replace(/\/$/, '') + (anthropic ? '/messages' : '/chat/completions'), {
+        method: 'POST',
+        headers: { ...headers, ...extra },
+        body: JSON.stringify({ ...payload, ...more }),
+        redirect: 'error',
+        signal,
+      })
+    let r: Response
+    try {
+      r = claude ? await askClaude(send, claude) : await send()
+    } catch (e) {
+      if (!neverSent(e)) throw e
+      const left = release(user, budget, options.db)
+      options.meter?.(left)
+      return { error: 'This server couldn’t reach ' + p.provider + '. Check its connection, then try again.', free: true }
+    }
+    if (!r.ok) {
+      const refusal = await readRefusal(r, [p.key])
+      signal.throwIfAborted()
+      logRefusal(refusal, p.id)
+      const error = plainReason(refusal, p.provider, p.model)
+      if (!unused(r.status)) return { error }
+      const left = release(user, budget, options.db)
+      options.meter?.(left)
+      return { error, free: true }
+    }
     const result = (await r.json()) as any
     signal.throwIfAborted()
     options.meter?.(receipt(budget, p.id, result?.usage, !!input.media?.length))
