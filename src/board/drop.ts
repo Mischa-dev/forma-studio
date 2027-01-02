@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { type Item, type Workspace, colorHexOf, item, names, validID } from '../suite/model'
 import { request } from '../home'
 import type { Workbench } from '../suite/workbench'
@@ -106,6 +107,7 @@ export async function lookUp(url: string): Promise<Seen> {
 }
 /** Fill a link card in with the page's title and picture. */
 export async function fillLink(w: Workbench, id: string, url: string) {
+  if (demo) throw Error('Titles and pictures from web pages aren’t in the demo. The link itself works.')
   const seen = await lookUp(url)
   const src = seen.file && (await w.media.add(seen.file).catch(() => undefined))
   const card = w.d.items.find((i) => i.id === id)
