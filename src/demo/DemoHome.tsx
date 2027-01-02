@@ -15,7 +15,7 @@ const missing = [
   ['Working together', 'Share links, live sessions and accounts'],
   ['Claude and other AI models', 'The built-in helper works, because it runs in your browser'],
   ['Plugins from your computer', 'VST and Audio Unit. The built-in instruments and effects are all here'],
-  ['Things that come from other sites', 'Online sound and picture search, previews of web links, speech captions and searching footage'],
+  ['Things that come from other sites', 'Online sound and picture search, previews of web links, speech captions, lyric films and searching footage'],
 ]
 const today = () => new Date().toISOString().slice(0, 10)
 

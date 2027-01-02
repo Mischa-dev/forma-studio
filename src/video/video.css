@@ -869,10 +869,12 @@ button.vb-recording:hover:not(:disabled) {
   max-width: calc(100% - var(--vt-header) - 14px);
   white-space: normal;
 }
-@media (max-width: 1099px) {
+@media (max-width: 1379px) {
   .movie-editor .vt-long {
     display: none;
   }
+}
+@media (max-width: 1099px) {
   .movie-editor .vb-bin {
     width: 192px;
   }

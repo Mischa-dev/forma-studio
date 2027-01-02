@@ -97,6 +97,13 @@ https://github.com/starrytong/SCNet
 https://github.com/starrytong/SCNet/issues/35
 https://huggingface.co/audiojs/scnet/tree/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46
 
+Timing lyrics
+wav2vec 2.0 base, fine-tuned on 960 hours of LibriSpeech, by Alexei Baevski and
+co-authors at Facebook AI. It is optional and downloaded on first use. The
+weights are published under Apache 2.0. The smaller ONNX form was made by Xenova.
+https://huggingface.co/facebook/wav2vec2-base-960h
+https://huggingface.co/Xenova/wav2vec2-base-960h/tree/a19f851b3d42865797e410752b4c570c871e4825
+
 Sound library
 See the credits at the end of this file for recordings and instruments.
 Individual sample credits are also shown in the library. If you connect an

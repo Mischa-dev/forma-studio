@@ -18,7 +18,8 @@ runs:
         echo "CHROMIUM_PATH=$(node -p "require('playwright-core').chromium.executablePath()")" >> "$GITHUB_ENV"
     # The browser tests start servers on fixed ports from 34678 to 37646. Keep the system from
     # lending one of them to a passing connection, which made a server fail to start.
+    # 47810 is the port of the Mac helper, which the plugins test stands in for.
     - shell: bash
-      run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=34000-38000
+      run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=34000-38000,47810
     - shell: bash
       run: npm run build

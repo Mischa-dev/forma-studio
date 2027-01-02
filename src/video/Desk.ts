@@ -59,6 +59,7 @@ export type State = {
     | 'proxies'
     | 'repair'
     | 'captions'
+    | 'lyric film'
     | 'range'
     | 'freeze'
     | 'beat'
@@ -155,6 +156,10 @@ export class Desk {
   captions = () => {
     this.player.pause()
     this.set({ sheet: 'captions' })
+  }
+  lyricFilm = () => {
+    this.player.pause()
+    this.set({ sheet: 'lyric film' })
   }
   windows = (sheet: 'masks' | 'keyer' | 'object' = 'masks') => {
     if (!this.i || !['video', 'image'].includes(this.i.type) || !unlocked(this.d, this.i))

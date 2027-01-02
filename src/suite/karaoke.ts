@@ -56,16 +56,16 @@ export function trimLyrics(i: Item, from: number, to: number): Lyrics | undefine
   const at = (t: number) => clamp(a + ((b - a) * (t - i.start)) / i.duration, 0, 1)
   return { ...i.lyrics, span: [at(from), at(to)] }
 }
-export function activeWord(times: number[], at: number) {
+export function activeWord(times: number[], at: number, done = 1) {
   let k = times.length - 1
   while (k >= 0 && at < times[k]) k--
   const a = times[k] || 0,
-    b = times[k + 1] ?? 1
+    b = times[k + 1] ?? done
   return { index: k, progress: k < 0 ? 0 : clamp((at - a) / Math.max(0.00001, b - a), 0, 1) }
 }
 export function syncText(i: Item, text: string) {
   const old = i.lyrics
-  const lyrics = old && old.times?.length !== words(text).length ? { ...old, times: undefined } : old
+  const lyrics = old && old.times?.length !== words(text).length ? { ...old, times: undefined, done: undefined } : old
   return { ...i, text, name: text.split('\n')[0].slice(0, 100) || 'Subtitle', lyrics }
 }
 
@@ -81,7 +81,7 @@ export function paintLyrics(
   const partsByLine = lines.map((line) => words(line))
   const parts = partsByLine.flat()
   const times = relativeTimes(i, parts)
-  const { index, progress } = activeWord(times, cuePoint(i, t))
+  const { index, progress } = activeWord(times, cuePoint(i, t), l.done)
   const at = parts[index]
   let first = 0
   return (line: string, k: number, x: number, y: number) => {

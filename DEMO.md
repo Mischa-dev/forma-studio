@@ -17,7 +17,7 @@ npm run demo         # shows it at http://127.0.0.1:3100, on this computer only
 
 ## What isn't in it
 
-Sharing and live sessions, accounts, problem reports, the backup folder, the offline download, Claude and other models, plugins from the computer, Freesound and Wikimedia Commons, titles and pictures for web links, speech captions and searching footage. The last two download models from another site. Buttons for these are left out, and the front page lists them.
+Sharing and live sessions, accounts, problem reports, the backup folder, the offline download, Claude and other models, plugins from the computer, Freesound and Wikimedia Commons, titles and pictures for web links, speech captions, lyric films and searching footage. The last three download models from another site. Buttons for these are left out, and the front page lists them.
 
 ## How nothing is sent
 
