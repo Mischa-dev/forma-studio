@@ -61,7 +61,7 @@ export function hush({ scores, frames }: Hearing, voice: Float32Array, rate: num
     if (level.subarray(Math.max(0, t - 2), t + 4).every((v) => v < quiet))
       for (let k = gap + 1; k < outputs; k++) scores[t * outputs + k] -= 8
 }
-export type Heard = { start: number; end: number; /** 0 to 1, how well the sound fits the word. */ fit: number }
+export type Heard = { start: number; end: number; /** 0 to 1, how well the sound fits the word. */ fit: number; /** Seconds from its first letter to its second. */ wait?: number }
 /** A word somebody placed by hand. Word numbers count through the whole song. */
 export type Pin = { word: number; at: number }
 
@@ -75,7 +75,8 @@ export function align(h: Hearing, all: string[], pins: Pin[] = []): Heard[] {
   const fixed = pins
     .filter((p) => p.word >= 0 && p.word < n)
     .sort((a, b) => a.word - b.word)
-    .filter((p, k, rows) => !k || p.at > rows[k - 1].at)
+    // Two words can't swap places, so a word put before an earlier one is fitted freely instead.
+    .reduce<Pin[]>((kept, p) => (kept.length && p.at <= kept.at(-1)!.at ? kept : [...kept, p]), [])
   const pieces: Stretch[] = []
   let from = 0,
     first = 0
@@ -174,12 +175,14 @@ function fit(h: Hearing, all: string[], piece: Stretch): Heard[] {
   }
   let s = now[S - 1] >= now[S - 2] ? S - 1 : S - 2
   if (!Number.isFinite(now[s])) return share(words, piece)
-  const seen = words.map(() => ({ from: -1, to: -1, sum: 0, count: 0 }))
+  const seen = words.map(() => ({ from: -1, to: -1, sum: 0, count: 0, first: -1, second: -1 }))
   for (let t = T - 1; t >= 0; t--) {
     const k = s % 2 ? owner[s >> 1] : -1
     if (k >= 0) {
       const w = seen[k]
       if (w.to < 0) w.to = t + 1
+      if (w.first !== s) w.second = w.from
+      w.first = s
       w.from = t
       w.sum += h.scores[row(t) + tokens[s >> 1]]
       w.count++
@@ -192,6 +195,7 @@ function fit(h: Hearing, all: string[], piece: Stretch): Heard[] {
     start: Math.max(piece.from, piece.from + w.from - lead) * frameTime,
     end: (piece.from + w.to) * frameTime,
     fit: w.count ? Math.exp(w.sum / w.count) : 0,
+    wait: w.second < 0 ? 0 : (w.second - w.from) * frameTime,
   }))
 }
 const lead = 1.5
@@ -199,7 +203,8 @@ const lead = 1.5
 const logFit = (rows: Heard[]) => rows.reduce((n, w) => n + Math.log(w.fit + 1e-4), 0) / Math.max(1, rows.length)
 /**
  * Lines worth a second look: the sound fits them badly, or two other ways of
- * weighing the same sound would put a word somewhere else.
+ * weighing the same sound would put a word somewhere else, or a word's first
+ * letter was heard long before the rest of it.
  */
 export function unsure(h: Hearing, lines: string[][], placed: Heard[], pins: Pin[] = []) {
   const words = lines.flat()
@@ -217,6 +222,7 @@ export function unsure(h: Hearing, lines: string[][], placed: Heard[], pins: Pin
     if (!free.length) return false
     return (
       logFit(free.map((k) => placed[k])) < -2.5 ||
+      free.some((k) => (placed[k].wait || 0) > 1.5) ||
       free.some((k) => others.some((rows) => Math.abs(rows[k].start - placed[k].start) > 0.2))
     )
   })

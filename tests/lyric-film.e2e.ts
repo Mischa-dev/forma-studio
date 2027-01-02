@@ -132,6 +132,23 @@ try {
   await box.getByRole('button', { name: 'Undo' }).click()
   assert(Math.abs((await at()) - 4.49) < 0.002)
 
+  // The last word and the end of the line move past where the line ended.
+  const tail = box.getByRole('slider', { name: 'End of the line' })
+  const ended = Number(await tail.getAttribute('aria-valuenow'))
+  await tail.focus()
+  for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowRight')
+  assert(Math.abs(Number(await tail.getAttribute('aria-valuenow')) - ended - 0.3) < 0.05, 'The end of a line must move')
+
+  // A word added and taken away again costs the others nothing.
+  const typed = box.getByLabel('Words of the line')
+  const places = () => box.locator('.lf-word').evaluateAll((all) => all.map((e) => Number(e.getAttribute('aria-valuenow'))))
+  const was = await places()
+  await typed.fill('Carry every single word I wrote')
+  assert.equal((await places()).length, 6)
+  assert.equal((await places())[1], was[1])
+  await typed.fill('Carry every word I wrote')
+  assert.deepEqual(await places(), was)
+
   // Tap a whole line in time.
   await box.getByRole('button', { name: 'Tap the words' }).click()
   for (const w of ['Carry', 'every', 'word', 'I', 'wrote']) {
@@ -147,6 +164,7 @@ try {
   for (const style of ['Poster', 'Love letter', 'Night drive']) {
     if (style !== 'Poster') await click('Lyric film')
     await box.getByRole('button', { name: '3 Look' }).click()
+    assert.equal(await box.getByLabel('Song name').inputValue(), 'Silver water timed')
     await box.getByRole('radio', { name: style }).click()
     await box.getByRole('button', { name: /^Make (the film|it again)$/ }).click()
     await box.waitFor({ state: 'detached' })

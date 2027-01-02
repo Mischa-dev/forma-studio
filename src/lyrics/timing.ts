@@ -3,6 +3,16 @@ import { syncText, wordTimes, words } from '../suite/karaoke'
 import { caption, end, frame } from '../video/timeline'
 import type { Heard, Pin } from './align'
 
+const section =
+  /^(intro|outro|verse|chorus|pre-?chorus|post-?chorus|bridge|hook|refrain|interlude|instrumental|solo)(\s+\d+)?(\s*[([]?\s*(x\s?\d+|\d+\s?x)\s*[)\]]?)?\s*:?$/i
+/** A name for a part of the song, and not something sung. A bare word counts only where a heading would stand. */
+function heading(l: string, before = '', after = '') {
+  const inside = l.match(/^\((.*)\)$/)?.[1] ?? l
+  if (!section.test(inside)) return false
+  return inside !== l || /[\d:]/.test(l) || (!before && !!after)
+}
+/** The lyrics ask for something to be repeated, which Forma can't do by itself. */
+export const hasRepeats = (text: string) => /(^|[\s([])(x\s?\d+|\d+\s?x)\s*[)\]]?\s*:?\s*$/im.test(text)
 /** Lyrics as people paste them, without section names such as [Chorus] or blank lines. */
 export function lyricLines(text: string) {
   return text
@@ -12,14 +22,12 @@ export function lyricLines(text: string) {
         // Timecodes from an LRC file. The singing is a better guide.
         .replace(/^(\s*\[\d+:\d{1,2}(?:[.:]\d+)?\])+/, '')
         .replace(/<\d+:\d{1,2}(?:[.:]\d+)?>/g, '')
+        // Names in brackets, and how often to repeat a line.
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\s*\(\s*(x\s?\d+|\d+\s?x)\s*\)\s*$/i, '')
         .trim(),
     )
-    .filter(
-      (l) =>
-        /[\p{L}\p{N}]/u.test(l) &&
-        !/^\[[^\]]*\]$/.test(l) &&
-        !/^\(?(intro|outro|verse|chorus|pre-?chorus|post-?chorus|bridge|hook|refrain|interlude|instrumental|solo)(\s+\d+)?\)?\s*:?$/i.test(l),
-    )
+    .filter((l, k, all) => /[\p{L}\p{N}]/u.test(l) && !heading(l, all[k - 1], all[k + 1]))
 }
 export const wordsOf = (text = '') => words(text).map((w) => w.text)
 
@@ -66,6 +74,8 @@ export function makeLines(
   heard: Heard[],
   ends: (from: number, limit: number) => number,
   old?: Item[],
+  /** Lines whose end was set by hand. */
+  held: ReadonlySet<string> = new Set(),
 ) {
   let n = 0
   return lines.map((text, k) => {
@@ -76,23 +86,67 @@ export function makeLines(
     const from = Math.max(rows.at(-1)!.end, rows.at(-1)!.start + 0.1)
     const stop = Math.min(next, ends(Math.min(from, next), Math.min(next, from + 8)))
     const base = old?.[k] || caption(d, track, text, rows[0].start, 1)
+    const kept = held.has(base.id + ':end') ? Math.min(next, end(base)) : stop
     return setLine(
       syncText(base, text),
       rows.map((r) => r.start),
-      Math.max(stop, rows.at(-1)!.start + 1 / d.fps),
+      Math.max(kept, rows.at(-1)!.start + 1 / d.fps),
       d.fps,
     )
   })
 }
 
-/** Move one word. Its neighbors stay, so it can only go as far as they are. */
-export function moveWord(list: Item[], line: number, word: number, at: number, fps: number): Item {
+/**
+ * Move one word. Its neighbors stay, so it can only go as far as they are. The
+ * last word takes the end of the line along. One past the last word is that end.
+ */
+export function moveWord(list: Item[], line: number, word: number, at: number, fps: number, length = Infinity): Item {
   const i = list[line],
     times = wordTimes(i)
+  const limit = Math.max(end(i), Math.min(list[line + 1]?.start ?? length, length))
+  if (word === times.length) return setLine(i, times, clamp(at, times.at(-1)! + 0.1, limit), fps)
   const before = word ? times[word - 1] + 0.02 : line ? list[line - 1].start + 1 / fps : 0
-  const after = times[word + 1] ?? end(i)
+  const after = times[word + 1] ?? limit - 0.08
   times[word] = clamp(at, before, Math.max(before, after - 0.02))
-  return setLine(i, times, end(i), fps)
+  const last = times.at(-1)! + 0.1
+  return setLine(i, times, last > end(i) ? Math.min(limit, last + 0.1) : end(i), fps)
+}
+/** Which word of the old text each word of the new text is. New and changed words have none. */
+export function sameWords(before: string[], after: string[]) {
+  const plain = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+  const a = before.map(plain),
+    b = after.map(plain)
+  if (a.length === b.length) return b.map((_, k) => k)
+  const best = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      best[i][j] = a[i] === b[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1])
+  const out = b.map(() => -1)
+  for (let i = 0, j = 0; i < a.length && j < b.length; )
+    if (a[i] === b[j]) out[j++] = i++
+    else if (best[i + 1][j] >= best[i][j + 1]) i++
+    else j++
+  return out
+}
+/** Correct the words of a line. Words that were there before keep their times, and new ones share the time between them. */
+export function rewordLine(i: Item, text: string, fps: number): Item {
+  const next = wordsOf(text),
+    old = wordTimes(i)
+  const from = sameWords(wordsOf(i.text), next)
+  const times = from.map((k) => (k < 0 ? NaN : old[k]))
+  for (let a = 0; a < times.length; a++) {
+    if (!Number.isNaN(times[a])) continue
+    let b = a
+    while (b < times.length && Number.isNaN(times[b])) b++
+    const right = times[b] ?? end(i)
+    if (!a) times[a] = b < times.length ? Math.max(0, right - 0.25 * b) : i.start
+    const left = times[a ? a - 1 : 0],
+      first = a ? a : 1
+    for (let k = first; k < b; k++) times[k] = left + ((right - left) * (k - first + 1)) / (b - first + 1)
+    a = b
+  }
+  const named = syncText(i, text)
+  return next.length === old.length ? named : setLine(named, times, end(i), fps)
 }
 /** Hand-placed words, numbered through the song. Keys are line id and word number. */
 export function pinsOf(list: Item[], fixed: ReadonlySet<string>): Pin[] {

@@ -264,6 +264,28 @@
 .lf-word[data-row='1'] span {
   top: 27px;
 }
+.lf-end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  margin-left: -5px;
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+.lf-end::after {
+  content: '';
+  position: absolute;
+  inset: 0 4px;
+  background: #8f7fd6;
+  opacity: 0.55;
+}
+.lf-end:hover::after,
+.lf-end:focus-visible::after {
+  inset: 0 3px;
+  opacity: 1;
+}
 .lf-now {
   position: absolute;
   top: 0;

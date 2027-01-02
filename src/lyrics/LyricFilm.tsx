@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type PointerEvent as Press } from 'react'
 import {
   ArrowRight,
   Check,
@@ -25,8 +25,18 @@ import { type Doc, type Item, clamp, errorText, nano, timecode } from '../suite/
 import { Help, IconButton, Modal, Tabs, trackPointer } from '../suite/widgets'
 import { Ear, soundKey, soundLength } from './listen'
 import { hasListener } from './model'
-import { lyricLines, makeLines, moveWord, pinsOf, setLine, voiceEnds, wordsOf } from './timing'
-import { filmIn, filmNotes, filmStyles, followTiming, makeFilm, withoutFilm, type FilmStyle } from './film'
+import { hasRepeats, lyricLines, makeLines, moveWord, pinsOf, rewordLine, setLine, voiceEnds, wordsOf } from './timing'
+import {
+  filmIn,
+  filmNotes,
+  filmStyles,
+  filmTitle,
+  followTiming,
+  makeFilm,
+  rewordFilm,
+  withoutFilm,
+  type FilmStyle,
+} from './film'
 import { Preview, typeReady } from './Preview'
 import { measure } from './measure'
 import { Wave } from './Wave'
@@ -257,6 +267,11 @@ function SongStep({ desk, memory, remember, list, track, warn, go, pick }: Tools
               Forma separates the voice from the music, then finds where each word is sung. It all happens on this
               computer.{ready ? '' : ' The first time, it downloads 95\u00a0MB.'}
             </Help>
+            {hasRepeats(text) && (
+              <div className="lf-note">
+                Forma doesn’t repeat lines marked with “x2”. Write them out as often as they are sung.
+              </div>
+            )}
             {foreign && (
               <div className="lf-note">
                 Forma can’t hear words in this alphabet yet. You can still tap them in time under Lyrics & captions.
@@ -340,7 +355,7 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
   }
   const fix = (ids: string[]) => remember({ fixed: new Set([...memory.fixed, ...ids]) })
   const nudge = (word: number, at: number, group: string) => {
-    save([moveWord(list, k, word, at, d.fps)], 'Move a word', group)
+    save([moveWord(list, k, word, at, d.fps, p.duration)], word < tokens.length ? 'Move a word' : 'Move the end of a line', group)
   }
   async function refit(lines = list, fixed: ReadonlySet<string> = memory.fixed) {
     if (!ear) return
@@ -357,6 +372,7 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
         heard,
         voiceEnds(ear.voice),
         lines,
+        fixed,
       )
       save(made, 'Fit the words again')
       // Lines that were checked by hand stay checked unless they moved.
@@ -378,7 +394,6 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
     const at = p.time
     const fixed = new Set([...memory.fixed].filter((id) => !id.startsWith(line.id + ':')))
     fixed.add(line.id + ':0')
-    memory.fixed = fixed
     const moved = setLine(
       line,
       times.map((v) => v - line.start + at),
@@ -387,8 +402,9 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
     )
     const before = list[k - 1],
       after = list[k + 1]
-    if ((before && at <= before.start + 0.05) || (after && !ear && at >= after.start - 0.05))
+    if ((before && at <= before.start + 0.05) || (after && at >= after.start - 0.05))
       return warn('That is past the line next to it. Move that one first.')
+    memory.fixed = fixed
     if (ear) void refit(list.map((i) => (i === line ? moved : i)))
     else save([moved], 'Move a line')
   }
@@ -417,16 +433,26 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
     stop.current = undefined
     void p.play()
   }
+  // While somebody types, every version is made from the line as it was before,
+  // so a word that is half written, or deleted and typed again, costs nothing.
+  const typing = useRef<{ line: Item; clips: Doc; unsure: boolean; fixed: ReadonlySet<string>; last: string }>(undefined)
   function reword(text: string) {
-    const next = syncText(line, text)
     if (!text.trim()) return warn('A line needs at least one word. To remove it, take it out of the lyrics in step 1.')
-    const same = wordsOf(text).length === tokens.length
-    const names = new Set([...memory.fixed].filter((id) => same || !id.startsWith(line.id + ':')))
-    memory.fixed = names
-    const film = filmIn(d)
-    let doc = replaceItems(d, [next])
-    if (film) doc = withoutWords(doc, line, next)
+    if (!unlocked(d, line)) return warn('Unlock the “' + timingName + '” track first.')
+    if (typing.current?.line.id !== line.id || typing.current.last !== JSON.stringify(line))
+      typing.current = { line, clips: d, unsure: memory.unsure.has(line.id), fixed: memory.fixed, last: '' }
+    const was = typing.current
+    const next = rewordLine(was.line, text, d.fps)
+    was.last = JSON.stringify(next)
+    const doc = rewordFilm(replaceItems(was.clips, [next]), was.line, next, filmOptions(d, d.items), measure)
     s.edit(doc, 'Change lyrics', 'lyric-text-' + line.id)
+    const count = wordsOf(text).length,
+      changed = count !== wordsOf(was.line.text).length
+    const unsure = new Set(memory.unsure)
+    // New words have guessed times, which are worth a look.
+    if (changed || was.unsure) unsure.add(line.id)
+    else unsure.delete(line.id)
+    remember({ unsure, fixed: new Set([...was.fixed].filter((id) => !changed || !id.startsWith(line.id + ':'))) })
     warn('')
   }
   useEffect(() => {
@@ -567,7 +593,7 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
               >
                 Line starts here
               </button>
-              {ear && memory.fixed.size > 0 && (
+              {ear && (memory.fixed.size > 0 || memory.unsure.has(line.id)) && (
                 <button
                   type="button"
                   className="s-secondary"
@@ -587,7 +613,7 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
         </div>
         <label className="lf-text">
           <span>Words</span>
-          <input aria-label="Words of the line" value={line.text || ''} maxLength={2000} onChange={(e) => reword(e.target.value)} />
+          <input aria-label="Words of the line" value={line.text || ''} maxLength={2000} onFocus={() => (typing.current = undefined)} onChange={(e) => reword(e.target.value)} />
         </label>
         <Help>
           {mine ? (mine === 1 ? '1 word here is where you put it. ' : mine + ' words here are where you put them. ') : ''}
@@ -605,26 +631,15 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
     </div>
   )
 }
-/** The film shows the corrected words. Lines built word by word are made again. */
-function withoutWords(d: Doc, before: Item, after: Item): Doc {
-  const style = filmIn(d)!
-  const mineOf = (i: Item) => i.group === before.id
-  if (wordsOf(before.text).length === wordsOf(after.text).length && style !== 'Poster')
-    return { ...d, items: d.items.map((i) => (mineOf(i) && i.type === 'caption' ? { ...i, text: after.text, name: after.name } : i)) }
-  const fresh = makeFilm(d, before.lane!, style, filmOptions(d, d.items), measure)
-  const names = new Map(fresh.lanes.map((l) => [l.id, l.name]))
-  const lanes = new Map(d.lanes.map((l) => [l.name, l.id]))
-  const again = fresh.items.filter((i) => mineOf(i) && i.id !== before.id)
-  if (again.some((i) => !lanes.has(names.get(i.lane!)!))) return d
-  return {
-    ...d,
-    items: [...d.items.filter((i) => !mineOf(i)), ...again.map((i) => ({ ...i, lane: lanes.get(names.get(i.lane!)!)! }))],
-  }
+/** Captions that somebody made, and not the lyric timing or a film. */
+const ownCaptions = (d: Doc) => {
+  const hidden = new Set(d.lanes.filter((l) => l.mute || l.name === timingName).map((l) => l.id))
+  return withoutFilm(d).items.some((i) => i.type === 'caption' && !i.hidden && !hidden.has(i.lane!))
 }
 const pictures = (d: Doc) =>
   withoutFilm(d).items.some((i) => i.type !== 'audio' && i.type !== 'caption' && !i.hidden)
 const songName = (d: Doc) => {
-  const title = d.items.find((i) => i.name === 'Song name' && i.type === 'text')?.text
+  const title = filmTitle(d)
   const song = d.items.find((i) => i.type === 'audio')?.name.replace(/\.[a-z0-9]{2,4}$/i, '')
   return title || (/^untitled/i.test(d.name) ? song : d.name) || song || 'Untitled'
 }
@@ -664,6 +679,36 @@ function LineWave({
   const pos = (t: number) => ((t - a) / span) * 100 + '%'
   const times = wordTimes(line),
     tokens = words(line.text || '')
+  /** Move a word, or the end of the line, by keyboard or by dragging. */
+  const grip = (n: number, start: number) => ({
+    onKeyDown: (e: KeyPress) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      e.stopPropagation()
+      move(n, start + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.1 : 0.02), 'lyric-key-' + line.id + n)
+      moved(n)
+    },
+    onPointerDown: (e: Press) => {
+      e.stopPropagation()
+      const width = box.current!.getBoundingClientRect().width
+      const group = nano()
+      let far = false
+      hold([a, b])
+      trackPointer(
+        e,
+        (_, dx) => {
+          if (!far && Math.abs(dx) < 3) return
+          far = true
+          move(n, start + (dx / width) * span, group)
+        },
+        () => {
+          hold(undefined)
+          if (far) moved(n)
+          else seek(start)
+        },
+      )
+    },
+  })
   return (
     <div
       className="lf-wave"
@@ -693,38 +738,25 @@ function LineWave({
             data-mine={fixed.has(line.id + ':' + n)}
             data-row={n % 2}
             style={{ left: pos(start), width: ((stop - start) / span) * 100 + '%' }}
-            onKeyDown={(e) => {
-              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-              e.preventDefault()
-              e.stopPropagation()
-              move(n, start + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.1 : 0.02), 'lyric-key-' + line.id + n)
-              moved(n)
-            }}
-            onPointerDown={(e) => {
-              e.stopPropagation()
-              const width = box.current!.getBoundingClientRect().width
-              const group = nano()
-              let far = false
-              hold([a, b])
-              trackPointer(
-                e,
-                (_, dx) => {
-                  if (!far && Math.abs(dx) < 3) return
-                  far = true
-                  move(n, start + (dx / width) * span, group)
-                },
-                () => {
-                  hold(undefined)
-                  if (far) moved(n)
-                  else seek(start)
-                },
-              )
-            }}
+            {...grip(n, start)}
           >
             <span>{w.text}</span>
           </div>
         )
       })}
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="End of the line"
+        aria-valuemin={Math.round(a * 1000) / 1000}
+        aria-valuemax={Math.round(b * 1000) / 1000}
+        aria-valuenow={Math.round(end(line) * 1000) / 1000}
+        aria-valuetext={end(line).toFixed(2) + ' seconds'}
+        className="lf-end"
+        title="Drag to where the line ends"
+        style={{ left: pos(end(line)) }}
+        {...grip(tokens.length, end(line))}
+      />
       {time >= a && time <= b && <div className="lf-now" style={{ left: pos(time) }} />}
     </div>
   )
@@ -735,8 +767,10 @@ function LookStep({ desk, list, track, warn, close }: Tools & { close: () => voi
   const already = filmIn(d)
   const [style, choose] = useState<FilmStyle>(already || 'Poster')
   const [title, name] = useState(() => songName(d))
-  const behind = pictures(d)
-  const [over, keep] = useState(behind)
+  const pictured = pictures(d),
+    captioned = ownCaptions(d)
+  const behind = pictured || captioned
+  const [over, keep] = useState(pictured)
   const [shape, form] = useState<Shape>(d.height > d.width ? 'Tall' : d.height === d.width ? 'Square' : 'Wide')
   const [ready, set] = useState(false)
   useEffect(() => {
@@ -750,8 +784,8 @@ function LookStep({ desk, list, track, warn, close }: Tools & { close: () => voi
   const sized = useMemo(() => {
     const [width, height] = shapes[shape]
     const now = d.height > d.width ? 'Tall' : d.height === d.width ? 'Square' : 'Wide'
-    return behind || shape === now ? d : { ...d, width, height }
-  }, [d, shape, behind])
+    return pictured || shape === now ? d : { ...d, width, height }
+  }, [d, shape, pictured])
   const options = { ...filmOptions(d, d.items), title: title.trim() || 'Untitled', over: behind && over }
   const docs = useMemo(() => {
     if (!ready || !track) return
@@ -801,15 +835,22 @@ function LookStep({ desk, list, track, warn, close }: Tools & { close: () => voi
           <span>Song name</span>
           <input aria-label="Song name" value={title} maxLength={80} onChange={(e) => name(e.target.value)} />
         </label>
-        {behind ? (
+        {!pictured && <Tabs label="Shape" value={shape} options={['Wide', 'Tall', 'Square'] as const} set={form} />}
+        {behind && (
           <label className="s-strip lf-check">
             <input type="checkbox" checked={over} onChange={(e) => keep(e.target.checked)} />
-            Keep my pictures behind the words
+            {pictured ? 'Keep my pictures behind the words' : 'Let my own captions show through'}
           </label>
-        ) : (
-          <Tabs label="Shape" value={shape} options={['Wide', 'Tall', 'Square'] as const} set={form} />
         )}
       </div>
+      {captioned && (
+        <div className="lf-note">
+          {over
+            ? 'This project has captions of its own. They will show together with the film’s words. Hide their track if you don’t want both.'
+            : 'This project has captions of its own. The film will cover them.'}
+        </div>
+      )}
+      {pictured && !over && <div className="lf-note">The film has its own background, which will cover your pictures.</div>}
       <div className="grow" />
       <div className="s-strip">
         <Help>

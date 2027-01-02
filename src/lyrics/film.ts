@@ -1,7 +1,7 @@
 import { type Doc, type Item, type Keyframe, type Lane, clamp, item, lane, nano, round } from '../suite/model'
 import { syncText, wordTimes } from '../suite/karaoke'
 import { end } from '../video/timeline'
-import { wordsOf } from './timing'
+import { sameWords, wordsOf } from './timing'
 
 /**
  * Three ways to set a song's words in motion. Each one only makes ordinary
@@ -43,6 +43,18 @@ function choruses(lines: Item[]) {
   const count = new Map<string, number>()
   for (const l of lines) count.set(fold(l.text || ''), (count.get(fold(l.text || '')) || 0) + 1)
   return lines.map((l) => count.get(fold(l.text || ''))! > 1)
+}
+/** The song's name as it was typed is kept in the clip's name, since a style may show it in capitals. */
+const nameTag = 'Song name · '
+const titleName = (title: string) => (nameTag + title).slice(0, 100)
+/** The song name in the film that is there now, with any change made on the clip itself. */
+export function filmTitle(d: Doc) {
+  const film = new Set(d.lanes.filter(styleOf).map((l) => l.id))
+  const clip = d.items.find((i) => film.has(i.lane!) && i.type === 'text' && i.name.startsWith(nameTag))
+  if (!clip) return
+  const typed = clip.name.slice(nameTag.length),
+    shown = (clip.text || '').replace(/\s+/g, ' ').trim()
+  return shown.toLowerCase() === typed.toLowerCase() || !shown ? typed : shown
 }
 const gaps = (lines: Item[], length: number) => lines.map((l, k) => (lines[k + 1]?.start ?? length) - end(l))
 
@@ -291,7 +303,7 @@ const poster: Build = (d, lines, o, measure) => {
         ...(o.over ? { shadow: u, shadowColor: '#000000' } : {}),
       })
     notes.push(
-      mark(tag('Song name', o.title.toUpperCase(), 'left'), line),
+      mark(tag(titleName(o.title), o.title.toUpperCase(), 'left'), line),
       mark(tag('Line number', String(k + 1).padStart(2, '0') + ' / ' + lines.length, 'right'), line),
     )
     // Long breaks without words belong to the music.
@@ -364,7 +376,7 @@ const letter: Build = (d, lines, o, measure) => {
     const { text: name, rows, size } = titled(o.title, face, measure, W * 0.94, u * 16, tall)
     text.push(
       mark(
-        item('text', o.title.slice(0, 100), {
+        item('text', titleName(o.title), {
           ...face,
           x: d.width / 2,
           y: d.height / 2 - u * 2,
@@ -603,7 +615,7 @@ const night: Build = (d, lines, o, measure) => {
     const { text: name, rows, size } = titled(o.title, face, measure, W * 0.94, u * 19, tall)
     text.push(
       mark(
-        item('text', o.title.slice(0, 100), {
+        item('text', titleName(o.title), {
           ...face,
           ...neon,
           x: d.width / 2,
@@ -907,6 +919,80 @@ export function withoutFilm(d: Doc): Doc {
   const gone = new Set(d.lanes.filter(styleOf).map((l) => l.id))
   if (!gone.size) return d
   return { ...d, lanes: d.lanes.filter((l) => !gone.has(l.id)), items: d.items.filter((i) => !gone.has(i.lane!)) }
+}
+
+/** The film was made to lie over the pictures, so it has no background of its own. */
+const isOver = (d: Doc) => !d.lanes.some((l) => / · (Color|Paper|Sky)$/.test(l.name) && styleOf(l))
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a, (k, v: unknown) => (k === 'id' ? undefined : v)) ===
+  JSON.stringify(b, (k, v: unknown) => (k === 'id' ? undefined : v))
+
+/**
+ * The words of one line were corrected. The film shows the new words, and
+ * anything people changed on its clips by hand, such as a color or a place, stays.
+ */
+export function rewordFilm(d: Doc, before: Item, after: Item, o: Options, measure: Measure): Doc {
+  const style = filmIn(d)
+  if (!style) return d
+  const film = new Set(d.lanes.filter(styleOf).map((l) => l.id))
+  const mine = d.items.filter((i) => i.group === before.id && film.has(i.lane!))
+  if (style !== 'Poster') {
+    const at = wordTimes(after)
+    const done = new Map(
+      mine
+        .filter((i) => i.type === 'caption' && i.text === before.text)
+        .map((i) => {
+          const type = { font: i.font, weight: i.weight, italic: i.italic }
+          const wide = (text: string) => measure(text, type).width * i.size!
+          // A longer line gets smaller before it needs more rows than it had.
+          const room = Math.max(1, Math.ceil(wide(before.text || '') / i.w)) * i.w * 0.97
+          const size = Math.min(i.size!, (i.size! * Math.max(room, wide(before.text || ''))) / wide(after.text || ' '))
+          const times = at.map((t) => round(clamp((t - i.start) / i.duration, 0, 1), 7))
+          return [i.id, { ...i, text: after.text, name: after.name, size, lyrics: i.lyrics && { ...i.lyrics, times } }]
+        }),
+    )
+    return { ...d, items: d.items.map((i) => done.get(i.id) || i) }
+  }
+  const draw = (line: Item) => {
+    const doc = makeFilm({ ...d, items: [...d.items.filter((i) => i.id !== before.id), line] }, before.lane!, style, { ...o, over: isOver(d) }, measure)
+    const names = new Map(doc.lanes.map((l) => [l.id, l.name]))
+    const rows = doc.items.filter((i) => i.group === line.id && names.get(i.lane!)!.includes(' · Row '))
+    return { doc, names, words: rows.sort((a, b) => a.start - b.start) }
+  }
+  const old = draw(before),
+    next = draw(after)
+  const rows = new Set(d.lanes.filter((l) => l.name.startsWith(style + ' · Row ')).map((l) => l.id))
+  // Which clip on the timeline is which word. One that was deleted stays away.
+  const free = mine.filter((i) => rows.has(i.lane!) && i.type === 'text').sort((a, b) => a.start - b.start)
+  const clips = old.words.map((w) => {
+    const k = free.findIndex((i) => Math.abs(i.start - w.start) < 0.07)
+    return k < 0 ? undefined : free.splice(k, 1)[0]
+  })
+  const lanes = [...d.lanes]
+  const laneOf = (name: string) => {
+    const found = lanes.find((l) => l.name === name)
+    if (found) return found.id
+    const fresh = next.doc.lanes.find((l) => l.name === name)!
+    const last = lanes.findLastIndex((l) => rows.has(l.id))
+    lanes.splice(last + 1, 0, fresh)
+    return fresh.id
+  }
+  const from = sameWords(wordsOf(before.text), wordsOf(after.text))
+  const words = next.words.flatMap((fresh, k) => {
+    const row = laneOf(next.names.get(fresh.lane!)!)
+    if (from[k] === undefined || from[k] < 0) return [{ ...fresh, lane: row }]
+    const clip = clips[from[k]],
+      plain = old.words[from[k]]
+    if (!clip) return []
+    const merged = { ...clip } as Record<string, unknown>
+    for (const name of new Set([...Object.keys(fresh), ...Object.keys(plain)]) as Set<keyof Item>)
+      if (!['id', 'lane', 'group', 'start', 'duration', 'keys'].includes(name) && same(clip[name], plain[name]))
+        merged[name] = fresh[name]
+    const moved = d.lanes.find((l) => l.id === clip.lane)!.name !== old.names.get(plain.lane!)
+    return [{ ...(merged as Item), lane: moved ? clip.lane : row }]
+  })
+  const used = new Set(clips.flatMap((i) => (i ? [i.id] : [])))
+  return { ...d, lanes, items: [...d.items.filter((i) => !used.has(i.id)), ...words] }
 }
 
 /**

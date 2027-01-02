@@ -5,8 +5,8 @@ import { wordTimes, activeWord, syncText } from '../src/suite/karaoke'
 import { addCues, splitCaption, joinCaption } from '../src/video/cues'
 import { caption, end, trim } from '../src/video/timeline'
 import { align, letters, outputs, unsure, type Hearing } from '../src/lyrics/align'
-import { lyricLines, makeLines, moveWord, pinsOf, setLine, voiceEnds, wordsOf } from '../src/lyrics/timing'
-import { filmIn, filmStyles, followTiming, makeFilm, pages, stackWords, withoutFilm, type Measure } from '../src/lyrics/film'
+import { hasRepeats, lyricLines, makeLines, moveWord, pinsOf, rewordLine, setLine, voiceEnds, wordsOf } from '../src/lyrics/timing'
+import { filmIn, filmStyles, filmTitle, followTiming, makeFilm, pages, rewordFilm, stackWords, withoutFilm, type Measure } from '../src/lyrics/film'
 
 // A made-up hearing: each letter is clear at its moment, and everything else is silence.
 function hear(words: [string, number][], seconds: number, each = 0.06): Hearing {
@@ -207,4 +207,70 @@ test('Posters fill the frame without leaving it, and pages never strand a line',
   const { d, track } = timed()
   const lines = Array.from({ length: 9 }, (_, k) => ({ ...d.items.find((i) => i.lane === track)!, start: k * 3, duration: 2.5 }))
   assert.deepEqual(pages(lines).map((p) => p.length), [4, 3, 2])
+})
+
+test('Word times put out of order never move one of the words somewhere else', () => {
+  const h = hear([['one', 1], ['two', 3], ['six', 5]], 8)
+  const rows = align(h, ['one', 'two', 'six'], [{ word: 0, at: 5 }, { word: 1, at: 3 }, { word: 2, at: 4 }])
+  assert.equal(rows[0].start, 5)
+  assert.ok(rows[1].start >= 5 && rows[2].start >= rows[1].start)
+})
+test('Section names go, sung words stay', () => {
+  assert.deepEqual(
+    lyricLines('Chorus x2\n[Chorus] take me home\nSlow down (x2)\n\nHook\nLine and sinker\nHook\nSolo\n\n(Bridge)\nVerse 2:\nover'),
+    ['take me home', 'Slow down', 'Line and sinker', 'Hook', 'Solo', 'over'],
+  )
+  assert.ok(hasRepeats('Chorus x2') && hasRepeats('slow (2x)') && !hasRepeats('x marks the spot\nme and my ex'))
+})
+const song = (texts: string[]) => {
+  const d = blank('video')
+  const lines = texts.map((text, k) => setLine(caption(d, 'x', text, k * 4 + 3, 2), wordsOf(text).map((_, n) => k * 4 + 3 + n * 0.5), k * 4 + 5.6, 30))
+  const { doc } = addCues(d, lines, undefined, 'Lyric timing')
+  const track = doc.lanes.find((l) => l.name === 'Lyric timing')!.id
+  return { doc, track, lines: doc.items.filter((i) => i.lane === track).sort((a, b) => a.start - b.start) }
+}
+const about = { title: 'Long Way', length: 14 }
+test('Added and removed words leave the times of the others alone', () => {
+  const { lines } = song(['paper boats on water'])
+  const more = rewordLine(lines[0], 'paper boats on silver water', 30)
+  assert.deepEqual(wordTimes(more).map((t) => +t.toFixed(2)), [3, 3.5, 4, 4.25, 4.5])
+  const less = rewordLine(more, 'paper boats on water', 30)
+  assert.deepEqual(wordTimes(less).map((t) => +t.toFixed(2)), [3, 3.5, 4, 4.5])
+  const first = wordTimes(rewordLine(lines[0], 'two paper boats on water now', 30))
+  assert.ok(first.every((t, k) => !k || t > first[k - 1]) && Math.abs(first[1] - 3) < 0.01)
+})
+test('Correcting a word in a Poster keeps what was changed by hand', () => {
+  const { doc, track, lines } = song(['paper boats on water', 'carry every word'])
+  const made = makeFilm(doc, track, 'Poster', about, measure)
+  const mine = made.items.filter((i) => i.group === lines[0].id && i.type === 'text' && i.rotation !== undefined)
+  const edited = { ...made, items: made.items.map((i) => (i.text === 'BOATS' ? { ...i, color: '#00ff00', x: 77 } : i)) }
+  const fixed = rewordLine(lines[0], 'paper goats on water', 30)
+  const next = rewordFilm({ ...edited, items: edited.items.map((i) => (i.id === fixed.id ? fixed : i)) }, lines[0], fixed, about, measure)
+  const goat = next.items.find((i) => i.text === 'GOATS')!
+  assert.equal(goat.color, '#00ff00')
+  assert.equal(goat.x, 77)
+  assert.equal(goat.id, edited.items.find((i) => i.text === 'BOATS')!.id)
+  assert.ok(mine.length && next.items.length === edited.items.length && !next.items.some((i) => i.text === 'BOATS'))
+  const longer = rewordLine(lines[0], 'paper boats on silver water', 30)
+  const grown = rewordFilm({ ...edited, items: edited.items.map((i) => (i.id === longer.id ? longer : i)) }, lines[0], longer, about, measure)
+  assert.equal(grown.items.find((i) => i.text === 'BOATS')!.color, '#00ff00')
+  assert.ok(grown.items.some((i) => i.text === 'SILVER'))
+  docSchema.parse(grown)
+})
+test('The song name survives a style in capitals', () => {
+  const { doc, track } = song(['paper boats on water'])
+  for (const style of filmStyles) {
+    const made = makeFilm(doc, track, style, about, measure)
+    assert.equal(filmTitle(made), 'Long Way')
+  }
+  const made = makeFilm(doc, track, 'Poster', about, measure)
+  assert.equal(filmTitle({ ...made, items: made.items.map((i) => (i.name.startsWith('Song name') ? { ...i, text: 'OTHER' } : i)) }), 'OTHER')
+})
+test('The end of a line moves, and its last word can go past it', () => {
+  const { lines } = song(['paper boats on water', 'carry every word'])
+  assert.ok(Math.abs(end(moveWord(lines, 0, 4, 6.5, 30)) - 6.5) < 0.04)
+  const late = moveWord(lines, 0, 3, 6, 30)
+  near(wordTimes(late)[3], 6)
+  assert.ok(end(late) > 6.05 && end(late) <= lines[1].start)
+  assert.ok(end(moveWord(lines, 0, 4, 20, 30)) <= lines[1].start + 1e-6)
 })
