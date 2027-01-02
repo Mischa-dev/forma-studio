@@ -104,7 +104,7 @@ if (kind === 'made') {
       .map((l) => l.split(','))
       .map(([id, singer]) => [Number(id), Number(singer.slice(1))]),
   )
-  const rows = { seen: row(), fresh: row(), keys: row(), before: row(), people: row() }
+  const rows = { seen: row(), fresh: row(), keys: row(), before: row(), people: row(), rounded: row() }
   const heard = { seen: 0, fresh: 0, keys: 0 }
   for (const [id, singer] of singers) {
     const file = readFileSync(join(folder, `Audio/vocadito_${id}.wav`))
@@ -153,14 +153,20 @@ if (kind === 'made') {
       heard.keys += notes.length
       if (!process.env.QUICK) tally(rows.before, real, before(sound, hz))
       tally(rows.people, [real[0]], real[1])
+      tally(
+        rows.rounded,
+        [real[0]],
+        real[1].map((n) => ({ ...n, pitch: Math.round(n.pitch) })),
+      )
     }
   }
   per.set(rows.seen, heard.seen)
   per.set(rows.fresh, heard.fresh)
   per.set(rows.keys, heard.keys)
   print('Singers never used (even)', rows.fresh)
-  print('The same, as the keys written down', rows.keys)
+  print('The same, as the keys written down', rows.keys, false)
   print('Singers used for settings (odd)', rows.seen)
   print('Two people against each other', rows.people, false)
+  print('The same, one rounded to keys', rows.rounded, false)
   if (!process.env.QUICK) print('Forma’s pitch editor before this', rows.before, false)
 } else throw Error('Say "made", or "sung" and the Vocadito folder.')

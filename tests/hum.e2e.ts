@@ -85,6 +85,21 @@ try {
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
 
+  // Escape in the middle of a recording keeps what was hummed so far.
+  await page.reload()
+  await click('More track tools')
+  await click('Hum a tune')
+  await click('Start humming')
+  await page.getByText('Listening. Press stop').waitFor()
+  await page.waitForTimeout(4500)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await page.getByText('Your humming is kept').waitFor()
+  await click('More track tools')
+  await click('Hum a tune')
+  await dialog.locator('.hum-note').first().waitFor()
+  await page.keyboard.press('Escape')
+
   // The stand-in microphone starts from the top for each new page.
   await page.reload()
   await page.getByRole('button', { name: 'More track tools' }).waitFor()
@@ -106,10 +121,21 @@ try {
   assert.deepEqual(await names(), real)
 
   // Closing by mistake doesn't lose the recording.
+  // The notes changed by hand come back with it.
+  await notes.nth(2).click()
+  await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   await click('More track tools')
   await click('Hum a tune')
+  await notes.first().waitFor()
+  assert.equal((await names())[2], 'F4')
+  await dialog.getByRole('button', { name: 'Undo', exact: true }).click()
+  assert.deepEqual(await names(), real)
+
+  // Another go doesn't throw the last one away until there is a new one.
+  await click('Hum it again')
+  await click('Back to your last take')
   await notes.first().waitFor()
   assert.deepEqual(await names(), real)
 

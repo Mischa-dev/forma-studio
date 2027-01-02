@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -24,6 +24,7 @@ import { regionSound } from '../parts/split'
 import { loopCore } from '../regionLoops'
 import { songLimits } from '../songLimits'
 import { playhead } from '../studio'
+import { inputSettings } from '../recorder/input'
 import { IconButton, Modal } from '../suite/widgets'
 import { css, type S } from '../ui'
 import { drag } from '../utils'
@@ -64,16 +65,19 @@ const patch = (program: number): Partial<Track> => {
 }
 const longestHum = 5 * 60
 
-/** A recording that was closed before its notes were added, so a stray Escape doesn't lose it. */
-let unfinished: Clip | undefined
+/** A recording that was closed before its notes were added, with any notes changed by hand, so a stray
+ * Escape doesn't lose it. */
+let unfinished: { clip: Clip; notes?: Draft[] } | undefined
 
 export default function HumDialog({ s }: S) {
   const [source] = useState(() => (s.dialog === 'voiceNotes' ? s.clip : undefined))
-  const [take, setTake] = useState(() => (source ? undefined : unfinished))
-  const keep = (clip?: Clip) => {
-    unfinished = clip
+  const [take, setTake] = useState(() => (source ? undefined : unfinished?.clip))
+  const keep = (clip: Clip) => {
+    unfinished = { clip }
     setTake(clip)
   }
+  // Ends a recording that is still running and keeps it.
+  const leave = useRef<() => Promise<Clip>>(null)
   const clip = source ?? take
   const fresh = !source
   return (
@@ -83,23 +87,42 @@ export default function HumDialog({ s }: S) {
       width={clip ? 920 : 560}
       cls="parts hum"
       close={() => {
+        const kept = 'Your humming is kept until you leave Music. Choose Hum a tune to go back to it.'
+        const running = leave.current?.()
         s.show('')
-        if (fresh && take)
-          s.tell('Your humming is kept until you leave Music. Choose Hum a tune to go back to it.')
+        if (running)
+          running.then(
+            (clip) => {
+              unfinished = { clip }
+              s.tell(kept)
+            },
+            (e) => s.tell(errorText(e)),
+          )
+        else if (fresh && unfinished) s.tell(kept)
       }}
     >
       {s.dialog === 'voiceNotes' && !source?.audio ? (
         <p>Select an audio region first.</p>
       ) : clip ? (
-        <Reader key={clip.id} s={s} clip={clip} fresh={fresh} again={() => keep(undefined)} />
+        <Reader key={clip.id} s={s} clip={clip} fresh={fresh} again={() => setTake(undefined)} />
       ) : (
-        <Recorder s={s} done={keep} />
+        <Recorder s={s} done={keep} leave={leave} back={unfinished && (() => setTake(unfinished?.clip))} />
       )}
     </Modal>
   )
 }
 
-function Recorder({ s, done }: S & { done: (clip: Clip) => void }) {
+function Recorder({
+  s,
+  done,
+  leave,
+  back,
+}: S & {
+  done: (clip: Clip) => void
+  leave: RefObject<(() => Promise<Clip>) | null>
+  /** Return to the last take, which stays until a new one replaces it. */
+  back?: () => void
+}) {
   const [stage, go] = useState<'ready' | 'asking' | 'on' | 'reading'>('ready')
   const [message, tell] = useState('')
   const [seconds, count] = useState(0)
@@ -124,10 +147,15 @@ function Recorder({ s, done }: S & { done: (clip: Clip) => void }) {
     if (s.playing) s.stop(false, false)
     go('asking')
     try {
-      const m = await startMic()
+      const m = await startMic(undefined, inputSettings().device)
       if (closed.current) return m.cancel()
       mic.current = m
       m.start()
+      leave.current = () => {
+        mic.current = null
+        leave.current = null
+        return open(m)
+      }
       const ctx = new AudioContext(),
         ear = ctx.createAnalyser(),
         data = new Float32Array(1024),
@@ -155,16 +183,23 @@ function Recorder({ s, done }: S & { done: (clip: Clip) => void }) {
       tell(errorText(e))
     }
   }
+  const open = async (m: NonNullable<typeof mic.current>) =>
+    importAudio(await m.stop(), 'Your humming', s.current.current, 0)
   async function finish() {
     const m = mic.current
     if (!m) return
     mic.current = null
+    // Closing while it opens keeps it too.
+    const opening = open(m)
+    leave.current = () => opening
     meterOff.current()
     go('reading')
     try {
-      const clip = await importAudio(await m.stop(), 'Your humming', s.current.current, 0)
+      const clip = await opening
+      leave.current = null
       if (!closed.current) done(clip)
     } catch (e) {
+      leave.current = null
       if (closed.current) return
       go('ready')
       count(0)
@@ -206,6 +241,13 @@ function Recorder({ s, done }: S & { done: (clip: Clip) => void }) {
       <p className="parts-note" role={message ? 'alert' : undefined}>
         {message || 'Your recording is read on this device and isn’t sent anywhere to be read.'}
       </p>
+      {back && stage === 'ready' && (
+        <div className="parts-end">
+          <button type="button" className="s-secondary" onClick={back}>
+            Back to your last take
+          </button>
+        </div>
+      )}
     </>
   )
 }
@@ -307,9 +349,12 @@ function Notes({
   again: () => void
 }) {
   const { voice } = found
-  const [history, record] = useState([found.notes])
+  const [history, record] = useState(() => {
+    const before = fresh && unfinished?.notes
+    return before ? [found.notes, before] : [found.notes]
+  })
   const list = history[history.length - 1]
-  const [picked, pick] = useState<string | undefined>(() => unsureOf(found.notes)[0]?.id)
+  const [picked, pick] = useState<string | undefined>(() => unsureOf(list)[0]?.id)
   const [ghost, setGhost] = useState<number>()
   const [sound, choose] = useState(0)
   const [message, tell] = useState('')
@@ -335,6 +380,9 @@ function Notes({
   function undo() {
     if (history.length > 1) record(history.slice(0, -1))
   }
+  useEffect(() => {
+    if (fresh && unfinished) unfinished.notes = history.length > 1 ? list : undefined
+  }, [list])
   useEffect(() => () => stopper.current(), [])
   useEffect(() => {
     if (s.playing) stopper.current()

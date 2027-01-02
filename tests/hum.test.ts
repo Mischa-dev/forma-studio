@@ -197,3 +197,15 @@ test('a whistle keeps its octave', () => {
     )
   }
 })
+
+test('a steady high voice never gets a note an octave down', () => {
+  for (const seed of [1, 2, 3]) {
+    const { sound, sung } = hum(tunes.Twinkle, 74, 100, { seed, wobble: 0.2 })
+    const notes = readNotes(followVoice(sound, rate))
+    assert.ok(
+      notes.every((n) =>
+        sung.some((q) => Math.abs(q.start - n.start) < 0.08 && Math.round(q.pitch) === n.pitch),
+      ),
+    )
+  }
+})
