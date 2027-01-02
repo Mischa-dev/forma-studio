@@ -23,6 +23,8 @@ export function TakeRecovery({ s }: S) {
         const format = source.audio.type.split(';')[0]
         const ext = format.includes('mp4')
           ? 'm4a'
+          : format.includes('flac')
+            ? 'flac'
           : format.includes('ogg')
             ? 'ogg'
             : format.includes('wav')
@@ -30,7 +32,7 @@ export function TakeRecovery({ s }: S) {
               : format.includes('webm')
                 ? 'webm'
                 : 'audio'
-        download(source.audio, 'Mic take.' + ext)
+        download(source.audio, 'Recording.' + ext)
       } else download(source.midi(), 'Take.mid')
       setError('')
       request(true)

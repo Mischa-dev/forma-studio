@@ -27,7 +27,7 @@ const take = (p: Page, name: string) =>
   input(p).setInputFiles({ name: name + '.wav', mimeType: 'audio/wav', buffer: wav })
 
 async function race(mic: boolean) {
-  const local = mic ? 'Mic take 1' : 'Guitar'
+  const local = mic ? 'Vocals take 1' : 'Guitar'
   const one = await browser.newPage(),
     two = await browser.newPage()
   for (const p of [one, two]) {
@@ -69,7 +69,7 @@ async function race(mic: boolean) {
     await one.getByLabel('Count-in').selectOption('0')
     await one.locator('.dialog .option').filter({ hasText: 'Microphone' }).click()
     await button(one, 'Stop recording').waitFor()
-    await one.waitForTimeout(500) // Capture enough fake-device samples for MediaRecorder.
+    await one.waitForTimeout(500) // Capture enough fake-device samples.
     await button(one, 'Stop recording').click()
   } else await take(one, local)
   await one.waitForFunction(() => document.body.dataset.reading === 'yes')

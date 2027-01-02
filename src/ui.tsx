@@ -61,6 +61,7 @@ export function Btn({
   icon: Icon,
   label,
   onClick,
+  onContextMenu,
   active,
   disabled,
   cls = '',
@@ -71,6 +72,7 @@ export function Btn({
   icon?: LucideIcon
   label: string
   onClick?: (e: MouseEvent) => void
+  onContextMenu?: (e: MouseEvent) => void
   disabled?: boolean
   active?: boolean
   cls?: string
@@ -88,6 +90,7 @@ export function Btn({
       data-hint={label}
       data-switch={toggles}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       disabled={disabled}
     >
       {Icon && <Icon size={size} />}

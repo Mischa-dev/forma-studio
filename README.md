@@ -54,7 +54,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 | Mark the current bar | M |
 | Play or pause | Space |
 | Rewind | Home or the bar counter |
-| Record setup | R |
+| Record on the armed track, or open Record setup | R |
 | Play notes | A S D F G H J K for white keys and W E T Y U for sharps |
 | Shift keyboard octave | Z or X |
 | Add a MIDI clip | Double-click empty instrument lane |

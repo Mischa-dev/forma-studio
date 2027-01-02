@@ -147,7 +147,8 @@ try {
   await label('Channel').selectOption('2')
   await click('Close')
   async function recordWheel() {
-    await click('Record (R)')
+    // A second pass finds its track armed, so ask for the settings each time.
+    await btn('Record (R)').click({ button: 'right' })
     await page.getByLabel('Count-in').selectOption('0')
     await page.getByLabel('Record range').selectOption('0')
     await page.locator('.dialog .option').filter({ hasText: 'MIDI or computer' }).click()

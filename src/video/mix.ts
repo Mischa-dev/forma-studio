@@ -3,7 +3,8 @@ import { repaired } from '../repair/cache'
 import { type Doc, type Source, type Item, getTime, clamp } from '../suite/model'
 import { SoundRack, needsFilmSound } from './SoundRack'
 import type { Resources } from '../suite/media'
-import { speedValues } from './speed'
+import { type HeldClip, ahead, flows, heldClip, land, reach } from './heldPitch'
+import { holdsPitch, speedValues } from './speed'
 import { audible, hasAudio, byTrack, audioGain, sourceTime, end } from './timeline'
 
 export function audioInRange(d: Doc, from: number, to: number) {
@@ -114,7 +115,17 @@ export function gainEnvelope(param: AudioParam, d: Doc, i: Item, from: number, l
 }
 // Only the requested time span is rendered. Movie export reuses short ranges so
 // the mixer never needs an uncompressed copy of the whole outgoing film.
-export async function mix(r: Resources, d: Doc, from = 0, length = getTime(d) - from, signal?: AbortSignal) {
+// Pass the same `held` to each call when mixing one film in pieces, so clips that
+// keep their pitch carry on without a seam.
+export type Held = Map<string, { head: Item; clip: HeldClip }>
+export async function mix(
+  r: Resources,
+  d: Doc,
+  from = 0,
+  length = getTime(d) - from,
+  signal?: AbortSignal,
+  held: Held = new Map(),
+) {
   if (length <= 0 || length > 1800) throw Error('Choose a mix range of up to 30 minutes.')
   const n = Math.max(1, Math.round(length * mixRate))
   // Warm stateful filters and detectors before an export boundary. Trim the
@@ -134,16 +145,21 @@ export async function mix(r: Resources, d: Doc, from = 0, length = getTime(d) - 
   length += warm / mixRate
   try {
     await rack.sync(d)
-    for (const i of audioInRange(d, from, from + length)) {
+    const flow = flows(d.items)
+    // In order, because a cut clip carries on the sound of the one before.
+    for (const i of audioInRange(d, from, from + length).sort((a, b) => a.start - b.start)) {
       signal?.throwIfAborted()
       const src = d.sources.find((s) => s.id === i.source)!
       const a = Math.max(from, i.start),
         b = Math.min(from + length, end(i))
       if (b - a < 1 / mixRate || src.hasAudio === false) continue
       const sourceAt = sourceTime(i, a)
+      const keeps = holdsPitch(i)
       const data = activeRepairs(i.repair)
         ? { buffer: await repaired(await r.audio(src), i.repair, { signal }), origin: 0 }
-        : await audioSegment(r, src, sourceAt, sourceTime(i, b))
+        : keeps
+          ? await audioSegment(r, src, Math.max(0, sourceAt - reach), sourceTime(i, b + ahead) + reach)
+          : await audioSegment(r, src, sourceAt, sourceTime(i, b))
       if (!data) continue
       const start = a - from,
         offset = Math.max(0, sourceAt - data.origin)
@@ -151,13 +167,27 @@ export async function mix(r: Resources, d: Doc, from = 0, length = getTime(d) - 
       const node = context.createBufferSource(),
         gain = context.createGain(),
         pan = context.createStereoPanner()
-      node.buffer = i.ramp ? retimed(data, i, a, b).buffer : data.buffer
-      if (!i.ramp) node.playbackRate.value = i.speed
+      // Whole samples, so that each piece of a film begins exactly where the last one ended.
+      const first = Math.round(start * mixRate)
+      const made = keeps || i.ramp
+      if (keeps) {
+        const { head, lands } = flow.get(i.id)!
+        let old = held.get(head.id)
+        if (old?.head !== head) held.set(head.id, (old = { head, clip: heldClip(mixRate, head) }))
+        const channels = Array.from({ length: data.buffer.numberOfChannels }, (_, c) => data.buffer.getChannelData(c))
+        const begin = Math.max(0, Math.round((from - head.start) * mixRate) + first)
+        const source = { channels, rate: data.buffer.sampleRate, origin: data.origin }
+        const sound = old.clip.read(begin, Math.max(1, Math.round((b - from) * mixRate) - first), source)
+        if (lands) land(sound, mixRate, Math.round((end(i) - from) * mixRate) - first, sourceTime(i, end(i)), source)
+        node.buffer = new AudioBuffer({ length: sound[0].length, numberOfChannels: sound.length, sampleRate: mixRate })
+        sound.forEach((d, c) => node.buffer!.copyToChannel(d as Float32Array<ArrayBuffer>, c))
+      } else node.buffer = i.ramp ? retimed(data, i, a, b).buffer : data.buffer
+      if (!made) node.playbackRate.value = i.speed
       pan.pan.value = fitPan(d, i)
       gainEnvelope(gain.gain, d, i, a, b - a, start)
       node.connect(gain).connect(pan).connect(rack.input(i.lane!))
-      node.start(start, i.ramp ? 0 : offset)
-      node.stop(start + b - a)
+      node.start(keeps ? first / mixRate : start, made ? 0 : offset)
+      if (!keeps) node.stop(start + b - a)
     }
     signal?.throwIfAborted()
     const samples = await context.startRendering()

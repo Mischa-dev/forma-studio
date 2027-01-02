@@ -72,7 +72,7 @@ try {
   await page.waitForTimeout(1000)
   say('second')
   const added = async () => (await song()).tracks.find((t) => t.plugin)!
-  assert.equal((await added()).plugin!.settings, btoa('second'))
+  await until('the second settings', async () => (await added()).plugin!.settings === btoa('second'))
   await page.keyboard.press('Control+z')
   await until('undo', () =>
     helper!.live().told.some((m) => m.type === 'settings' && m.settings === btoa('first')),

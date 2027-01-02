@@ -22,8 +22,12 @@ export type Timing = Pick<Project, 'bpm' | 'key'> &
 /** Encoded size, which is what every limit counts. */
 export const stored = (bytes: number) => Math.ceil(bytes / 3) * 4 + 32
 /** Room left for recordings, in encoded bytes. A song on a server holds far less than one on a device. */
-export function roomLeft(p: Project | undefined, shared: boolean) {
-  const limit = (shared ? ROOM_AUDIO_LIMIT : LOCAL_LIMIT) * 0.96
+export const roomLeft = (p: Project | undefined, shared: boolean) =>
+  Math.max(0, (shared ? ROOM_AUDIO_LIMIT : LOCAL_LIMIT) * 0.96 - soundSize(p))
+/** Room left for takes without loss. Past this they become smaller copies, which
+ *  leaves most of the song for the many takes still to come. */
+export const wholeTakes = (p: Project) => Math.max(0, LOCAL_LIMIT * 0.4 - soundSize(p))
+function soundSize(p?: Project) {
   const used = new Set<string>()
   const add = (s?: { audio?: string }) => s?.audio?.startsWith('data:') && used.add(s.audio)
   for (const t of p?.tracks || []) {
@@ -32,7 +36,7 @@ export function roomLeft(p: Project | undefined, shared: boolean) {
     t.zones?.forEach((z) => add(z.sample))
     t.pads?.forEach((d) => add(d.sample))
   }
-  return Math.max(0, limit - [...used].reduce((n, a) => n + a.length, 0))
+  return [...used].reduce((n, a) => n + a.length, 0)
 }
 
 /** A part with its sound ready to store. Everything after this happens at once, so a song

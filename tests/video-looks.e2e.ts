@@ -375,7 +375,7 @@ try {
   assert.equal(now.items.filter((i) => i.groupName === 'Lower third').length, 3)
   await page.screenshot({ path: '/tmp/video-titles.png' })
 
-  // Slow the tone to half speed with a jump in the middle, and listen for it.
+  // Slow the tone to half speed with a jump in the middle. It keeps its pitch, without a click.
   await clip('Tone').click()
   await page.locator('.vi').getByRole('button', { name: 'Clip', exact: true }).click()
   await click('Speed up')
@@ -409,8 +409,8 @@ try {
     },
     { data: mix.data.toString('base64'), length: toned.duration },
   )
-  assert.ok(pitch.start >= 180 && pitch.start <= 240, 'half speed: ' + pitch.start)
-  assert.ok(pitch.end >= 740 && pitch.end <= 820, 'double speed: ' + pitch.end)
+  assert.ok(pitch.start >= 380 && pitch.start <= 420, 'half speed: ' + pitch.start)
+  assert.ok(pitch.end >= 380 && pitch.end <= 420, 'double speed: ' + pitch.end)
   assert.ok(pitch.jump < 0.06, 'no clicks: ' + pitch.jump)
 
   // An app's export has its own shape, and a GIF really moves.

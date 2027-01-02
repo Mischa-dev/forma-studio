@@ -42,7 +42,8 @@ try {
   await wait(340)
   await page.keyboard.up('a')
   await button('Play (Space)').waitFor()
-  await click('Record (R)')
+  // The track is armed now, so the settings need a right-click.
+  await page.getByRole('button', { name: 'Record (R)', exact: true }).first().click({ button: 'right' })
   await page.getByLabel('Count-in').selectOption('1')
   await page.getByLabel('Record range').selectOption('1')
   await option('Microphone')
@@ -50,7 +51,7 @@ try {
   await page.locator('.track-no').nth(1).click()
   assert.equal(await page.locator('.midi-take').count(), 0)
   await button('Play (Space)').waitFor()
-  await page.locator('.region').filter({ hasText: 'Mic take' }).first().waitFor()
+  await page.locator('.region').filter({ hasText: 'Voice take' }).first().waitFor()
   await click('Save or share')
   const p = readProject((await file('Forma project')).toString('utf8'))
   const take = p.tracks.find((t) => t.name === 'Glass Lead take')!.clips[0]

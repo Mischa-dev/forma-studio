@@ -796,6 +796,8 @@ const layerSchema = z.object({
   speed: num(0.05, 16),
   // Multiplies the speed above. Points sit on the footage, not the timeline.
   ramp: z.array(rampPoint).min(1).max(64).optional(),
+  // Sound keeps its pitch at any speed. Clips from before this existed leave it out, and change pitch.
+  holdPitch: z.boolean().optional(),
   volume: num(0, 4),
   pan: num(-1, 1).optional(),
   muted: z.boolean().optional(),

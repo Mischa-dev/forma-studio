@@ -268,6 +268,11 @@ export class AudioEngine {
     return resumed
   }
 
+  /** Turn sound on without loading a song. */
+  async wakeUp() {
+    await this.unlock()
+    return this.context!
+  }
   async ready(project: Project) {
     await this.unlock()
     await this.load(project)
@@ -486,6 +491,14 @@ export class AudioEngine {
     this.mixer = undefined
     this.assets = new Map()
     if (ctx && ctx.state !== 'closed') void ctx.close()
+  }
+  /** The clock that everything is played on, once sound is on. */
+  get clock() {
+    return this.context
+  }
+  /** When the playhead left where it started, on that clock. */
+  get began() {
+    return this.start
   }
   leadTime() {
     return this.timer && this.context ? Math.max(0, this.start - this.context.currentTime) : 0

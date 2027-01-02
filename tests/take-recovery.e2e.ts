@@ -39,11 +39,13 @@ async function recover(kind: 'audio' | 'decode' | 'midi') {
   if (mic)
     await p.evaluate((decode) => {
       // Keep an independent copy of what the fake input actually recorded.
-      const bytes: Blob[] = []
-      const start = MediaRecorder.prototype.start
-      MediaRecorder.prototype.start = function (timeslice) {
-        this.addEventListener('dataavailable', (e) => bytes.push(e.data))
-        return start.call(this, timeslice)
+      const bytes: Uint8Array<ArrayBuffer>[] = []
+      const Real = Worker
+      window.Worker = class extends Real {
+        constructor(file: string | URL, options?: WorkerOptions) {
+          super(file, options)
+          if (/encode/.test(String(file))) this.addEventListener('message', (e) => bytes.push(e.data.slice()))
+        }
       }
       Reflect.set(window, 'captured', bytes)
       if (decode)
