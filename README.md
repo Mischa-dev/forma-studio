@@ -23,6 +23,8 @@ Playback, editing and export run on each person's device. The host stores shared
 
 **Using the download?** Unzip it and open START-HERE.txt. Only the host computer needs [Node.js 24](https://nodejs.org/en/download). Run the launcher or type `node studio.mjs` in the extracted folder, then open [Forma in Chrome or Edge](http://localhost:3000).
 
+**A demo for visitors?** [The demo](DEMO.md) is a separate build with no server and no accounts. Everything a visitor makes stays in their own browser.
+
 **No connection?** On a local build, use **On this device → Offline studio** to download the four editors and built-in library. [How offline use works](OFFLINE.md) explains installation, updates and which features still need a server.
 
 ## Start here
