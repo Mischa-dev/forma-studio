@@ -12,6 +12,8 @@ import {
   item,
   lane,
   getTime,
+  movieFor,
+  unshaped,
 } from '../suite/model'
 import { type Workbench } from '../suite/workbench'
 import { editRange, insertTime, freeze, type RangeEdit } from './edits'
@@ -314,8 +316,15 @@ export class Desk {
     }
     let d = this.d
     if (sources.length + d.sources.length > 500) throw Error('A project can hold up to 500 media files.')
+    const first = sources.find((q) => q.mime.startsWith('video/') && q.width && q.height)
+    let shaped = ''
     if (seconds && sources.length && !d.items.length && sources[0].width)
       d = { ...d, width: sources[0].width, height: sources[0].height }
+    else if (first && unshaped(d) && Math.abs(first.width / first.height / (d.width / d.height) - 1) > 0.01) {
+      // A phone clip makes a tall movie, so it fills the screen it was filmed for.
+      d = { ...d, ...movieFor(first.width, first.height) }
+      shaped = 'The movie is now ' + d.width + ' × ' + d.height + ' to match your clip. Change it in File → Project settings.'
+    }
     const collection = sources.slice()
     d = { ...d, sources: [...d.sources, ...collection] }
     let clips: Item[] = []
@@ -349,6 +358,7 @@ export class Desk {
       this.player.seek(clips[0].start)
       this.set({ showBin: false })
     } else if (sources.length) this.set({ source: sources[0].id })
+    if (shaped) this.s.tell(shaped)
   }
   place = (
     src: Source,
@@ -432,6 +442,18 @@ export class Desk {
     p.seek(start, true)
     this.set({ panel: 'Color', showBin: false, showDetails: true })
   }
+  /** Put the keyboard in the words of the selected title, ready to type over. */
+  typeNow = () => {
+    const before = document.activeElement
+    // Wait out the click that added it. Anyone already typing in a field by then keeps it.
+    window.setTimeout(() => {
+      const now = document.activeElement
+      if (now !== before && now?.matches('input, textarea, select')) return
+      const t = document.querySelector<HTMLTextAreaElement>('.movie-editor textarea[aria-label="Edit text"]')
+      t?.focus()
+      t?.select()
+    }, 60)
+  }
   newGraphic = (type: 'text' | 'shape' | 'caption' | 'motion', motion: Item['motion'] = 'spectrum') => {
     const selected = this.d.lanes.find((a) => a.id === this.state.target && a.type === 'title' && !a.locked)
     const { d, track } = ensureLane(this.d, 'title', selected?.id)
@@ -454,7 +476,7 @@ export class Desk {
               text: 'New title',
               font: 'Space Grotesk Variable',
               weight: 650,
-              size: clamp(d.height * 0.124, 1, 8192),
+              size: clamp(Math.min(d.width, d.height) * 0.124, 1, 8192),
               tracking: -1,
               shadow: 7,
               shadowY: 3,
@@ -479,6 +501,7 @@ export class Desk {
     this.s.edit({ ...d, items: [...d.items, q] }, 'Add ' + type)
     this.select(q)
     this.set({ panel: 'Clip', showBin: false, showDetails: true })
+    if (type === 'caption' || type === 'text') this.typeNow()
   }
   razor = (ids = this.s.ids, time = this.time) => {
     const result = split(this.d, ids, time)

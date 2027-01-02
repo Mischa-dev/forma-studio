@@ -1081,7 +1081,13 @@ export function canvasFor(w: number, h: number) {
   const k = Math.min(1, 16384 / Math.max(w, h), Math.sqrt((64 * 1024 * 1024) / (w * h)))
   return { width: Math.max(1, Math.floor(w * k)), height: Math.max(1, Math.floor(h * k)) }
 }
-/** Nothing is in this project yet and nobody chose its size, so the first picture may. */
+/** A movie in a clip's own shape, at the usual 1080 lines. Exporting larger still uses the clip's full detail. */
+export function movieFor(w: number, h: number) {
+  const k = Math.min(1080 / Math.min(w, h), 3840 / Math.max(w, h))
+  const even = (n: number) => Math.max(2, Math.round((n * k) / 2) * 2)
+  return { width: even(w), height: even(h) }
+}
+/** Nothing is in this project yet and nobody chose its size, so the first picture or clip may. */
 export function unshaped(d: Doc) {
   const plain = blank(d.kind)
   return (
