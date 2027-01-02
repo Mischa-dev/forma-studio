@@ -3,6 +3,7 @@ import { dynamicsReady, prepareDynamics } from '../dynamics'
 import { fxLatency, type Fx } from '../fx'
 import { InsertChain } from '../fxGraph'
 import { analyze, type Signal } from '../mastering'
+import { studioFinish } from '../mixer'
 import type { Project } from '../model'
 import { headroom, limiting, shaping, unmastered, type Choice, type Levels } from './chain'
 
@@ -56,20 +57,38 @@ export function loudest(tops: Float32Array) {
 type Sound = Signal & { buffer: AudioBuffer; late: number }
 
 /** Run finished sound through effects, exactly as the Master rack would. */
-async function through(sound: Sound, fx: Fx[], signal: AbortSignal): Promise<Sound> {
-  const late = fxLatency(fx, rate)
+async function through(sound: Sound, fx: Fx[], signal: AbortSignal) {
+  return pass(sound, fxLatency(fx, rate), signal, async (ctx, source) => {
+    await prepareDynamics(ctx)
+    if (!dynamicsReady(ctx)) throw Error('Mastering can’t run in this browser.')
+    const chain = new InsertChain(ctx, '@mastering')
+    chain.set(fx)
+    source.connect(chain.input)
+    chain.output.connect(ctx.destination)
+  })
+}
+/** Run finished sound through what Studio mode adds, without playing the whole song again. */
+const studioSound = (sound: Sound, master: number, signal: AbortSignal) =>
+  pass(sound, Math.floor(rate * 0.006), signal, (ctx, source) => {
+    const fader = ctx.createGain()
+    fader.gain.value = master
+    const { input, output } = studioFinish(ctx, fader)
+    source.connect(input)
+    output.connect(ctx.destination)
+  })
+async function pass(
+  sound: Sound,
+  late: number,
+  signal: AbortSignal,
+  join: (ctx: OfflineAudioContext, source: AudioNode) => void | Promise<void>,
+): Promise<Sound> {
   const ctx = new OfflineAudioContext(2, sound.length + late, rate)
-  await prepareDynamics(ctx)
-  if (!dynamicsReady(ctx)) throw Error('Mastering can’t run in this browser.')
-  signal.throwIfAborted()
   const buffer = ctx.createBuffer(2, sound.length, rate)
   for (const ch of [0, 1]) buffer.copyToChannel(sound.getChannelData(ch) as Float32Array<ArrayBuffer>, ch)
   const source = ctx.createBufferSource()
   source.buffer = buffer
-  const chain = new InsertChain(ctx, '@mastering')
-  chain.set(fx)
-  source.connect(chain.input)
-  chain.output.connect(ctx.destination)
+  await join(ctx, source)
+  signal.throwIfAborted()
   source.start()
   const out = await ctx.startRendering()
   signal.throwIfAborted()
@@ -101,14 +120,13 @@ export type Mix = { before: Heard; clean: Sound; levels: Levels }
 export async function listen(project: Project, signal: AbortSignal, say: (done: number) => void): Promise<Mix> {
   const own = { ...project, ...unmastered(project) }
   const studio = own.masterMode !== 'clean'
-  const share = studio ? 0.5 : 1
   const clean = await engine.mix(
     { ...own, masterMode: 'clean', master: 1 },
-    { rate, signal, onProgress: (d) => say(d * share) },
+    { rate, signal, onProgress: say },
   )
   signal.throwIfAborted()
   // Studio mode's own compressor colors the song, so hear that version too.
-  const now = studio ? await engine.mix(own, { rate, signal, onProgress: (d) => say(share + d * share) }) : clean
+  const now = studio ? await studioSound(clean, own.master, signal) : clean
   const tops = await outline(clean)
   const before = await hear(now, studio ? undefined : tops)
   if (!Number.isFinite(before.lufs)) throw Error('This song is silent, or too quiet to master. Turn up the tracks and try again.')

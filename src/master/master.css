@@ -11,9 +11,13 @@
 .mastering-styles button {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
   gap: 4px;
+  height: auto;
   padding: 10px;
   text-align: left;
+  white-space: normal;
   color: inherit;
   background: var(--well);
   border: 1px solid #ffffff14;
@@ -74,8 +78,9 @@
 }
 .mastering-wave i {
   position: absolute;
-  inset-block: 0;
+  top: 0;
   width: 2px;
+  height: 100%;
   background: white;
   pointer-events: none;
 }
