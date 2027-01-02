@@ -109,6 +109,19 @@ test('The limiter never passes its ceiling, even between samples', () => {
       }
 })
 
+test('One broken sample does not silence what follows', () => {
+  for (const bad of [NaN, Infinity, -Infinity])
+    for (const [unit, set, late] of [
+      [new Compressor(rate), { threshold: -20, ratio: 4, attack: 0.01, release: 0.05 }, 0],
+      [new Limiter(rate), { ceiling: -1, release: 0.05 }, lookahead(rate)],
+    ] as const) {
+      const input = wave(1, (t, i) => (i === 5000 ? bad : 0.05 * Math.sin(2 * Math.PI * 300 * t)))
+      const [out] = through(unit, set, [input])
+      assert.ok(out.every(Number.isFinite))
+      assert.deepEqual(out.subarray(40000 + late), input.subarray(40000, input.length - late))
+    }
+})
+
 test('The limiter is exact and only late below its ceiling', () => {
   for (const r of [44100, 48000, 96000]) {
     const sound = wave(0.2, (t) => 0.2 * Math.sin(2 * Math.PI * 500 * t))

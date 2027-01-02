@@ -548,7 +548,8 @@ export function insertDelay({ type, exact }: Pick<Fx, 'type' | 'exact'>, rate: n
   switch (type) {
     case 'compressor':
     case 'parallel':
-      if (exact) return 0
+      // On a plain HTTP page the browser's compressor stands in for it, and is late.
+      if (exact && globalThis.isSecureContext !== false) return 0
     // falls through: the browser's compressor looks this far ahead, and so does the limiter.
     case 'limiter':
       return Math.floor(rate * 0.006)
