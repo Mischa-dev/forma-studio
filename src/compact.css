@@ -341,3 +341,19 @@ header .head-right .btn,
     min-height: 98px;
   }
 }
+
+.dialog .options.pairs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.add-else {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.add-else button {
+  flex: 1;
+  white-space: nowrap;
+}
+.turned {
+  rotate: 90deg;
+}

@@ -19,6 +19,7 @@ import {
   MicVocal,
   Plug,
   Mic,
+  Music,
   KeyboardMusic,
   Download,
   FileMusic,
@@ -35,6 +36,7 @@ import {
   Repeat2,
   ChevronRight,
   Sparkles,
+  Gem,
   type LucideIcon,
 } from 'lucide-react'
 import { Btn, type S, instruments, studioStarters } from './ui'
@@ -44,6 +46,7 @@ import { deleteVersion, restoreVersion, saveVersion, listVersions, type Snapshot
 import { type Dialog } from './studio'
 import type { BeatUnit } from './model'
 import { meter } from './conductor'
+import { masterLabel } from './master/chain'
 
 function Option({
   label,
@@ -522,6 +525,7 @@ const titles: Record<Dialog, string> = {
   drumHits: 'Hits to MIDI',
   split: 'Split into parts',
   stems: 'Bring in your stems',
+  master: 'Master your song',
   chords: 'Find chords',
   hum: 'Hum a tune',
   voiceNotes: 'Turn into notes',
@@ -560,6 +564,7 @@ export default function Dialogs({ s }: S) {
     d = s.dialog
   const [starter, selectStarter] = useState('')
   const [pattern, setPattern] = useState(false)
+  const [more, showMore] = useState(false)
   const [count, countBars] = useState(s.prefs.count)
   const [punch, punchMode] = useState(() => inputSettings().punch)
   const tapped = useRef<number[]>([])
@@ -585,6 +590,7 @@ export default function Dialogs({ s }: S) {
   const [target, loudness] = useState<-14 | -10 | -16 | null>(null)
   const [fixed, range] = useState(false)
   const [printing, setPrinting] = useState(false)
+  const made = masterLabel(p)
   const recTrack = p.tracks.find((a) => a.id === s.arm) || t
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -706,50 +712,20 @@ export default function Dialogs({ s }: S) {
         <PrintStems s={s} bits={bits} rate={rate} fixed={fixed} back={() => setPrinting(false)} />
       ) : (
         <>
-          <div className="hbox">
-            <label>
-              WAV depth
-              <select value={bits} onChange={(e) => depth(+e.target.value as typeof bits)}>
-                <option value={16}>16-bit PCM</option>
-                <option value={24}>24-bit PCM</option>
-                <option value={32}>32-bit float</option>
-              </select>
-            </label>
-            <label>
-              Sample rate
-              <select value={rate} onChange={(e) => hz(+e.target.value as typeof rate)}>
-                <option value={44100}>44.1 kHz</option>
-                <option value={48000}>48 kHz</option>
-              </select>
-            </label>
-          </div>
-          <div className="hbox">
-            <label>
-              WAV loudness
-              <select
-                value={target ?? 0}
-                onChange={(e) => loudness((+e.target.value as -10 | -14 | -16) || null)}
-              >
-                <option value={0}>Keep mix level</option>
-                {[-16, -14, -10].map((n) => (
-                  <option key={n} value={n}>
-                    {n} LUFS
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              WAV range
-              <select value={fixed ? 1 : 0} onChange={(e) => range(e.target.value === '1')}>
-                <option value={0}>Song + tails</option>
-                <option value={1}>Loop only</option>
-              </select>
-            </label>
-          </div>
-          {target && (
-            <p>Gain adjusts toward the target with a peak ceiling of −1 dBTP. Dynamics stay intact.</p>
-          )}
           <div className="options">
+            <Option
+              label={made ?? 'Master the song first'}
+              info={made ? 'Listen again or change it' : 'Finish it in one step, so it’s loud and even everywhere'}
+              icon={Gem}
+              disabled={!!s.recording}
+              run={() => s.show('master')}
+            />
+            <Option
+              label="MP3"
+              info="A small file to send or post anywhere · 320 kbps"
+              icon={Music}
+              run={() => s.saveFile('mp3', { rate, target, fixed })}
+            />
             <Option
               label="Stereo WAV"
               info={
@@ -777,64 +753,146 @@ export default function Dialogs({ s }: S) {
               run={() => s.saveFile('forma')}
             />
           </div>
+          <div className="hbox">
+            <label>
+              WAV depth
+              <select value={bits} onChange={(e) => depth(+e.target.value as typeof bits)}>
+                <option value={16}>16-bit PCM</option>
+                <option value={24}>24-bit PCM</option>
+                <option value={32}>32-bit float</option>
+              </select>
+            </label>
+            <label>
+              Sample rate
+              <select value={rate} onChange={(e) => hz(+e.target.value as typeof rate)}>
+                <option value={44100}>44.1 kHz</option>
+                <option value={48000}>48 kHz</option>
+              </select>
+            </label>
+          </div>
+          <div className="hbox">
+            <label>
+              Loudness
+              <select
+                aria-label="Loudness"
+                value={target ?? 0}
+                onChange={(e) => loudness((+e.target.value as -10 | -14 | -16) || null)}
+              >
+                <option value={0}>Keep mix level</option>
+                {[-16, -14, -10].map((n) => (
+                  <option key={n} value={n}>
+                    {n} LUFS
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Range
+              <select aria-label="Range" value={fixed ? 1 : 0} onChange={(e) => range(e.target.value === '1')}>
+                <option value={0}>Song + tails</option>
+                <option value={1}>Loop only</option>
+              </select>
+            </label>
+          </div>
+          {target && (
+            <p>Gain adjusts toward the target with a peak ceiling of −1 dBTP. Dynamics stay intact.</p>
+          )}
         </>
       )
       break
-    case 'add':
+    case 'add': {
+      const starter = (program: number) => {
+        const [, label, icon, info] = studioStarters.find(([p]) => p === program)!
+        return (
+          <Option
+            key={program}
+            label={label}
+            info={info}
+            icon={icon}
+            run={() => s.addTrack(catalog[program].instrument, pattern, program)}
+          />
+        )
+      }
+      const basic = (kind: Instrument) => {
+        const [label, icon, info] = instruments[kind]
+        return <Option key={kind} label={label} info={info} icon={icon} run={() => s.addTrack(kind, pattern)} />
+      }
+      const [piano, strings, brass, fingers] = studioStarters.map(([program]) => program)
       body = (
         <>
-          <button className="primary" type="button" onClick={() => s.openSounds('Instruments')}>
-            <KeyboardMusic size={17} />
-            Browse instrument library
-          </button>
-          <button className="secondary" type="button" onClick={() => s.show('players')}>
-            <UsersRound size={16} /> Session players
-          </button>
-          <button className="secondary" type="button" onClick={() => s.show('hum')}>
-            <Mic size={16} /> Hum a tune
-          </button>
-          <button className="secondary" type="button" onClick={() => s.orbit(true, pattern)}>
-            <Orbit size={16} /> Orbit wavetable synth
-          </button>
-          <button className="secondary" type="button" onClick={() => s.monk(true, pattern)}>
-            <MicVocal size={16} /> MonkSynth singing voice
-          </button>
-          {!demo && (
-            <button className="secondary" type="button" onClick={() => s.plugin(true, pattern)}>
-              <Plug size={16} /> Plugin on this computer
-            </button>
-          )}
-          <div className="options">
-            {studioStarters.map(([program, label, icon, info]) => (
-              <Option
-                key={program}
-                label={label}
-                info={info}
-                icon={icon}
-                run={() => s.addTrack(catalog[program].instrument, pattern, program)}
-              />
-            ))}
-            {Object.entries(instruments).map(([v, [label, icon, info]]) => (
-              <Option
-                key={v}
-                label={label}
-                info={info}
-                icon={icon}
-                run={() => s.addTrack(v as Instrument, pattern)}
-              />
-            ))}
+          <div className="options pairs">
+            <Option
+              label="Voice or audio"
+              info="Sing, play or bring in a recording"
+              icon={Mic}
+              run={() => s.addTrack('audio')}
+            />
+            {basic('drums')}
+            {starter(piano)}
+            {basic('guitar')}
+            {starter(fingers)}
+            {basic('lead')}
           </div>
+          <button
+            className="secondary"
+            type="button"
+            aria-expanded={more}
+            onClick={() => showMore(!more)}
+          >
+            <ChevronRight size={16} className={more ? 'turned' : ''} /> {more ? 'Fewer instruments' : 'More instruments'}
+          </button>
+          {more && (
+            <div className="options pairs">
+              {starter(strings)}
+              {starter(brass)}
+              {basic('piano')}
+              {basic('bass')}
+              {basic('pad')}
+              {basic('pluck')}
+              <Option
+                label="Orbit"
+                info="Shape your own sound on a wavetable synth"
+                icon={Orbit}
+                run={() => s.orbit(true, pattern)}
+              />
+              <Option
+                label="MonkSynth"
+                info="A synth that sings like a choir of monks"
+                icon={MicVocal}
+                run={() => s.monk(true, pattern)}
+              />
+              {!demo && (
+                <Option
+                  label="Plugin on this computer"
+                  info="Play a VST or Audio Unit you already own"
+                  icon={Plug}
+                  run={() => s.plugin(true, pattern)}
+                />
+              )}
+            </div>
+          )}
           <label className="checkbox">
             <input type="checkbox" checked={pattern} onChange={(e) => setPattern(e.target.checked)} />
             Start with a four-bar MIDI pattern
           </label>
-          <button className="secondary" type="button" onClick={() => s.pickFile()}>
-            <FolderOpen size={16} />
-            Import MIDI or audio
-          </button>
+          <div className="add-else">
+            <button className="secondary" type="button" onClick={() => s.openSounds('Instruments')}>
+              <KeyboardMusic size={16} /> Browse every sound
+            </button>
+            <button className="secondary" type="button" onClick={() => s.show('players')}>
+              <UsersRound size={16} /> Session players
+            </button>
+            <button className="secondary" type="button" onClick={() => s.show('hum')}>
+              <Mic size={16} /> Hum a tune
+            </button>
+            <button className="secondary" type="button" onClick={() => s.pickFile()}>
+              <FolderOpen size={16} /> Open a file
+            </button>
+          </div>
         </>
       )
       break
+    }
     case 'record':
       body = (
         <>
