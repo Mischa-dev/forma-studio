@@ -160,7 +160,7 @@ export async function recordMic(ctx: AudioContext, lost: () => void) {
       // Whatever goes wrong here, the take itself must not be lost.
       const whole = () => flac(sound).catch(() => wav(sound))
       let file = compact ? await small().catch(whole) : await whole()
-      // A song that is nearly full still has room for a smaller copy.
+      // Takes without loss are large. Once a song holds a lot of them, keep smaller copies.
       if (!compact && stored(file.size) > room) file = await small().catch(() => file)
       return { file, skip: 0, clipped: loudest(kept.left, kept.right) >= 0.999 }
     },
