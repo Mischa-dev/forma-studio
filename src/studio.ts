@@ -1804,7 +1804,7 @@ export function useStudio() {
       }
       // In a song that has something in it, loose recordings land where they were dropped.
       const together = untouched(current.current) || plan.use.some((f) => f.from)
-      if (!plan.fonts.length && (place.stems ? plan.use.length : together && looksLikeStems(plan.use))) {
+      if (place.stems ? plan.use.length : !plan.fonts.length && together && looksLikeStems(plan.use)) {
         const { use, away } = plan
         const wanted = use.filter((f) => f.kind === 'audio' || f.kind === 'midi')
         const problems = [
