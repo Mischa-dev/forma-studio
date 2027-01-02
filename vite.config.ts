@@ -3,7 +3,8 @@ import { notices } from './scripts/notices.ts'
 import { themes } from './scripts/themes.ts'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: { __FORMA_DEMO__: JSON.stringify(mode === 'demo') },
   plugins: [
     react(),
     {
@@ -38,4 +39,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

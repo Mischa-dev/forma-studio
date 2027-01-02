@@ -41,6 +41,7 @@ import { useBeat, type Dialog } from './studio'
 import { Popup, fileMenu } from './suite/widgets'
 import { engine } from './audio'
 import { openReport } from './report/report'
+import { demo } from './demo/flag'
 import { openLook, themed } from './look/look'
 import { liveChord } from './chords'
 import { meter, timing } from './conductor'
@@ -191,7 +192,7 @@ export default function Header({ s }: S) {
       },
     ],
     Share: [
-      { name: 'Share…', icon: Users, run: () => s.show('share') },
+      ...(demo ? [] : [{ name: 'Share…', icon: Users, run: () => s.show('share') }]),
       {
         name: 'Project notes',
         icon: MessageSquare,
@@ -255,7 +256,9 @@ export default function Header({ s }: S) {
       { name: 'Find a command', icon: Search, run: () => s.show('find'), keys: s.keyFor('find') },
       { name: 'Workspace guide', icon: BookOpen, run: () => s.show('help'), keys: s.keyFor('guide') },
       { name: 'Appearance and size', icon: SunMoon, run: openLook, hint: 'Light or dark, larger or smaller' },
-      { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
+      ...(demo
+        ? []
+        : [{ name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' }]),
     ],
   })
   return (
@@ -355,15 +358,19 @@ export default function Header({ s }: S) {
             onClick={() => s.showPicture(!s.monitor)}
           />
         )}
-        <Btn icon={Bug} cls="music-report" label="Report a problem" onClick={openReport}>
-          <span className="lbl">Report</span>
-        </Btn>
+        {!demo && (
+          <Btn icon={Bug} cls="music-report" label="Report a problem" onClick={openReport}>
+            <span className="lbl">Report</span>
+          </Btn>
+        )}
         <Btn icon={Search} cls="music-command" label="Find a command" onClick={() => s.show('find')}>
           <span className="lbl">Search</span>
         </Btn>
-        <Btn cls="share" icon={s.room ? Users : UserRoundPlus} label="Share" onClick={() => s.show('share')}>
-          <span>{s.room ? (s.status === 'Live' ? s.peers.length + 1 + ' live' : s.status) : 'Share'}</span>
-        </Btn>
+        {!demo && (
+          <Btn cls="share" icon={s.room ? Users : UserRoundPlus} label="Share" onClick={() => s.show('share')}>
+            <span>{s.room ? (s.status === 'Live' ? s.peers.length + 1 + ' live' : s.status) : 'Share'}</span>
+          </Btn>
+        )}
         <Btn cls="export" label="Export" icon={Download} size={16} onClick={() => s.show('export')}>
           <span>Export</span>
         </Btn>
