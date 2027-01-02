@@ -374,7 +374,7 @@ const letter: Build = (d, lines, o, measure) => {
           size,
           color: ink,
           start: 0.4,
-          duration: first - 0.9,
+          duration: first - 1.1,
           titleReveal: 'Fade',
           transitionOut: 'blur',
           fadeOut: 0.5,
@@ -579,7 +579,7 @@ const letter: Build = (d, lines, o, measure) => {
     }),
   )
   const grain = mark(
-    item('adjust', 'Film grain', { ...full, start: 0, duration: o.length, looks: [{ type: 'film', amount: 0.16 }] }),
+    item('adjust', 'Film grain', { ...full, start: 0, duration: o.length, grade: { grain: 10 } }),
   )
   return [
     ...layers,
@@ -616,7 +616,7 @@ const night: Build = (d, lines, o, measure) => {
           tracking: -size * 0.025,
           color: '#fff3fb',
           start: 0.3,
-          duration: first - 0.9,
+          duration: first - 0.95,
           transitionIn: 'blur',
           fadeIn: 0.8,
           transitionOut: 'blur',
@@ -642,7 +642,7 @@ const night: Build = (d, lines, o, measure) => {
     const before = lines[k - 1],
       after = lines[k + 1]
     const near = before && line.start - end(before) < 4
-    const on = Math.max(0, near ? Math.min(before.start - 0.1, line.start - 0.5) : line.start - 1)
+    const on = Math.max(0, near ? Math.min(before.start - 0.1, line.start - 0.5) : line.start - (k ? 1 : 0.6))
     const leaves = after && after.start - end(line) < 4
     const gone = leaves ? after.start + Math.min(after.duration * 0.55, 1.4) : Math.min(o.length, end(line) + 1.4)
     const duration = gone - on

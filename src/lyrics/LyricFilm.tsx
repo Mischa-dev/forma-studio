@@ -469,8 +469,11 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
             <>
               <b>{left.length === 1 ? '1 line' : left.length + ' lines'}</b> to check
             </>
-          ) : (
+          ) : ear ? (
             'Every line looks right'
+          ) : (
+            // Doubts last only while the project is open, so make no promise after that.
+            list.length + (list.length === 1 ? ' line' : ' lines')
           )}
         </div>
         <div className="lf-rows" ref={rows}>

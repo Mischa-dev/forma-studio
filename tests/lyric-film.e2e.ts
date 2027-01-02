@@ -110,7 +110,7 @@ try {
 
   await load(timed, media)
   await click('Lyric film')
-  await box.getByText('Every line looks right').waitFor()
+  await box.getByRole('status').filter({ hasText: /^3 lines$/ }).waitFor()
   await box.getByRole('button', { name: /Carry every word/ }).click()
   const word = box.getByRole('slider', { name: 'Start of “every”' })
   const at = async () => Number(await word.getAttribute('aria-valuenow'))
