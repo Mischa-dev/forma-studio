@@ -32,6 +32,7 @@ const MusicRepair = lazy(() => import('./repair/Bridge').then((m) => ({ default:
 const HitDialog = lazy(() => import('./HitDialog'))
 const SplitDialog = lazy(() => import('./parts/SplitDialog'))
 const StemDialog = lazy(() => import('./stemImport/StemDialog'))
+const MasterDialog = lazy(() => import('./master/MasterDialog'))
 const FindChords = lazy(() => import('./listen/FindChords'))
 const Release = lazy(() => import('./release/Release'))
 const MusicBridge = lazy(() => import('./MusicBridge'))
@@ -181,6 +182,8 @@ export default function Music() {
             <SplitDialog s={s} />
           ) : s.dialog === 'stems' ? (
             <StemDialog s={s} />
+          ) : s.dialog === 'master' ? (
+            <MasterDialog s={s} />
           ) : s.dialog === 'chords' ? (
             <FindChords s={s} />
           ) : s.dialog === 'release' ? (

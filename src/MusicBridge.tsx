@@ -121,6 +121,7 @@ export function commands(s: S['s']): Command[] {
       'Project',
     ),
     dialog('Send mix to Video', 'send'),
+    dialog('Master the song · finish it, loud and even', 'master'),
     dialog('Export mix, stems, MIDI or project', 'export'),
     dialog('Link Video project to score', 'linkVideo'),
     action(
