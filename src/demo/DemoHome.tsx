@@ -60,7 +60,9 @@ export default function DemoHome() {
         location.assign(url)
         // A folder opens on this same page, which only reads it while loading.
         if (url.startsWith('/#')) location.reload()
-      } else if (use.length) await toMusic(use.map((s) => s.file))
+        // Music gets the files as they came. A ZIP's name says what the song is called,
+        // and Music explains the files it can't use.
+      } else if (use.length) await toMusic(files)
       else if (away.length || fonts.length)
         throw Error('Those aren’t sounds. Choose the stems of a song, or open Photo, Video or Boards below.')
       else throw Error(problems.join(' '))

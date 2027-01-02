@@ -1,13 +1,13 @@
 // The public demo: no account, nothing sent, work kept in the browser and easy to take away.
 import { strict as assert } from 'node:assert'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8, unzipSync, zipSync } from 'fflate'
 
 // DEMO_ROOT tests a demo that is already built.
 const root = process.env.DEMO_ROOT || join(mkdtempSync(join(tmpdir(), 'forma-demo-')), 'demo')
@@ -167,6 +167,36 @@ try {
   await page.getByLabel('Stems').setInputFiles({ name: all.name, mimeType: 'application/zip', buffer: all.data })
   await page.locator('.s-device-entry').nth(3).waitFor({ timeout: 40000 })
   assert.deepEqual((await names()).toSorted(), ['Front Porch', 'My board', 'My photo', 'My video'])
+
+  // A ZIP and a folder say what the song is called and how fast it is. What can't be used is explained.
+  const stem = (name) => join('demo', 'Front Porch - ' + name + '.mp3')
+  const arrived = async (tracks) => {
+    const window = page.getByRole('dialog', { name: 'Bring in your stems' })
+    await window.getByRole('button', { name: new RegExp('· ' + tracks + ' tracks$') }).waitFor({ timeout: 40000 })
+    assert.equal(await window.getByLabel('Song name').inputValue(), 'Night Bus')
+    assert.equal(await window.getByLabel('Speed').inputValue(), '140')
+    return window
+  }
+  const zip = zipSync({ 'Drums.mp3': await readFile(stem('Rhythm')), 'Bass.mp3': await readFile(stem('Upright bass')) }, { level: 0 })
+  await page.getByLabel('Stems').setInputFiles([
+    { name: 'Night Bus 140bpm.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) },
+    { name: 'Lyrics.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') },
+  ])
+  await (await arrived(2)).getByText('“Lyrics.pdf” is a PDF').waitFor()
+
+  const folder = join(mkdtempSync(join(tmpdir(), 'forma-stems-')), 'Night Bus 140bpm')
+  mkdirSync(folder)
+  for (const [from, to] of [['Rhythm', 'Drums'], ['Upright bass', 'Bass'], ['Grand piano', 'Keys']])
+    copyFileSync(stem(from), join(folder, to + '.mp3'))
+  await page.goto(url)
+  const box = await page.locator('.demo-drop').boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  for (const type of ['dragEnter', 'dragOver', 'drop'])
+    await cdp.send('Input.dispatchDragEvent', {
+      type, x: box.x + 30, y: box.y + 20, data: { items: [], files: [folder], dragOperationsMask: 1 },
+    })
+  await arrived(3)
+  await page.goto(url)
 
   // On a phone nothing is cut off sideways.
   for (const width of [390, 320]) {
