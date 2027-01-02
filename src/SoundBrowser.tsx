@@ -43,6 +43,7 @@ import {
 import { getSounds, onlineEnabled, searchOnline } from './soundSources'
 import './sounds.css'
 import { setDrag } from './soundDrag'
+import { looksLikeStems } from './stemImport/names'
 
 const tint = ['#c6fb73', '#b2a1ff', '#67dbbd', '#ff9a74', '#86cfff', '#f7a4c7', '#f5d674']
 const shades = ['#bbfa54', '#b39bff', '#ff8c5a', '#82d6ff', '#f681aa', '#84efc7']
@@ -779,8 +780,11 @@ function SoundBrowser({ s }: S) {
           multiple
           accept="audio/*"
           onChange={(ev) => {
-            const list = Array.from(ev.target.files || []).map(localEntry)
+            const picked = Array.from(ev.target.files || [])
+            const list = picked.map(localEntry)
             if (!list.length) return
+            // A whole song's worth of stems wants to become a song, not a list of sounds.
+            if (looksLikeStems(picked.map((file) => ({ file, kind: 'audio' })))) void s.importFiles(picked)
             stop()
             mine = [...new Map([...mine, ...list].map((e) => [e.id, e])).values()]
             setLocal(mine)

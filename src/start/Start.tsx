@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { themed } from '../look/look'
-import { ArrowUpRight, Compass, Plus, X } from 'lucide-react'
+import { dropped } from '../dropped'
+import { ArrowUpRight, Compass, Layers, Plus, X } from 'lucide-react'
 import { home } from '../home'
 import { Destination } from '../Access'
 import { accents, names, type Doc, type Kind, type Workspace } from '../suite/model'
@@ -166,7 +167,7 @@ function SongForm({
 /** Where every new project begins: blank, a template or an example, the same way in all four workspaces. */
 export default function Start(
   props:
-    | { app: 'studio'; create: (project: Project, folder: number) => void }
+    | { app: 'studio'; create: (project: Project, folder: number, stems?: File[]) => void }
     | { app: Kind; create: (doc: Doc, folder: number) => Promise<void> },
 ) {
   const { app } = props
@@ -221,6 +222,10 @@ export default function Start(
       begin()
       props.create(exampleSong(), folder)
     } else location.assign(route(app, 'demo'))
+  }
+  /** Stems from another studio open in an empty song, which they then fill. */
+  const bring = (files: File[]) => {
+    if (props.app === 'studio' && files.length) props.create(blank(), folder, files)
   }
   const Icon = appIcons[app]
   const offer = (
@@ -313,6 +318,36 @@ export default function Start(
                   ))}
             </div>
           </section>
+          {app === 'studio' && (
+            <section aria-labelledby="st-stems">
+              <h2 id="st-stems">Already started somewhere else?</h2>
+              <label
+                className="st-example st-stems"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  void dropped(e.dataTransfer).then(bring)
+                }}
+              >
+                <input
+                  type="file"
+                  multiple
+                  aria-label="Bring in stems"
+                  accept="audio/*,.mid,.midi,.zip,.caf,.aif,.aiff"
+                  onChange={(e) => bring([...(e.target.files || [])])}
+                />
+                <span>
+                  <b>
+                    <Layers size={16} /> Keep mixing a BandLab song
+                  </b>
+                  <small>
+                    Choose or drop the stems you downloaded. Stems from Logic, GarageBand or any other studio work too.
+                  </small>
+                </span>
+                <ArrowUpRight size={17} />
+              </label>
+            </section>
+          )}
           {app === 'studio' && (
             <section aria-labelledby="st-styles">
               <h2 id="st-styles">Start from a style</h2>

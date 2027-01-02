@@ -60,6 +60,12 @@ export async function sortFiles(files: File[], progress?: (text: string) => void
   for (const [i, file] of files.entries()) {
     if (files.length > 1) progress?.('Reading ' + (i + 1) + ' / ' + files.length + '…')
     const s = await sortFile(file)
+    if (s.kind === 'sounds') {
+      const { unpackSounds } = await import('./stemImport/unpack')
+      const inside = await unpackSounds(s.file, progress)
+      for (const f of inside) rows.push({ ...(await sortFile(f)), from: file.name })
+      continue
+    }
     rows.push({ ...s, file: attachCredit(s.file, creditOf(file)) })
   }
   return rows
