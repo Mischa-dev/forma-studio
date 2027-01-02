@@ -18,7 +18,7 @@ async function open(song: object, ready: string, before?: (p: Page) => Promise<u
   p.setDefaultTimeout(40000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(url + '/?studio')
-  await button(p, 'Share').waitFor()
+  await button(p, 'Save or share').waitFor()
   await p.locator('input[type=file][accept*=".forma"]').setInputFiles({
     name: 'Long.forma',
     mimeType: 'application/json',
@@ -42,7 +42,8 @@ try {
   song.tracks = [{ ...makeTrack('audio'), name: 'Long take', clips: [{ id: 'long', name: 'Long take', start: 0, duration: 400, notes: [], audio }] }]
   const one = await open(song, 'Arm Long take for recording')
   await one.locator('.region', { hasText: 'Long take' }).first().waitFor()
-  await button(one, 'Share').click()
+  await button(one, 'Save or share').click()
+  await button(one, 'Share with people').click()
   await button(one, 'Start session').click()
   await one.getByText('Live', { exact: true }).waitFor()
   await one.getByText('The originals are in Version history').waitFor()
