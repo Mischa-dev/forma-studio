@@ -149,7 +149,7 @@ try {
   assert.equal((await project()).name, 'Second try')
 
   // Dropped in the wrong workspace, they are handed over and arrive as stems.
-  await page.goto(url + '/?photo&example')
+  await page.goto(url + '/?photo&demo')
   await page.locator('.s-hist').waitFor()
   await page.locator('input[type=file]').first().setInputFiles(files.slice(0, 3).map((f) => wave(f.name, f.data)))
   await btn('Open in Music').click()
