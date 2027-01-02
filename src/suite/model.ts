@@ -536,6 +536,8 @@ const lyricSchema = z.object({
   color: paint,
   times: z.array(unit).max(4096).optional(),
   span: z.tuple([unit, unit]).optional(),
+  /** When the last word has been sung, for a clip that stays on screen longer. */
+  done: unit.optional(),
 })
 export type Lyrics = z.infer<typeof lyricSchema>
 // Cubic anchors use the same unscaled, top-left coordinate system as paint.

@@ -239,6 +239,7 @@ export function splitCaption(cue: Item, cursor: number, at: number, fps: number)
       c.lyrics = {
         ...cue.lyrics,
         span: undefined,
+        done: undefined,
         times: fractions(k ? stamps.slice(idx) : stamps.slice(0, idx), c.start, c.duration),
       }
     }
@@ -253,6 +254,7 @@ export function joinCaption(a: Item, b: Item) {
     next.lyrics = {
       ...(a.lyrics || b.lyrics!),
       span: undefined,
+        done: undefined,
       times: fractions(times, next.start, next.duration),
     }
   }

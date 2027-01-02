@@ -30,6 +30,7 @@ import {
   VolumeX,
   Scissors,
   Captions,
+  MicVocal,
   Music,
   Scan,
   Settings2,
@@ -59,6 +60,7 @@ const MotionGraph = lazy(() => import('./animation/Editor'))
 const ProxyPanel = lazy(() => import('./ProxyPanel'))
 const VideoRepair = lazy(() => import('../repair/Bridge').then((m) => ({ default: m.VideoRepair })))
 const CaptionsPanel = lazy(() => import('./Captions'))
+const LyricFilm = lazy(() => import('../lyrics/LyricFilm'))
 const RecordPanel = lazy(() => import('./RecordPanel'))
 const WindowPanel = lazy(() => import('./WindowPanel'))
 function Monitor({ desk }: DeskProps) {
@@ -251,6 +253,9 @@ function Header({ desk }: DeskProps) {
         <IconButton icon={Captions} label="Lyrics & captions" run={desk.captions}>
           <span className="vt-long">Lyrics & captions</span>
         </IconButton>
+        <IconButton icon={MicVocal} label="Lyric film" run={desk.lyricFilm}>
+          <span className="vt-long">Lyric film</span>
+        </IconButton>
         <IconButton icon={Plus} label="Add caption" run={() => desk.newGraphic('caption')} />
         <IconButton icon={Camera} label="Record screen or camera" run={desk.record}>
           Record
@@ -358,6 +363,12 @@ export default function Video({ w }: WorkProps) {
       keys: 'Shift C',
       hint: 'Tap words, time subtitles or import lyrics',
       run: desk.captions,
+    },
+    {
+      name: 'Lyric film',
+      icon: MicVocal,
+      hint: 'Time a song’s words to the singing and set them in motion',
+      run: desk.lyricFilm,
     },
     {
       name: 'Record screen or camera',
@@ -581,6 +592,11 @@ export default function Video({ w }: WorkProps) {
       {state.sheet === 'captions' && (
         <Suspense fallback={null}>
           <CaptionsPanel desk={desk} />
+        </Suspense>
+      )}
+      {state.sheet === 'lyric film' && (
+        <Suspense fallback={null}>
+          <LyricFilm desk={desk} />
         </Suspense>
       )}
       {(state.sheet === 'Transcript cut' ||

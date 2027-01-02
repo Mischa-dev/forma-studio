@@ -6,7 +6,7 @@ import { IconButton, trackPointer } from '../suite/widgets'
 import type { DeskProps } from './TimelineView'
 import { usePlayer } from './Player'
 import { end, sourceTime, audible, hasAudio, active } from './timeline'
-function Signal({ desk, from, to }: { from: number; to: number } & DeskProps) {
+export function Signal({ desk, from, to }: { from: number; to: number } & DeskProps) {
   const d = desk.d,
     p = desk.player
   const serial = p.snapshot().serial
