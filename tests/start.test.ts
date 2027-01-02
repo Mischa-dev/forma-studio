@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { readProject } from '../src/media'
-import { blank, canvasFor, docSchema, getTime, unshaped } from '../src/suite/model'
+import { blank, canvasFor, docSchema, getTime, movieFor, unshaped } from '../src/suite/model'
 import { songTemplates, styleTemplates } from '../src/start/songs'
 import { templates } from '../src/start/visual'
 
@@ -48,6 +48,10 @@ test('A blank page takes its first picture’s shape only while nobody has chose
   assert.ok(!unshaped({ ...page, width: 1080 }))
   assert.ok(!unshaped({ ...page, artboards: [{ id: 'a', name: 'Square', x: 0, y: 0, w: 1600, h: 1600 }] }))
   assert.deepEqual(canvasFor(900, 600), { width: 900, height: 600 })
+  assert.deepEqual(movieFor(2160, 3840), { width: 1080, height: 1920 })
+  assert.deepEqual(movieFor(720, 1280), { width: 1080, height: 1920 })
+  const wide = movieFor(6000, 600)
+  assert.ok(wide.width <= 3840 && wide.height % 2 === 0)
   const big = canvasFor(20000, 5000)
   assert.ok(big.width <= 16384 && big.width * big.height <= 64 * 1024 * 1024)
 })
