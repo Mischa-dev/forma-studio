@@ -12,6 +12,7 @@ import { loadSamplers } from './samplerVoice'
 import { fxTail } from './fx'
 import { loadClips, lookup, previewSource, type AudioPool } from './audioBuffers'
 import { engineFor, prepareOrbit, orbitOutput } from './orbit/output'
+import { prepareDynamics, usesDynamics } from './dynamics'
 import { prepareSidechain } from './sidechain'
 import { pluginLead } from './plugins/session'
 import { printPlugins } from './plugins/print'
@@ -293,6 +294,8 @@ export class AudioEngine {
       prepareSidechain(ctx, project),
       prepareOrbit(ctx, project),
       prepareVoices(ctx),
+      // Until it's ready, or where it can't run, the browser's own compressor plays instead.
+      usesDynamics(project) && prepareDynamics(ctx).catch(() => {}),
     ])
     if (id !== this.loadId) return
     if (this.mixer && project.tracks.some((t) => t.duck) && this.project === project) this.mixer.set(project)
@@ -771,6 +774,7 @@ export class AudioEngine {
       loadSamplers(ctx, project),
       prepareSidechain(ctx, project),
       prepareOrbit(ctx, project),
+      usesDynamics(project) && prepareDynamics(ctx),
     ])
     const prints = await printPlugins(
       project,

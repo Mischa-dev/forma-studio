@@ -93,7 +93,9 @@ export default function CodePanel({
     const text = request.trim()
     if (!text || locked) return
     type('')
-    void chat.ask(text)
+    void chat.ask(text).then((answered) => {
+      if (!answered) type((now) => now || text)
+    })
   }
   async function copy() {
     const { guide } = await import('./guide')

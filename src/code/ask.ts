@@ -68,9 +68,11 @@ export class CodeChat {
     }
     return text
   }
+  /** Resolves to false when the request never got an answer, so it can be sent again. */
   async ask(request: string) {
+    let answered = true
     request = request.trim()
-    if (!request || this.working || !this.model) return
+    if (!request || this.working || !this.model) return false
     const { s } = this
     this.working = true
     this.steps = 0
@@ -109,7 +111,10 @@ export class CodeChat {
       const stopped = abort.signal.aborted
       this.say(stopped ? 'step' : 'problem', stopped ? 'Stopped.' : e instanceof Error ? e.message : 'Something went wrong. Try again.')
       // A conversation must alternate, so a request that never got an answer is taken back.
-      if (this.messages.length === kept + 1) this.messages = this.messages.slice(0, kept)
+      if (this.messages.length === kept + 1) {
+        this.messages = this.messages.slice(0, kept)
+        answered = false
+      }
       else if (this.messages.at(-1)!.role === 'assistant' && this.messages.at(-1)!.content.some((b) => b.type === 'tool_use')) this.messages = this.messages.slice(0, -1)
       if (!this.messages.length) this.seen = ''
     } finally {
@@ -118,6 +123,7 @@ export class CodeChat {
       this.abort = undefined
       s.changed()
     }
+    return answered
   }
   private async turn(signal: AbortSignal): Promise<{ content: Block[]; stop: string }> {
     const response = await fetch('/api/coder', {

@@ -51,6 +51,7 @@ import SaveRecovery from './SaveRecovery'
 import { Shelf } from './suite/Shelf'
 import Elsewhere from './suite/Elsewhere'
 import { sortFile } from './fileKinds'
+import { folderOf } from './dropped'
 import './suite/workspace.css'
 import './musicBridge.css'
 import { openReport } from './report/report'
@@ -158,6 +159,7 @@ export function commands(s: S['s']): Command[] {
     action('Ask the assistant', () => s.setAi(true), undefined, 'Studio'),
     action('Find sounds and instruments', () => s.openSounds(), s.keyFor('sounds'), 'Studio'),
     action('Import files', () => s.pickFile(), s.keyFor('import'), 'Studio'),
+    action('Import stems · keep mixing a song from BandLab or another studio', () => s.pickFile('stems'), undefined, 'Studio'),
     action(s.grid ? 'Show arrangement' : 'Live grid', () => s.setGrid(!s.grid), undefined, 'Studio'),
     action('Add Orbit wavetable synth track', () => s.orbit(true), undefined, 'Studio'),
     action('Add MonkSynth singing voice track', () => s.monk(true), undefined, 'Studio'),
@@ -333,6 +335,7 @@ function TransferPrompt({ s, close }: S & Done) {
     [busy, working] = useState(false)
   // The address changes as soon as the new song loads.
   const [id] = useState(() => new URLSearchParams(location.search).get('transfer'))
+  const [together] = useState(() => new URLSearchParams(location.search).has('stems'))
   useEffect(() => {
     if (!id) {
       warn('Open the media shelf to choose a file.')
@@ -342,9 +345,13 @@ function TransferPrompt({ s, close }: S & Done) {
       .then(async (x) => {
         // Songs, MIDI and scores open directly. There is nothing to choose.
         const kind = x.files[0] && (await sortFile(x.files[0])).kind
-        if (kind === 'song' || kind === 'midi' || kind === 'score') {
+        for (const [i, folder] of Object.entries(x.folders || {})) folderOf.set(x.files[x.ids.length + +i], folder)
+        const stems = together || kind === 'sounds' || (x.files.length > 1 && (kind === 'audio' || kind === 'midi'))
+        if (stems || kind === 'song' || kind === 'midi' || kind === 'score') {
           close()
-          if (await s.importFiles(x.files, { fresh: true })) await finishTransfer(id, x)
+          const added = await s.importFiles(x.files, { fresh: true, stems })
+          if (added) await finishTransfer(id, x)
+          if (added && x.notice) s.tell(x.notice)
           resumeTour('studio')
           return
         }
@@ -399,6 +406,7 @@ function TransferPrompt({ s, close }: S & Done) {
               </small>
             </span>
           </div>
+          {data.notice && <Help>{data.notice}</Help>}
           <Help>
             {video
               ? 'The movie will follow your playhead. Only timing information and cue markers are saved with the song. The reference stays on this device.'

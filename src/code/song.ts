@@ -158,7 +158,10 @@ export async function readSong(
           bad(where, 'sets ' + type + ' ' + k + ' to ' + JSON.stringify(v) + '. It goes from ' + def.min + ' to ' + def.max + (def.unit ? ' ' + def.unit : '') + (def.labels ? ' (' + def.labels.map((l, i) => i + ' ' + l).join(', ') + ')' : '') + '.')
       }
       const { id: _, ...made } = makeFx(type, params, row.mix as number | undefined)
-      return { ...row, ...made, bypass: row.bypass ?? false }
+      // Only older songs say false. Their compressors keep the sound they were mixed with.
+      if (row.exact === false) delete made.exact
+      const { exact: __, ...rest } = row
+      return { ...rest, ...made, bypass: row.bypass ?? false }
     })
   }
   const eq = (value: unknown) =>
