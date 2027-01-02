@@ -780,6 +780,16 @@ const layerSchema = z.object({
   /** Groups inside that group which hold this layer, from the outermost in. */
   nest: z.array(z.object({ id, name })).max(16).optional(),
   clipBelow: z.boolean().optional(),
+  /** What this layer was in the Photoshop file it came from, to save it as the same thing. */
+  photoshop: z
+    .object({
+      adjustment: z
+        .record(z.string().max(40), z.json())
+        .refine((a) => JSON.stringify(a).length <= 20000)
+        .optional(),
+      group: z.boolean().optional(),
+    })
+    .optional(),
   gradientAngle: num(-360, 360).optional(),
   start: seconds,
   duration: num(0.001, 86400),

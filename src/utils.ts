@@ -1,3 +1,4 @@
+import { noteDownload } from './demo/flag'
 import { onPinch, wasTap } from './tap'
 import { sliceEdits } from './players/model'
 import { trimSource } from './tempoEdits'
@@ -8,6 +9,7 @@ export function download(file: Blob, name: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(file)
   a.download = name
+  noteDownload(name)
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
