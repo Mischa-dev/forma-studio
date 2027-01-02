@@ -35,8 +35,8 @@ export function expandAlpha(input: Uint8Array, width: number, height: number, ra
 }
 
 // For products against a simple backdrop choose the most frequent edge
-// color, then only remove pixels connected to that edge. Transparent or
-// isolated regions inside the subject do not become accidental holes.
+// color, then only remove pixels connected to that edge. Keep enclosed
+// details, but never select more coverage than the original alpha.
 export function backdrop(pixels: Uint8ClampedArray, w: number, h: number, tolerance: number) {
   const bins = new Map<number, { count: number; rgb: number[] }>()
   const n = w * h
@@ -49,13 +49,17 @@ export function backdrop(pixels: Uint8ClampedArray, w: number, h: number, tolera
     edges.push(y * w)
     if (w !== 1) edges.push(y * w + w - 1)
   }
+  let transparent = 0
   for (const k of edges) {
     const i = k * 4,
       r = pixels[i],
       g = pixels[i + 1],
       b = pixels[i + 2],
       a = pixels[i + 3]
-    if (a < 100) continue
+    if (a < 100) {
+      transparent++
+      continue
+    }
     const key = (r >> 4) * 256 + (g >> 4) * 16 + (b >> 4)
     const group = bins.get(key) || { count: 0, rgb: [0, 0, 0] }
     group.count++
@@ -66,10 +70,10 @@ export function backdrop(pixels: Uint8ClampedArray, w: number, h: number, tolera
   }
   const bin = Array.from(bins.values()).sort((a, b) => b.count - a.count)[0]
   const alpha = new Uint8Array(n)
-  if (!bin) {
-    for (let k = 0; k < n; k++) alpha[k] = pixels[k * 4 + 3]
-    return { alpha, quality: 1 }
-  }
+  for (let k = 0; k < n; k++) alpha[k] = pixels[k * 4 + 3]
+  // A subject touching an otherwise transparent border can be the only
+  // color sampled. The transparency itself is the backdrop in that case.
+  if (!bin || transparent > edges.length / 2) return { alpha, quality: transparent / edges.length }
   const [r, g, b] = bin.rgb.map((s) => s / bin.count)
   const queue = new Uint32Array(n)
   let head = 0,
@@ -87,11 +91,10 @@ export function backdrop(pixels: Uint8ClampedArray, w: number, h: number, tolera
     }
     const d = Math.sqrt((pixels[i] - r) ** 2 + (pixels[i + 1] - g) ** 2 + (pixels[i + 2] - b) ** 2)
     if (d <= max) {
-      alpha[k] = Math.min(255, Math.max(0, Math.round((255 * (d / max - 0.78)) / 0.22)))
+      alpha[k] = Math.min(alpha[k], Math.max(0, Math.round((255 * (d / max - 0.78)) / 0.22)))
       queue[tail++] = k
     }
   }
-  alpha.fill(255)
   for (const k of edges) visit(k)
   while (head < tail) {
     const k = queue[head++]

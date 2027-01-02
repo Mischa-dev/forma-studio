@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import {
   BoxSelect,
   Eraser,
@@ -77,6 +77,9 @@ const pickers = [
 const sizes = ['Part', 'More', 'Whole'] as const
 const repairs = ['Smart fill', 'Quick blend'] as const
 const operations = ['New', 'Add', 'Subtract', 'Intersect'] as const
+type ObjectChoice = { answers: Answer[]; at: number; before?: Area; how: Operation }
+type SelectionStep = { area?: Area; found?: ObjectChoice }
+const empty = { steps: [{}] as SelectionStep[], index: 0 }
 function dash(ctx: Ctx, z: number, path?: Path2D) {
   ctx.lineWidth = 1.8 / z
   ctx.strokeStyle = '#090b10ee'
@@ -104,12 +107,13 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   const d = w.d,
     s = w.s,
     i = w.record
-  const [area, set] = useState<Area>(),
+  const [history, remember] = useState(empty),
     [picker, choose] = useState<Picker>('Rectangle'),
     [mode, change] = useState<Operation>('New')
+  const { steps, index } = history
+  const { area, found } = steps[index]
   const [repairing, method] = useState<(typeof repairs)[number]>('Smart fill')
   const finder = useRef<ObjectFinder>(undefined)
-  const [found, offer] = useState<{ answers: Answer[]; at: number; before?: Area; how: Operation }>()
   useEffect(() => () => finder.current?.close(), [])
   const [merged, combine] = useState(true),
     [continuous, connect] = useState(true)
@@ -117,23 +121,51 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     [width, amount] = useState(5),
     [overlay, shade] = useState(true)
   const drawing = useRef<Point[]>([])
-  const stack = useRef<(Area | undefined)[]>([])
   const clear = () => {
-    offer(undefined)
-    stack.current = []
-    set(undefined)
+    remember(empty)
     drawing.current = []
     change('New')
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     clear()
-  }, [d.width, d.height, active, healing])
-  function update(next?: Area) {
-    if (next === area) return
-    offer(undefined)
-    if (stack.current.length >= (d.width * d.height > 4e6 ? 1 : 4)) stack.current.shift()
-    stack.current.push(area)
-    set(next)
+  }, [s, d.width, d.height, active, healing])
+  // An edit such as changing layer opacity takes priority in document history.
+  // Keep the current region available as long as the canvas still fits it.
+  useLayoutEffect(() => {
+    if (!active) return
+    remember((h) => {
+      if (h.steps.length === 1) return h
+      const { area } = h.steps[h.index]
+      return area ? { steps: [{ area }], index: 0 } : empty
+    })
+  }, [d])
+  const undo = index > 0 ? () => remember({ steps, index: index - 1 }) : undefined
+  const redo = index + 1 < steps.length ? () => remember({ steps, index: index + 1 }) : undefined
+  useLayoutEffect(() => {
+    if (active && (undo || redo)) return s.toolHistory({ label: 'selection step', undo, redo })
+  }, [s, active, history])
+  function update(next?: Area, choice?: ObjectChoice, replace = false) {
+    if (next === area && !choice) return
+    // Count both directions toward the same limit. Each step holds a full alpha mask.
+    const end = replace ? index : index + 1
+    const limit = d.width * d.height > 4e6 ? 1 : 4
+    const kept = steps.slice(Math.max(0, end - limit), end)
+    remember({ steps: [...kept, { area: next, found: choice }], index: kept.length })
+  }
+  function deselect() {
+    update()
+    change('New')
+  }
+  function selectAll() {
+    update(
+      selectedArea(
+        d,
+        drawArea(d, 'Rectangle', [
+          { x: 0, y: 0 },
+          { x: d.width, y: d.height },
+        ]),
+      ),
+    )
   }
   function refineEdge(op: 'grow' | 'shrink' | 'invert' | 'soften') {
     if (!area) return
@@ -178,7 +210,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       update(next)
     })
   }
-  async function useAnswer(choice: NonNullable<typeof found>) {
+  async function useAnswer(choice: ObjectChoice) {
     const c = await outlineOf(w, layer, choice.answers[choice.at])
     unchanged()
     const next = selectedArea(d, c, choice.before, choice.how)
@@ -211,8 +243,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       const choice = { answers, at: likely(answers), before: area, how }
       const next = await useAnswer(choice)
       signal.throwIfAborted()
-      update(next)
-      if (answers.length > 1) offer(choice)
+      update(next, answers.length > 1 ? choice : undefined)
     })
   }
   function resizeObject(at: number) {
@@ -220,8 +251,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     const choice = { ...found, at }
     void s.task('Finding the object…', async () => {
       // This replaces the last pick, so undo still returns to what came before it.
-      set(await useAnswer(choice))
-      offer(choice)
+      update(await useAnswer(choice), choice, true)
     })
   }
   const enabled = i && !i.locked
@@ -285,6 +315,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
   }
   const refineCommands: Command[] = [
     objects,
+    { name: 'Select all pixels', keys: '⌘ A', run: selectAll },
     {
       name: 'Select subject',
       icon: UserRound,
@@ -323,8 +354,13 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       run: () => refineEdge(op),
     })),
     { name: 'Selection tint', active: overlay, run: () => shade(!overlay) },
-    { name: 'Undo selection step', disabled: !stack.current.length, run: () => set(stack.current.pop()) },
-    { name: 'Deselect pixels', disabled: !area, run: clear, keys: 'Esc' },
+    { name: 'Deselect pixels', disabled: !area, run: deselect, keys: 'Esc' },
+  ]
+  // The workspace already includes the active undo and redo in command search.
+  const refineMenu: Command[] = [
+    ...refineCommands,
+    { name: 'Undo selection step', disabled: !undo, run: s.undo, keys: '⌘ Z' },
+    { name: 'Redo selection step', disabled: !redo, run: s.redo, keys: '⇧ ⌘ Z' },
   ]
   function brushArea(points: Point[]) {
     const c = stamp(d),
@@ -353,8 +389,12 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
         ? 'Add'
         : mode
     if (!healing && picker === 'Wand') {
-      pick('wand', start, how)
-      return true
+      // A second finger cancels the tap and starts a pinch or undo gesture.
+      return {
+        end: (_, cancelled) => {
+          if (!cancelled) pick('wand', start, how)
+        },
+      }
     }
     if (!healing && picker === 'Hair' && !area) {
       s.tell('Select the subject first, then brush over loose hair.')
@@ -408,7 +448,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
           return
         }
         if (points.length < 2) {
-          if (how === 'New') clear()
+          if (how === 'New') deselect()
           return
         }
         const next = selectedArea(d, drawArea(d, picker, points), area, how)
@@ -456,10 +496,14 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     if (!active) return false
     if (k === 'escape' || k === 'mod+d') {
       if (area) {
-        clear()
+        deselect()
         return true
       }
       return false
+    }
+    if (picker === 'Hair' && (k === '[' || k === ']')) {
+      radius(clamp(brush + (k === '[' ? -1 : 1) * Math.max(1, Math.round(brush * 0.2)), 2, 600))
+      return true
     }
     if ((k === 'shift+delete' || k === 'shift+backspace') && area) {
       void run('fill gap')
@@ -474,19 +518,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       return true
     }
     if (k === 'mod+a') {
-      update(
-        selectedArea(
-          d,
-          drawArea(d, 'Rectangle', [
-            { x: 0, y: 0 },
-            { x: d.width, y: d.height },
-          ]),
-        ),
-      )
-      return true
-    }
-    if (k === 'mod+z' && stack.current.length) {
-      set(stack.current.pop())
+      selectAll()
       return true
     }
     if (k === 'enter' && area) {
@@ -524,7 +556,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       </button>
       {picker === 'Hair' && <Num label="Diameter" min={2} max={600} unit="px" value={brush} set={radius} />}
       {wand && <Num label="Tolerance" min={0} max={100} unit="%" value={tolerance} set={range} />}
-      <Popup commands={refineCommands} label="Refine selection">
+      <Popup commands={refineMenu} label="Refine selection">
         Refine <ChevronDown size={13} />
       </Popup>
       {area && (
@@ -545,9 +577,21 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       </Help>
     </Group>
   ) : (
-    <Group title="Pixel selection" always>
+    <Group
+      title="Pixel selection"
+      always
+      trail={
+        <span className="p-selection-bounds" role="status" aria-label="Selection bounds">
+          {area ? area.box.w + ' × ' + area.box.h + ' px' : 'No selection'}
+        </span>
+      }
+    >
       <Tabs label="Selection operation" options={operations} value={mode} set={change} />
-      <Slider label="Tolerance" value={tolerance} unit="%" set={range} reset={18} />
+      {picker === 'Hair' ? (
+        <Slider label="Diameter" min={2} max={600} unit="px" value={brush} set={radius} reset={42} />
+      ) : (
+        <Slider label="Tolerance" value={tolerance} unit="%" set={range} reset={18} />
+      )}
       <div className="s-grid2">
         <button className="s-chip" onClick={() => combine(!merged)} aria-pressed={merged}>
           Sample merged
@@ -568,7 +612,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
         {picker === 'Object'
           ? 'Click a thing, or drag a box around it. Shift adds. Alt subtracts.'
           : picker === 'Hair'
-            ? 'Brush over loose hair or fur outside the selection to pick out the strands.'
+            ? 'Brush over loose hair or fur. Use [ and ] to change the diameter.'
             : 'Shift adds. Alt subtracts. Ctrl or ⌘ constrains proportions.'}
       </Help>
       {area && (
@@ -605,7 +649,7 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
     </Group>
   )
   const quick = active && area && (
-    <div className="p-quick">
+    <div className="p-quick" role="group" aria-label="Selected pixels">
       <span>
         {area.box.w} × {area.box.h}
       </span>
@@ -629,14 +673,19 @@ export function usePixels({ w, color, paint, brush, radius, active, healing, don
       <IconButton icon={CircleDashed} label="Apply layer mask" disabled={!enabled} run={() => run('mask')}>
         <span className="s-optional">Mask</span>
       </IconButton>
-      <IconButton icon={SlidersHorizontal} label="Add masked adjustment" run={() => run('adjust')}>
+      <IconButton
+        icon={SlidersHorizontal}
+        cls="p-quick-adjust"
+        label="Add masked adjustment"
+        run={() => run('adjust')}
+      >
         <span className="s-optional">Adjust</span>
       </IconButton>
-      <Popup commands={[...applyCommands, ...refineCommands]} align="right" label="Selection actions">
+      <Popup commands={[...applyCommands, ...refineMenu]} align="right" label="Selection actions">
         <ChevronUp size={16} />
       </Popup>
       <i />
-      <IconButton icon={X} label="Clear pixel selection" run={clear} />
+      <IconButton icon={X} label="Clear pixel selection" run={deselect} />
     </div>
   )
   return {

@@ -3,7 +3,14 @@ import { expandAlpha } from './matte'
 export type Scribble = { keep: boolean; radius: number; path: [number, number][] }
 export type Raster = { width: number; height: number; data: Uint8ClampedArray }
 export type Subjects = 'all' | 'largest' | 'marked'
-export type Settings = { marks: Scribble[]; bias: number; grow: number; detail: number; subjects?: Subjects }
+export type Settings = {
+  marks: Scribble[]
+  bias: number
+  grow: number
+  detail: number
+  subjects?: Subjects
+  guidedOnly?: boolean
+}
 
 // A separate source and sink at the tail of the graph represent keep and
 // remove. Residual edges are next to their opposites so a reversal costs O(1).
@@ -252,45 +259,77 @@ export function segment(
   return graph.solve()
 }
 
-// Filter the guide, not the full-resolution picture. One linear scan and a
-// bounded flood queue per region. Do not mutate the worker's cached matte.
+// Group foreground pixels once, with one queue and no per-pixel objects.
+// Plain silhouettes use eight neighbours so a diagonal hairline stays intact.
+// Keep four-way connectivity on the smaller graph for existing project masks.
+function filterRegions(
+  alpha: Uint8Array,
+  w: number,
+  hints: Int8Array | undefined,
+  mode: Subjects,
+  sourcePixels: boolean,
+  removeObjects = false,
+) {
+  const n = alpha.length
+  if (sourcePixels && hints && mode !== 'all') {
+    // A Remove stroke can separate two touching subjects before region selection.
+    for (let p = 0; p < n; p++) if (hints[p] === -1) alpha[p] = 0
+  }
+  const queue = new Uint32Array(n)
+  const seen = hints || new Int8Array(n)
+  let end = 0,
+    best = 0,
+    largest = 0
+  for (let start = 0; start < n; start++) {
+    if (!alpha[start] || seen[start] === 2) continue
+    const first = end
+    let keep = false,
+      remove = false
+    const add = (p: number) => {
+      if (!alpha[p] || seen[p] === 2) return
+      if (seen[p] === 1) keep = true
+      if (seen[p] === -1 && sourcePixels) {
+        remove = true
+        alpha[p] = 0
+      }
+      seen[p] = 2
+      queue[end++] = p
+    }
+    add(start)
+    for (let j = first; j < end; j++) {
+      const p = queue[j]
+      if (p >= w) add(p - w)
+      if (p + w < n) add(p + w)
+      if (p % w) {
+        add(p - 1)
+        if (sourcePixels && p >= w) add(p - w - 1)
+        if (sourcePixels && p + w < n) add(p + w - 1)
+      }
+      if (p % w < w - 1) {
+        add(p + 1)
+        if (sourcePixels && p >= w) add(p - w + 1)
+        if (sourcePixels && p + w < n) add(p + w + 1)
+      }
+    }
+    if (!keep && (mode === 'marked' || (remove && removeObjects))) {
+      for (let j = first; j < end; j++) alpha[queue[j]] = 0
+    } else if (mode === 'largest' && end - first > largest) {
+      largest = end - first
+      best = first
+    }
+  }
+  if (mode === 'largest') {
+    for (let j = 0; j < best; j++) alpha[queue[j]] = 0
+    for (let j = best + largest; j < end; j++) alpha[queue[j]] = 0
+  }
+  return alpha
+}
+
 export function selectSubjects(mask: Uint8Array, width: number, marks: Scribble[], mode: Subjects = 'all') {
   if (mode === 'all') return mask
   if (!Number.isInteger(width) || width < 1 || mask.length % width) throw Error('Invalid guide dimensions.')
   const hints = mode === 'marked' ? seeds(width, mask.length / width, marks) : undefined
-  const labels = new Uint32Array(mask.length),
-    queue = new Uint32Array(mask.length)
-  let label = 0,
-    best = 0,
-    largest = 0
-  const keep = new Set<number>()
-  for (let start = 0; start < mask.length; start++) {
-    if (!mask[start] || labels[start]) continue
-    label++
-    let head = 0,
-      end = 0
-    const add = (p: number) => {
-      if (mask[p] && !labels[p]) {
-        labels[p] = label
-        queue[end++] = p
-        if (hints?.[p] === 1) keep.add(label)
-      }
-    }
-    add(start)
-    while (head < end) {
-      const p = queue[head++]
-      if (p % width) add(p - 1)
-      if ((p + 1) % width) add(p + 1)
-      if (p >= width) add(p - width)
-      if (p + width < mask.length) add(p + width)
-    }
-    if (end > largest) {
-      largest = end
-      best = label
-    }
-  }
-  if (!hints) keep.add(best)
-  return mask.map((v, i) => (keep.has(labels[i]) ? v : 0))
+  return filterRegions(mask.slice(), width, hints, mode, false)
 }
 
 // Joint bilateral upsampling uses the source pixels at the final resolution
@@ -347,5 +386,75 @@ export function refineCutout(source: Raster, guide: Raster, mask: Uint8Array, de
       )
     }
   }
-  return grow ? expandAlpha(alpha, w, h, grow) : alpha
+  return finishMask(alpha, data, w, h, grow)
+}
+
+// A sparse silhouette can leave the graph with nothing but background at its
+// centre. Only use colour as a matte when the rim AND a substantial part of
+// the picture agree. Keep the graph for mixed, textured and low-contrast scenes.
+export function plainBackground({ width: w, height: h, data }: Raster) {
+  if (w < 3 || h < 3) return
+  const edge: number[] = []
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x)
+  for (let y = 1; y < h - 1; y++) edge.push(y * w, (y + 1) * w - 1)
+  if (edge.filter((p) => data[p * 4 + 3] === 0).length >= edge.length * 0.9) return 'transparent' as const
+  const [r, g, b] = [0, 1, 2].map((channel) => {
+    const values = edge.map((p) => data[p * 4 + channel]).sort((a, b) => a - b)
+    return values[values.length >> 1]
+  })
+  const delta = (i: number) =>
+    Math.max(Math.abs(data[i] - r), Math.abs(data[i + 1] - g), Math.abs(data[i + 2] - b))
+  if (edge.filter((p) => data[p * 4 + 3] === 255 && delta(p * 4) <= 6).length < edge.length * 0.9) return
+  let matching = 0,
+    distinct = 0
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue
+    const d = delta(i)
+    if (d <= 6) matching++
+    if (d > 64) distinct++
+  }
+  if (matching >= w * h * 0.25 && distinct >= w * h * 0.001) return { r, g, b }
+}
+
+// Trace in source pixels, including hairlines too narrow to appear on the guide.
+// Partial source alpha belongs to the layer, not the mask (otherwise it squares).
+export function tracePlain(
+  { width: w, height: h, data }: Raster,
+  bg: ReturnType<typeof plainBackground>,
+  { marks, detail, bias, grow, subjects }: Settings,
+) {
+  if (!bg) return
+  const n = w * h
+  const hints = marks.length ? seeds(w, h, marks) : undefined
+  const alpha = new Uint8Array(n)
+  // Balance moves the transition toward or away from the background. Detail
+  // tightens the transition without turning a perfectly flat backdrop opaque.
+  const threshold = 8 + (100 - detail) * 0.2 + Math.max(0, -bias) * 0.45
+  const ramp = Math.min(96 - threshold, (112 - detail * 0.64) * (1 - bias * 0.007))
+  let touched = false
+  for (let p = 0; p < n; p++) {
+    const i = p * 4
+    if (!data[i + 3]) continue
+    if (bg === 'transparent') alpha[p] = 255
+    else {
+      const d = Math.max(Math.abs(data[i] - bg.r), Math.abs(data[i + 1] - bg.g), Math.abs(data[i + 2] - bg.b))
+      if (d > threshold) alpha[p] = Math.min(255, Math.round((255 * (d - threshold)) / ramp))
+    }
+    if (hints?.[p] === 1 && alpha[p]) {
+      touched = true
+      alpha[p] = 255
+    }
+  }
+  // A deliberate Keep on the background asks for a different interpretation.
+  if (bg !== 'transparent' && hints?.includes(1) && !touched) return
+  if (hints?.includes(-1) || subjects === 'largest' || subjects === 'marked')
+    filterRegions(alpha, w, hints, subjects ?? 'all', true, touched)
+  return finishMask(alpha, data, w, h, grow)
+}
+
+function finishMask(alpha: Uint8Array, data: Uint8ClampedArray, w: number, h: number, grow: number) {
+  if (!grow) return alpha
+  const expanded = expandAlpha(alpha, w, h, grow)
+  if (grow > 0) for (let i = 0; i < expanded.length; i++) if (!data[4 * i + 3]) expanded[i] = 0
+  return expanded
 }
