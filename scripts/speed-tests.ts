@@ -113,7 +113,7 @@ async function openSong(page: Page, url: string, count: number) {
   await button(page, 'Mute Part 1').waitFor()
 }
 async function openDoc(page: Page, url: string, d: Doc, files?: Record<string, Uint8Array>) {
-  await page.goto(url + '/?' + d.kind)
+  await page.goto(url + '/?' + d.kind + (d.kind === 'photo' ? '&demo' : ''))
   await page.locator(d.kind === 'video' ? '.vm-frame' : '.s-stage').waitFor()
   await page.locator('.suite>input[type=file]').setInputFiles(projectFile(d, files))
   await page.locator('.s-title', { hasText: d.name }).waitFor()

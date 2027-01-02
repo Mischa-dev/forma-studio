@@ -148,10 +148,17 @@ async function read(kind: Kind, m: Module): Promise<Boot> {
   }
   return { session, transfer }
 }
+/** A Photo link that names no project opens the start screen. The demo waits behind "See an example". */
+export function startsNew(kind: Kind, search = location.search, hash = location.hash) {
+  const query = new URLSearchParams(search)
+  if (query.has('new')) return true
+  const named = new URLSearchParams(hash.slice(1)).has(kind) || query.has('transfer') || query.has('demo')
+  return kind === 'photo' && !named
+}
 export default function Workspace({ kind, mod }: { kind: Kind; mod: Module }) {
   const [current, open] = useState<Boot>(),
     [failure, fail] = useState('')
-  const [creating, form] = useState(() => new URLSearchParams(location.search).has('new'))
+  const [creating, form] = useState(() => startsNew(kind))
   useEffect(() => {
     let mounted = true
     if (!creating)

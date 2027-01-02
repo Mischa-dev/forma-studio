@@ -28,7 +28,7 @@ In Music, Tab stops once at each track's name and once at its clips. From a trac
 
 ## Start with a song
 
-1. In **Music**, pick a template such as Write a song, Candy Circuit or Front Porch, or choose **Explore an example** for the Neon Drift arrangement. Press Space to listen and B to browse instruments, samples and patterns. [The music guide](STUDIO.md) covers the first session.
+1. In **Music**, pick a template such as Write a song, Candy Circuit or Front Porch, or choose **See an example** for the Neon Drift arrangement. Press Space to listen and B to browse instruments, samples and patterns. [The music guide](STUDIO.md) covers the first session.
 2. Open **MIDI** to select a device and learn controller assignments. For a laptop duet, arm an instrument and use the typing keyboard. Try the Orbit synthesizer, drum pads, live scenes and piano roll. Use the chord track to audition a progression or generate editable accompaniment.
 3. Click the tempo display to open the tempo map. Add a change at a section boundary and a ramp into the chorus. Import or export Standard MIDI to exchange musical parts. Use the score editor for staff notation, MusicXML or a printed part. The system print dialog can save a PDF.
 4. To turn a pattern of taps into electronic drums, select the recording and choose **Audio → Hits to MIDI**. Pick one pad, move Threshold to skip soft hits and audition the result. **Add drum track** keeps your original recording and puts the hits on a new track. Use that track as a Groove guide to play along. Try a single sound, not a full mix: this detects attacks, not instruments.

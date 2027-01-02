@@ -27,7 +27,7 @@ const wait = (ms: number) => page.waitForTimeout(ms)
 try {
   await page.goto(process.env.STUDIO_URL || 'http://localhost:3001')
   await page.getByRole('button', { name: 'Open Music' }).click()
-  await page.getByRole('button', { name: 'Explore an example' }).click()
+  await page.getByRole('button', { name: 'See an example' }).click()
   await page.locator('input[placeholder*="3,"]').waitFor()
   await click('Stop and rewind')
   await click('Add marker')

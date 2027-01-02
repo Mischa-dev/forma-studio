@@ -12,7 +12,7 @@ await runHosted(36317, async ({ client, post, click, text, label, saved, url }) 
       [...document.fonts].some((f) => f.family.includes('Forma Blocks') && f.status === 'loaded'),
     )
   await click(a, 'Open Photo')
-  await click(a, 'Explore an example')
+  await click(a, 'See an example')
   await a.locator('.s-layer').first().waitFor()
   await a.keyboard.press('t')
   await a

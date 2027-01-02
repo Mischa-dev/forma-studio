@@ -44,7 +44,7 @@ async function archive() {
   return JSON.parse(strFromU8(unzipSync(buffer)['project.json'])) as Doc
 }
 try {
-  await page.goto(url + '/?photo')
+  await page.goto(url + '/?photo&demo')
   await scope('Histogram', 110)
   await scope('Waveform', 238)
   await scope('RGB parade', 238)
