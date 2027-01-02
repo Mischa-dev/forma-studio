@@ -45,6 +45,7 @@ import {
   Snowflake,
   UserRound,
   UsersRound,
+  Mic,
   type LucideIcon,
 } from 'lucide-react'
 import { clamp, uid, endBeat, type Track, type Clip, type Note } from './model'
@@ -144,6 +145,10 @@ function Toolbar({ s }: S) {
           <button onClick={() => s.show('players')}>
             <UsersRound />
             Session players
+          </button>
+          <button onClick={() => s.show('hum')}>
+            <Mic />
+            Hum a tune
           </button>
           <button onClick={() => s.folderTracks()}>
             <Folder />

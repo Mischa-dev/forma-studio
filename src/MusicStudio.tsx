@@ -32,6 +32,7 @@ const HitDialog = lazy(() => import('./HitDialog'))
 const SplitDialog = lazy(() => import('./parts/SplitDialog'))
 const StemDialog = lazy(() => import('./stemImport/StemDialog'))
 const FindChords = lazy(() => import('./listen/FindChords'))
+const HumDialog = lazy(() => import('./hum/HumDialog'))
 const Release = lazy(() => import('./release/Release'))
 const MusicBridge = lazy(() => import('./MusicBridge'))
 const MidiPanel = lazy(() => import('./MidiPanel'))
@@ -172,6 +173,8 @@ export default function Music() {
             <StemDialog s={s} />
           ) : s.dialog === 'chords' ? (
             <FindChords s={s} />
+          ) : s.dialog === 'hum' || s.dialog === 'voiceNotes' ? (
+            <HumDialog key={s.dialog} s={s} />
           ) : s.dialog === 'release' ? (
             <Release
               current={{

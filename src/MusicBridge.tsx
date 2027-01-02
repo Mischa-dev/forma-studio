@@ -151,6 +151,7 @@ export function commands(s: S['s']): Command[] {
       ? [
           action('Split into parts · vocals, drums, bass', () => s.show('split'), undefined, 'Editor'),
           action('Find chords in this recording', () => s.show('chords'), undefined, 'Editor'),
+          action('Turn this voice into notes', () => s.show('voiceNotes'), undefined, 'Editor'),
         ]
       : []),
     action('Show picture monitor', () => s.showPicture(), undefined, 'Studio'),
@@ -179,6 +180,7 @@ export function commands(s: S['s']): Command[] {
         ]
       : []),
     action('Add track', () => s.show('add'), undefined, 'Studio'),
+    action('Hum a tune · sing or whistle it into notes', () => s.show('hum'), undefined, 'Studio'),
     action('Add session players', () => s.show('players'), undefined, 'Studio'),
     action('Record a take', () => s.show('record'), s.keyFor('record'), 'Studio'),
     action('Connect MIDI keyboard', () => s.show('midi'), undefined, 'Studio'),

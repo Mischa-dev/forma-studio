@@ -552,6 +552,9 @@ function AudioEditor({ s }: S) {
           <Btn label="Find chords" icon={Music2} disabled={!!s.recording} onClick={() => s.show('chords')}>
             Chords
           </Btn>
+          <Btn label="Turn into notes" icon={MicVocal} disabled={!!s.recording} onClick={() => s.show('voiceNotes')}>
+            Notes
+          </Btn>
           <Btn label="Play as instrument" icon={Piano} onClick={() => s.sampleClip()}>
             Sampler
           </Btn>

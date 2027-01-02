@@ -520,6 +520,8 @@ const titles: Record<Dialog, string> = {
   split: 'Split into parts',
   stems: 'Bring in your stems',
   chords: 'Find chords',
+  hum: 'Hum a tune',
+  voiceNotes: 'Turn into notes',
   release: 'Release kit',
   linkVideo: 'Score to picture',
   shelf: 'Media shelf',
@@ -784,6 +786,9 @@ export default function Dialogs({ s }: S) {
           </button>
           <button className="secondary" type="button" onClick={() => s.show('players')}>
             <UsersRound size={16} /> Session players
+          </button>
+          <button className="secondary" type="button" onClick={() => s.show('hum')}>
+            <Mic size={16} /> Hum a tune
           </button>
           <button className="secondary" type="button" onClick={() => s.orbit(true, pattern)}>
             <Orbit size={16} /> Orbit wavetable synth

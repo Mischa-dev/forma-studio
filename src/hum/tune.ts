@@ -1,6 +1,7 @@
 import { clamp, uid, type Clip, type Note, type Project, type Track } from '../model'
 import { timing, meter } from '../conductor'
 import type { Doubt, Hummed } from './notes'
+import { captureTiming, sourceMap } from '../tempoEdits'
 import { onBeat } from './timing'
 
 /** A note on the page, with what Forma thinks of it until someone settles it. */
@@ -120,3 +121,11 @@ export const isBare = (p: Project, except?: string) =>
   !p.meters?.length &&
   !p.chords?.length &&
   p.tracks.every((t: Track) => t.clips.every((c) => c.id === except))
+
+/** What to keep of the recording beside the notes: silent, and starting on the first note. */
+export function besideNotes(p: Project, clip: Clip, list: Draft[], at: number): Clip {
+  const first = list[0]?.start ?? 0
+  const seconds = sourceMap(clip, p.bpm).seconds(clip.duration)
+  const moved = captureTiming(p, at, Math.max(0.05, seconds - first))
+  return { ...clip, sourceTempos: undefined, ...moved, start: at, offset: (clip.offset || 0) + first, muted: true }
+}
