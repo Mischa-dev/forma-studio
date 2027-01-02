@@ -30,6 +30,7 @@ export async function startMic(audioBitsPerSecond = 192000, device = '') {
       release()
     }
     return {
+      stream,
       start() {
         if (!canceled && !started) {
           recorder.start(1000)

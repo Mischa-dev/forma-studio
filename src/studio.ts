@@ -142,6 +142,8 @@ const clock = {
   snapshot: () => clock.value,
 }
 export const useBeat = () => useSyncExternalStore(clock.listen, clock.snapshot)
+/** The beat right now, for something that only needs it once. */
+export const playhead = () => clock.value
 // Only expand the arrangement when a recording reaches its edge.
 export const useRecordingExtent = (active: boolean, end: number) =>
   useSyncExternalStore(clock.listen, () =>
@@ -180,6 +182,8 @@ export type Dialog =
   | 'split'
   | 'stems'
   | 'chords'
+  | 'hum'
+  | 'voiceNotes'
   | 'release'
   | 'linkVideo'
   | 'shelf'
