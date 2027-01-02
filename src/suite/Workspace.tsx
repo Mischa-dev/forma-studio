@@ -357,8 +357,15 @@ function Editor({
       if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
       if (joins) {
         // A reload must not add them again.
+        const link = location.href
         history.replaceState(null, '', projectURL(kind, s.id))
-        await w.tools.bring(data.files, undefined, data.seconds)
+        try {
+          await w.tools.bring(data.files, undefined, data.seconds)
+        } catch (e) {
+          // It didn't arrive, so a reload may try again.
+          history.replaceState(null, '', link)
+          throw e
+        }
         s.tell('Added “' + data.name + '” to ' + s.doc.name)
         await s.flush()
         return finishTransfer(id, data)

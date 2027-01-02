@@ -65,8 +65,21 @@ try {
 
   await p.goto(url + '/?studio&new')
   await btn('Create project').click()
-  await btn('Save or share').click()
+  await btn('Save or share').focus()
+  await p.keyboard.press('Enter')
   await p.getByRole('dialog', { name: 'Save or share' }).getByText('MP3').waitFor()
+  // The keyboard stays in the window, and goes back to the button afterwards.
+  const inside = () => p.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))
+  assert.ok(await inside())
+  for (const key of ['Tab', 'Shift+Tab'])
+    for (let n = 0; n < 16; n++) {
+      await p.keyboard.press(key)
+      assert.ok(await inside(), key + ' ' + n)
+    }
+  await p.keyboard.press('Escape')
+  await p.getByRole('dialog', { name: 'Save or share' }).waitFor({ state: 'detached' })
+  assert.equal(await p.evaluate(() => document.activeElement?.textContent?.trim()), 'Save or share')
+  await p.keyboard.press('Enter')
   if (shots) await p.waitForTimeout(600), await p.screenshot({ path: '/tmp/save-music.png' })
   const [file] = await Promise.all([p.waitForEvent('download'), p.locator('.option', { hasText: 'Forma project' }).click()])
   assert.match(file.suggestedFilename(), /\.forma$/)

@@ -12,7 +12,7 @@ import { home } from './home'
 import { demo } from './demo/flag'
 import { songTemplates, styleTemplates } from './start/songs'
 import { startTour } from './start/tour'
-import { useState, useMemo, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { useState, useMemo, useEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
   AudioLines,
   Orbit,
@@ -36,6 +36,7 @@ import {
   Repeat2,
   ChevronRight,
   Sparkles,
+  Gem,
   type LucideIcon,
 } from 'lucide-react'
 import { SaveWays } from './SaveWays'
@@ -46,6 +47,7 @@ import { deleteVersion, restoreVersion, saveVersion, listVersions, type Snapshot
 import { type Dialog } from './studio'
 import type { BeatUnit } from './model'
 import { meter } from './conductor'
+import { masterLabel } from './master/chain'
 
 function Option({
   label,
@@ -524,6 +526,7 @@ const titles: Record<Dialog, string> = {
   drumHits: 'Hits to MIDI',
   split: 'Split into parts',
   stems: 'Bring in your stems',
+  master: 'Master your song',
   chords: 'Find chords',
   release: 'Release kit',
   linkVideo: 'Score to picture',
@@ -586,6 +589,28 @@ export default function Dialogs({ s }: S) {
   const [target, loudness] = useState<-14 | -10 | -16 | null>(null)
   const [fixed, range] = useState(false)
   const [printing, setPrinting] = useState(false)
+  const made = masterLabel(p)
+  const panel = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    const from = document.activeElement
+    if (!panel.current?.contains(from)) panel.current?.focus({ preventScroll: true })
+    return () => {
+      const now = document.activeElement
+      if (from instanceof HTMLElement && from.isConnected && (!now || now === document.body)) from.focus({ preventScroll: true })
+    }
+  }, [])
+  /** Tab goes round inside the window, never to the song behind it. */
+  function stay(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Tab') return
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')].filter(
+      (el) => !el.matches(':disabled') && el.tabIndex >= 0 && el.getClientRects().length,
+    )
+    const at = document.activeElement
+    const edge = e.shiftKey ? all[0] : all.at(-1)
+    if (at !== edge && !(e.shiftKey && at === e.currentTarget)) return
+    e.preventDefault()
+    ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
+  }
   const recTrack = p.tracks.find((a) => a.id === s.arm) || t
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -712,6 +737,13 @@ export default function Dialogs({ s }: S) {
             send={() => s.show('send')}
           />
           <div className="options">
+            <Option
+              label={made ?? 'Master the song first'}
+              info={made ? 'Listen again or change it' : 'Finish it in one step, so it’s loud and even everywhere'}
+              icon={Gem}
+              disabled={!!s.recording}
+              run={() => s.show('master')}
+            />
             <Option
               label="MP3"
               info="A small file to send or post anywhere · 320 kbps"
@@ -1341,7 +1373,7 @@ export default function Dialogs({ s }: S) {
             </p>
             <b>Keep a copy</b>
             <p>
-              The last solo project saves on this device. Use Export to save a complete .forma file. Drag a
+              The last solo project saves on this device. Use Save or share to save a complete .forma file. Drag a
               project, audio or MIDI file into the studio to open it.
             </p>
             <button type="button" className="inline" onClick={() => expand(!advanced)}>
@@ -1383,6 +1415,9 @@ export default function Dialogs({ s }: S) {
       }}
     >
       <form
+        ref={panel}
+        tabIndex={-1}
+        onKeyDown={stay}
         role="dialog"
         aria-label={titles[d]}
         aria-modal="true"

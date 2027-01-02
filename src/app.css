@@ -1248,6 +1248,9 @@ input[type='range']:hover::-webkit-slider-thumb {
   color: #1d1f20;
   max-width: 90%;
 }
+.dialog:focus {
+  outline: none;
+}
 .dialog {
   width: min(440px, 94vw);
   padding: 23px;

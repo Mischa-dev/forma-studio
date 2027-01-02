@@ -94,7 +94,8 @@ function estimatePeak(x: Float32Array, start: number, end: number, peak: number)
   return peak
 }
 
-async function analyze(buffer: Signal) {
+/** Peaks take most of the time, and can be left out where only loudness matters. */
+export async function analyze(buffer: Signal, peaks = true) {
   const hop = Math.round(buffer.sampleRate / 10)
   const bins = new Float64Array(Math.ceil(buffer.length / hop))
   let peak = 0,
@@ -104,7 +105,7 @@ async function analyze(buffer: Signal) {
     const filter = weighting(buffer.sampleRate)
     for (let first = 0; first < data.length; first += chunkFrames) {
       const stop = Math.min(data.length, first + chunkFrames)
-      peak = estimatePeak(data, first, stop, peak)
+      if (peaks) peak = estimatePeak(data, first, stop, peak)
       for (let i = first; i < stop; i++) {
         const z = filter(data[i])
         bins[Math.floor(i / hop)] += z * z

@@ -225,8 +225,10 @@
   letter-spacing: 0;
   background: none;
 }
+/* A chord without room for its name keeps a small mark where it begins. */
 .chord-strip .marker.under {
   border-color: transparent;
+  background: linear-gradient(var(--tone), var(--tone)) left bottom / 1px 5px no-repeat;
 }
 .chord-strip .marker:hover {
   background: #48445f;
