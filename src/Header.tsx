@@ -305,7 +305,11 @@ export default function Header({ s }: S) {
         <Btn
           label={s.recording ? 'Stop recording' : 'Record (R)'}
           cls={'rec ' + (s.recording ? 'recording' : '')}
-          onClick={() => (s.recording ? s.stop() : s.show('record'))}
+          onClick={() => (s.recording ? s.stop() : s.startRecording())}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            if (!s.recording) s.show('record')
+          }}
         >
           <span />
         </Btn>
