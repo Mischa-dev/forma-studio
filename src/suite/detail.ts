@@ -10,7 +10,7 @@ import { applyGrade, hasGrade } from './grade'
 import { applyWindows, visibleWindows } from './windows'
 import { objectStencil } from './objects'
 import { distort } from './warp'
-import { apart, ownBlend, putBlended } from './blend'
+import { apart, clipStack, layerColors, ownBlend, putBlended, putColors } from './blend'
 import { graphicsCard } from './gpu'
 
 // The editor keeps one picture of the whole document, limited in size so
@@ -277,20 +277,35 @@ function renderBox(painter: Painter, d: Sheet, box: Box, scale: number, options:
   }
   try {
     let base: Item | undefined
-    for (const i of options.items || d.items) {
+    const items = options.items || d.items
+    for (let n = 0; n < items.length; n++) {
+      const i = items[n]
       if (!i.clipBelow) base = i
-      if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
+      if (i.hidden || i.opacity <= 0 || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
       if (i.type === 'adjust' && !covers(d, i)) return
+      if (!i.clipBelow && items[n + 1]?.clipBelow) {
+        const end = clipStack(ctx, items, n, layer, (to, q) => single(painter, to, d, q, options))
+        if (end > n) {
+          n = end
+          continue
+        }
+      }
+      let to = ctx
       if (i.clipBelow && base && base.type !== 'adjust') {
         const mask = layer(),
           content = layer()
         single(painter, mask, d, { ...base, blend: 'source-over', shadow: 0, effects: undefined }, options)
-        single(painter, content, d, { ...i, blend: 'source-over' }, options, i.type === 'adjust' ? ctx.canvas : undefined)
+        if (d.background === 'transparent') to = layerColors(ctx, undefined, mask)
+        single(painter, content, d, { ...i, blend: 'source-over' }, options, i.type === 'adjust' ? to.canvas : undefined)
         content.resetTransform()
         content.globalCompositeOperation = 'destination-in'
         content.drawImage(mask.canvas, 0, 0)
-        putBlended(ctx, content.canvas, i.blend)
-      } else single(painter, ctx, d, i, options)
+        putBlended(to, content.canvas, i.blend)
+      } else {
+        if (d.background === 'transparent' && i.type === 'adjust') to = layerColors(ctx)
+        single(painter, to, d, i, options)
+      }
+      if (to !== ctx) putColors(ctx, to)
     }
   } catch (e) {
     if (e instanceof TooSlow) return

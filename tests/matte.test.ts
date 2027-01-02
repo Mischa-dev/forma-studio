@@ -35,6 +35,27 @@ test('Backdrop removal retains isolated matching colors inside the object', () =
   assert.equal(alpha[w * 11 + 10], 255)
   assert.deepEqual(matteBox(alpha, w, h), { x: 5, y: 3, w: 14, h: 11 })
 })
+test('A branch touching a transparent edge is foreground, including its soft pixels', () => {
+  const w = 17,
+    h = 13
+  const rgba = new Uint8ClampedArray(w * h * 4)
+  for (let y = 2; y < h; y++) rgba.set([34, 71, 46, 255], (y * w + 8) * 4)
+  for (let x = 2; x < 16; x++) rgba.set([34, 71, 46, x === 2 ? 61 : 255], (4 * w + x) * 4)
+  const { alpha } = backdrop(rgba, w, h, 18)
+  assert.deepEqual([...alpha], [...rgba.filter((_, i) => i % 4 === 3)])
+})
+test('An opaque backdrop does not fill holes or raise the opacity of translucent details', () => {
+  const w = 9,
+    h = 7
+  const rgba = new Uint8ClampedArray(w * h * 4).fill(255)
+  for (let y = 1; y < 6; y++) for (let x = 1; x < 8; x++) rgba.set([70, 40, 22, 255], (y * w + x) * 4)
+  const hole = 3 * w + 4
+  rgba[hole * 4 + 3] = 0
+  rgba[(hole + 1) * 4 + 3] = 91
+  const { alpha } = backdrop(rgba, w, h, 18)
+  assert.equal(alpha[0], 0)
+  assert.deepEqual([...alpha.slice(hole - 1, hole + 2)], [255, 0, 91])
+})
 test('Patch repair reproduces linear gradients, restricts alpha to the correction and rejects blank boundaries', () => {
   const w = 52,
     h = 40,

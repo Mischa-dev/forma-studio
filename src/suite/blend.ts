@@ -1,6 +1,10 @@
 import { type Item } from './model'
 import { canvas, draw } from './media'
 import { paper, readDeep, writeDeep } from './paper'
+import { graphicsCard } from './gpu'
+import { shaderHeader } from './shaders'
+import type { Rect } from './strokes'
+import { hasEffects } from './effectModel'
 
 type Mode = Item['blend']
 const lum = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b
@@ -84,4 +88,98 @@ export function apart(ctx: CanvasRenderingContext2D, mode: Mode, paint: (ctx: Ca
   to.setTransform(ctx.getTransform())
   paint(to)
   putBlended(ctx, c, mode)
+}
+
+// Adjust the colors of visible pixels without painting their coverage a
+// second time. The mask and opacity of the adjustment control its strength.
+// The original alpha stays on the destination, even through a stack of edits.
+const colors = {
+  name: 'straight colors',
+  fragment:
+    shaderHeader +
+    `
+void main() {
+  vec4 c = texelFetch(picture, position(), 0);
+  result = c.a > 0.0 ? vec4(c.rgb / c.a, 1.0) : vec4(0.0);
+}`,
+  bind() {},
+}
+export function layerColors(ctx: CanvasRenderingContext2D, box?: Rect, clip?: CanvasRenderingContext2D) {
+  const { x, y, w, h } = box || { x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height }
+  const c = canvas(w, h),
+    card = clip ? undefined : graphicsCard(),
+    to = draw(c, !card)
+  if (card) to.drawImage(ctx.canvas, -x, -y)
+  if (!card?.run(colors, c, undefined)) {
+    // getImageData already returns straight colors. Work in strips so a
+    // large export doesn't need a second full copy in processor memory.
+    const { deep, space } = paper()
+    const format = {
+      colorSpace: space,
+      pixelFormat: deep ? 'rgba-float16' : 'rgba-unorm8',
+    } as ImageDataSettings
+    const full = deep ? 1 : 255
+    for (let row = 0; row < h; row += 256) {
+      const rows = Math.min(256, h - row)
+      const pixels = ctx.getImageData(x, y + row, w, rows, format)
+      if (clip) {
+        // The destination already includes the base layer. Use only its
+        // share of the visible pixels to avoid applying its alpha twice.
+        const mask = clip.getImageData(0, row, w, rows, format)
+        for (let j = 3; j < mask.data.length; j += 4) {
+          const visible = pixels.data[j]
+          mask.data[j] = visible ? full * Math.min(1, mask.data[j] / visible) : 0
+        }
+        clip.putImageData(mask, 0, row)
+      }
+      for (let j = 3; j < pixels.data.length; j += 4) if (pixels.data[j]) pixels.data[j] = full
+      to.putImageData(pixels, 0, row)
+    }
+  }
+  to.imageSmoothingQuality = ctx.imageSmoothingQuality
+  to.setTransform(ctx.getTransform())
+  return to
+}
+export function putColors(ctx: CanvasRenderingContext2D, colors: CanvasRenderingContext2D, box?: Rect) {
+  ctx.save()
+  ctx.resetTransform()
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.drawImage(colors.canvas, box?.x ?? 0, box?.y ?? 0)
+  ctx.restore()
+}
+
+// Color an isolated base before it meets the background. Otherwise a
+// translucent cutout is painted twice and its old color bleeds through.
+// Shadows and effects have a different footprint from their clipping mask.
+// Those and adjustments that read the whole scene use the separate mask path.
+export function clipStack(
+  ctx: CanvasRenderingContext2D,
+  items: Item[],
+  index: number,
+  surface: () => CanvasRenderingContext2D,
+  paint: (target: CanvasRenderingContext2D, item: Item) => void,
+  box?: Rect,
+) {
+  const base = items[index]
+  if (base.type === 'adjust' || base.shadow || hasEffects(base)) return index
+  let last = index
+  while (items[last + 1]?.clipBelow) {
+    if (items[++last].type === 'adjust') return index
+  }
+  const group = surface()
+  paint(group, { ...base, blend: 'source-over' })
+  for (let n = index + 1; n <= last; n++) {
+    const layer = items[n]
+    if (layer.hidden || layer.opacity <= 0) continue
+    const content = surface()
+    paint(content, { ...layer, blend: 'source-over' })
+    if (layer.blend === 'source-over') putColors(group, content)
+    else {
+      const to = layerColors(group)
+      putBlended(to, content.canvas, layer.blend)
+      putColors(group, to)
+    }
+  }
+  putBlended(ctx, group.canvas, base.blend, box?.x, box?.y)
+  return last
 }
