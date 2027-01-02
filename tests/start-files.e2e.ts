@@ -299,6 +299,11 @@ try {
     await more.getByRole('dialog', { name: 'Bring in your stems' }).getByText('Lyrics.pdf').first().waitFor()
     await more.getByLabel('Use Broken').waitFor()
     assert.ok(await more.getByLabel('Use Broken').isDisabled())
+    // Closing the window keeps no copy of the files.
+    const kept = await waiting(more)
+    await more.getByRole('dialog', { name: 'Bring in your stems' }).getByRole('button', { name: /^(Close|Cancel)/ }).first().click()
+    for (let n = 0; n < 50 && (await waiting(more)) === kept; n++) await more.waitForTimeout(100)
+    assert.equal(await waiting(more), kept - 1)
     await more.goto(url + '/?studio&new')
     await drop(more, [words, sound('hum.wav')])
     await btn(more, 'Create new song').waitFor()

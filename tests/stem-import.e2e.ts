@@ -29,8 +29,8 @@ async function save(name: string, more?: () => Promise<void>) {
   if (name !== 'Forma project') {
     await page.getByLabel('WAV depth').selectOption('32')
     await page.getByLabel('Sample rate').selectOption('44100')
-    await page.getByLabel('WAV range').selectOption('0')
-    await page.getByLabel('WAV loudness').selectOption('0')
+    await page.getByLabel('Range', { exact: true }).selectOption('0')
+    await page.getByLabel('Loudness', { exact: true }).selectOption('0')
   }
   await more?.()
   const [file] = await Promise.all([

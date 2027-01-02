@@ -21,6 +21,18 @@ npm run build. The encoder is loaded separately from Forma. You may modify,
 reverse engineer for debugging and relink the LGPL components as provided in
 their licenses.
 
+MP3 encoder
+@mediabunny/mp3-encoder 1.66.7, MPL 2.0, from the Mediabunny tree above
+
+It uses an unmodified WebAssembly build of LAME 3.100, LGPL 2 or later.
+https://lame.sourceforge.io/
+
+Use the build instructions in Source/Upstream/mp3-encoder/README.md with
+Source/Upstream/lame-3.100.tar.gz. To use a different build, replace the encoder
+in node_modules/@mediabunny/mp3-encoder after npm ci and rebuild Forma with
+npm run build. The encoder is loaded separately from Forma. You may modify,
+reverse engineer for debugging and relink LAME as its license provides.
+
 Print colors
 Coated_Fogra39L_VIGC_300.icc, GRACoL2006_Coated1v2.icc and
 SWOP2006_Coated3v2.icc, unaltered, from the ICC profile registry

@@ -61,7 +61,8 @@ try {
 
   await click('Add track')
   await page.getByText('Start with a four-bar MIDI pattern').click()
-  await click('Orbit wavetable synth')
+  await click('More instruments')
+  await page.locator('.option', { hasText: 'Orbit' }).click()
   const dialog = page.getByRole('dialog', { name: 'Orbit', exact: true })
   await dialog.waitFor()
   const press = (name: string) => dialog.getByRole('button', { name, exact: true }).click()

@@ -433,3 +433,16 @@
     height: 34px;
   }
 }
+
+.sound-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.sound-near {
+  padding: 10px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a6aab4;
+}

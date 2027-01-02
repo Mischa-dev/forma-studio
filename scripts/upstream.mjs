@@ -35,10 +35,17 @@ const distributions = [
     '17bb8d9fcea62db8cdeb0fc7ef8d15dbd19a22e4',
     '84c331a8a5a397eba6dcf36dc0378b685eb82885ee08042f0071ef008bad2092',
   ],
+  [
+    'lame-3.100',
+    'https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz',
+    '',
+    'ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e',
+  ],
 ]
 export async function sourcePackages(lock, add) {
   for (const [name, version] of Object.entries({
     '@mediabunny/aac-encoder': '1.66.7',
+    '@mediabunny/mp3-encoder': '1.66.7',
     mediabunny: '1.66.7',
     '@colorhythm/libraw-wasm': '1.1.1',
     'libheif-js': '1.23.7',
@@ -53,7 +60,7 @@ export async function sourcePackages(lock, add) {
     let buf
     if (process.env.FORMA_SOURCES) buf = await readFile(join(process.env.FORMA_SOURCES, file))
     else {
-      const url = 'https://codeload.github.com/' + path + '/tar.gz/' + sha
+      const url = sha ? 'https://codeload.github.com/' + path + '/tar.gz/' + sha : path
       const response = await fetch(url, { signal: AbortSignal.timeout(120000) })
       if (!response.ok)
         throw Error('Unable to fetch ' + name + ' sources (' + response.status + '). Check ' + url)

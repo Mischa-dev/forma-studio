@@ -8,7 +8,7 @@ import { loopProject } from '../src/range'
 import { readProject, writeProject } from '../src/media'
 import { localCommand } from '../src/assistant'
 import { boundaries, equalCuts, detectCuts, makeSampler } from '../src/samplerVoice'
-import { searchEntries, instrumentEntries, loopEntries, pitchDistance } from '../src/browse'
+import { findSounds, searchEntries, instrumentEntries, loopEntries, pitchDistance } from '../src/browse'
 
 test('Every starter has four song sections, aligned clips and a vocal lane', () => {
   assert.equal(starters.length, 37)
@@ -98,4 +98,22 @@ test('Contextual assistant quick actions edit the selected clip and track', () =
     localCommand('Add a compressor', p, selection, 0)?.project?.tracks[1].fx?.[0].type,
     'compressor',
   )
+})
+
+test('Sounds are found by how people describe them', () => {
+  const all = [...loopEntries, ...instrumentEntries]
+  const first = (q: string) => findSounds(all, q).list[0]
+  const sad = findSounds(all, 'a sad guitar')
+  assert.equal(sad.near, false)
+  assert.ok(sad.list.length > 10 && sad.list.every((e) => /guitar/i.test([e.name, e.category, ...e.tags].join(' '))))
+  assert.equal(first('rain').name.slice(0, 4), 'Rain')
+  // An organ is not organic, and plurals don't matter.
+  assert.match(first('church').name, /organ/i)
+  assert.match(first('trumpets').name, /trumpet/i)
+  const banjo = findSounds(all, 'banjo solo')
+  assert.ok(banjo.near)
+  assert.match(banjo.list[0].name, /banjo/i)
+  for (const word of ['constructor', '__proto__', 'toString']) assert.deepEqual(findSounds(all, word).list, [])
+  assert.deepEqual(findSounds(all, 'zzzz'), { list: [], near: false })
+  assert.equal(findSounds(all, ' ').list, all)
 })

@@ -121,6 +121,7 @@ export function commands(s: S['s']): Command[] {
       'Project',
     ),
     dialog('Send mix to Video', 'send'),
+    dialog('Master the song · finish it, loud and even', 'master'),
     dialog('Export mix, stems, MIDI or project', 'export'),
     dialog('Link Video project to score', 'linkVideo'),
     action(
@@ -352,7 +353,8 @@ function TransferPrompt({ s, close }: S & Done) {
         if (stems || kind === 'song' || kind === 'midi' || kind === 'score') {
           close()
           const added = await s.importFiles(x.files, { fresh: true, stems })
-          if (added) await finishTransfer(id, x)
+          // Closing the stems window ends it too. The files can be large, and this address no longer leads to them.
+          if (added || stems) await finishTransfer(id, x)
           if (added && x.notice) s.tell(x.notice)
           resumeTour('studio')
           return

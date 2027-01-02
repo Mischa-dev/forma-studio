@@ -14,6 +14,7 @@ const packages = [
   'pako',
   'mediabunny',
   '@mediabunny/aac-encoder',
+  '@mediabunny/mp3-encoder',
   'pathkit-wasm',
   'svgpath',
   'fontkit',
@@ -64,6 +65,10 @@ const extras: Record<string, string[]> = {
   '@mediabunny/aac-encoder': [
     'node_modules/@mediabunny/aac-encoder/licenses/ffmpeg/LICENSE.md',
     'node_modules/@mediabunny/aac-encoder/licenses/ffmpeg/COPYING.LGPLv2.1',
+  ],
+  '@mediabunny/mp3-encoder': [
+    'node_modules/@mediabunny/mp3-encoder/licenses/lame/LICENSE',
+    'node_modules/@mediabunny/mp3-encoder/licenses/lame/COPYING',
   ],
   '@colorhythm/libraw-wasm': ['COPYRIGHT', 'LICENSE.LGPL', 'LICENSE.CDDL'].map(
     (p) => 'node_modules/@colorhythm/libraw-wasm/LibRaw/' + p,

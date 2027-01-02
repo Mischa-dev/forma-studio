@@ -18,6 +18,7 @@ import {
 import { bundledKit } from './percussion'
 import { active as isOrbit, synthPatch } from './orbit/schema'
 import { factory } from './orbit/presets'
+import { restored } from './master/chain'
 import { singing, monkPatch } from './monk/schema'
 import { hosted, pluginPatch, type Plugin } from './plugins/schema'
 import { findSession, plugins } from './plugins/session'
@@ -194,6 +195,7 @@ export type Dialog =
   | 'add'
   | 'players'
   | 'export'
+  | 'master'
   | 'record'
   | 'midi'
   | 'project'
@@ -658,7 +660,7 @@ export function useStudio() {
   function edit(p: Project, group?: string) {
     if (current.current === p) return true
     const previous = current.current
-    p = tidyFolders(refreshPlayers(p, previous))
+    p = restored(tidyFolders(refreshPlayers(p, previous)), previous)
     const reason = editSizeError(previous.tracks, p.tracks)
     if (reason) {
       tell(reason)
@@ -2015,19 +2017,21 @@ export function useStudio() {
     announceSave.current = false
     if (saved === 'Saved') tell('Saved on this device')
   }, [saved])
-  async function saveFile(type: 'wav' | 'midi' | 'forma' | 'stems', options?: MasterOptions & StemOptions) {
+  async function saveFile(type: 'mp3' | 'wav' | 'midi' | 'forma' | 'stems', options?: MasterOptions & StemOptions) {
     show('')
     const abort = new AbortController()
     const signal = abort.signal
-    if (type === 'stems' || type === 'wav') exporting.current = abort
-    setBusy(type === 'wav' ? 'Bouncing stereo mix…' : 'Preparing download…')
+    const mixing = type === 'wav' || type === 'mp3'
+    if (type === 'stems' || mixing) exporting.current = abort
+    setBusy(mixing ? 'Bouncing stereo mix…' : 'Preparing download…')
     try {
       const blob =
         type === 'stems'
           ? await (await import('./stems')).stems(project, setBusy, { ...options, signal })
-          : type === 'wav'
+          : mixing
             ? await engine.render(options?.fixed ? loopProject(project) : project, {
                 ...options,
+                mp3: type === 'mp3',
                 signal,
                 onProgress: (done) => setBusy('Bouncing stereo mix… ' + Math.floor(done * 100) + '%'),
                 onReport: (report) => {
@@ -2035,13 +2039,16 @@ export function useStudio() {
                   if (!Number.isFinite(outputLufs)) tell('The mix is silent or too quiet to measure.')
                   else
                     tell(
-                      'WAV · ' +
+                      type.toUpperCase() +
+                        ' · ' +
                         outputLufs.toFixed(1) +
                         ' LUFS · ' +
                         outputPeakDb.toFixed(1) +
                         ' dBTP' +
                         (limited
-                          ? ' · Gain capped to protect peaks'
+                          ? options?.target
+                            ? ' · Gain capped to protect peaks'
+                            : ' · Turned down ' + Math.abs(report.gainDb).toFixed(1) + ' dB so it doesn’t distort'
                           : outputPeakDb > 0
                             ? ' · Peaks exceed 0 dB'
                             : ''),
