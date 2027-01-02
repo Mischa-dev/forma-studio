@@ -101,7 +101,7 @@ import { checkpoint, saveVersion } from './library'
 import { errorText, readingTime } from './explain'
 import { anyFile, type Sorted } from './fileKinds'
 import { awayText, importProject, planFiles, prepareFile, sortFiles } from './openFiles'
-import { roomLeft, untouched } from './stemImport/song'
+import { untouched, wholeTakes } from './stemImport/song'
 import { setInput } from './recorder/input'
 import { looksLikeStems } from './stemImport/names'
 import { recordMic, type MicTake } from './recorder/mic'
@@ -1474,7 +1474,7 @@ export function useStudio() {
       // The singer followed what they heard, which is behind the song by the wait for
       // slow effects, and the sound took time to leave the computer and come back in.
       const end = r.began + timing(p).span(r.from, r.from + Math.max(0, duration))
-      const done = await r.mic.stop(r.began, end, r.late, home.hosted || !!room, roomLeft(p, false))
+      const done = await r.mic.stop(r.began, end, r.late, home.hosted || !!room, wholeTakes(p))
       captured = done.file
       let c = await importAudio(captured, takeName(t, p.tracks), p, r.from)
       const late = timing(p).advance(r.from, done.skip) - r.from
@@ -1771,11 +1771,13 @@ export function useStudio() {
       if (current.current !== before || recordingRef.current)
         throw Error('The project changed during import. Try again.')
     }
+    let lighter = false
     if (home.hosted) {
       const { fitsServer, lighten } = await import('./stemImport/lighten')
       if (!fitsServer(p))
         try {
           p = await lighten(p, setBusy)
+          lighter = true
         } catch (e) {
           tell(errorText(e))
           return false
@@ -1816,6 +1818,7 @@ export function useStudio() {
     choose(p.tracks[0], p.tracks[0].clips[0])
     show('')
     openPanel('Instrument')
+    if (lighter) tell('This server holds less sound than a file, so long recordings were opened as smaller copies. Keep your file for the originals.')
     return true
   }
   /** The project folder that work sent here belongs in. */

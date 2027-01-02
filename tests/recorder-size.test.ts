@@ -6,6 +6,9 @@ import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
 import { soundsIn, swapSounds } from '../src/stemImport/lighten'
 import { blank, makeTrack } from '../src/music'
+import { writeProject } from '../src/media'
+import { stored, wholeTakes } from '../src/stemImport/song'
+import { LOCAL_LIMIT } from '../src/validate'
 
 test('Sounds are found and swapped wherever a song uses them', () => {
   const song = blank()
@@ -20,9 +23,26 @@ test('Sounds are found and swapped wherever a song uses them', () => {
   assert.equal(song.tracks[0].clips[0].audio, 'data:one')
 })
 
+test('A song with many long takes can still be downloaded', () => {
+  // Four-minute takes: FLAC and the smaller copy, in bytes, as measured from voice-like sound.
+  for (const whole of [23.6e6, 45.6e6]) {
+    const song = blank()
+    song.tracks = [makeTrack('audio')]
+    let kept = 0
+    for (let i = 0; i < 20; i++) {
+      const fits = stored(whole) <= wholeTakes(song)
+      if (fits) kept++
+      const audio = 'data:audio/ogg;base64,' + String(i).padStart(4, 'A') + 'A'.repeat(stored(fits ? whole : 5.8e6) - 4)
+      song.tracks[0].clips.push({ id: 't' + i, name: 'Take ' + i, start: i * 480, duration: 480, notes: [], audio })
+    }
+    assert.ok(kept >= 1, 'The first takes are kept without loss')
+    assert.ok(writeProject(song).size < LOCAL_LIMIT)
+  }
+})
+
 const executablePath = process.env.CHROMIUM_PATH || '/usr/bin/chromium'
 test(
-  'A take becomes a smaller copy only when the song is nearly full or on a server',
+  'A take becomes a smaller copy only when the song holds a lot of sound or is on a server',
   { skip: existsSync(executablePath) ? false : 'Set CHROMIUM_PATH to record' },
   async (t) => {
     const server = await createServer({
