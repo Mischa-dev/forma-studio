@@ -234,6 +234,23 @@
   height: 11px;
   cursor: crosshair;
 }
+.pd-modal .pd-pin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #101114;
+}
+/* Give the small handles a larger hit area without hiding the photograph. */
+.pd-pin::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
+@media (pointer: coarse) {
+  .pd-pin::before {
+    inset: -15px;
+  }
+}
 .pd-outline {
   pointer-events: none;
   background: #ffac8622;
@@ -379,6 +396,25 @@
 .pd-sliders .s-slider,
 .pd-masks .s-slider {
   gap: 2px;
+}
+.pd-count {
+  font-size: 11px;
+  color: var(--lighter);
+}
+.pd-controls [data-adjusted='true'] .s-num > span,
+.pd-controls .s-slider:focus-within .s-num > span {
+  color: var(--accent);
+  font-weight: 570;
+}
+.pd-modal .pd-controls .s-slider input[type='range']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+@media (pointer: coarse) {
+  .pd-controls .s-slider input[type='range']::-webkit-slider-thumb {
+    margin-top: -8.5px;
+  }
 }
 .pd-save {
   margin-top: 6px;

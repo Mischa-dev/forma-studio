@@ -15,41 +15,14 @@ import { Modal, IconButton, Tabs, Help } from '../../suite/widgets'
 import type { Workbench } from '../../suite/workbench'
 import { errorText } from '../../suite/model'
 import { localKey } from '../../home'
-import { neutral, type Settings, type UV, type Pin } from './profile'
+import { useChanges } from '../useChanges'
+import { neutral, type UV, type Pin } from './profile'
 import { neutralPoint } from './dsp'
 import { type OpenSource } from './place'
 import { useDeveloper } from './useDeveloper'
 import { Preview, Graph, type Compare } from './Preview'
-import { Adjust, Masks, Profiles, type Panel, type Modify, modes } from './Controls'
+import { Adjust, Masks, Profiles, type Panel, modes } from './Controls'
 import './develop.css'
-
-function useChanges(initial: Settings) {
-  const [settings, set] = useState(initial)
-  const history = useRef({ back: [] as Settings[], forward: [] as Settings[], key: '', stamp: 0 })
-  const h = history.current
-  const modify: Modify = (patch, key = '') => {
-    const now = performance.now()
-    if (!key || key !== h.key || now - h.stamp > 450) {
-      h.back.push(settings)
-      if (h.back.length > 60) h.back.shift()
-    }
-    h.forward = []
-    h.key = key
-    h.stamp = now
-    set({ ...settings, ...patch })
-  }
-  function travel(forward = false) {
-    const a = forward ? h.forward : h.back,
-      b = forward ? h.back : h.forward
-    const step = a.pop()
-    if (step) {
-      b.push(settings)
-      h.key = ''
-      set(step)
-    }
-  }
-  return { settings, modify, travel, undo: !!h.back.length, redo: !!h.forward.length }
-}
 
 type Props = { w: Workbench; origin: OpenSource; close: () => void }
 export default function Develop({ w, origin, close }: Props) {
@@ -57,7 +30,7 @@ export default function Develop({ w, origin, close }: Props) {
   const name = file?.name || layer?.name || 'Photo'
   const dev = useDeveloper(w, origin, name, close)
   const { loaded, proof, busy, printing, error, warn, print } = dev
-  const { settings, modify, travel, undo, redo } = useChanges(layer?.develop?.settings || neutral)
+  const { settings, modify, travel, begin, undo, redo } = useChanges(layer?.develop?.settings || neutral)
   const [panel, tab] = useState<Panel>('Light')
   const [mask, choose] = useState('')
   const [overlay, show] = useState(false)
@@ -125,18 +98,28 @@ export default function Develop({ w, origin, close }: Props) {
   useLayoutEffect(() => {
     controls.current?.scrollTo(0, 0)
   }, [panel])
+  useLayoutEffect(() => {
+    // Show the effect of an edit immediately. Keep an explicit split comparison.
+    mode((view) => (view === 'Before' ? 'After' : view))
+  }, [settings])
   useEffect(() => {
     if (loaded) dev.render(settings, overlay ? pin?.id : undefined, clip)
   }, [loaded, settings, pin?.id, overlay, clip])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (printing || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      if (
+        printing ||
+        e.defaultPrevented ||
+        (e.target instanceof HTMLInputElement && e.target.type === 'text')
+      )
+        return
+      const letter = e.key.toLowerCase()
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (letter === 'z' || letter === 'y')) {
         e.preventDefault()
-        travel(e.shiftKey)
+        travel(e.shiftKey || letter === 'y')
         return
       }
-      if (e.ctrlKey || e.altKey || e.metaKey) return
+      if (e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLSelectElement) return
       if (e.key === '\\') mode(compare === 'Before' ? 'After' : 'Before')
       else if (e.key === 'j') toggle()
       else if (e.key === 'o' && pin) tint()
@@ -188,7 +171,7 @@ export default function Develop({ w, origin, close }: Props) {
       cls="pd-modal"
     >
       {loaded && proof ? (
-        <div className="pd-desk">
+        <div className="pd-desk" onPointerDownCapture={begin}>
           <div className="pd-tools">
             <div className="pd-source">
               <span className="pd-badge">{raw ? 'RAW' : 'RGB'} · 16</span>
@@ -205,7 +188,7 @@ export default function Develop({ w, origin, close }: Props) {
               label="Reset development"
               icon={RotateCcw}
               run={() => {
-                modify(neutral)
+                modify(settings.pins.length ? neutral : { ...neutral, pins: settings.pins })
                 show(false)
                 sample(false)
                 flag(false)

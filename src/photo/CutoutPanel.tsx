@@ -13,9 +13,11 @@ import {
   Maximize2,
 } from 'lucide-react'
 import type { WorkProps } from '../suite/workbench'
-import { clamp, type Item, errorText } from '../suite/model'
+import { clamp, type Item, errorText, mediaOf } from '../suite/model'
 import { draw, canvas } from '../suite/media'
-import { Help, Slider, Tabs, IconButton, trackPointer, cx } from '../suite/widgets'
+import { Help, Slider, Tabs, IconButton, dragPointer, cx } from '../suite/widgets'
+import { applyStrokes, isMask } from '../suite/strokes'
+import { useChanges } from './useChanges'
 import { asSource } from './operations'
 import { fromAlpha } from './pixels'
 import type { Raster, Settings, Scribble, Subjects } from './cutout'
@@ -49,14 +51,28 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
   const [mode, show] = useState<Mode>('Overlay')
   const [keep, tool] = useState(true),
     [lines, visible] = useState(true)
-  const [marks, set] = useState<Scribble[]>(i.cutout?.marks || []),
-    [future, redo] = useState<Scribble[]>([])
-  const [subjects, focus] = useState<Subjects>(i.cutout?.subjects ?? 'all')
   const [size, radius] = useState(5)
-  const [grow, expand] = useState(i.cutout?.grow ?? 0),
-    [detail, refine] = useState(i.cutout?.detail ?? 65),
-    [bias, balance] = useState(i.cutout?.bias ?? 0),
-    [feather, soften] = useState(i.cutout ? Math.min(20, i.maskFeather || 0) : 0.6)
+  const [plain, detect] = useState<Reply['plain']>()
+  const [traced, trace] = useState(false)
+  const [cursor, position] = useState<[number, number]>()
+  const corrected = !!(i.strokes?.some(isMask) || i.maskInverted || (i.maskDensity ?? 1) !== 1)
+  const defaults: Settings & { feather?: number; preserve: boolean } = {
+    marks: [],
+    bias: 0,
+    detail: 65,
+    grow: 0,
+    subjects: 'all',
+    guidedOnly: false,
+    feather: undefined,
+    preserve: corrected,
+  }
+  const { settings, modify, begin, travel, undo, redo } = useChanges(
+    { ...defaults, ...i.cutout, subjects: i.cutout?.subjects ?? 'all', feather: i.maskFeather },
+    // Stored strokes remain undoable when a saved cutout is reopened.
+    (state) => (state.marks.length ? { ...state, marks: state.marks.slice(0, -1) } : undefined),
+  )
+  const { marks, bias, detail, grow, subjects, guidedOnly, preserve } = settings
+  const feather = settings.feather ?? (traced ? 0 : 0.6)
   const [surface, preview] = useState<HTMLCanvasElement>(),
     [mask, result] = useState<HTMLCanvasElement>()
   const [area, coverage] = useState(0),
@@ -67,6 +83,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
   const [zoom, scale] = useState(1),
     [pan, move] = useState({ x: 0, y: 0 })
   const [hand, hold] = useState(false)
+  const pointerActive = useRef(false)
   const stage = useRef<HTMLDivElement>(null),
     target = useRef<HTMLCanvasElement>(null),
     brush = useRef<HTMLCanvasElement>(null),
@@ -74,10 +91,6 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
   const worker = useRef<Worker>(null),
     first = useRef(true),
     id = useRef(0)
-  const data = useRef<{ options: Settings; current: number }>({
-    options: { marks, bias, detail, subjects, grow },
-    current: 0,
-  })
   const native = w.d.sources.find((q) => q.id === i.source)
   const k = Math.min(
     16384 / Math.max(i.w, i.h),
@@ -97,30 +110,22 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
   const offset = panLimit(pan)
   const outdated = () => !w.d.items.some((q) => q.id === i.id && JSON.stringify(q) === JSON.stringify(i))
   const stale = outdated()
-  const previous =
-    i.maskSource || i.maskInverted || i.strokes?.some((q) => q.mode === 'hide' || q.mode === 'show')
+  const previous = i.maskSource || corrected
+  const maskEdits = {
+    maskFeather: feather,
+    maskDisabled: false,
+    maskInverted: preserve && !!i.maskInverted,
+    maskDensity: preserve ? (i.maskDensity ?? 1) : 1,
+    strokes: preserve ? i.strokes : i.strokes?.filter((q) => !isMask(q)),
+  }
   const unmasked = { ...i, maskDisabled: true }
   function source(z: number) {
     return w.paint.layer(unmasked, z, i.source ? w.media.images.get(i.source) : undefined)
   }
-  function history(forward = false) {
-    if (final) return
-    if (forward && future.length) {
-      set([...marks, future.at(-1)!])
-      redo(future.slice(0, -1))
-    } else if (!forward && marks.length) {
-      redo([...future, marks.at(-1)!])
-      set(marks.slice(0, -1))
-    }
-  }
   function reset() {
-    focus('all')
-    set([])
-    redo([])
-    expand(0)
-    refine(65)
-    balance(0)
-    soften(0.6)
+    modify({ ...defaults, subjects: 'all' })
+    radius(5)
+    hold(false)
     scale(1)
     move({ x: 0, y: 0 })
     tool(true)
@@ -153,7 +158,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
       first.current = true
     }
   }, [i])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!surface || !worker.current || final) return
     const thread = worker.current
     const current = ++id.current
@@ -164,9 +169,9 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
       bias,
       detail,
       subjects,
+      guidedOnly,
       grow: Math.round((grow * surface.width) / i.w),
     }
-    data.current = { options, current }
     const timer = setTimeout(
       () => {
         if (!worker.current) return
@@ -177,9 +182,13 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
           if (q.id !== id.current || worker.current !== thread) return
           working(false)
           if (!q.mask || q.error) {
+            coverage(0)
+            result(undefined)
             warn(q.error || 'Unable to preview the mask.')
             return
           }
+          detect(q.plain)
+          trace(!!q.traced)
           coverage(q.visible / q.mask.length)
           result(fromAlpha(surface.width, surface.height, q.mask))
         }
@@ -188,7 +197,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
       first.current ? 0 : 80,
     )
     return () => clearTimeout(timer)
-  }, [surface, marks, bias, grow, detail, subjects, final])
+  }, [surface, marks, bias, grow, detail, subjects, guidedOnly, final])
   useLayoutEffect(() => {
     if (!surface || !target.current) return
     const c = target.current
@@ -201,8 +210,17 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
     }
     const cut = canvas(c.width, c.height),
       m = draw(cut)
-    if (feather) m.filter = 'blur(' + (feather * c.width) / i.w + 'px)'
-    m.drawImage(mask, 0, 0)
+    // Use the same mask renderer as the layer, including hand-painted
+    // corrections, density and inversion. The stored PNG remains editable.
+    m.fillStyle = 'white'
+    m.fillRect(0, 0, c.width, c.height)
+    applyStrokes(
+      cut,
+      { ...i, ...maskEdits, maskSource: i.maskSource ?? 'preview' },
+      c.width / i.w,
+      true,
+      mask,
+    )
     if (mode === 'Mask') {
       g.fillStyle = '#010101'
       g.fillRect(0, 0, c.width, c.height)
@@ -218,7 +236,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
       } else g.globalCompositeOperation = 'destination-in'
       g.drawImage(cut, 0, 0)
     }
-  }, [surface, mask, mode, feather])
+  }, [surface, mask, mode, feather, preserve])
   const strokes = (temp?: Scribble) => {
     if (!surface || !brush.current) return
     const c = brush.current
@@ -232,17 +250,25 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
   useLayoutEffect(() => strokes(), [lines, marks, mode, surface])
   useEffect(() => {
     function handle(e: KeyboardEvent) {
-      if ((e.target instanceof HTMLInputElement && e.target.type === 'text') || final) return
+      if (
+        pointerActive.current ||
+        e.defaultPrevented ||
+        (e.target instanceof HTMLInputElement && e.target.type === 'text') ||
+        final
+      )
+        return
       const key = e.key.toLowerCase()
-      if ((e.ctrlKey || e.metaKey) && key === 'z') {
+      if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
         e.preventDefault()
-        history(e.shiftKey)
-      } else if (e.ctrlKey || e.metaKey || e.altKey) return
+        travel(e.shiftKey || key === 'y')
+      } else if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLSelectElement) return
       else if (key === '[' || key === ']') {
         e.preventDefault()
         radius((n) => clamp(n + (key === ']' ? 1 : -1), 1, 30))
-      } else if (key === 'k' || key === 'r') tool(key === 'k')
-      else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+      } else if (key === 'k' || key === 'r') {
+        hold(false)
+        tool(key === 'k')
+      } else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault()
         hold(true)
       }
@@ -260,16 +286,27 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
       window.removeEventListener('blur', blur)
     }
   })
+  function addMark(m: Scribble) {
+    if (marks.length >= 512) {
+      warn('Use Undo or Reset before adding more marks.')
+      return
+    }
+    if (mode === 'Original') show('Overlay')
+    modify({ marks: [...marks, m] })
+  }
   function pointer(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!surface || final || e.button > 1) return
+    if (!surface || final || e.button > 1 || !e.isPrimary || pointerActive.current) return
+    position(undefined)
     e.currentTarget.focus({ preventScroll: true })
     const box = e.currentTarget.getBoundingClientRect()
     if (hand || e.button === 1) {
-      trackPointer(e, (_, dx, dy) => move(panLimit({ x: offset.x + dx, y: offset.y + dy })))
-      return
-    }
-    if (marks.length >= 512) {
-      warn('Use Undo or Reset before adding more marks.')
+      dragPointer(
+        e,
+        (_, dx, dy) => move(panLimit({ x: offset.x + dx, y: offset.y + dy })),
+        (up) => {
+          if (!up) move(offset)
+        },
+      )
       return
     }
     const m: Scribble = { keep: e.altKey ? !keep : keep, radius: size / 200, path: [] }
@@ -283,16 +320,20 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
       strokes(m)
     }
     point(e.nativeEvent)
-    trackPointer(e, point, () => {
-      set([...marks, m])
-      redo([])
+    pointerActive.current = true
+    dragPointer(e, point, (up) => {
+      pointerActive.current = false
+      if (up) {
+        point(up)
+        addMark(m)
+      }
       strokes()
     })
   }
   function apply() {
     const thread = worker.current
     if (!surface || !thread || final || stale || busy || !area) return
-    if (w.d.sources.length >= 500) {
+    if (w.d.sources.length >= 500 && !(i.cutout && i.maskSource)) {
       warn('Reduce the number of media files first.')
       return
     }
@@ -318,16 +359,19 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
           ? q
           : {
               ...q,
-              cutout: { marks, bias, grow, detail, subjects },
+              cutout: { marks, bias, grow, detail, subjects, guidedOnly },
               maskSource: src.id,
-              maskInverted: false,
-              maskDisabled: false,
-              maskDensity: 1,
-              maskFeather: feather,
-              strokes: q.strokes?.filter((t) => t.mode !== 'hide' && t.mode !== 'show'),
+              ...maskEdits,
             },
       )
-      w.s.update({ items, sources: [...w.d.sources, src] }, 'Cut out subject')
+      // Undo holds the earlier document. Keep the old mask if a copy still needs it.
+      const old = i.cutout && i.maskSource
+      const sources =
+        old && !items.some((q) => mediaOf(q).includes(old))
+          ? w.d.sources.filter((q) => q.id !== old)
+          : w.d.sources
+      if (sources.length >= 500) throw Error('Reduce the number of media files first.')
+      w.s.update({ items, sources: [...sources, src] }, 'Cut out subject')
       w.close()
       w.s.tell('Mask added · Press M to paint corrections.')
     }
@@ -338,7 +382,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
         const req: Request = {
           id: current,
           output,
-          options: { ...data.current.options, grow: Math.round(grow * k) },
+          options: { marks, bias, detail, subjects, guidedOnly, grow: Math.round(grow * k) },
         }
         thread.onmessage = ({ data }: MessageEvent<Reply>) => void commit(data).catch(fail)
         thread.postMessage(req, [output.data.buffer])
@@ -359,16 +403,11 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
         <div className="s-strip">
           <IconButton
             label="Undo mark"
-            disabled={final || !marks.length}
+            disabled={final || (!undo && !marks.length)}
             icon={Undo2}
-            run={() => history()}
+            run={() => travel()}
           />
-          <IconButton
-            label="Redo mark"
-            disabled={final || !future.length}
-            icon={Redo2}
-            run={() => history(true)}
-          />
+          <IconButton label="Redo mark" disabled={final || !redo} icon={Redo2} run={() => travel(true)} />
           <IconButton label="Reset cutout" disabled={final} icon={RotateCcw} run={reset} />
         </div>
         <div className="grow" />
@@ -384,7 +423,32 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
           <div className="wr-stage" ref={stage}>
             <div
               className={cx('wr-work', 'checker', 'ct-image', !hand && 'paint')}
-              tabIndex={-1}
+              tabIndex={0}
+              role="group"
+              aria-label="Cutout brush"
+              aria-description="Move with arrow keys, hold Shift for larger steps and press Enter to mark. K keeps, R removes."
+              onFocus={(e) => {
+                if (e.currentTarget.matches(':focus-visible')) position([0.5, 0.5])
+              }}
+              onBlur={() => position(undefined)}
+              onKeyDown={(e) => {
+                if (!surface || final || e.ctrlKey || e.metaKey) return
+                const [x, y] = cursor ?? [0.5, 0.5]
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (!e.repeat)
+                    addMark({ keep: e.altKey ? !keep : keep, radius: size / 200, path: [[x, y]] })
+                } else if (e.key.startsWith('Arrow')) {
+                  e.preventDefault()
+                  const step = e.shiftKey ? 10 : 1
+                  const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+                  const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+                  const u = clamp(x + dx / fullW, 0, 1),
+                    v = clamp(y + dy / fullH, 0, 1)
+                  position([u, v])
+                  if (zoom > 1) move(panLimit({ x: (0.5 - u) * width, y: (0.5 - v) * height }))
+                }
+              }}
               style={{
                 width,
                 height,
@@ -394,6 +458,7 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
               onPointerDown={pointer}
               onPointerMove={(e) => {
                 if (!circle.current) return
+                if (cursor) position(undefined)
                 const box = e.currentTarget.getBoundingClientRect()
                 circle.current.style.left = e.clientX - box.left + 'px'
                 circle.current.style.top = e.clientY - box.top + 'px'
@@ -402,7 +467,19 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
             >
               <canvas aria-label="Cutout preview" ref={target} />
               <canvas aria-hidden="true" ref={brush} />
-              <i ref={circle} style={{ width: diameter, height: diameter, borderColor: color(keep) }} />
+              <i
+                ref={circle}
+                style={{
+                  width: diameter,
+                  height: diameter,
+                  borderColor: color(keep),
+                  ...(cursor && {
+                    left: cursor[0] * 100 + '%',
+                    top: cursor[1] * 100 + '%',
+                    display: 'block',
+                  }),
+                }}
+              />
             </div>
             {(final || (busy && !message)) && (
               <span role="status">{final ? 'Saving mask…' : 'Tracing edges…'}</span>
@@ -418,7 +495,13 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
               </button>
             )}
             <div className="grow" />
-            <small>{mask ? Math.round(area * 100) + '% kept' : ''}</small>
+            <small
+              role="status"
+              aria-label="Base mask coverage"
+              title="Before feathering and painted corrections"
+            >
+              {mask ? (area > 0 && area < 0.0001 ? '<0.01' : +(area * 100).toFixed(2)) + '% kept' : ''}
+            </small>
             <IconButton
               label="Show marks on overlay"
               icon={Paintbrush}
@@ -429,8 +512,28 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
               }}
             />
           </div>
+          <div className="ct-feedback" role="status">
+            <b style={{ color: themed(color(keep)) }}>
+              {keep ? 'Keep' : 'Remove'} · {Math.max(1, Math.round((size * Math.min(fullW, fullH)) / 100))} px
+            </b>
+            {cursor ? (
+              <span>
+                ({Math.round(cursor[0] * fullW)}, {Math.round(cursor[1] * fullH)}) · Arrows to move · Enter to
+                mark
+              </span>
+            ) : (
+              <span>
+                {marks.length === 1 ? '1 mark' : marks.length + ' marks'} ·{' '}
+                {traced ? 'Fine edges' : 'Guided edges'}
+              </span>
+            )}
+          </div>
+          <Help>
+            Paint inside the subject with Keep (K). Use Remove (R) on the background. Hold Alt to swap or [
+            and ] to resize.
+          </Help>
         </div>
-        <fieldset className="wr-controls ct-panel" disabled={final}>
+        <fieldset className="wr-controls ct-panel" disabled={final} onPointerDownCapture={begin}>
           <div className="s-grid2">
             <button
               className="s-chip"
@@ -453,30 +556,79 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
               <Minus size={16} color={themed(color(false))} /> Remove
             </button>
           </div>
-          <Help>
-            Paint inside the subject to keep it. Mark unwanted areas to remove them. A few short strokes are
-            enough.
-          </Help>
-          <label>
+          <Slider label="Brush size" value={size} min={1} max={30} reset={5} set={radius} unit="%" />
+          <label className="ct-subjects">
             Subjects{' '}
             <select
               className="s-chip"
               aria-label="Retain subjects"
               value={subjects}
               disabled={final}
-              onChange={(e) => focus(e.target.value as Subjects)}
+              onChange={(e) => modify({ subjects: e.target.value as Subjects })}
             >
               <option value="all">All regions</option>
               <option value="largest">Largest region</option>
               <option value="marked">Only with Keep marks</option>
             </select>
           </label>
-          <Slider label="Brush size" value={size} min={1} max={30} reset={5} set={radius} unit="%" />
-          <Slider label="Balance" value={bias} min={-100} set={balance} />
-          <Slider label="Edge detail" value={detail} reset={65} set={refine} unit="%" />
-          <Slider label="Shift edge" value={grow} min={-32} max={32} set={expand} unit="px" />
-          <Slider label="Feather" value={feather} step={0.1} max={20} set={soften} unit="px" />
-          <div className="grow" />
+          {plain && (
+            <label className="ct-check">
+              <input
+                type="checkbox"
+                checked={!guidedOnly}
+                onChange={(e) => modify({ guidedOnly: !e.target.checked })}
+              />
+              {plain === 'transparent'
+                ? 'Use original transparency'
+                : 'Trace fine edges on plain backgrounds'}
+            </label>
+          )}
+          {corrected && (
+            <label className="ct-check">
+              <input
+                type="checkbox"
+                checked={preserve}
+                onChange={(e) => modify({ preserve: e.target.checked })}
+              />
+              Keep painted corrections and mask settings
+            </label>
+          )}
+          {plain === 'transparent' && traced ? (
+            <Help>
+              Source transparency defines the edges. Turn this off to adjust Balance and Edge detail.
+            </Help>
+          ) : (
+            <>
+              <Slider label="Balance" value={bias} min={-100} set={(bias) => modify({ bias }, 'bias')} />
+              <div className="ct-scale">
+                <span>Remove more</span>
+                <span>Keep more</span>
+              </div>
+              <Slider
+                label="Edge detail"
+                value={detail}
+                reset={65}
+                set={(detail) => modify({ detail }, 'detail')}
+                unit="%"
+              />
+            </>
+          )}
+          <Slider
+            label="Shift edge"
+            value={grow}
+            min={-32}
+            max={32}
+            set={(grow) => modify({ grow }, 'grow')}
+            unit="px"
+          />
+          <Slider
+            label="Feather"
+            value={feather}
+            step={0.1}
+            max={Math.max(20, i.maskFeather || 0)}
+            set={(feather) => modify({ feather }, 'feather')}
+            unit="px"
+          />
           {message || stale ? (
             <p role="alert">
               {stale ? 'The layer changed. Reopen Cutout to use its current version.' : message}
@@ -487,12 +639,12 @@ function Cutout({ w, i }: WorkProps & { i: Item }) {
             <Help>
               {previous
                 ? 'Applying replaces the current mask. Undo restores it.'
-                : 'K to keep, R to remove. Hold Alt to swap. Use [ and ] to adjust brush size.'}
+                : 'Use Mask to check fine detail. White stays visible and black is hidden.'}
             </Help>
           )}
         </fieldset>
       </div>
-      <div className="wr-bar">
+      <div className="wr-bar ct-footer">
         <strong title={i.name}>
           {i.name}
           <small className="ct-size">
