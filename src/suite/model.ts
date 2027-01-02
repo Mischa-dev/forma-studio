@@ -753,6 +753,7 @@ const layerSchema = z.object({
         .max(512),
       bias: ratio,
       subjects: z.enum(['all', 'largest', 'marked']).optional(),
+      guidedOnly: z.boolean().optional(),
       grow: num(-32, 32),
       detail: num(0, 100),
     })

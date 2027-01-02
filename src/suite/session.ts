@@ -11,6 +11,7 @@ import { holdOpen } from '../backup/local'
 
 export type Edit = Doc | ((d: Doc) => Doc)
 type History = { doc: Doc; label: string }
+type ToolHistory = { label: string; undo?: () => void; redo?: () => void }
 type State = {
   doc: Doc
   selection: string[]
@@ -29,6 +30,7 @@ export class Session {
   private subscribers = new Set<() => void>()
   private past: History[] = []
   private future: History[] = []
+  private tool?: ToolHistory
   private group = ''
   private modified = 0
   private saved: Doc
@@ -128,8 +130,8 @@ export class Session {
     const next = {
       ...this.state,
       ...part,
-      undo: this.past.at(-1)?.label || '',
-      redo: this.future.at(-1)?.label || '',
+      undo: this.tool?.undo ? this.tool.label : this.past.at(-1)?.label || '',
+      redo: this.tool?.redo ? this.tool.label : this.future.at(-1)?.label || '',
     }
     if (part.doc) next.selection = next.selection.filter((id) => part.doc!.items.some((x) => x.id === id))
     this.state = next
@@ -247,8 +249,18 @@ export class Session {
     this.tell(action + ' · ' + entry.label)
     this.schedule()
   }
-  undo = () => this.step(this.past, this.future, 'Undo')
-  redo = () => this.step(this.future, this.past, 'Redo')
+  /** Route buttons, shortcuts and taps through temporary tool steps without saving them in the project. */
+  toolHistory(history: ToolHistory) {
+    this.tool = history
+    this.set({})
+    return () => {
+      if (this.tool !== history) return
+      this.tool = undefined
+      this.set({})
+    }
+  }
+  undo = () => (this.tool?.undo ? this.tool.undo() : this.step(this.past, this.future, 'Undo'))
+  redo = () => (this.tool?.redo ? this.tool.redo() : this.step(this.future, this.past, 'Redo'))
   private guard = (e: BeforeUnloadEvent) => {
     if (this.dirty || this.running || this.busyCount) {
       e.preventDefault()

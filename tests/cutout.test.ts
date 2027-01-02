@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { smallRaster, segment, refineCutout, type Scribble, type Raster } from '../src/photo/cutout'
+import {
+  smallRaster,
+  segment,
+  refineCutout,
+  plainBackground,
+  tracePlain,
+  type Settings,
+  type Scribble,
+  type Raster,
+} from '../src/photo/cutout'
 function image(width: number, height: number, pixel: (x: number, y: number) => number[]) {
   const data = new Uint8ClampedArray(width * height * 4)
   for (let j = 0; j < width * height; j++)
@@ -83,4 +92,62 @@ test('broadening the kept region cannot reduce the number of included pixels', (
   const picks = [sample(true, [0.5, 0.5]), sample(false, [0.11, 0.11])]
   const sum = (bias: number) => mask(im, picks, 0, bias).reduce((s, n) => s + n, 0)
   assert.ok(sum(-30) < sum(0) && sum(0) < sum(30))
+})
+
+const plain = (src: Raster, settings: Partial<Settings> = {}) =>
+  tracePlain(src, plainBackground(smallRaster(src)), { marks: [], detail: 65, bias: 0, grow: 0, ...settings })
+const white = [255, 255, 255, 255]
+test('plain silhouettes keep one-pixel diagonals, holes, frame edges and stroke order at source size', () => {
+  const src = image(1000, 1000, (u, v) => {
+    const x = Math.floor(u * 1000),
+      y = Math.floor(v * 1000)
+    if (x === y || (x > 400 && x < 530 && y >= 450 && y < 680 && !(x > 450 && x < 490 && y > 580 && y < 640)))
+      return green
+    return x > 740 && x < 890 && y > 110 && y < 260 ? orange : white
+  })
+  const initial = src.data.slice()
+  const a = sample(true, [0.49, 0.54]),
+    b = sample(false, [0.8, 0.2])
+  const keep = plain(src, { marks: [a, b] })!
+  assert.equal(keep[0], 255)
+  assert.equal(keep.at(-1), 255)
+  assert.equal(keep[600470], 0)
+  assert.equal(keep[150780], 0)
+  assert.equal(plain(src, { marks: [a, b, { ...b, keep: true }] })![150780], 255)
+  assert.equal(plain(src, { marks: [a], subjects: 'marked' })![150780], 0)
+  assert.equal(plain(src, { subjects: 'largest' })![150780], 0)
+  assert.equal(plain(src, { subjects: 'marked' })!.some(Boolean), false)
+  assert.equal(plain(src, { marks: [sample(true, [0.2, 0.8])] }), undefined)
+  assert.deepEqual(src.data, initial)
+})
+
+test('balance recovers faint detail on a flat coloured background without admitting the background', () => {
+  const src = image(320, 200, (x, y) =>
+    Math.hypot(x - 0.5, y - 0.5) < 0.2
+      ? green
+      : x > 0.3 && x < 0.8 && y < 0.5 && y > 0.1
+        ? [100, 80, 155, 255]
+        : blue,
+  )
+  const faint = 50 * 320 + 160
+  const low = plain(src, { bias: -75 })!,
+    normal = plain(src)!,
+    high = plain(src, { bias: 75 })!
+  assert.ok(low[faint] < normal[faint] && normal[faint] < high[faint])
+  assert.ok(plain(src, { detail: 100 })![faint] > plain(src, { detail: 0 })![faint])
+  assert.equal(high[0], 0)
+  assert.equal(low[100 * 320 + 160], 255)
+  assert.equal(plain(image(250, 100, (u) => (u < 0.5 ? white : green))), undefined)
+  assert.equal(plain(image(1, 80, () => blue)), undefined)
+})
+
+test('a mask never applies source transparency twice or grows into fully transparent pixels', () => {
+  const src = image(211, 151, (x, y) =>
+    x > 0.3 && x < 0.7 && y > 0.35 && y < 0.65 ? [20, 130, 140, 32] : [40, 90, 220, 0],
+  )
+  for (const grow of [0, 5]) {
+    const a = plain(src, { grow })!
+    for (let p = 0; p < a.length; p++) assert.equal(a[p], src.data[4 * p + 3] ? 255 : 0)
+  }
+  assert.ok(!plain(image(40, 60, () => [0, 0, 0, 0]))!.some(Boolean))
 })
