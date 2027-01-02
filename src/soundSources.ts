@@ -1,4 +1,5 @@
 import { percussion } from './percussion'
+import { demo } from './demo/flag'
 export interface Sound {
   id: string
   name: string
@@ -34,6 +35,7 @@ async function loadSounds(): Promise<Sound[]> {
 }
 
 export async function onlineEnabled(): Promise<boolean> {
+  if (demo) return false
   try {
     const res = await fetch('/api/freesound')
     return res.ok && (await res.json()).enabled === true

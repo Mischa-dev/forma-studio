@@ -1,3 +1,4 @@
+import { demo } from './demo/flag'
 import { errorText } from './explain'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -805,23 +806,25 @@ function SoundBrowser({ s }: S) {
             ev.target.value = ''
           }}
         />
-        <button
-          className={web ? 'active' : ''}
-          onClick={() => {
-            stop()
-            reset()
-            expand(false)
-            goOnline(!web)
-            pick(undefined)
-            step(1)
-            setQuery('')
-            input.current?.focus()
-          }}
-          title="Optional online search"
-        >
-          <Cloud size={14} />
-          Online
-        </button>
+        {!demo && (
+          <button
+            className={web ? 'active' : ''}
+            onClick={() => {
+              stop()
+              reset()
+              expand(false)
+              goOnline(!web)
+              pick(undefined)
+              step(1)
+              setQuery('')
+              input.current?.focus()
+            }}
+            title="Optional online search"
+          >
+            <Cloud size={14} />
+            Online
+          </button>
+        )}
       </div>
     </aside>
   )

@@ -29,6 +29,7 @@ import {
   deviceURL,
 } from './storage'
 import { home } from '../home'
+import { demo } from '../demo/flag'
 import { folderAround, overview, pieceURL, type Overview } from './projectFolders'
 import { openWorkspace } from '../start/recent'
 import OfflineInstall from '../OfflineInstall'
@@ -456,10 +457,14 @@ export function LocalProjects() {
           )
         })}
       </div>
-      <Suspense fallback={<section className="backup-card" aria-label="Backup" aria-busy="true" />}>
-        <BackupCard />
-      </Suspense>
-      <OfflineInstall />
+      {!demo && (
+        <>
+          <Suspense fallback={<section className="backup-card" aria-label="Backup" aria-busy="true" />}>
+            <BackupCard />
+          </Suspense>
+          <OfflineInstall />
+        </>
+      )}
       <SpaceStatus />
     </div>
   )

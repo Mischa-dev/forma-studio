@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { helperPort } from './wire'
 
 // The page's connection to Forma Plugins, the small app that can open the
@@ -47,10 +48,12 @@ class Helper {
   }
   /** Reconnect without being asked, but only where it has worked before. */
   resume() {
+    if (demo) return
     if (this.known() && (this.state.status === 'off' || this.state.status === 'away')) this.connect()
   }
   connect() {
     if (this.socket) return
+    if (demo) return this.set({ status: 'away' })
     clearTimeout(this.retry)
     this.set({ status: 'connecting' })
     let socket: WebSocket
