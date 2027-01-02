@@ -194,6 +194,7 @@ export type Dialog =
   | 'add'
   | 'players'
   | 'export'
+  | 'master'
   | 'record'
   | 'midi'
   | 'project'
