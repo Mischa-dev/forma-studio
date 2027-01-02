@@ -33,7 +33,7 @@ import {
   sampleEntry,
   localEntry,
   type Entry,
-  searchEntries,
+  findSounds,
   insert,
   listen,
   hush,
@@ -284,9 +284,9 @@ function SoundBrowser({ s }: S) {
   const cats = useMemo(() => [...new Set(pool.map((x) => x.category))].sort(), [pool])
   const packs = useMemo(() => [...new Set(pool.map((x) => x.pack))].sort(), [pool])
   const keys = useMemo(() => [...new Set(pool.flatMap((x) => (x.key ? [x.key] : [])))].sort(), [pool])
-  const rows = useMemo(() => {
-    const source = web ? pool : searchEntries(pool, query)
-    return source.filter(
+  const [rows, near] = useMemo(() => {
+    const found = web ? { list: pool, near: false } : findSounds(pool, query)
+    const kept = found.list.filter(
       (e) =>
         (!liked || likes.has(e.id)) &&
         (!pack || e.pack === pack) &&
@@ -294,6 +294,7 @@ function SoundBrowser({ s }: S) {
         (!cat || e.category === cat) &&
         (!bpm || (e.bpm && Math.abs(e.bpm - Number(bpm)) <= 5)),
     )
+    return [kept, found.near && kept.length > 0] as const
   }, [web, pool, query, liked, likes, pack, key, bpm, cat])
   function reset() {
     category('')
@@ -619,7 +620,22 @@ function SoundBrowser({ s }: S) {
           <div className="lib-info">
             <Disc3 size={24} />
             <b>{liked ? 'No favorites here yet' : 'No matching sounds'}</b>
-            <p>Try a broader search or remove filters.</p>
+            <p>{activeFilters || pack || liked ? 'Try other words or remove filters.' : 'Try one of these instead.'}</p>
+            {!activeFilters && !pack && !liked && (
+              <div className="sound-ideas">
+                {['Piano', 'Sad guitar', 'Chill beat', '808', 'Strings'].map((idea) => (
+                  <button
+                    key={idea}
+                    onClick={() => {
+                      filterTab('All')
+                      setQuery(idea)
+                    }}
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               onClick={() => {
                 reset()
@@ -631,6 +647,7 @@ function SoundBrowser({ s }: S) {
             </button>
           </div>
         )}
+        {near && <p className="sound-near">Nothing fits “{query.trim()}” exactly. These are the closest.</p>}
         {rows.slice(0, limit).map((e) => {
           const active = current === e.id
           const Icon = active ? Square : Play

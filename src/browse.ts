@@ -73,6 +73,16 @@ const clean = (s: string) =>
     .replace(/\b(hyper pop|hip hop|lo fi)\b/g, (x) => x.replace(' ', ''))
     .trim()
 const index = new WeakMap<Entry, string>()
+function described(entry: Entry) {
+  let record = index.get(entry)
+  if (!record) {
+    record = clean(
+      [entry.name, entry.kind, entry.pack, entry.category, ...entry.tags, entry.bpm || '', entry.key || ''].join(' '),
+    )
+    index.set(entry, record)
+  }
+  return record
+}
 export function searchEntries(entries: Entry[], q: string) {
   const text = clean(q)
   if (!text) return entries
@@ -83,22 +93,8 @@ export function searchEntries(entries: Entry[], q: string) {
     .split(/\s+/)
   return entries
     .flatMap((entry) => {
-      let record = index.get(entry)
-      if (!record) {
-        record = clean(
-          [
-            entry.name,
-            entry.kind,
-            entry.pack,
-            entry.category,
-            ...entry.tags,
-            entry.bpm || '',
-            entry.key || '',
-          ].join(' '),
-        )
-        index.set(entry, record)
-      }
-      if (!words.every((w) => record!.includes(w))) return []
+      const record = described(entry)
+      if (!words.every((w) => record.includes(w))) return []
       const name = clean(entry.name)
       const score =
         name === text
@@ -116,6 +112,111 @@ export function searchEntries(entries: Entry[], q: string) {
     })
     .sort((a, b) => b.score - a.score)
     .map((x) => x.entry)
+}
+
+/** Words that say nothing about a sound. */
+const filler = new Set(
+  'a an and the of for with in on to my me some something any that like sound sounds song songs music type style really very'.split(' '),
+)
+/** What people call a feeling or a thing, and the words the library uses for it. */
+const alike: Record<string, string> = {
+  sad: 'minor mellow ballad gentle slow',
+  happy: 'sunny upbeat bright major',
+  cheerful: 'sunny upbeat bright major',
+  scary: 'dark horror drone dramatic',
+  spooky: 'dark horror drone dramatic',
+  creepy: 'dark horror drone dramatic',
+  evil: 'dark heavy aggressive',
+  chill: 'lofi mellow dreamy smooth',
+  relaxing: 'meditative ambient mellow gentle',
+  relaxed: 'mellow lofi smooth gentle',
+  calm: 'meditative ambient mellow gentle',
+  sleepy: 'lullaby gentle ambient',
+  peaceful: 'meditative ambient gentle',
+  epic: 'cinematic trailer orchestral anthem',
+  dramatic: 'cinematic trailer orchestral',
+  movie: 'cinematic film soundtrack',
+  romantic: 'smooth soul ballad gentle',
+  love: 'smooth soul ballad gentle',
+  angry: 'aggressive distorted heavy',
+  party: 'dance club festival',
+  summer: 'tropical sunny beach',
+  beach: 'tropical',
+  christmas: 'bells sleigh glockenspiel',
+  magical: 'bell glass shimmering dreamy',
+  church: 'organ choir gospel',
+  rap: 'trap hiphop drill',
+  hiphop: 'trap boom',
+  game: 'videogame 8bit chiptune arcade',
+  space: 'sci ambient cosmic',
+  rain: 'shaker water',
+  ocean: 'water underwater wave',
+  sea: 'water underwater wave',
+  water: 'underwater rain',
+  nature: 'organic rain water',
+  storm: 'thunder rain',
+  clap: 'claps',
+  clapping: 'clap',
+  singing: 'vocal voice choir',
+  singer: 'vocal voice choir',
+  people: 'vocal voice chant',
+  beat: 'groove drums',
+  keyboard: 'piano keys synth',
+  ukulele: 'nylon strumstick',
+  old: 'vintage retro classic',
+  robot: 'robotic electro vocoder',
+  soft: 'gentle mellow',
+  loud: 'heavy distorted aggressive',
+}
+/** Search the way people ask for things, such as "sad guitar". `near` means nothing fits every word, so these are the closest. */
+export function findSounds(entries: Entry[], q: string): { list: Entry[]; near: boolean } {
+  const all = clean(q).split(/\s+/).filter(Boolean)
+  if (!all.length) return { list: entries, near: false }
+  const some = all.filter((w) => !filler.has(w)),
+    words = some.length ? some : all
+  // "trumpets" finds a trumpet, and "brass" stays as it is.
+  const single = (w: string) => (w.length > 3 && /[^su]s$/.test(w) ? w.slice(0, -1) : w)
+  const spaced = (text: string) => ' ' + text.replace(/[^a-z0-9#&]+/g, ' ') + ' '
+  const starts = (text: string, word: string) => text.includes(' ' + word)
+  const scored = entries.map((entry) => {
+    const text = spaced(described(entry)),
+      name = spaced(clean(entry.name))
+    const found = new Set<string>()
+    let score = name.trim() === words.join(' ') ? 20 : 0
+    for (const typed of words) {
+      const word = single(typed)
+      // Half of all music is in a minor key, so that alone says less about the mood than the other words do.
+      const other = (alike[typed] ?? alike[word] ?? '')
+        .split(' ')
+        .reduce((n, o) => n + (text.includes(' ' + o + ' ') ? (o === 'minor' || o === 'major' ? 0.5 : 1) : 0), 0)
+      const points = starts(name, word)
+        ? 8
+        : starts(text, word)
+          ? 6
+          : other
+            ? 2 + Math.min(3, other)
+            : word.length > 2 && text.includes(word)
+              ? 1
+              : 0
+      if (points) found.add(typed)
+      score += points
+    }
+    return { entry, found, score }
+  })
+  const most = scored.reduce((n, x) => Math.max(n, x.found.size), 0)
+  if (most && most < words.length) {
+    // The rarest word says most about what was wanted: a banjo, in "banjo solo".
+    const count = (w: string) => scored.filter((x) => x.found.has(w)).length
+    const rare = new Map(words.map((w) => [w, 10 / (count(w) || 1)]))
+    for (const x of scored) for (const w of x.found) x.score += rare.get(w)!
+  }
+  const list = !most
+    ? []
+    : scored
+        .filter((x) => x.found.size === most)
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.entry)
+  return { list, near: !!most && most < words.length }
 }
 
 export function createInstrument(entry: Entry, index: number) {

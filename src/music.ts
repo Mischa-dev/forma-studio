@@ -348,7 +348,8 @@ export function demo(): Project {
     key: 'F# minor',
     beats: 4,
     tracks: [lead, vocal, bass, drums, pad, hats],
-    master: 0.9,
+    // About as loud as the other starting songs.
+    master: 0.54,
     loopStart: 0,
     loopEnd: 64,
   }

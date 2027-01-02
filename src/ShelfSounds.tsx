@@ -8,7 +8,7 @@ import {
   loopEntries,
   presetEntries,
   instrumentEntries,
-  searchEntries,
+  findSounds,
   sampleEntry,
   buildTrack,
 } from './browse'
@@ -70,7 +70,7 @@ export default function ShelfSounds({ s, query, close }: { s: Studio; query: str
     ],
     [bank],
   )
-  const entries = useMemo(() => searchEntries(native, query), [native, query])
+  const entries = useMemo(() => findSounds(native, query).list, [native, query])
   const at = Math.min(page, Math.max(0, Math.ceil(entries.length / 16) - 1))
   const shown = entries.slice(at * 16, at * 16 + 16)
   const active = shown.find((e) => e.id === id) || shown[0]
