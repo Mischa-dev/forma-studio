@@ -25,7 +25,7 @@ import { type Doc, type Item, clamp, errorText, nano, timecode } from '../suite/
 import { Help, IconButton, Modal, Tabs, trackPointer } from '../suite/widgets'
 import { Ear, soundKey, soundLength } from './listen'
 import { hasListener } from './model'
-import { hasRepeats, lyricLines, makeLines, moveWord, pinsOf, rewordLine, setLine, voiceEnds, wordsOf } from './timing'
+import { hasRepeats, lyricLines, makeLines, moveWord, pinsOf, placeKey, rewordLine, setLine, voiceEnds, wordsOf } from './timing'
 import {
   filmIn,
   filmNotes,
@@ -452,7 +452,7 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
     // New words have guessed times, which are worth a look.
     if (changed || was.unsure) unsure.add(line.id)
     else unsure.delete(line.id)
-    remember({ unsure, fixed: new Set([...was.fixed].filter((id) => !changed || !id.startsWith(line.id + ':'))) })
+    remember({ unsure, fixed: new Set([...was.fixed].filter((id) => !changed || id === line.id + ':end' || !id.startsWith(line.id + ':'))) })
     warn('')
   }
   useEffect(() => {
@@ -553,7 +553,7 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
           fixed={memory.fixed}
           time={t}
           move={(n, at, group) => nudge(n, at, group)}
-          moved={(n) => fix([line.id + ':' + n])}
+          moved={(n) => fix([placeKey(line, n)])}
           seek={(at) => {
             p.pause()
             p.seek(at, true)

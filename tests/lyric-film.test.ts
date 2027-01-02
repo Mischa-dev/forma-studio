@@ -4,8 +4,8 @@ import { blank, docSchema, item, nano, type Doc } from '../src/suite/model'
 import { wordTimes, activeWord, syncText } from '../src/suite/karaoke'
 import { addCues, splitCaption, joinCaption } from '../src/video/cues'
 import { caption, end, trim } from '../src/video/timeline'
-import { align, letters, outputs, unsure, type Hearing } from '../src/lyrics/align'
-import { hasRepeats, lyricLines, makeLines, moveWord, pinsOf, rewordLine, setLine, voiceEnds, wordsOf } from '../src/lyrics/timing'
+import { align, letters, outputs, placeLines, unsure, type Hearing } from '../src/lyrics/align'
+import { hasRepeats, lyricLines, makeLines, moveWord, pinsOf, placeKey, rewordLine, setLine, voiceEnds, wordsOf } from '../src/lyrics/timing'
 import { filmIn, filmStyles, filmTitle, followTiming, makeFilm, pages, rewordFilm, stackWords, withoutFilm, type Measure } from '../src/lyrics/film'
 
 // A made-up hearing: each letter is clear at its moment, and everything else is silence.
@@ -273,4 +273,27 @@ test('The end of a line moves, and its last word can go past it', () => {
   near(wordTimes(late)[3], 6)
   assert.ok(end(late) > 6.05 && end(late) <= lines[1].start)
   assert.ok(end(moveWord(lines, 0, 4, 20, 30)) <= lines[1].start + 1e-6)
+})
+
+test('A line end set by hand stays when the words are fitted again', () => {
+  const { doc, track, lines } = song(['paper boats', 'carry every word'])
+  const moved = [moveWord(lines, 0, 2, 4.6, 30), lines[1]]
+  const fixed = new Set([placeKey(moved[0], 2)])
+  const heard = moved.flatMap((l) => wordTimes(l).map((start) => ({ start, end: start + 0.2, fit: 1 })))
+  const fit = (held?: Set<string>) => makeLines(doc, track, moved.map((l) => l.text!), heard, () => 5.9, moved, held)
+  near(end(fit(fixed)[0]), 4.6)
+  near(end(fit()[0]), 5.9)
+})
+test('A last word never lands far into the outro', () => {
+  const h = hear([['take', 1], ['it', 1.6], ['slow', 50]], 60)
+  const free = align(h, ['take', 'it', 'slow'])
+  assert.ok(free[2].start > 45)
+  const rows = placeLines(h, [['take', 'it', 'slow']])
+  assert.ok(rows[2].start < 11, String(rows[2].start))
+  near(rows[1].start, 1.6)
+})
+test('A first word that stands alone is pointed out', () => {
+  const h = hear([['every', 1], ['window', 4], ['burning', 4.6]], 8)
+  const lines = [['every', 'window', 'burning']]
+  assert.deepEqual(unsure(h, lines, align(h, lines[0])), [true])
 })

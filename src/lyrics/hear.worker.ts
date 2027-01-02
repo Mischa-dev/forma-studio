@@ -1,6 +1,6 @@
 import * as ort from 'onnxruntime-web/wasm'
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
-import { type Hearing, type Pin, align, unsure } from './align'
+import { type Hearing, type Pin, placeLines, unsure } from './align'
 import { hear } from './hear'
 
 export type Ask =
@@ -38,7 +38,7 @@ async function answer(ask: Ask, progress: (n: number) => void) {
     return
   }
   if (!hearing) throw Error('Listen to the song first.')
-  const words = align(hearing, ask.lines.flat(), ask.pins)
+  const words = placeLines(hearing, ask.lines, ask.pins)
   return { words, unsure: unsure(hearing, ask.lines, words, ask.pins) }
 }
 if (!self.name.startsWith('em-pthread'))

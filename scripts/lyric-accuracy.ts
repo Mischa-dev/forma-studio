@@ -14,7 +14,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import * as ort from 'onnxruntime-web/wasm'
-import { align, unsure } from '../src/lyrics/align'
+import { placeLines, unsure } from '../src/lyrics/align'
 import { hear } from '../src/lyrics/hear'
 
 const [model, folder] = process.argv.slice(2)
@@ -73,7 +73,7 @@ for (const file of readdirSync(folder).filter((f) => f.endsWith('.wav')).sort())
     const answer = await session.run({ input_values: new ort.Tensor('float32', input, [1, input.length]) })
     return answer.logits.data as Float32Array
   }, samples(join(folder, file)))
-  const placed = align(heard, text.flat()),
+  const placed = placeLines(heard, text),
     dots = unsure(heard, text, placed)
   const off = placed.map((w, k) => w.start - truth[k])
   every.push(...off)

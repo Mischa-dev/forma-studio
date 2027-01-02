@@ -148,6 +148,8 @@ export function rewordLine(i: Item, text: string, fps: number): Item {
   const named = syncText(i, text)
   return next.length === old.length ? named : setLine(named, times, end(i), fps)
 }
+/** How a hand-placed word is remembered. One past the last word is the end of the line. */
+export const placeKey = (line: Item, word: number) => line.id + ':' + (word < wordsOf(line.text).length ? word : 'end')
 /** Hand-placed words, numbered through the song. Keys are line id and word number. */
 export function pinsOf(list: Item[], fixed: ReadonlySet<string>): Pin[] {
   let n = 0
