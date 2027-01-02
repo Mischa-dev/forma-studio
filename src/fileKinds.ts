@@ -17,6 +17,7 @@ export type FileKind =
   | 'captions'
   | 'font'
   | 'look'
+  | 'sounds'
   | 'unknown'
 export type Sorted = {
   file: File
@@ -25,6 +26,8 @@ export type Sorted = {
   label: string
   /** Set when Forma knows the format but cannot open it. */
   help?: string
+  /** The ZIP it was inside. */
+  from?: string
 }
 /** The list inside a downloaded project folder. */
 export const bundleName = 'forma-folder.json'
@@ -44,6 +47,7 @@ const kinds: Record<FileKind, string> = {
   captions: 'a captions file',
   font: 'a font',
   look: 'a color look',
+  sounds: 'a ZIP of sounds',
   unknown: 'a file',
 }
 const found = (kind: FileKind, ext: string, mime = '', label = kinds[kind], help?: string): Found => ({
@@ -135,9 +139,22 @@ async function moving(file: File, video: Found, audio: Found, ext: string) {
   }
 }
 
+/** The names in an archive's list, one on each line. */
+function listed(raw: string) {
+  const names: string[] = []
+  // The list, and the first file itself for a download that was cut short.
+  for (const [mark, length, start] of [
+    ['PK\x01\x02', 28, 46],
+    ['PK\x03\x04', 26, 30],
+  ] as const)
+    for (let i = raw.indexOf(mark); i >= 0; i = raw.indexOf(mark, i + 4))
+      names.push(raw.substr(i + start, raw.charCodeAt(i + length) + raw.charCodeAt(i + length + 1) * 256))
+  return names.join('\n')
+}
 async function zipped(file: File): Promise<Found> {
   // The list of names sits at the end of an archive.
   const names = (await text(file.slice(-262144))) + (await text(file.slice(0, 4096)))
+  const list = listed(names)
   // Its projects are inside it whole, so look for the folder first.
   if (names.includes(bundleName)) return found('folder', 'forma', 'application/zip')
   if (names.includes('project.json')) return found('project', 'forma', 'application/zip')
@@ -145,7 +162,9 @@ async function zipped(file: File): Promise<Found> {
   if (names.includes('word/') || names.includes('ppt/') || names.includes('xl/'))
     return cannot('an Office document', 'Save its pages as pictures, then drop those in.')
   // Font sites hand out ZIP files.
-  if (/\.(ttf|otf|ttc|otc|woff2?)(?![a-z0-9])/i.test(names)) return found('font', 'zip', 'application/zip', 'a ZIP of fonts')
+  if (/\.(ttf|otf|ttc|otc|woff2?)$/im.test(list)) return found('font', 'zip', 'application/zip', 'a ZIP of fonts')
+  // Stems are often downloaded together.
+  if (/\.(wav|wave|mp3|m4a|aac|flac|ogg|opus|aiff?|caf)$/im.test(list)) return found('sounds', 'zip', 'application/zip')
   return cannot('a ZIP archive', 'Open it on your computer, then drop in the files from inside.')
 }
 

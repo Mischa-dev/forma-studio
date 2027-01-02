@@ -247,6 +247,19 @@ try {
     await p.locator('.tour').waitFor()
     await settled(p)
     console.log('PASS · A sound becomes a song, frees its copy, and the guide starts.')
+    // Several sounds open together, as the parts of one song.
+    const more = await visit('/?studio&new')
+    await drop(more, [
+      { name: 'Song - Drums.wav', mimeType: 'audio/wav', buffer: wav },
+      { name: 'Song - Bass.wav', mimeType: 'audio/wav', buffer: wav },
+    ])
+    const parts = more.getByRole('dialog', { name: 'Bring in your stems' })
+    await parts.waitFor()
+    await more.waitForFunction(() => {
+      const names = [...document.querySelectorAll<HTMLInputElement>('dialog[open] input')].map((i) => i.value)
+      return names.includes('Drums') && names.includes('Bass')
+    })
+    console.log('PASS · Sounds dropped together open as the parts of one song.')
   }
   {
     const p = await visit('/?photo&new')
