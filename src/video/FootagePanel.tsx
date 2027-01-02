@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Eye, MessageSquareQuote, Plus, ScanSearch, X } from 'lucide-react'
 import { type Source, errorText, timecode } from '../suite/model'
@@ -74,7 +75,8 @@ export function FootagePanel({
       clearTimeout(wait)
     }
   }, [query, sources, kinds, state.serial])
-  if (!useful) return null
+  // What it looks with comes from another site.
+  if (!useful || demo) return null
   const { progress } = state
   if (!asked && !query.trim() && !progress && !state.error)
     return missing.length ? (

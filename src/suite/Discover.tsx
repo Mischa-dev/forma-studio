@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { useEffect, useRef, useState } from 'react'
 import { fetchSound, getSounds, onlineEnabled, searchOnline, type Sound } from '../soundSources'
 import { download } from './media'
@@ -214,7 +215,7 @@ export function Discover({
         <button className="s-chip" onClick={back}>
           ← Shelf
         </button>
-        {['Sounds', 'Commons', ...(online ? ['Freesound'] : [])].map((x) => (
+        {['Sounds', ...(demo ? [] : ['Commons']), ...(online ? ['Freesound'] : [])].map((x) => (
           <button
             key={x}
             className={where === x ? 's-action' : 's-chip'}

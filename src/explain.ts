@@ -1,3 +1,5 @@
+import { demo } from './demo/flag'
+
 // Browsers and libraries fail with messages written for programmers. Say what
 // happened and what to do next. Messages Forma writes itself pass through.
 let report: ((e: unknown) => void) | undefined
@@ -5,7 +7,9 @@ let report: ((e: unknown) => void) | undefined
 export function onFault(fn: (e: unknown) => void) {
   report = fn
 }
-const generic = 'Something went wrong inside Forma. Try again. If it keeps happening, use Report a problem.'
+const generic =
+  'Something went wrong inside Forma. Try again. If it keeps happening, ' +
+  (demo ? 'download a copy of your project and reload the page.' : 'use Report a problem.')
 
 function translate(e: Error): string | undefined {
   const { name, message } = e
