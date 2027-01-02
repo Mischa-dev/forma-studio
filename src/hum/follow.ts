@@ -160,5 +160,13 @@ export function followVoice(sound: Float32Array, rate: number): Voiced {
     for (const b of sums) sum += Math.max(0, (b[f] + b[f + 1]) / 2 - (b[f - 1] + b[f - 2]) / 2)
     change[f] = sum / bands.length
   }
-  return { hop, pitch, clear, level, change, floor, seconds: sound.length / rate }
+  return {
+    hop,
+    pitch,
+    clear,
+    level,
+    change,
+    floor,
+    seconds: sound.length / rate,
+  }
 }

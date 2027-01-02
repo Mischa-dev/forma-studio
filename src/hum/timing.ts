@@ -1,28 +1,32 @@
 /** The speed someone hummed at, from when their notes start. Undefined when there are too few to tell. */
 export function speedOf(starts: number[]): number | undefined {
   if (starts.length < 5) return
-  let best = 0,
-    score = -Infinity
-  for (let bpm = 50; bpm <= 190; bpm += 0.5) {
-    const beat = 60 / bpm
+  // Compare notes only with their neighbours, because nobody keeps perfect time for a whole tune.
+  const fit = (bpm: number) => {
     let sum = 0,
       weight = 0
-    // Compare notes only with their neighbours, because nobody keeps perfect time for a whole tune.
     for (let i = 0; i < starts.length; i++)
       for (let j = i + 1; j < starts.length && starts[j] - starts[i] < 3.2; j++) {
-        const beats = (starts[j] - starts[i]) / beat
+        const turn = (2 * Math.PI * (starts[j] - starts[i]) * bpm) / 60
         const w = 1 / (j - i)
-        sum += w * (0.75 * Math.cos(2 * Math.PI * beats) + 0.45 * Math.cos(4 * Math.PI * beats))
+        sum += w * (0.75 * Math.cos(turn) + 0.45 * Math.cos(2 * turn))
         weight += w
       }
-    const value = sum / (weight || 1) - 0.22 * Math.log2(bpm / 105) ** 2
-    if (value > score) {
-      score = value
-      best = bpm
-    }
+    return sum / (weight || 1)
   }
+  const strongest = (from: number, to: number, step: number, value: (bpm: number) => number) => {
+    let best = from
+    for (let bpm = from; bpm <= to; bpm += step) if (value(bpm) > value(best)) best = bpm
+    return best
+  }
+  // Ordinary speeds win a close call. Then settle the exact speed by fit alone.
+  const rough = strongest(50, 190, 0.5, (bpm) => fit(bpm) - 0.22 * Math.log2(bpm / 105) ** 2)
+  let best = strongest(rough * 0.97, rough * 1.03, 0.1, fit)
   // Twice the speed fits just as well. When nearly every note would last two beats, it was counted double.
-  const gaps = starts.slice(1).map((s, i) => s - starts[i]).sort((a, b) => a - b)
+  const gaps = starts
+    .slice(1)
+    .map((s, i) => s - starts[i])
+    .sort((a, b) => a - b)
   if (best > 130 && (gaps[gaps.length >> 1] * best) / 60 > 1.8) best /= 2
   return Math.round(best)
 }

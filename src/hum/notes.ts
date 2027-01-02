@@ -14,7 +14,21 @@ export type Hummed = {
   doubt?: Doubt
 }
 /** Fitted to half of the singers in Vocadito, never the other half, and to made-up voices. */
-export const tune = { step: 0.25, slack: 0.1, cap: 1.8, turn: 8.6, again: 5.6, pull: 0.92, gap: 0.05, least: 0.055, rise: 7, pass: 0.07, home: 0.16 }
+export const tune = {
+  step: 0.25,
+  slack: 0.1,
+  cap: 1.8,
+  turn: 8.6,
+  again: 5.6,
+  pull: 0.92,
+  gap: 0.05,
+  least: 0.055,
+  rise: 7,
+  pass: 0.07,
+  home: 0.16,
+  reach: 6,
+  steady: 6,
+}
 type Piece = { from: number; to: number; edge: number; onset: number }
 
 /** How strongly each moment sounds like a fresh start: a dip in loudness, a missing moment or a change of colour. */
@@ -97,7 +111,12 @@ function pieces(v: Voiced, starts: Float32Array, k: typeof tune): Piece[] {
     for (let i = count - 1; i > 0; i--) {
       const was = back[i * states + s]
       if (was < 0) continue
-      out.unshift({ from: from + i, to: end, edge: Math.abs(was - s) * k.step, onset: fresh[i] })
+      out.unshift({
+        from: from + i,
+        to: end,
+        edge: Math.abs(was - s) * k.step,
+        onset: fresh[i],
+      })
       end = from + i
       s = was
     }
@@ -116,27 +135,43 @@ function settled(v: Voiced, { from, to }: Piece) {
   held.sort((a, b) => a - b)
   const part = (x: number) => held[Math.min(held.length - 1, Math.floor(held.length * x))] ?? 0
   const middle = held.slice(Math.floor(held.length * 0.25), Math.max(1, Math.ceil(held.length * 0.75)))
-  return { heard: middle.reduce((a, b) => a + b, 0) / middle.length, spread: part(0.85) - part(0.15) }
+  return {
+    heard: middle.reduce((a, b) => a + b, 0) / middle.length,
+    spread: part(0.85) - part(0.15),
+  }
 }
 
 /** How far the whole voice sits from the piano around each moment, allowing it to sink slowly. */
-function leaning(notes: { heard: number; start: number; end: number }[]) {
-  // Weigh long notes more. Angles make a quarter tone up and a quarter tone down the same.
-  const at = (t: number, reach: number) => {
-    let x = 0,
-      y = 0
-    for (const n of notes) {
-      const w = Math.min(0.6, n.end - n.start) * Math.exp(-0.5 * (((n.start + n.end) / 2 - t) / reach) ** 2)
-      x += w * Math.cos(2 * Math.PI * n.heard)
-      y += w * Math.sin(2 * Math.PI * n.heard)
+function leaning(notes: { heard: number; start: number; end: number }[], k: typeof tune) {
+  // Around each moment, find the steady drift that puts most of the notes on keys. Angles make a
+  // quarter tone up and a quarter tone down the same. Long notes count for more.
+  const at = (t: number) => {
+    let off = 0,
+      most = -Infinity
+    for (let drift = -0.12; drift <= 0.1201; drift += 0.02) {
+      let x = 0,
+        y = 0,
+        total = 0
+      for (const n of notes) {
+        const from = (n.start + n.end) / 2 - t
+        const w = Math.min(0.6, n.end - n.start) * Math.exp(-0.5 * (from / k.reach) ** 2)
+        const turn = 2 * Math.PI * (n.heard - drift * from)
+        x += w * Math.cos(turn)
+        y += w * Math.sin(turn)
+        total += w
+      }
+      const value = Math.hypot(x, y) / (total || 1) - k.steady * Math.abs(drift)
+      if (value > most) {
+        most = value
+        off = Math.atan2(y, x) / (2 * Math.PI)
+      }
     }
-    return { off: Math.atan2(y, x) / (2 * Math.PI), x, y }
+    return off
   }
-  let last = at(0, 1e6).off
-  const lean = notes.map((n) => {
-    let { off } = at((n.start + n.end) / 2, 6)
-    off += Math.round(last - off)
-    return (last = off)
+  let last = 0
+  const lean = notes.map((n, i) => {
+    const off = at((n.start + n.end) / 2)
+    return (last = i ? off + Math.round(last - off) : off)
   })
   // Half a semitone flat and half a semitone sharp sound alike, so stay near where the tune began.
   const first = lean.slice(0, 5)
@@ -244,6 +279,8 @@ function doubting(n: Signs): { risk: number; doubt?: Doubt } {
   ]
   const risk = 1 / (1 + Math.exp(3.62 - signs.reduce((sum, [, v]) => sum + v, 0)))
   signs.sort((a, b) => b[1] - a[1])
+  // Nearly halfway between two keys is a coin toss, whatever the rest sounds like.
+  if (n.off > 0.35) return { risk: Math.max(risk, 0.3), doubt: 'between' }
   return risk > unsure ? { risk, doubt: signs[0][0] } : { risk }
 }
 export const unsure = 0.17
@@ -267,11 +304,20 @@ export function readNotes(v: Voiced, k = tune): Hummed[] {
       }
       const start = p.from * v.hop,
         end = p.to * v.hop
-      return { ...p, heard, spread, inside, clear: clear / Math.max(1, voiced), loud, start, end }
+      return {
+        ...p,
+        heard,
+        spread,
+        inside,
+        clear: clear / Math.max(1, voiced),
+        loud,
+        start,
+        end,
+      }
     })
     .filter((n) => n.heard && n.end - n.start >= k.least)
   const top = all.reduce((most, n) => Math.max(most, n.loud), -200)
-  const lean = leaning(all)
+  const lean = leaning(all, k)
   const scale = scaleOf(all.map((n, i) => ({ ...n, exact: n.heard - lean[i] })))
   return all.map((n, i) => {
     const exact = n.heard - lean[i]

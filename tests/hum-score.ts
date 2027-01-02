@@ -25,4 +25,5 @@ export function pair(real: Sung[], heard: Sung[], ends = false, slack = 0.05, oc
   heard.forEach((_, h) => seek(h, new Set()))
   return by
 }
-export const score = (right: number, heard: number, real: number) => (heard + real ? (2 * right) / (heard + real) : 0)
+export const score = (right: number, heard: number, real: number) =>
+  heard + real ? (2 * right) / (heard + real) : 0

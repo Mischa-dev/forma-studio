@@ -18,7 +18,11 @@ export const repitch = (list: Draft[], id: string, pitch: number) =>
 export const octave = (list: Draft[], by: number) =>
   list.some((n) => n.pitch + 12 * by < 0 || n.pitch + 12 * by > 127)
     ? list
-    : list.map((n) => ({ ...n, pitch: n.pitch + 12 * by, other: n.other + 12 * by }))
+    : list.map((n) => ({
+        ...n,
+        pitch: n.pitch + 12 * by,
+        other: n.other + 12 * by,
+      }))
 /** Cut a note where the voice dips most, or in the middle. */
 export function halve(list: Draft[], id: string, level?: Float32Array, hop = 0.01) {
   return swap(list, id, (n) => {
@@ -50,7 +54,11 @@ export function join(list: Draft[], id: string) {
     b = list[i + 1]
   if (!a || !b) return list
   const main = b.end - b.start > a.end - a.start ? b : a
-  return [...list.slice(0, i), { ...settle(main), id: a.id, start: a.start, end: b.end }, ...list.slice(i + 2)]
+  return [
+    ...list.slice(0, i),
+    { ...settle(main), id: a.id, start: a.start, end: b.end },
+    ...list.slice(i + 2),
+  ]
 }
 export const unsureOf = (list: Draft[]) => list.filter((n) => n.doubt)
 /** The next note to look at, going round to the start. */
@@ -63,7 +71,8 @@ export function nextUnsure(list: Draft[], after?: string, back = false) {
 }
 
 export const reasons: Record<Doubt, (n: Draft, name: (pitch: number) => string) => string> = {
-  between: (n, name) => `You sang between ${name(Math.min(n.pitch, n.other))} and ${name(Math.max(n.pitch, n.other))}.`,
+  between: (n, name) =>
+    `You sang between ${name(Math.min(n.pitch, n.other))} and ${name(Math.max(n.pitch, n.other))}.`,
   octave: () => 'This is a very big jump. It may be an octave out.',
   two: () => 'This may be two notes sung as one.',
   same: () => 'This may belong to the note before it.',
@@ -89,7 +98,11 @@ export function toClip(p: Project, list: Draft[], { at, grid, fresh, beat }: Pla
   const place = (s: number) => (beat && !fresh ? beat(s) : clock.advance(at, Math.max(0, s - first)) - at)
   const starts =
     grid && fresh
-      ? onBeat(list.map((n) => n.start), 60 / clock.span(at, at + 1), grid)
+      ? onBeat(
+          list.map((n) => n.start),
+          60 / clock.span(at, at + 1),
+          grid,
+        )
       : list.map((n) => {
           const b = place(n.start)
           return Math.max(0, grid ? Math.round((at + b) / grid) * grid - at : b)
@@ -102,17 +115,34 @@ export function toClip(p: Project, list: Draft[], { at, grid, fresh, beat }: Pla
     // Two notes that land together were one wobble or a grace note. Keep the longer.
     const last = notes.at(-1)
     if (last && start <= last.start + 1e-6) {
-      if (long > last.duration) Object.assign(last, { pitch: n.pitch, duration: long, velocity: n.velocity })
+      if (long > last.duration)
+        Object.assign(last, {
+          pitch: n.pitch,
+          duration: long,
+          velocity: n.velocity,
+        })
       return
     }
     const whole = grid ? Math.max(grid, Math.round(long / grid) * grid) : long
-    notes.push({ id: uid(), pitch: n.pitch, start, duration: Math.max(0.02, Math.min(whole, next - start)), velocity: n.velocity })
+    notes.push({
+      id: uid(),
+      pitch: n.pitch,
+      start,
+      duration: Math.max(0.02, Math.min(whole, next - start)),
+      velocity: n.velocity,
+    })
   })
   const end = notes.reduce((most, n) => Math.max(most, n.start + n.duration), 1)
   // Finish on a bar line, so the region loops.
   const bars = meter(p)
   const stop = bars.start(Math.ceil(bars.barsAt(at + end) - 1e-6))
-  return { id: uid(), name: 'Hummed tune', start: at, duration: Math.max(end, stop - at), notes }
+  return {
+    id: uid(),
+    name: 'Hummed tune',
+    start: at,
+    duration: Math.max(end, stop - at),
+    notes,
+  }
 }
 
 /** Tracks with nothing in them leave the speed free to change. */
@@ -127,5 +157,12 @@ export function besideNotes(p: Project, clip: Clip, list: Draft[], at: number): 
   const first = list[0]?.start ?? 0
   const seconds = sourceMap(clip, p.bpm).seconds(clip.duration)
   const moved = captureTiming(p, at, Math.max(0.05, seconds - first))
-  return { ...clip, sourceTempos: undefined, ...moved, start: at, offset: (clip.offset || 0) + first, muted: true }
+  return {
+    ...clip,
+    sourceTempos: undefined,
+    ...moved,
+    start: at,
+    offset: (clip.offset || 0) + first,
+    muted: true,
+  }
 }

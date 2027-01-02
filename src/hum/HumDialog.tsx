@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Mic, Play, Square, Trash2, Undo2 } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Mic,
+  Play,
+  Square,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import { meter, timing } from '../conductor'
 import { sourceClock, stillCurrent } from '../drumHits'
 import { errorText } from '../explain'
@@ -140,7 +151,7 @@ function Recorder({ s, done }: S & { done: (clip: Clip) => void }) {
     meterOff.current()
     go('reading')
     try {
-      const clip = await importAudio(await m.stop(), 'Hummed tune', s.current.current, 0)
+      const clip = await importAudio(await m.stop(), 'Your humming', s.current.current, 0)
       if (!closed.current) done(clip)
     } catch (e) {
       if (closed.current) return
@@ -190,11 +201,18 @@ function Recorder({ s, done }: S & { done: (clip: Clip) => void }) {
 
 /** Read the notes in the background, once. */
 function useNotes(p: Project, clip: Clip) {
-  const [found, show] = useState<{ voice: Voiced; notes: Draft[]; sound: Float32Array; rate: number }>()
+  const [found, show] = useState<{
+    voice: Voiced
+    notes: Draft[]
+    sound: Float32Array
+    rate: number
+  }>()
   const [error, fail] = useState('')
   useEffect(() => {
     let closed = false
-    const worker = new Worker(new URL('./hum.worker.ts', import.meta.url), { type: 'module' })
+    const worker = new Worker(new URL('./hum.worker.ts', import.meta.url), {
+      type: 'module',
+    })
     const broken = () => !closed && fail('This recording couldn’t be read. Try a shorter section.')
     worker.onerror = broken
     regionSound(p, clip)
@@ -215,7 +233,12 @@ function useNotes(p: Project, clip: Clip) {
             heard: n.heard + move,
           }))
           const pitch = data.voice.pitch.map((v) => (v ? v + move : 0))
-          show({ voice: { ...data.voice, pitch }, notes: draft(notes), sound, rate })
+          show({
+            voice: { ...data.voice, pitch },
+            notes: draft(notes),
+            sound,
+            rate,
+          })
         }
         worker.postMessage({ sound, rate } satisfies ToHum)
       })
@@ -229,7 +252,11 @@ function useNotes(p: Project, clip: Clip) {
 }
 
 function Reader({ s, clip: whole, fresh, again }: S & { clip: Clip; fresh: boolean; again: () => void }) {
-  const [base] = useState(() => ({ p: s.project, id: s.track.id, at: playhead() }))
+  const [base] = useState(() => ({
+    p: s.project,
+    id: s.track.id,
+    at: playhead(),
+  }))
   const clip = useMemo(() => loopCore(whole), [whole])
   const { found, error } = useNotes(base.p, clip)
   if (error || !found?.notes.length)
@@ -237,7 +264,9 @@ function Reader({ s, clip: whole, fresh, again }: S & { clip: Clip; fresh: boole
       <>
         <div className="fc-wait" role={error ? 'alert' : 'status'}>
           {error ||
-            (!found ? 'Writing down the notes…' : 'No clear tune found. Try again a little louder, closer to the microphone.')}
+            (!found
+              ? 'Writing down the notes…'
+              : 'No clear tune found. Try again a little louder, closer to the microphone.')}
         </div>
         {fresh && (error || found) && (
           <div className="parts-end">
@@ -301,8 +330,16 @@ function Notes({
   }, [s.playing])
 
   const track = useMemo<Track>(() => {
-    const t = { ...makeTrack('piano', base.p.tracks.length), ...voices[sound][1]() }
-    return { ...t, id: uid(), color: makeTrack('piano', base.p.tracks.length).color, clips: [] } as Track
+    const t = {
+      ...makeTrack('piano', base.p.tracks.length),
+      ...voices[sound][1](),
+    }
+    return {
+      ...t,
+      id: uid(),
+      color: makeTrack('piano', base.p.tracks.length).color,
+      clips: [],
+    } as Track
   }, [sound, base])
   const song = (p: Project): Project => (follow ? { ...p, bpm: speed } : p)
   const where = (p: Project) => (follow ? 0 : fresh ? meter(p).floor(base.at) : clip.start)
@@ -433,30 +470,37 @@ function Notes({
     const now = s.current.current
     if (!fresh && !stillCurrent(now, base.p, base.id, clip))
       return tell('The recording or the speed changed. Close this and open it again.')
-    if (fresh && now.bpm !== base.p.bpm && !follow) return tell('The song’s speed changed. Close this and try again.')
+    if (fresh && now.bpm !== base.p.bpm && !follow)
+      return tell('The song’s speed changed. Close this and try again.')
     if (follow && !isBare(now, fresh ? undefined : clip.id))
       return tell('The song has other parts now. Turn off “Set the song’s speed”, then try again.')
     const p = song(now),
       part = write(now, list)
-    const named = { ...track, name: fresh ? 'Hummed tune' : (clip.name + ' notes').slice(0, 128) }
+    const named = {
+      ...track,
+      name: fresh ? 'Hummed tune' : (clip.name + ' notes').slice(0, 128),
+    }
     const added: Track[] = [{ ...named, clips: [{ ...part, name: named.name }] }]
     let tracks = p.tracks
     if (fresh) {
       const mine = makeTrack('audio', tracks.length + 1)
-      added.push({ ...mine, name: 'Your humming', clips: [besideNotes(p, clip, list, part.start)] })
+      added.push({
+        ...mine,
+        name: 'Your humming',
+        clips: [besideNotes(p, clip, list, part.start)],
+      })
     } else if (follow)
       // The recording moves with its notes when the song takes its speed.
       tracks = tracks.map((t) => ({
         ...t,
-        clips: t.clips.map((c) =>
-          c.id === clip.id ? { ...besideNotes(p, c, list, 0), muted: c.muted } : c,
-        ),
+        clips: t.clips.map((c) => (c.id === clip.id ? { ...besideNotes(p, c, list, 0), muted: c.muted } : c)),
       }))
     // A new song starts with one empty track, which the tune can take the place of.
     if (fresh && tracks.length === 1 && !tracks[0].clips.length && isBare(now)) tracks = []
     if (tracks.length + added.length > songLimits.tracks)
       return tell('This song has no room for more tracks. Remove some, then try again.')
-    const loopEnd = follow && now.loopStart === 0 ? Math.max(now.loopEnd, part.start + part.duration) : now.loopEnd
+    const loopEnd =
+      follow && now.loopStart === 0 ? Math.max(now.loopEnd, part.start + part.duration) : now.loopEnd
     if (!s.edit({ ...p, tracks: [...tracks, ...added], loopEnd })) return tell('The notes couldn’t be added.')
     s.choose(added[0], added[0].clips[0])
     s.openPanel('Piano Roll')
@@ -505,7 +549,12 @@ function Notes({
   return (
     <div className="hum-read" onKeyDown={keys}>
       <div className="hum-bar">
-        <button type="button" className="s-secondary" aria-pressed={playing === 'hum'} onClick={() => cue('hum')}>
+        <button
+          type="button"
+          className="s-secondary"
+          aria-pressed={playing === 'hum'}
+          onClick={() => cue('hum')}
+        >
           {playing === 'hum' ? <Square size={13} /> : <Play size={13} />} Your voice
         </button>
         <button
@@ -533,10 +582,24 @@ function Notes({
         <IconButton icon={Undo2} label="Undo" run={undo} disabled={history.length < 2} />
         <span className="grow" />
         <strong className="hum-count" data-left={unsure.length > 0} role="status">
-          {unsure.length ? unsure.length + ' to check' : 'All checked'}
+          {unsure.length
+            ? unsure.length + ' to check'
+            : found.notes.some((n) => n.doubt)
+              ? 'All checked'
+              : 'Nothing looks doubtful'}
         </strong>
-        <IconButton icon={ChevronLeft} label="Previous note to check" run={() => look(true)} disabled={!unsure.length} />
-        <IconButton icon={ChevronRight} label="Next note to check" run={() => look()} disabled={!unsure.length} />
+        <IconButton
+          icon={ChevronLeft}
+          label="Previous note to check"
+          run={() => look(true)}
+          disabled={!unsure.length}
+        />
+        <IconButton
+          icon={ChevronRight}
+          label="Next note to check"
+          run={() => look()}
+          disabled={!unsure.length}
+        />
       </div>
       <div className="hum-stage">
         <div className="hum-keys" aria-hidden="true">
@@ -554,7 +617,10 @@ function Notes({
               <div
                 key={i}
                 className={noteName(top - i).includes('#') ? 'hum-row sharp' : 'hum-row'}
-                style={{ top: (i / rows) * 100 + '%', height: 100 / rows + '%' }}
+                style={{
+                  top: (i / rows) * 100 + '%',
+                  height: 100 / rows + '%',
+                }}
               />
             ))}
             {list.map((n) => {
@@ -568,8 +634,18 @@ function Notes({
                   className="hum-note"
                   data-doubt={!!n.doubt}
                   aria-pressed={on}
-                  aria-label={noteName(pitch) + ' at ' + n.start.toFixed(1) + ' seconds' + (n.doubt ? ', check this note' : '')}
-                  title={noteName(pitch) + (n.doubt ? ' · ' + reasons[n.doubt](n, noteName) : '') + ' · Drag up or down to change'}
+                  aria-label={
+                    noteName(pitch) +
+                    ' at ' +
+                    n.start.toFixed(1) +
+                    ' seconds' +
+                    (n.doubt ? ', check this note' : '')
+                  }
+                  title={
+                    noteName(pitch) +
+                    (n.doubt ? ' · ' + reasons[n.doubt](n, noteName) : '') +
+                    ' · Drag up or down to change'
+                  }
                   style={css({
                     left: (n.start / voice.seconds) * 100 + '%',
                     width: ((n.end - n.start) / voice.seconds) * 100 + '%',
@@ -597,7 +673,13 @@ function Notes({
               )
             })}
             <svg viewBox="0 0 10000 1000" preserveAspectRatio="none" aria-hidden="true">
-              <path d={line} fill="none" stroke={themed('#ffffffb8')} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+              <path
+                d={line}
+                fill="none"
+                stroke={themed('#ffffffb8')}
+                strokeWidth="1.6"
+                vectorEffect="non-scaling-stroke"
+              />
             </svg>
             <div className="hum-cursor" ref={cursor} />
           </div>
@@ -620,12 +702,24 @@ function Notes({
                 </button>
               )}
               {note.doubt === 'between' && (
-                <button type="button" className="s-chip" onClick={() => settle(repitch(list, note.id, note.other))}>
+                <button
+                  type="button"
+                  className="s-chip"
+                  onClick={() => settle(repitch(list, note.id, note.other))}
+                >
                   Use {noteName(note.other)}
                 </button>
               )}
-              <IconButton icon={ArrowUp} label="Raise note" run={() => change(repitch(list, note.id, note.pitch + 1))} />
-              <IconButton icon={ArrowDown} label="Lower note" run={() => change(repitch(list, note.id, note.pitch - 1))} />
+              <IconButton
+                icon={ArrowUp}
+                label="Raise note"
+                run={() => change(repitch(list, note.id, note.pitch + 1))}
+              />
+              <IconButton
+                icon={ArrowDown}
+                label="Lower note"
+                run={() => change(repitch(list, note.id, note.pitch - 1))}
+              />
               <button
                 type="button"
                 className="s-chip"
@@ -681,10 +775,20 @@ function Notes({
         )}
         {bare && follow && (
           <>
-            <button type="button" className="s-chip" disabled={speed < 60} onClick={() => setSpeed(Math.round(speed / 2))}>
+            <button
+              type="button"
+              className="s-chip"
+              disabled={speed < 60}
+              onClick={() => setSpeed(Math.round(speed / 2))}
+            >
               Half
             </button>
-            <button type="button" className="s-chip" disabled={speed > 150} onClick={() => setSpeed(speed * 2)}>
+            <button
+              type="button"
+              className="s-chip"
+              disabled={speed > 150}
+              onClick={() => setSpeed(speed * 2)}
+            >
               Double
             </button>
           </>

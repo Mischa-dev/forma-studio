@@ -5,7 +5,7 @@
   padding: 18px 0 6px;
   font-size: 14px;
 }
-.hum-mic {
+.hum-record .hum-mic {
   display: grid;
   place-items: center;
   width: 92px;
@@ -14,11 +14,11 @@
   background: var(--lime);
   border-radius: 50%;
 }
-.hum-mic.on {
+.hum-record .hum-mic.on {
   color: white;
   background: #d8433b;
 }
-.hum-mic:disabled {
+.hum-record .hum-mic:disabled {
   opacity: 0.5;
 }
 .hum-level {
@@ -57,6 +57,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.hum-bar select,
+.hum-time select {
+  width: auto;
 }
 .hum-bar .grow {
   flex: 1;
@@ -169,6 +173,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.hum-time label {
+  flex-direction: row;
 }
 .hum-time input[type='number'] {
   width: 66px;

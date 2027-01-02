@@ -30,12 +30,116 @@ export function random(seed: number) {
 }
 /** Old tunes anyone may use, as [semitones above the first note, beats]. */
 export const tunes: Record<string, [number, number][]> = {
-  'Ode to Joy': [[4, 1], [4, 1], [5, 1], [7, 1], [7, 1], [5, 1], [4, 1], [2, 1], [0, 1], [0, 1], [2, 1], [4, 1], [4, 1.5], [2, 0.5], [2, 2]],
-  Twinkle: [[0, 1], [0, 1], [7, 1], [7, 1], [9, 1], [9, 1], [7, 2], [5, 1], [5, 1], [4, 1], [4, 1], [2, 1], [2, 1], [0, 2]],
-  'Amazing Grace': [[-5, 1], [0, 2], [4, 0.5], [0, 0.5], [4, 2], [2, 1], [0, 2], [-3, 1], [-5, 2], [-5, 1], [0, 2], [4, 0.5], [0, 0.5], [4, 2], [2, 1], [7, 3]],
-  Greensleeves: [[0, 1], [3, 2], [5, 1], [7, 1.5], [8, 0.5], [7, 1], [5, 2], [2, 1], [-2, 1.5], [0, 0.5], [2, 1], [3, 2], [0, 1], [0, 1.5], [-1, 0.5], [0, 1], [2, 2]],
-  'Frere Jacques': [[0, 1], [2, 1], [4, 1], [0, 1], [0, 1], [2, 1], [4, 1], [0, 1], [4, 1], [5, 1], [7, 2], [4, 1], [5, 1], [7, 2], [7, 0.5], [9, 0.5], [7, 0.5], [5, 0.5], [4, 1], [0, 1]],
-  'Scarborough Fair': [[0, 2], [0, 1], [7, 2], [7, 1], [2, 1.5], [3, 0.5], [2, 1], [0, 3], [7, 1], [10, 1], [12, 2], [10, 1], [7, 1], [9, 1], [5, 1], [7, 3]],
+  'Ode to Joy': [
+    [4, 1],
+    [4, 1],
+    [5, 1],
+    [7, 1],
+    [7, 1],
+    [5, 1],
+    [4, 1],
+    [2, 1],
+    [0, 1],
+    [0, 1],
+    [2, 1],
+    [4, 1],
+    [4, 1.5],
+    [2, 0.5],
+    [2, 2],
+  ],
+  Twinkle: [
+    [0, 1],
+    [0, 1],
+    [7, 1],
+    [7, 1],
+    [9, 1],
+    [9, 1],
+    [7, 2],
+    [5, 1],
+    [5, 1],
+    [4, 1],
+    [4, 1],
+    [2, 1],
+    [2, 1],
+    [0, 2],
+  ],
+  'Amazing Grace': [
+    [-5, 1],
+    [0, 2],
+    [4, 0.5],
+    [0, 0.5],
+    [4, 2],
+    [2, 1],
+    [0, 2],
+    [-3, 1],
+    [-5, 2],
+    [-5, 1],
+    [0, 2],
+    [4, 0.5],
+    [0, 0.5],
+    [4, 2],
+    [2, 1],
+    [7, 3],
+  ],
+  Greensleeves: [
+    [0, 1],
+    [3, 2],
+    [5, 1],
+    [7, 1.5],
+    [8, 0.5],
+    [7, 1],
+    [5, 2],
+    [2, 1],
+    [-2, 1.5],
+    [0, 0.5],
+    [2, 1],
+    [3, 2],
+    [0, 1],
+    [0, 1.5],
+    [-1, 0.5],
+    [0, 1],
+    [2, 2],
+  ],
+  'Frere Jacques': [
+    [0, 1],
+    [2, 1],
+    [4, 1],
+    [0, 1],
+    [0, 1],
+    [2, 1],
+    [4, 1],
+    [0, 1],
+    [4, 1],
+    [5, 1],
+    [7, 2],
+    [4, 1],
+    [5, 1],
+    [7, 2],
+    [7, 0.5],
+    [9, 0.5],
+    [7, 0.5],
+    [5, 0.5],
+    [4, 1],
+    [0, 1],
+  ],
+  'Scarborough Fair': [
+    [0, 2],
+    [0, 1],
+    [7, 2],
+    [7, 1],
+    [2, 1.5],
+    [3, 0.5],
+    [2, 1],
+    [0, 3],
+    [7, 1],
+    [10, 1],
+    [12, 2],
+    [10, 1],
+    [7, 1],
+    [9, 1],
+    [5, 1],
+    [7, 3],
+  ],
 }
 export function hum(tune: [number, number][], home: number, bpm: number, v: Voice = {}) {
   const next = random(v.seed ?? 1),
@@ -59,7 +163,9 @@ export function hum(tune: [number, number][], home: number, bpm: number, v: Voic
   const detune = sung.map(() => (v.offset ?? 0) + (v.loose ?? 0.12) * normal())
   // Mostly low harmonics with two soft resonances, like a voice behind closed lips.
   const shape = (hz: number) =>
-    1 / (1 + (hz / 420) ** 2) + 0.28 * Math.exp(-(((hz - 1050) / 260) ** 2)) + 0.1 * Math.exp(-(((hz - 2500) / 400) ** 2))
+    1 / (1 + (hz / 420) ** 2) +
+    0.28 * Math.exp(-(((hz - 1050) / 260) ** 2)) +
+    0.1 * Math.exp(-(((hz - 2500) / 400) ** 2))
   const slide = v.slide ?? 0.05,
     phase = new Float64Array(24)
   let n = 0,
@@ -81,12 +187,16 @@ export function hum(tune: [number, number][], home: number, bpm: number, v: Voic
     const glide = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, since / slide)))
     const settle = Math.min(1, Math.max(0, (since - 0.15) / 0.2))
     const pitch =
-      from + (note.pitch + detune[n] - from) * glide +
+      from +
+      (note.pitch + detune[n] - from) * glide +
       (v.wobble ?? 0.12) * settle * Math.sin(2 * Math.PI * (v.wobbleRate ?? 5.3) * t) +
-      flutter * 1.6 + ((v.drift ?? 0) * t) / at
+      flutter * 1.6 +
+      ((v.drift ?? 0) * t) / at
     const hz = 440 * 2 ** ((pitch - 69) / 12)
     const before = n ? sung[n - 1] : undefined
-    let level = Math.min(1, Math.max(0, (t - note.start + 0.008) / 0.03)) * Math.min(1, Math.max(0, (note.end - t) / 0.04))
+    let level =
+      Math.min(1, Math.max(0, (t - note.start + 0.008) / 0.03)) *
+      Math.min(1, Math.max(0, (note.end - t) / 0.04))
     if (join === 'hum' && before && note.start - before.end < 0.03)
       // Nothing but a gentle lean on the new note.
       level = Math.max(level, note.pitch === before.pitch && t - note.start < 0.05 ? 0.35 : 0.72)
@@ -117,10 +227,20 @@ export function hum(tune: [number, number][], home: number, bpm: number, v: Voic
       b = 0.9 * b + 0.3 * w
       c = 0.9995 * c + 0.02 * w
       const t = i / rate
-      const mains = Math.sin(2 * Math.PI * 60 * t) + 0.7 * Math.sin(2 * Math.PI * 120 * t) + 0.3 * Math.sin(2 * Math.PI * 180 * t)
+      const mains =
+        Math.sin(2 * Math.PI * 60 * t) +
+        0.7 * Math.sin(2 * Math.PI * 120 * t) +
+        0.3 * Math.sin(2 * Math.PI * 180 * t)
       // A room has rumble, a murmur and taps.
       const tap = Math.exp(-((t * 1.7) % 1) * 130) * w * 2
-      bed[i] = v.noise === 'hiss' ? w : v.noise === 'mains' ? mains + 0.1 * w : v.noise === 'fan' ? a + 0.25 * b : a + b * (0.5 + 0.5 * Math.sin(5 * t)) + tap
+      bed[i] =
+        v.noise === 'hiss'
+          ? w
+          : v.noise === 'mains'
+            ? mains + 0.1 * w
+            : v.noise === 'fan'
+              ? a + 0.25 * b
+              : a + b * (0.5 + 0.5 * Math.sin(5 * t)) + tap
     }
     let other = 0
     for (const x of bed) other += x * x
@@ -144,5 +264,14 @@ export const cases: Record<string, Voice> = {
   'Room noise (10 dB)': { noise: 'room', above: 10 },
   'Fan (10 dB)': { noise: 'fan', above: 10 },
   'Mains hum (15 dB)': { noise: 'mains', above: 15 },
-  'Everything at once': { wobble: 0.45, slide: 0.12, loose: 0.22, drift: -0.4, offset: 0.25, join: 'hum', noise: 'room', above: 18 },
+  'Everything at once': {
+    wobble: 0.45,
+    slide: 0.12,
+    loose: 0.22,
+    drift: -0.4,
+    offset: 0.25,
+    join: 'hum',
+    noise: 'room',
+    above: 18,
+  },
 }
