@@ -47,6 +47,7 @@ A web host still sees which files a browser asks for, and its own logs may keep 
 | Print color profiles, `print/` | Free to use and share unaltered, and not to be sold | Fine in a free demo. Check before charging |
 | AAC encoder (FFmpeg) | LGPL 2.1. The source must stay available. AAC may also need a patent license | Check |
 | Camera RAW (LibRaw) | LGPL 2.1 or CDDL 1.0 | Keep the source links |
+| iPhone photos (libheif and libde265) | LGPL 3.0. The source must stay available. HEIC uses HEVC, which may also need a patent license | Check |
 | Sounds and drum kits, 2,059 files and more | CC0 | Nothing required. Some recordings are of voices and named drum machines, and CC0 leaves those other rights alone |
 | Recorded instruments | CC0 | Nothing required |
 | General MIDI sounds (FluidR3) | MIT | Keep the notice |
