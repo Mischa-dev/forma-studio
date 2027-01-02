@@ -36,7 +36,8 @@ try {
   // Nothing is contacted until someone chooses Connect, and then it explains itself.
   await click('Add track')
   await page.getByText('Start with a four-bar MIDI pattern').click()
-  await click('Plugin on this computer')
+  await click('More instruments')
+  await page.locator('.option', { hasText: 'Plugin on this computer' }).click()
   await click('Connect')
   await page.getByText('Forma Plugins didn’t answer.').waitFor()
   helper = await startHelper()

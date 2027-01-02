@@ -557,6 +557,7 @@ export default function Dialogs({ s }: S) {
     d = s.dialog
   const [starter, selectStarter] = useState('')
   const [pattern, setPattern] = useState(false)
+  const [more, showMore] = useState(false)
   const [count, countBars] = useState(s.prefs.count)
   const [punch, punchMode] = useState(false)
   const tapped = useRef<number[]>([])
@@ -783,58 +784,96 @@ export default function Dialogs({ s }: S) {
         </>
       )
       break
-    case 'add':
+    case 'add': {
+      const starter = (program: number) => {
+        const [, label, icon, info] = studioStarters.find(([p]) => p === program)!
+        return (
+          <Option
+            key={program}
+            label={label}
+            info={info}
+            icon={icon}
+            run={() => s.addTrack(catalog[program].instrument, pattern, program)}
+          />
+        )
+      }
+      const basic = (kind: Instrument) => {
+        const [label, icon, info] = instruments[kind]
+        return <Option key={kind} label={label} info={info} icon={icon} run={() => s.addTrack(kind, pattern)} />
+      }
+      const [piano, strings, brass, fingers] = studioStarters.map(([program]) => program)
       body = (
         <>
-          <button className="primary" type="button" onClick={() => s.openSounds('Instruments')}>
-            <KeyboardMusic size={17} />
-            Browse instrument library
-          </button>
-          <button className="secondary" type="button" onClick={() => s.show('players')}>
-            <UsersRound size={16} /> Session players
-          </button>
-          <button className="secondary" type="button" onClick={() => s.orbit(true, pattern)}>
-            <Orbit size={16} /> Orbit wavetable synth
-          </button>
-          <button className="secondary" type="button" onClick={() => s.monk(true, pattern)}>
-            <MicVocal size={16} /> MonkSynth singing voice
-          </button>
-          {!demo && (
-            <button className="secondary" type="button" onClick={() => s.plugin(true, pattern)}>
-              <Plug size={16} /> Plugin on this computer
-            </button>
-          )}
-          <div className="options">
-            {studioStarters.map(([program, label, icon, info]) => (
-              <Option
-                key={program}
-                label={label}
-                info={info}
-                icon={icon}
-                run={() => s.addTrack(catalog[program].instrument, pattern, program)}
-              />
-            ))}
-            {Object.entries(instruments).map(([v, [label, icon, info]]) => (
-              <Option
-                key={v}
-                label={label}
-                info={info}
-                icon={icon}
-                run={() => s.addTrack(v as Instrument, pattern)}
-              />
-            ))}
+          <div className="options pairs">
+            <Option
+              label="Voice or audio"
+              info="Sing, play or bring in a recording"
+              icon={Mic}
+              run={() => s.addTrack('audio')}
+            />
+            {basic('drums')}
+            {starter(piano)}
+            {basic('guitar')}
+            {starter(fingers)}
+            {basic('lead')}
           </div>
+          <button
+            className="secondary"
+            type="button"
+            aria-expanded={more}
+            onClick={() => showMore(!more)}
+          >
+            <ChevronRight size={16} className={more ? 'turned' : ''} /> {more ? 'Fewer instruments' : 'More instruments'}
+          </button>
+          {more && (
+            <div className="options pairs">
+              {starter(strings)}
+              {starter(brass)}
+              {basic('piano')}
+              {basic('bass')}
+              {basic('pad')}
+              {basic('pluck')}
+              <Option
+                label="Orbit"
+                info="Shape your own sound on a wavetable synth"
+                icon={Orbit}
+                run={() => s.orbit(true, pattern)}
+              />
+              <Option
+                label="MonkSynth"
+                info="A synth that sings like a choir of monks"
+                icon={MicVocal}
+                run={() => s.monk(true, pattern)}
+              />
+              {!demo && (
+                <Option
+                  label="Plugin on this computer"
+                  info="Play a VST or Audio Unit you already own"
+                  icon={Plug}
+                  run={() => s.plugin(true, pattern)}
+                />
+              )}
+            </div>
+          )}
           <label className="checkbox">
             <input type="checkbox" checked={pattern} onChange={(e) => setPattern(e.target.checked)} />
             Start with a four-bar MIDI pattern
           </label>
-          <button className="secondary" type="button" onClick={() => s.pickFile()}>
-            <FolderOpen size={16} />
-            Import MIDI or audio
-          </button>
+          <div className="add-else">
+            <button className="secondary" type="button" onClick={() => s.openSounds('Instruments')}>
+              <KeyboardMusic size={16} /> Browse every sound
+            </button>
+            <button className="secondary" type="button" onClick={() => s.show('players')}>
+              <UsersRound size={16} /> Session players
+            </button>
+            <button className="secondary" type="button" onClick={() => s.pickFile()}>
+              <FolderOpen size={16} /> Open a file
+            </button>
+          </div>
         </>
       )
       break
+    }
     case 'record':
       body = (
         <>
