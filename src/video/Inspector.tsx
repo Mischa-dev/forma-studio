@@ -45,7 +45,7 @@ import {
   unlocked,
   changeSpeed,
 } from './timeline'
-import { latestOffset, timeOf } from './speed'
+import { latestOffset, retimes, timeOf } from './speed'
 import { SpeedRamp } from './SpeedRamp'
 import { TransitionTools } from './TransitionTools'
 import { EffectTools } from './EffectTools'
@@ -115,6 +115,22 @@ function Timing({ desk, i }: { i: Item } & DeskProps) {
             set={(v) => desk.s.patch(i.id, changeSpeed(i, v), 'Speed', i.id + 'speed')}
           />
           <SpeedRamp desk={desk} i={i} />
+          {retimes(i) && hasAudio(d, i) && (
+            <>
+              <button
+                className="s-chip"
+                aria-pressed={!!i.holdPitch}
+                onClick={() => desk.prop({ holdPitch: !i.holdPitch }, i.holdPitch ? 'Let pitch follow speed' : 'Keep pitch')}
+              >
+                Keep pitch
+              </button>
+              <Help>
+                {i.holdPitch
+                  ? 'Voices and music keep their pitch at this speed.'
+                  : 'Sound gets higher when it’s faster and lower when it’s slower, like a tape.'}
+              </Help>
+            </>
+          )}
           {i.type === 'video' && (
             <>
               <button

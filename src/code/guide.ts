@@ -192,7 +192,7 @@ ${
     ? `
 ## Clips and time
 Times are in seconds. Every layer is also a clip: start, duration, fadeIn, fadeOut, transitionIn, transitionOut, looks: ['handheld'], titleReveal: 'Words'.
-footage('Walk', 'walk.mp4', { start, duration, offset, speed }) plays a video file, and sound('Music', 'song.mp3' or wave(...), { start, volume }) a sound. offset skips into the file.
+footage('Walk', 'walk.mp4', { start, duration, offset, speed }) plays a video file, and sound('Music', 'song.mp3' or wave(...), { start, volume }) a sound. offset skips into the file. Sound keeps its pitch at any speed; holdPitch: false lets the pitch move with the speed, like a tape.
 motion('Bars', 'spectrum', { … }) draws graphics that move with the sound: spectrum, wave, pulse, orbit, ribbon, particles, bars, timecode, countdown.
 caption('Words on screen', start, duration)
 keys: animate({ 0: { opacity: 0, y: 700 }, 0.6: { opacity: 1, y: 540 } }) animates x, y, w, h, rotation, scale, opacity and volume. Times count from the start of the clip. Eases: linear, smooth, in, out, hold, such as { 0.6: { y: 540, ease: 'out' } }.
