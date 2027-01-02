@@ -579,6 +579,28 @@ function channel(
   }
 }
 
+/** What Studio mode adds after the Master inserts. */
+export function studioFinish(ctx: BaseAudioContext, fader: GainNode) {
+  // Remove DC and subsonic energy before the mix compressor reacts to it.
+  const dc = ctx.createBiquadFilter()
+  dc.type = 'highpass'
+  dc.frequency.value = 15
+  dc.Q.value = -3
+  const compressor = ctx.createDynamicsCompressor()
+  compressor.threshold.value = -11
+  compressor.ratio.value = 3
+  compressor.knee.value = 8
+  compressor.attack.value = 0.003
+  compressor.release.value = 0.16
+  const ceiling = ctx.createWaveShaper()
+  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1
+    return Math.abs(x) <= 0.8 ? x : Math.sign(x) * (0.8 + 0.19 * Math.tanh((Math.abs(x) - 0.8) / 0.19))
+  })
+  dc.connect(compressor).connect(fader).connect(ceiling)
+  return { input: dc, output: ceiling, compressor }
+}
+
 export class Mixer {
   channels = new Map<string, ReturnType<typeof channel>>()
   buses: BusChannels = new Map()
@@ -639,31 +661,12 @@ export class Mixer {
     this.delay.connect(darken).connect(gain(ctx, 0.32)).connect(this.delay)
     darken.connect(this.ambience)
 
-    // Remove DC and subsonic energy before the mix compressor reacts to it.
-    const dc = ctx.createBiquadFilter()
-    dc.type = 'highpass'
-    dc.frequency.value = 15
-    dc.Q.value = -3
-    const compressor = (this.compressor = ctx.createDynamicsCompressor())
-    compressor.threshold.value = -11
-    compressor.ratio.value = 3
-    compressor.knee.value = 8
-    compressor.attack.value = 0.003
-    compressor.release.value = 0.16
-    const ceiling = ctx.createWaveShaper()
-    ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
-      const x = i / 1024 - 1
-      return Math.abs(x) <= 0.8 ? x : Math.sign(x) * (0.8 + 0.19 * Math.tanh((Math.abs(x) - 0.8) / 0.19))
-    })
+    const studio = studioFinish(ctx, this.master)
+    this.compressor = studio.compressor
     this.bus.connect(this.eq.input)
     this.eq.output.connect(this.inserts.input)
-    this.inserts.output
-      .connect(dc)
-      .connect(compressor)
-      .connect(this.master)
-      .connect(ceiling)
-      .connect(this.monitor.node)
-      .connect(ctx.destination)
+    this.inserts.output.connect(studio.input)
+    studio.output.connect(this.monitor.node).connect(ctx.destination)
   }
 
   setTrack(track: Track, solo: boolean) {

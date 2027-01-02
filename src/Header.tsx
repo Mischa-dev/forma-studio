@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Palette } from './Landing'
 import { home } from './home'
 import { Switcher } from './suite/Workspaces'
-import { Bug, SunMoon, Command, MessageSquare, Disc3, Cloud, HardDrive, ArrowRightLeft, Search, Film, Images } from 'lucide-react'
+import { Bug, SunMoon, Command, MessageSquare, Disc3, Gem, Cloud, HardDrive, ArrowRightLeft, Search, Film, Images } from 'lucide-react'
 import {
   Layers,
   LayoutGrid,
@@ -201,6 +201,7 @@ export default function Header({ s }: S) {
         keys: s.keyFor('notes'),
       },
       { name: 'Send to workspace…', icon: ArrowRightLeft, run: () => s.show('send') },
+      { name: 'Master the song…', icon: Gem, disabled: s.recording, run: () => s.show('master') },
       { name: 'Export…', icon: Download, run: () => s.show('export'), keys: s.keyFor('export') },
       {
         name: 'Release kit',
