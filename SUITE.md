@@ -131,7 +131,7 @@ New projects are private by default. A shared folder grants editing access to ev
 
 Hosted visual documents support 12 MiB of project data, separate from attached media. Individual uploads can be up to 2 GiB. A portable archive supports up to 512 MiB of source media. Available memory, storage quotas, decoder support and image dimensions also limit practical working sizes. For large projects, keep original media and make server backups. Use the desktop layout for dense timelines, precise masks and large renders.
 
-Automatic captions use optional Whisper weights. Choose a download only if you want it. The browser can fetch weights from Hugging Face or use verified files mirrored on the studio server. Inference runs in the browser. It can be slow on lower-powered devices, and singing or overlapping voices may need manual correction.
+Automatic captions use optional Whisper weights. Choose a download only if you want it. The browser can fetch weights from Hugging Face or use verified files mirrored on the studio server. Inference runs in the browser. It can be slow on lower-powered devices, and singing or overlapping voices may need manual correction. To time lyrics you already have to a finished song, use [Lyric film](VIDEO-EDITING.md#make-a-lyric-film) instead.
 
 ## Sharing assets and recovering a revision
 

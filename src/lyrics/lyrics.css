@@ -306,6 +306,7 @@
   flex-direction: column;
   gap: 6px;
   align-items: stretch;
+  justify-content: flex-start;
   height: auto;
   white-space: normal;
   text-align: left;
@@ -330,7 +331,7 @@
 }
 .lf-cards canvas {
   width: 100%;
-  height: 200px;
+  height: auto;
   object-fit: contain;
   background: #0d0e10;
   border-radius: 6px;

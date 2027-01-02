@@ -94,11 +94,6 @@ export function moveWord(list: Item[], line: number, word: number, at: number, f
   times[word] = clamp(at, before, Math.max(before, after - 0.02))
   return setLine(i, times, end(i), fps)
 }
-/** Move a whole line, keeping its rhythm. */
-export function moveLine(i: Item, start: number, fps: number): Item {
-  const at = Math.max(0, frame(start, fps))
-  return { ...i, start: at }
-}
 /** Hand-placed words, numbered through the song. Keys are line id and word number. */
 export function pinsOf(list: Item[], fixed: ReadonlySet<string>): Pin[] {
   let n = 0

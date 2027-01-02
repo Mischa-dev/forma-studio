@@ -119,6 +119,40 @@ function onLine(type: Type, measure: Measure, text: string, size: number, base: 
   return { ...type, text, size, h: size * 1.5, y: base - ((rise - fall) / 2) * size }
 }
 
+/** A song's name on one row, or on two where there is more height than width. */
+function titled(name: string, type: Type, measure: Measure, W: number, most: number, two: boolean) {
+  const list = wordsOf(name)
+  const ways = [[name.trim()]]
+  if (two) for (let k = 1; k < list.length; k++) ways.push([list.slice(0, k).join(' '), list.slice(k).join(' ')])
+  return ways
+    .map((rows) => ({
+      text: rows.join('\n'),
+      rows: rows.length,
+      size: Math.min(most, W / Math.max(...rows.map((r) => measure(r, type).width))),
+    }))
+    .reduce((a, b) => (b.size > a.size ? b : a))
+}
+/** Widen a text box that would break a row right before its space, which would indent the next row. */
+function roomy(lines: string[], type: Type, measure: Measure, size: number, width: number) {
+  const space = (measure('n n', type).width - measure('nn', type).width) * size
+  const tight = (w: number) =>
+    lines.some((line) => {
+      let row = ''
+      for (const word of wordsOf(line)) {
+        const next = row ? row + ' ' + word : word
+        if (measure(next, type).width * size <= w) row = next
+        else {
+          if (measure(row, type).width * size + space > w) return true
+          row = word
+        }
+      }
+      return false
+    })
+  let w = width
+  for (let k = 0; k < 8 && tight(w); k++) w += space / 2
+  return w
+}
+
 const poster: Build = (d, lines, o, measure) => {
   const u = Math.min(d.width, d.height) / 100
   const face = { font: 'Anton', weight: 400 } satisfies Type
@@ -314,7 +348,7 @@ const letter: Build = (d, lines, o, measure) => {
   const face = { font: 'Bodoni Moda Variable', weight: 560, italic: true } satisfies Type
   const plain = { font: 'Bodoni Moda Variable', weight: 500 } satisfies Type
   const ink = o.over ? '#ffffff' : '#33211f',
-    faint = o.over ? '#b9b3ad' : '#d3bfa9',
+    faint = o.over ? '#b9b3ad' : '#b59a83',
     red = o.over ? '#ffd9b8' : '#a8402f'
   const tall = d.height > d.width
   const text: Item[] = [],
@@ -325,7 +359,7 @@ const letter: Build = (d, lines, o, measure) => {
   const book = pages(lines)
   const first = lines[0]?.start ?? o.length
   if (first > 2.2) {
-    const size = Math.min(u * 15, (W * 0.94) / measure(o.title, face).width)
+    const { text: name, rows, size } = titled(o.title, face, measure, W * 0.94, u * 16, tall)
     text.push(
       mark(
         item('text', o.title.slice(0, 100), {
@@ -333,8 +367,8 @@ const letter: Build = (d, lines, o, measure) => {
           x: d.width / 2,
           y: d.height / 2 - u * 2,
           w: W,
-          h: size * 1.7,
-          text: o.title,
+          h: size * (0.55 + rows * 1.15),
+          text: name,
           size,
           color: ink,
           start: 0.4,
@@ -351,7 +385,7 @@ const letter: Build = (d, lines, o, measure) => {
         item('shape', 'Line under the title', {
           shape: 'box',
           x: d.width / 2,
-          y: d.height / 2 + size * 0.75,
+          y: d.height / 2 + size * (0.18 + rows * 0.57),
           w: u * 22,
           h: Math.max(1, u * 0.22),
           color: red,
@@ -378,6 +412,7 @@ const letter: Build = (d, lines, o, measure) => {
       space = size * (tall ? 0.62 : 0.42)
     const high = rows.reduce((a, r) => a + r * step, 0) + space * (page.length - 1)
     const wide = Math.max(...page.map((l, k) => (rows[k] > 1 ? W : measure(l.text || '', face).width * size)))
+    const box = roomy(page.map((l) => l.text || ''), face, measure, size, wide * 1.04)
     let y = d.height / 2 - high / 2 - u * 2
     for (const [k, line] of page.entries()) {
       const h = rows[k] * step
@@ -392,9 +427,9 @@ const letter: Build = (d, lines, o, measure) => {
             ...syncText(line, line.text || ''),
             ...face,
             id: nano(),
-            x: d.width / 2 - wide / 2 + (wide * 1.04) / 2,
+            x: d.width / 2 - wide / 2 + box / 2,
             y: y + h / 2,
-            w: wide * 1.04,
+            w: box,
             h: h * 1.1,
             size,
             leading: 1.3,
@@ -465,7 +500,9 @@ const letter: Build = (d, lines, o, measure) => {
           b: { x: 1, y: 0.5 },
           stops: [
             { pos: 0, color, alpha },
-            { pos: 0.45, color, alpha: alpha * 0.55 },
+            { pos: 0.25, color, alpha: alpha * 0.84 },
+            { pos: 0.5, color, alpha: alpha * 0.5 },
+            { pos: 0.75, color, alpha: alpha * 0.16 },
             { pos: 1, color, alpha: 0 },
           ],
         },
@@ -561,7 +598,7 @@ const night: Build = (d, lines, o, measure) => {
   const text: Item[] = []
   const neon = { shadow: u * 3.4, shadowColor: '#ff3fa0', shadowY: 0, shadowX: 0 }
   if (first > 2.2) {
-    const size = Math.min(u * 17, (W * 0.94) / measure(o.title, face).width)
+    const { text: name, rows, size } = titled(o.title, face, measure, W * 0.94, u * 19, tall)
     text.push(
       mark(
         item('text', o.title.slice(0, 100), {
@@ -570,8 +607,9 @@ const night: Build = (d, lines, o, measure) => {
           x: d.width / 2,
           y: middle,
           w: W,
-          h: size * 1.6,
-          text: o.title,
+          h: size * (0.5 + rows * 1.1),
+          leading: 1.02,
+          text: name,
           size,
           tracking: -size * 0.025,
           color: '#fff3fb',
@@ -619,7 +657,7 @@ const night: Build = (d, lines, o, measure) => {
           id: nano(),
           x: d.width / 2,
           y: middle,
-          w: W,
+          w: roomy([line.text || ''], face, measure, fitted, W),
           h: fitted * 1.12 * rows + fitted * 0.5,
           size: fitted,
           leading: 1.1,
@@ -814,7 +852,7 @@ const night: Build = (d, lines, o, measure) => {
       shape: 'box',
       x: d.width / 2,
       y: horizon - (sun / 2) * up,
-      w: sun,
+      w: sun * Math.sqrt(1 - up * up) + u * 0.4,
       h: u * (2 - k * 0.34),
       color: ['#842075', '#7a1e72', '#6f1c6f', '#651a6b', '#5b1868'][k],
       group: 'sun',
@@ -825,7 +863,7 @@ const night: Build = (d, lines, o, measure) => {
     ...layers,
     { name: 'Night drive · Road', color: '#ff4fa8', items: road.map((i) => mark(i)) },
     { name: 'Night drive · Ground', color: '#3b2670', items: [mark(ground)] },
-    { name: 'Night drive · Sun', color: '#ffb35c', items: [...gaps, disc].map((i) => mark(i)) },
+    { name: 'Night drive · Sun', color: '#ffb35c', items: [disc, ...gaps].map((i) => mark(i)) },
     { name: 'Night drive · Music', color: '#b04cff', items: music.map((i) => mark(i)) },
     { name: 'Night drive · Glow', color: '#ff5f8f', items: [mark(halo('Glow', u * 150, '#ff4f9a', 0.75))] },
     { name: 'Night drive · Sky', color: '#1d0d42', items: [mark(sky)] },

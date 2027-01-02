@@ -1,6 +1,6 @@
 import * as ort from 'onnxruntime-web/wasm'
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
-import { type Hearing, type Pin, align, frameTime, outputs, unsure } from './align'
+import { type Hearing, type Pin, align, frameTime, hush, outputs, unsure } from './align'
 
 export type Ask =
   | { do: 'hear'; id: number; model: ArrayBuffer; sound: Float32Array }
@@ -64,7 +64,9 @@ async function hear(model: ArrayBuffer, sound: Float32Array, progress: (n: numbe
     await session.release()
   }
   normalize(scores)
-  return { scores, frames }
+  const hearing = { scores, frames }
+  hush(hearing, sound, rate)
+  return hearing
 }
 async function answer(ask: Ask, progress: (n: number) => void) {
   if (ask.do === 'hear') {

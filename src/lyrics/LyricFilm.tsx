@@ -587,7 +587,7 @@ function TimingStep({ desk, memory, remember, list, save, warn, go, current, pic
           <input aria-label="Words of the line" value={line.text || ''} maxLength={2000} onChange={(e) => reword(e.target.value)} />
         </label>
         <Help>
-          {mine ? (mine === 1 ? '1 word here is' : mine + ' words here are') + ' where you put them. ' : ''}
+          {mine ? (mine === 1 ? '1 word here is where you put it. ' : mine + ' words here are where you put them. ') : ''}
           Click a word to hear it. Drag its edge in the picture of the voice to move it.
         </Help>
         <div className="grow" />

@@ -47,6 +47,20 @@ function spoken(digits: string): string {
 
 /** Scores from the network: one row of log probabilities for each 20 ms. */
 export type Hearing = { scores: Float32Array; frames: number }
+/** Nobody sings a letter while the voice is silent, whatever the network makes of the hiss. */
+export function hush({ scores, frames }: Hearing, voice: Float32Array, rate: number) {
+  const hop = rate * frameTime
+  const level = new Float32Array(frames)
+  for (let t = 0; t < frames; t++) {
+    let sum = 0
+    for (let i = t * hop; i < (t + 1) * hop; i++) sum += voice[i] ** 2
+    level[t] = Math.sqrt(sum / hop)
+  }
+  const quiet = (level.slice().sort()[Math.floor(frames * 0.92)] || 0) * 0.04
+  for (let t = 0; t < frames; t++)
+    if (level.subarray(Math.max(0, t - 2), t + 4).every((v) => v < quiet))
+      for (let k = gap + 1; k < outputs; k++) scores[t * outputs + k] -= 8
+}
 export type Heard = { start: number; end: number; /** 0 to 1, how well the sound fits the word. */ fit: number }
 /** A word somebody placed by hand. Word numbers count through the whole song. */
 export type Pin = { word: number; at: number }
