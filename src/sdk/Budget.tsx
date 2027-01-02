@@ -90,6 +90,8 @@ export function useBudget(open = true) {
     }
     const data = await result.json().catch(() => null)
     signal.throwIfAborted()
+    // The provider turned it down without doing any work, so it doesn't count.
+    if (data?.free) count(--sent.current)
     if (!result.ok || !data || data.error)
       throw Error(
         data?.error ||
