@@ -54,7 +54,7 @@ const small =
   /^(a|an|the|and|or|but|so|of|in|on|at|to|for|from|by|with|as|if|is|are|was|be|i|i'm|you|he|she|it|we|they|my|your|his|her|our|their|me|that|this|past|let|just|de|la|le|les|un|une|et|el|y|der|die|das|und|ein|eine)$/i
 const isSmall = (w: string) => small.test(w.replace(/’/g, "'"))
 /** Break a line into rows so that the words, each row stretched to one width, fill the space best. */
-export function stackWords(list: string[], type: Type, measure: Measure, W: number, H: number) {
+export function stackWords(list: string[], type: Type, measure: Measure, W: number, H: number, pauses: number[] = []) {
   const space = measure('n n', type).width - measure('nn', type).width
   const widths = list.map((w) => measure(w, type).width)
   const row = (a: number, b: number) => widths.slice(a, b).reduce((n, w) => n + w, 0) + space * (b - a - 1)
@@ -93,7 +93,7 @@ export function stackWords(list: string[], type: Type, measure: Measure, W: numb
     const even = Math.min(1, (Math.min(...sizes) / Math.max(...sizes)) * 2.6)
     // A row reads best when it ends on a word that matters.
     const ends = rows.slice(0, -1).filter((r) => isSmall(list[r.to - 1])).length
-    const good = filled * even * 0.8 ** ends
+    const good = filled * even * 0.8 ** (ends + pauses.filter((k) => k < list.length - 1 && !rows.some((r) => r.to === k + 1)).length)
     if (good > score) {
       score = good
       best = rows
@@ -220,7 +220,9 @@ const poster: Build = (d, lines, o, measure) => {
     const off = wait[k] > 2.6 ? end(line) + 1.3 : next
     const times = wordTimes(line)
     const list = wordsOf(line.text).map((w) => w.toUpperCase().replace(/^["“(]+|[.,;:!"”)]+$/g, '') || w)
-    const spots = stackWords(list, face, measure, W, H)
+    // A comma is where a singer breathes, so it is a good place for a new row.
+    const pauses = wordsOf(line.text).flatMap((w, n) => (/[,;:.!?]["”)]*$/.test(w) ? [n] : []))
+    const spots = stackWords(list, face, measure, W, H, pauses)
     // Every third poster leans a little, like a crooked print.
     const lean = spots.length > 2 && k % 3 === 2 ? -3.5 : 0
     const a = (lean * Math.PI) / 180,
