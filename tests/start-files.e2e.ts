@@ -1,5 +1,8 @@
 import { strict as assert } from 'node:assert'
-import { readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { zipSync } from 'fflate'
 import { deflateSync, crc32 } from 'node:zlib'
 import { rawFixture } from './dng.mjs'
 import { chromium, type Page } from 'playwright-core'
@@ -43,8 +46,11 @@ async function drop(p: Page, files: { name: string; mimeType: string; buffer: Bu
     },
     files.map((f) => ({ name: f.name, type: f.mimeType, data: f.buffer.toString('base64') })),
   )
-  await p.dispatchEvent('[role=main], .st-main', 'dragover', { dataTransfer: data })
-  await p.locator('.open-here').waitFor()
+  // Like a real drag, keep going until the page has noticed it.
+  for (let n = 0; n < 40; n++) {
+    await p.dispatchEvent('[role=main], .st-main', 'dragover', { dataTransfer: data })
+    if (await p.locator('.open-here').waitFor({ timeout: 300 }).then(() => true, () => false)) break
+  }
   await p.dispatchEvent('[role=main], .st-main', 'drop', { dataTransfer: data })
 }
 const png = (name: string, buffer: Buffer) => ({ name, mimeType: 'image/png', buffer })
@@ -244,6 +250,60 @@ try {
     await p.locator('.tour').waitFor()
     await settled(p)
     console.log('PASS · A sound becomes a song, frees its copy, and the guide starts.')
+    // Several sounds open together, as the parts of one song.
+    const more = await visit('/?studio&new')
+    await drop(more, [
+      { name: 'Song - Drums.wav', mimeType: 'audio/wav', buffer: wav },
+      { name: 'Song - Bass.wav', mimeType: 'audio/wav', buffer: wav },
+    ])
+    const parts = more.getByRole('dialog', { name: 'Bring in your stems' })
+    await parts.waitFor()
+    await more.waitForFunction(() => {
+      const names = [...document.querySelectorAll<HTMLInputElement>('dialog[open] input')].map((i) => i.value)
+      return names.includes('Drums') && names.includes('Bass')
+    })
+    console.log('PASS · Sounds dropped together open as the parts of one song.')
+
+    // A ZIP or a folder gives the song its name and speed, and files that can't be used are named.
+    const sound = (name: string) => ({ name, mimeType: 'audio/wav', buffer: wav })
+    const words = { name: 'Lyrics.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 words') }
+    const named = async () => {
+      await more.getByRole('dialog', { name: 'Bring in your stems' }).waitFor()
+      assert.equal(await more.getByLabel('Song name').inputValue(), 'Night Bus')
+      await more.waitForFunction(() =>
+        [...document.querySelectorAll<HTMLInputElement>('dialog[open] input')].some((i) => i.value === '140'),
+      )
+    }
+    const zip = zipSync({ 'Drums.wav': new Uint8Array(wav), 'Bass.wav': new Uint8Array(wav) })
+    await more.goto(url + '/?studio&new')
+    const [chooser] = await Promise.all([more.waitForEvent('filechooser'), btn(more, 'Open a sound or MIDI').click()])
+    await chooser.setFiles({ name: 'Night Bus 140bpm.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) })
+    await named()
+    const place = join(await mkdtemp(join(tmpdir(), 'start-')), 'Night Bus 140bpm')
+    await mkdir(place)
+    for (const name of ['Drums.wav', 'Bass.wav']) await writeFile(join(place, name), wav)
+    await more.goto(url + '/?studio&new')
+    await more.locator('.st-main').waitFor()
+    const mouse = await more.context().newCDPSession(more)
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const)
+      await mouse.send('Input.dispatchDragEvent', {
+        type,
+        x: 700,
+        y: 60,
+        data: { items: [], files: [place], dragOperationsMask: 1 },
+      })
+    await named()
+    const bad = { ...sound('Broken.wav'), buffer: Buffer.from('not a sound'.repeat(50)) }
+    await more.goto(url + '/?studio&new')
+    await drop(more, [words, sound('Drums.wav'), bad, sound('Bass.wav')])
+    await more.getByRole('dialog', { name: 'Bring in your stems' }).getByText('Lyrics.pdf').first().waitFor()
+    await more.getByLabel('Use Broken').waitFor()
+    assert.ok(await more.getByLabel('Use Broken').isDisabled())
+    await more.goto(url + '/?studio&new')
+    await drop(more, [words, sound('hum.wav')])
+    await btn(more, 'Create new song').waitFor()
+    await more.getByRole('dialog').getByText('Lyrics.pdf').waitFor()
+    console.log('PASS · A ZIP or folder names the song, and files that can’t be used are named.')
   }
   {
     const p = await visit('/?photo&new')

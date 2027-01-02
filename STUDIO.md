@@ -10,6 +10,19 @@ The two listening examples in the download were exported from these templates us
 
 Use **Share → Start session** on your own host. Keep the link private. Each browser can move around the song independently. Enable **Follow playback** in Share for linked transport. Live playing stays local by default. For a duet, each player enables **Share and hear live notes** for this session. Reloading turns it off again. The [hosting guide](HOSTING.md) covers trusted Wi-Fi and temporary HTTPS. Save the song as a .forma project before closing the host.
 
+## Keep mixing a song from BandLab or another studio
+
+Download the stems from BandLab, one file for each track. Then choose **Keep mixing a BandLab song** on the **Start a new song** screen, use **File → Import stems**, or drop the files, their folder or a ZIP of them onto a song.
+
+Forma shows every file before it adds anything. Change a name, or untick a part you don't want.
+
+- Every stem starts at bar 1, so the parts line up as they did before. Each plays at the level it had, through the **Clean** master, so the untouched song sounds like the one you exported.
+- The speed is taken from a MIDI file or the file names, or found by listening. **Hear it with a click** checks it. If your other studio showed a different number, type that one.
+- A finished mix among the files comes in muted, so you can compare your own mix with it. Silent files start unticked.
+- WAV stems are kept without loss while they fit. A song can hold 200 MB of sound on your device and 32 MB on a server. Beyond that Forma keeps high-quality smaller copies, which sound very close but are no longer exact. On your device that starts at about nine 16-bit stems of three and a half minutes. Forma says so before it adds them.
+
+Effects, and notes that were not downloaded as MIDI, stay behind in the other studio: a stem is a recording of the track.
+
 ## Find a part
 
 The offline browser contains **2,828 sounds**. It includes 2,108 individual samples, 52 recorded loops, 444 MIDI loops, 128 sampled instruments and 96 instrument presets. The recording zones inside an instrument count as one instrument here.

@@ -91,6 +91,26 @@ try {
   await p.keyboard.type('EDITED')
   assert.equal(await field.inputValue(), 'EDITED')
   assert.equal(await p.locator('.s-layer-name').count(), 1)
+
+  // In a template whose letters are taller than their box, a new color moves nothing, and a new size keeps the top line.
+  await p.goto(url + '/?photo&new')
+  await p.getByRole('button', { name: 'Quote post', exact: true }).click()
+  await p.getByRole('button', { name: 'Create project' }).click()
+  await p.locator('.s-layer-name', { hasText: 'Quote mark' }).click()
+  const group = p.getByRole('button', { name: 'Transform', exact: true })
+  if ((await group.getAttribute('aria-expanded')) === 'false') await group.click()
+  const place = async () => [await num('Position Y'), await num('Height')]
+  const was = await place()
+  await p.getByLabel('Text color hex').fill('#aa2200')
+  await p.getByLabel('Text color hex').press('Enter')
+  await p.getByRole('button', { name: 'Undo Typography' }).waitFor()
+  assert.deepEqual(await place(), was)
+  const top = ([y]: number[], size: number) => y - (size * 1.14) / 2
+  const old = await num('Font size')
+  await p.getByLabel('Font size', { exact: true }).fill(String(old - 40))
+  await p.getByLabel('Font size', { exact: true }).press('Enter')
+  const now = await place()
+  assert.ok(Math.abs(top(now, old - 40) - top(was, old)) < 1, 'the top line stays where it was')
   assert.deepEqual(errors, [])
   console.log('PASS · Typing on the picture: caret, lines, clicks, room, size and outline.')
 } finally {

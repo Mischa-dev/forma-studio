@@ -30,6 +30,7 @@ export function remaining(user: string, db?: DatabaseSync, day = today()): Usage
 }
 // Reserve at send time, before the upstream fetch. A cancellation, timeout
 // or invalid model response may still incur charges, so it counts once.
+// A request the provider turns down costs nothing: release gives it back.
 export function reserve(user: string, db?: DatabaseSync, day = today()): Usage | undefined {
   const max = limit()
   if (!max) return
@@ -48,6 +49,17 @@ export function reserve(user: string, db?: DatabaseSync, day = today()): Usage |
   if (!result.remaining) return
   fallback.set(user, { day, count: max - result.remaining + 1 })
   return { ...result, remaining: result.remaining - 1 }
+}
+// Give a request back when the provider turned it down without doing any work.
+export function release(user: string, budget: Usage, db?: DatabaseSync): Usage {
+  const { day } = budget
+  if (db)
+    db.prepare('UPDATE assistant_usage SET used=used-1 WHERE owner=? AND day=? AND used>0').run(user, day)
+  else {
+    const r = fallback.get(user)
+    if (r?.day === day && r.count > 0) fallback.set(user, { day, count: r.count - 1 })
+  }
+  return remaining(user, db, day)
 }
 const valid = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 export function receipt(budget: Usage, model: string, usage: unknown, media: boolean): Usage {

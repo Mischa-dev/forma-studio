@@ -36,6 +36,25 @@ export function readMask(l: Layer, i: Item) {
   ctx.putImageData(pixels, 0, 0)
   return c
 }
+/** Whether a mask does anything this close to its edges. */
+function meetsEdge(c: HTMLCanvasElement, i: Item, reach: number) {
+  if ((i.maskDensity ?? 1) < 1) return true
+  const ctx = draw(c),
+    { width: w, height: h } = c,
+    x = Math.min(w, Math.ceil(reach)),
+    y = Math.min(h, Math.ceil(reach)),
+    idle = i.maskInverted ? 255 : 0
+  return [
+    [0, 0, w, y],
+    [0, h - y, w, y],
+    [0, 0, x, h],
+    [w - x, 0, x, h],
+  ].some(([left, top, width, height]) => {
+    const { data } = ctx.getImageData(left, top, width, height)
+    for (let k = 3; k < data.length; k += 4) if (data[k] !== idle) return true
+    return false
+  })
+}
 export function writeMask(
   i: Item,
   painter: Painter,
@@ -43,13 +62,23 @@ export function writeMask(
   top: number,
   width: number,
   height: number,
+  /** The mask covers the page, so its soft edge can meet the edge of the page. */
+  page = false,
 ): LayerMaskData {
-  const { c, scale } = dimensions(i)
-  const ctx = draw(c)
-  ctx.fillStyle = 'white'
-  ctx.fillRect(0, 0, c.width, c.height)
   const base = i.maskSource ? painter.resources.images.get(i.maskSource) : undefined
-  applyStrokes(c, { ...i, maskDisabled: false, maskFeather: 0, maskDensity: 1 }, scale, true, base)
+  const cut = (more: Partial<Item>) => {
+    const { c, scale } = dimensions(i)
+    const ctx = draw(c)
+    ctx.fillStyle = 'white'
+    ctx.fillRect(0, 0, c.width, c.height)
+    applyStrokes(c, { ...i, maskDisabled: false, ...more }, scale, true, base)
+    return { c, scale }
+  }
+  let { c, scale } = cut({ maskFeather: 0, maskDensity: 1 })
+  // Forma fades a soft mask out at the edge of the page, and Photoshop carries
+  // it on. Where that shows, the softness goes into the pixels of the mask.
+  const baked = page && !!i.maskFeather && meetsEdge(c, i, 3 * i.maskFeather * scale)
+  if (baked) c = cut({}).c
   const mask = canvas(width, height),
     dst = draw(mask)
   dst.fillStyle = 'black'
@@ -63,7 +92,7 @@ export function writeMask(
     canvas: mask,
     disabled: i.maskDisabled,
     defaultColor: 0,
-    userMaskDensity: i.maskDensity ?? 1,
-    userMaskFeather: (i.maskFeather || 0) * i.scale,
+    userMaskDensity: baked ? 1 : (i.maskDensity ?? 1),
+    userMaskFeather: baked ? 0 : (i.maskFeather || 0) * i.scale,
   }
 }

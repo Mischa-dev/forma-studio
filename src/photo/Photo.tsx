@@ -215,7 +215,7 @@ export default function Photo({ w }: WorkProps) {
         at = step(rows(i), back ? t.selectionStart : t.selectionEnd, e.key)
       pickLetters(t, e.shiftKey ? fixed : at, at)
     },
-    fit: (next, typed) => fitText(next, w.d, typed ? began.current?.h : undefined),
+    fit: (next, before, typed) => fitText(next, w.d, typed ? began.current?.h : undefined, before),
   }
   function pickLetters(t: HTMLTextAreaElement, fixed: number, at: number) {
     t.setSelectionRange(Math.min(fixed, at), Math.max(fixed, at), at < fixed ? 'backward' : 'forward')
@@ -1247,7 +1247,7 @@ export default function Photo({ w }: WorkProps) {
                     items.map((n) => {
                       // A narrower text box needs more lines, so keep them all in view.
                       const old = n.type === 'text' ? d.items.find((q) => q.id === n.id) : undefined
-                      return old && old.w !== n.w ? { ...n, ...fitText(n, d) } : n
+                      return old && old.w !== n.w ? { ...n, ...fitText(n, d, undefined, old) } : n
                     }),
                   ),
                 label,

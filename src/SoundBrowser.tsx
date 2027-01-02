@@ -778,7 +778,7 @@ function SoundBrowser({ s }: S) {
           multiple
           accept="audio/*"
           onChange={(ev) => {
-            const list = Array.from(ev.target.files || []).map(localEntry)
+            const list = Array.from(ev.target.files || [], localEntry)
             if (!list.length) return
             stop()
             mine = [...new Map([...mine, ...list].map((e) => [e.id, e])).values()]

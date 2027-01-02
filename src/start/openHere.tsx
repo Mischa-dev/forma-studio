@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import type { Sorted } from '../fileKinds'
 import { destinations, importProject, planFiles, prepareFile, sortFiles } from '../openFiles'
+import { dropped, folderOf } from '../dropped'
 import { errorText, nano, type Workspace } from '../suite/model'
 
 const waiting = { studio: 'sounds', photo: 'pictures', video: 'clips', board: 'pictures' }
@@ -74,16 +75,16 @@ export async function projectFrom(
   if (plan.project) return importProject(plan.project, progress)
   const media = sorted.filter((s) => plan.use.includes(s) || plan.away.includes(s))
   const notes = [...plan.problems]
+  let fonts = ''
   if (plan.fonts.length) {
     const { fontMessage, installFonts } = await import('../suite/fonts')
-    notes.push(fontMessage(await installFonts(plan.fonts.map((s) => s.file))))
+    fonts = fontMessage(await installFonts(plan.fonts.map((s) => s.file)))
+    notes.push(fonts)
   }
   if (!media.length) throw Error(notes.join(' '))
   const places = destinations(media)
   const to = app && places.includes(app) ? app : places[0]
   if (!to) throw Error('These belong in different workspaces. Drop them in one kind at a time.')
-  if (to === 'studio' && media.length > 1)
-    throw Error('Open one sound here first. Then drop the others onto its timeline, and each gets its own track.')
   // A camera RAW photo opens in its own developing window, so it can't come in with others.
   const others = to === 'photo' && media.length > 1 ? media.filter((s) => s.kind !== 'raw') : media
   const ready = others.length ? others : media.slice(0, 1)
@@ -104,6 +105,21 @@ export async function projectFrom(
   // Nothing is made until something can be opened.
   if (!loose.length) throw Error(notes.join(' '))
   const { transferURL } = await import('../suite/storage')
+  if (to === 'studio' && media.filter((s) => s.kind === 'audio' || s.kind === 'midi').length > 1) {
+    // The parts of a song go on as they came. The name of their ZIP or folder often holds the song's name and
+    // speed, and the stems window explains any file it can't use.
+    const sent = files.filter((f) => !plan.fonts.some((s) => s.file.name === f.name))
+    const folders = Object.fromEntries(sent.flatMap((f, i) => (folderOf.has(f) ? [[i, folderOf.get(f)!]] : [])))
+    const url = await transferURL(to, {
+      files: [],
+      loose: sent,
+      folders,
+      name: 'My song',
+      ...(folder > 0 && { folder }),
+      ...(fonts && { notice: fonts }),
+    })
+    return url + '&stems'
+  }
   return transferURL(to, {
     files: [],
     loose,
@@ -159,7 +175,7 @@ export function useOpenHere(app?: Workspace, folder = 0, locked = false, leaving
       hover(false)
       if (!carries(e) || !ours(e)) return
       e.preventDefault()
-      void latest.current([...e.dataTransfer!.files])
+      void dropped(e.dataTransfer!).then((files) => latest.current(files))
     }
     const paste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files || [])]

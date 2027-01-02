@@ -399,7 +399,15 @@ export interface Fx {
   mix: number
   bypass: boolean
   params: Record<string, number>
+  /**
+   * A compressor or limiter that does what its settings say. Ones without this
+   * were made before January 2027 and keep the sound they were mixed with.
+   */
+  exact?: true
 }
+const exactTypes: FxType[] = ['compressor', 'limiter', 'parallel']
+/** Whether an effect has an earlier sound that older songs keep. */
+export const hasExact = (type: FxType) => exactTypes.includes(type)
 export function makeFx(type: FxType, params: Record<string, number> = {}, mix?: number): Fx {
   const spec = fxCatalog[type]
   const values: Record<string, number> = {}
@@ -413,7 +421,13 @@ export function makeFx(type: FxType, params: Record<string, number> = {}, mix?: 
     bypass: false,
     mix: clamp(mix !== undefined && Number.isFinite(mix) ? mix : spec.mix, 0, 1),
     params: values,
+    ...(hasExact(type) ? { exact: true as const } : {}),
   }
+}
+/** An effect with new settings. An older compressor or limiter keeps its older sound. */
+export function adjustFx(fx: Fx, params: Record<string, number> = {}, mix = fx.mix): Fx {
+  const { exact: _, ...made } = makeFx(fx.type, { ...fx.params, ...params }, mix)
+  return { ...made, id: fx.id, bypass: fx.bypass, ...(fx.exact ? { exact: true } : {}) }
 }
 
 type Patch = [FxType, Record<string, number>?, number?]
@@ -530,11 +544,12 @@ export function makeFxPreset(id: string): Fx[] {
 /** Samples an oversampled wave shaper holds its sound back by. */
 const oversampled = 128
 /** Whole samples one effect's own processing puts its sound behind, apart from delay it makes on purpose. */
-export function insertDelay(type: FxType, rate: number) {
+export function insertDelay({ type, exact }: Pick<Fx, 'type' | 'exact'>, rate: number) {
   switch (type) {
-    // The browser's compressor looks this far ahead.
     case 'compressor':
     case 'parallel':
+      if (exact) return 0
+    // falls through: the browser's compressor looks this far ahead, and so does the limiter.
     case 'limiter':
       return Math.floor(rate * 0.006)
     case 'clipper':
@@ -563,11 +578,12 @@ export function insertDelay(type: FxType, rate: number) {
 /** Whole samples a rack puts its sound behind. */
 export function fxLatency(fx: Fx[] = [], rate: number) {
   let total = 0
-  for (const { type, bypass, mix } of fx) {
+  for (const unit of fx) {
+    const { type, bypass, mix } = unit
     if (bypass || !mix) continue
     // Blended vibrato is a chorus, with its dry sound on time. On its own, all of it is late.
     if (type === 'vibrato' && mix === 1) total += Math.round(rate * 0.036)
-    else total += insertDelay(type, rate)
+    else total += insertDelay(unit, rate)
   }
   return total
 }
