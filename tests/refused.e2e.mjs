@@ -104,7 +104,7 @@ try {
 
   await p.goto(url)
   await button('Open Photo').click()
-  await button('Explore an example').click()
+  await button('See an example').click()
   await button('Noir').click()
   await button('Ask Forma').click()
   await field('Assistant model').selectOption(model)
