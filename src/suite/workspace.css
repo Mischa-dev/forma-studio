@@ -1819,3 +1819,26 @@
 .s-letters span {
   min-width: 0;
 }
+.s-typing {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.s-typing > span {
+  position: absolute;
+  background: #5b9dff66;
+}
+.s-typing > i {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px #0009;
+  transform: translateX(-50%);
+  animation: s-typing 1.06s steps(1) infinite;
+}
+@keyframes s-typing {
+  50% {
+    opacity: 0;
+  }
+}

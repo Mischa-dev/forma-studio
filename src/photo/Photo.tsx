@@ -68,13 +68,15 @@ import { type WorkProps, useTools, editKey, editCommands } from '../suite/workbe
 import { useFontVersion } from '../suite/fonts'
 import { looksOf } from '../suite/richText'
 import { letterBoxes } from '../suite/textLayout'
+import { TypeCaret, type Typing } from '../suite/TypeCaret'
+import { fitText, letterAt, rows, step, typesInPlace } from '../suite/typing'
 import { useDoc } from '../suite/session'
 import { anyFile } from '../fileKinds'
 import { pictureAccept, canvas, draw, sample } from '../suite/media'
 import { type Ctx, place } from '../suite/render'
 import { LayerEffects } from './Effects'
 import { canWrap, releaseItems, replaceContents, sharing, wrapItems } from './smart'
-import { type Box, type View, area, bounds, drawnBounds, enclose, dist, toLocal, toWorld } from '../suite/geometry'
+import { type Box, type View, area, bounds, drawnBounds, enclose, dist, hitHandle, pick as layerAt, replaceItems, toLocal, toWorld } from '../suite/geometry'
 import { type Gesture, type StagePoint, Stage, useViewport, ZoomControls } from '../suite/Stage'
 import {
   type Command,
@@ -94,6 +96,7 @@ import {
   type Update,
   Transform,
   TypeTools,
+  type OnPicture,
   ShapeTools,
   Appearance,
   Selection,
@@ -188,6 +191,44 @@ export default function Photo({ w }: WorkProps) {
   const panelBody = useRef<HTMLDivElement>(null)
   const source = d.sources.find((q) => q.id === i?.source)
   const isText = i?.type === 'text'
+  /** The caret in the text field, shown on the picture too. */
+  const [typing, type] = useState<Typing>()
+  const onPicture: OnPicture = {
+    moved: (t) =>
+      type(
+        t && i
+          ? { id: i.id, from: t.selectionStart, to: t.selectionEnd, back: t.selectionDirection === 'backward' }
+          : undefined,
+      ),
+    key: (t, e) => {
+      if (!i || !typesInPlace(i) || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return
+      if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
+      // Lines break differently in the narrow field than on the picture, so follow the picture.
+      e.preventDefault()
+      const back = t.selectionDirection === 'backward',
+        fixed = back ? t.selectionEnd : t.selectionStart,
+        at = step(rows(i), back ? t.selectionStart : t.selectionEnd, e.key)
+      pickLetters(t, e.shiftKey ? fixed : at, at)
+    },
+    fit: (next, before) => fitText(next, w.d, before),
+  }
+  function pickLetters(t: HTMLTextAreaElement, fixed: number, at: number) {
+    t.setSelectionRange(Math.min(fixed, at), Math.max(fixed, at), at < fixed ? 'backward' : 'forward')
+    onPicture.moved(t)
+  }
+  const typingField = () => panelBody.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Edit text"]')
+  function pressText(p: StagePoint): Gesture | undefined {
+    const t = typingField()
+    if (!t || !i || typing?.id !== i.id || document.activeElement !== t || !typesInPlace(i)) return
+    if (hitHandle(i, p, p.z, p.event.pointerType === 'touch')) return
+    const q = toLocal(i, p)
+    if (q.x < 0 || q.y < 0 || q.x > i.w || q.y > i.h) return
+    const list = rows(i),
+      at = letterAt(list, q)
+    const fixed = p.event.shiftKey ? (typing.back ? typing.to : typing.from) : at
+    pickLetters(t, fixed, at)
+    return { move: (r) => pickLetters(t, fixed, letterAt(list, toLocal(i, r))) }
+  }
   const grade = i?.type === 'adjust'
   const [developer, openDeveloper] = useState<OpenSource>()
   const [unscaled, sourceSize] = useState(false)
@@ -588,7 +629,12 @@ export default function Photo({ w }: WorkProps) {
     }
     if (tool === 'pen' || tool === 'anchors') return vector.begin(p)
     if (tool === 'text') {
-      putText(q)
+      const words = layerAt(d.items, p, p.z)
+      if (words?.type === 'text' && !words.locked) {
+        s.select(words.id)
+        select('move')
+        editText()
+      } else putText(q)
       return true
     }
     if (tool === 'pick') {
@@ -644,7 +690,7 @@ export default function Photo({ w }: WorkProps) {
       }
     }
     vector.overlay(c, view, p)
-    if (letters && i?.id === letters.id && !i.hidden) {
+    if (letters && i?.id === letters.id && !i.hidden && typing?.id !== i.id) {
       c.save()
       place(c, i)
       c.fillStyle = accents.photo + '40'
@@ -1171,9 +1217,33 @@ export default function Photo({ w }: WorkProps) {
             fingers={isBrush(tool) ? hand.fingers : undefined}
             taps
             sideButton={tool === 'brush'}
-            dbl={(_, t) => {
+            change={(items, label, group) =>
+              s.edit(
+                (d) =>
+                  replaceItems(
+                    d,
+                    items.map((n) => {
+                      // A narrower text box needs more lines, so keep them all in view.
+                      const old = n.type === 'text' ? d.items.find((q) => q.id === n.id) : undefined
+                      return old && old.w !== n.w ? { ...n, ...fitText(n, d) } : n
+                    }),
+                  ),
+                label,
+                group,
+              )
+            }
+            typing={pressText}
+            dbl={(p, t) => {
               if (tool !== 'move') return
-              if (t?.type === 'text') {
+              const field = typingField()
+              if (t?.type === 'text' && field && typing?.id === t.id && typesInPlace(t)) {
+                // Already typing here, so pick the word.
+                const text = t.text || '',
+                  at = letterAt(rows(t), toLocal(t, p))
+                const before = /[^\s]*$/.exec(text.slice(0, at))![0].length,
+                  after = /^[^\s]*/.exec(text.slice(at))![0].length
+                pickLetters(field, at - before, at + after)
+              } else if (t?.type === 'text') {
                 s.select(t.id)
                 editText()
               } else if (t?.smart) w.open?.(t)
@@ -1189,6 +1259,7 @@ export default function Photo({ w }: WorkProps) {
               tool === 'text' ? 'text' : tool === 'move' ? undefined : tool === 'pan' ? 'grab' : 'crosshair'
             }
           />
+          {typing && i?.id === typing.id && <TypeCaret i={i} at={typing} view={v.view} />}
           {!d.items.length && tool === 'move' && (
             <div className="s-empty-stage">
               <button className="s-secondary" onClick={w.import}>
@@ -1345,7 +1416,7 @@ export default function Photo({ w }: WorkProps) {
                       <LinkedNote w={w} />
                       {isText && (
                         <>
-                          <TypeTools {...prop} range={markLetters} />
+                          <TypeTools {...prop} range={markLetters} picture={onPicture} />
                           {vector.text}
                         </>
                       )}

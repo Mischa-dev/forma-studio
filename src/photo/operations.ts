@@ -3,7 +3,8 @@ import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit, c
 import { encode, canvas, draw, sourceItem } from '../suite/media'
 import { pathOf, withPath } from '../suite/groups'
 import { type Workbench } from '../suite/workbench'
-import { type Box, move, enclose, drawnBounds, toLocal } from '../suite/geometry'
+import { isPale } from '../suite/effectModel'
+import { type Box, move, enclose, drawnBounds, toLocal, contains } from '../suite/geometry'
 
 export function cropDoc(d: Doc, b: Box) {
   const x = Math.round(b.x),
@@ -83,13 +84,22 @@ export function paintLayer(d: Doc) {
   })
 }
 export function titleLayer(d: Doc, p?: Point) {
-  const n = Math.min(d.width, d.height)
+  const n = Math.min(d.width, d.height),
+    w = d.width * 0.68,
+    h = n * 0.19
+  // Placed near an edge, it still starts out whole.
+  const x = p?.x ?? d.width / 2,
+    y = p?.y ?? d.height / 2
+  // White words can't be read on an empty white page.
+  const page = isPale(d.background) && !d.items.some((i) => !i.hidden && !['adjust', 'draw', 'text'].includes(i.type) && contains(i, { x, y }, 0))
+  const inside = (at: number, size: number, page: number) => clamp(at, size / 2, page - size / 2)
   return item('text', 'New title', {
     text: 'New title',
-    x: p?.x ?? d.width / 2,
-    y: p?.y ?? d.height / 2,
-    w: d.width * 0.68,
-    h: n * 0.19,
+    ...(page && { color: '#17181c' }),
+    x: inside(x, w, d.width),
+    y: inside(y, h, d.height),
+    w,
+    h,
     size: clamp(n * 0.094, 1, 8192),
     weight: 650,
     font: 'Space Grotesk Variable',

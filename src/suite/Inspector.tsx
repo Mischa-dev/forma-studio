@@ -1,5 +1,5 @@
 import { themed } from '../look/look'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   AlignStartVertical,
   AlignCenterVertical,
@@ -448,7 +448,20 @@ export function Selection({ w }: WorkProps) {
 }
 
 type Letters = { id: string; from: number; to: number }
-export function TypeTools({ i, set, range }: InspectorProps & { range?: (letters?: Letters) => void }) {
+/** Lets a workspace show typing on the picture, in step with the text field. */
+export type OnPicture = {
+  moved: (field?: HTMLTextAreaElement) => void
+  key: (field: HTMLTextAreaElement, e: KeyboardEvent<HTMLTextAreaElement>) => void
+  fit: (next: Item, before?: Item) => Partial<Item>
+}
+export function TypeTools({
+  i,
+  set: change,
+  range,
+  picture,
+}: InspectorProps & { range?: (letters?: Letters) => void; picture?: OnPicture }) {
+  const set: typeof change = (p, label, key) =>
+    change(picture ? { ...p, ...picture.fit({ ...i, ...p }, 'text' in p ? i : undefined) } : p, label, key)
   const [picked, pickLetters] = useState<Letters>()
   const field = useRef<HTMLTextAreaElement>(null)
   const text = i.text || ''
@@ -471,7 +484,17 @@ export function TypeTools({ i, set, range }: InspectorProps & { range?: (letters
   function selected(t: HTMLTextAreaElement) {
     const { selectionStart: from, selectionEnd: to } = t
     pickLetters(to > from ? { id: i.id, from, to } : undefined)
+    if (document.activeElement === t) picture?.moved(t)
   }
+  // React reports letters picked by hand, but not those picked by a command.
+  const latest = useRef(selected)
+  latest.current = selected
+  useEffect(() => {
+    const t = field.current
+    const pick = () => t && latest.current(t)
+    t?.addEventListener('select', pick)
+    return () => t?.removeEventListener('select', pick)
+  }, [])
   const chosen = part && text.slice(part.from, part.to).replace(/\s+/g, ' ')
   return (
     <Group title={i.type === 'caption' ? 'Caption' : 'Typography'} always>
@@ -483,12 +506,16 @@ export function TypeTools({ i, set, range }: InspectorProps & { range?: (letters
         maxLength={32000}
         value={text}
         onSelect={(e) => selected(e.currentTarget)}
+        onFocus={(e) => picture?.moved(e.currentTarget)}
+        onBlur={() => picture?.moved()}
         onKeyDown={(e) => {
+          picture?.key(e.currentTarget, e)
           if (e.key !== 'Escape') return
           e.stopPropagation()
           e.currentTarget.blur()
         }}
-        onChange={(e) =>
+        onChange={(e) => {
+          picture?.moved(e.currentTarget)
           set(
             {
               text: e.target.value,
@@ -498,7 +525,7 @@ export function TypeTools({ i, set, range }: InspectorProps & { range?: (letters
             'Typography',
             'text',
           )
-        }
+        }}
       />
       {i.type === 'text' && (
         <div className="s-strip s-letters" aria-live="polite">
