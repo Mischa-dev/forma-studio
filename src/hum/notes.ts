@@ -7,14 +7,15 @@ export type Hummed = {
   end: number
   pitch: number // the nearest key on a piano, after allowing for a voice that sits between keys
   heard: number // what was really sung, with fractions
-  other?: number // the next best key, when it is close
+  other: number // the next nearest key
   velocity: number
   /** 0 when sure, 1 when guessing. */
   risk: number
   doubt?: Doubt
 }
+/** Fitted to half of the singers in Vocadito, never the other half, and to made-up voices. */
 export const tune = { step: 0.25, slack: 0.1, cap: 1.8, turn: 8.6, again: 5.6, pull: 0.92, gap: 0.05, least: 0.055, rise: 7, pass: 0.07, home: 0.16 }
-type Piece = { from: number; to: number; edge: number; onset: number; slid?: boolean }
+type Piece = { from: number; to: number; edge: number; onset: number }
 
 /** How strongly each moment sounds like a fresh start: a dip in loudness, a missing moment or a change of colour. */
 function freshness({ pitch, level, change }: Voiced) {
@@ -172,7 +173,6 @@ function joinSlides(v: Voiced, list: Piece[], k: typeof tune) {
     after.from = p.from
     after.edge = Math.abs(b - a)
     after.onset = Math.max(after.onset, p.onset)
-    after.slid = true
     out.splice(i--, 1)
   }
   return out
@@ -216,6 +216,38 @@ function scaleOf(notes: { exact: number; start: number; end: number }[]) {
   return new Set(steps.map((s) => (root + s) % 12))
 }
 
+const ramp = (value: number, over: number) => Math.min(1, Math.max(0, value / over))
+type Signs = {
+  off: number // from the chosen key, in semitones
+  spread: number
+  long: number
+  clear: number
+  under: number // quieter than the loudest note, in dB
+  step: number // semitones from the note it runs on from
+  onset: number // how plainly it starts
+  next: number // how plainly the note after it starts
+  inside: number // the strongest restart inside it
+  leap: number
+  odd: boolean // outside the notes the rest of the tune uses
+}
+/** How likely a note is wrong, and the sign that says most. The weights were fitted to real singers and
+ * made-up voices by scripts/hum-accuracy.ts, so 0.17 means about one in six. */
+function doubting(n: Signs): { risk: number; doubt?: Doubt } {
+  const signs: [Doubt, number][] = [
+    ['between', 1.7 * ramp(n.off - 0.2, 0.3) + (n.odd ? 0.74 : 0)],
+    ['sliding', 1.53 * ramp(n.spread - 0.35, 0.8)],
+    ['short', 0.56 * ramp(0.16 - n.long, 0.1)],
+    ['faint', 0.91 * ramp(n.under - 5, 15) + 0.52 * ramp(0.94 - n.clear, 0.14)],
+    ['same', 0.99 * ramp(3 - n.step, 3) * ramp(12 - n.onset, 12)],
+    ['two', 1.08 * ramp(n.inside - 0.6, 5) + 0.38 * ramp(24 - n.next, 20)],
+    ['octave', 1.14 * ramp(n.leap - 9, 3)],
+  ]
+  const risk = 1 / (1 + Math.exp(3.62 - signs.reduce((sum, [, v]) => sum + v, 0)))
+  signs.sort((a, b) => b[1] - a[1])
+  return risk > unsure ? { risk, doubt: signs[0][0] } : { risk }
+}
+export const unsure = 0.17
+
 export function readNotes(v: Voiced, k = tune): Hummed[] {
   const fresh = freshness(v)
   const all = tighten(v, joinSlides(v, pieces(v, fresh, k), k), k)
@@ -223,38 +255,53 @@ export function readNotes(v: Voiced, k = tune): Hummed[] {
       const { heard, spread } = settled(v, p)
       let clear = 0,
         loud = -200,
-        voiced = 0
+        voiced = 0,
+        inside = 0
       for (let i = p.from; i < p.to; i++) {
         if (v.pitch[i]) {
           clear += v.clear[i]
           voiced++
         }
         loud = Math.max(loud, v.level[i])
+        if (i >= p.from + 7 && i < p.to - 7) inside = Math.max(inside, fresh[i])
       }
-      // The strongest restart inside the note that was not taken for a new one.
-      let inside = 0
-      for (let i = p.from + 7; i < p.to - 7; i++) inside = Math.max(inside, fresh[i])
-      return { ...p, inside, heard, spread, clear: clear / Math.max(1, voiced), loud, start: p.from * v.hop, end: p.to * v.hop }
+      const start = p.from * v.hop,
+        end = p.to * v.hop
+      return { ...p, heard, spread, inside, clear: clear / Math.max(1, voiced), loud, start, end }
     })
     .filter((n) => n.heard && n.end - n.start >= k.least)
-  const top = Math.max(...all.map((n) => n.loud))
+  const top = all.reduce((most, n) => Math.max(most, n.loud), -200)
   const lean = leaning(all)
   const scale = scaleOf(all.map((n, i) => ({ ...n, exact: n.heard - lean[i] })))
   return all.map((n, i) => {
     const exact = n.heard - lean[i]
+    const odd = (key: number) => !!scale && !scale.has(((key % 12) + 12) % 12)
     // A note sung between two keys is likelier the one the rest of the tune uses.
-    const far = (key: number) => Math.abs(exact - key) + (scale && !scale.has(((key % 12) + 12) % 12) ? k.home : 0)
+    const far = (key: number) => Math.abs(exact - key) + (odd(key) ? k.home : 0)
     const low = Math.floor(exact),
       pitch = far(low) <= far(low + 1) ? low : low + 1
+    const before = all[i - 1],
+      after = all[i + 1]
     return {
       start: n.start,
       end: n.end,
       heard: n.heard,
-      pitch,
-      other: exact > pitch ? pitch + 1 : pitch - 1,
+      pitch: Math.min(127, Math.max(0, pitch)),
+      other: Math.min(127, Math.max(0, exact > pitch ? pitch + 1 : pitch - 1)),
       velocity: Math.min(1, Math.max(0.35, 0.92 + (n.loud - top) / 40)),
-      risk: 0,
-      raw: { off: Math.abs(exact - pitch), lean: lean[i], len: n.end - n.start, spread: n.spread, clear: n.clear, under: top - n.loud, edge: n.edge, onset: n.onset, next: all[i + 1] && all[i + 1].from === n.to ? all[i + 1].onset + 6 * all[i + 1].edge : 30, inside: n.inside, slid: n.slid ? 1 : 0, leap: Math.min(...[all[i - 1], all[i + 1]].filter(Boolean).map((o) => Math.abs(o.heard - n.heard)), 24) },
+      ...doubting({
+        off: Math.abs(exact - pitch),
+        spread: n.spread,
+        long: n.end - n.start,
+        clear: n.clear,
+        under: top - n.loud,
+        step: n.edge,
+        onset: n.onset,
+        next: after?.from === n.to ? after.onset + 6 * after.edge : 30,
+        inside: n.inside,
+        leap: Math.min(24, ...[before, after].filter(Boolean).map((o) => Math.abs(o.heard - n.heard))),
+        odd: odd(pitch),
+      }),
     }
   })
 }
