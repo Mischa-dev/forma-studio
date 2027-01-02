@@ -6,7 +6,7 @@ import { canvas, draw, fontFor, Resources } from './media'
 import { applyWindows, visibleWindows } from './windows'
 import { objectStencil } from './objects'
 import { distort } from './warp'
-import { apart, ownBlend, putBlended } from './blend'
+import { apart, clipStack, layerColors, ownBlend, putBlended, putColors } from './blend'
 import { radians } from './geometry'
 import { paper, suits } from './paper'
 import { revealParts, revealing } from './reveal'
@@ -740,11 +740,13 @@ export class Painter {
       gradeMargin(i.grade, size.scale) === 0
     )
   }
-  private adjustArea(ctx: Ctx, i: Item, r: Rect) {
-    const { width: w, height: h } = ctx.canvas,
+  private adjustArea(ctx: Ctx, i: Item, r: Rect, target: Ctx) {
+    const { width: w, height: h } = target.canvas,
+      x = ctx === target ? r.x : 0,
+      y = ctx === target ? r.y : 0,
       z = this.size(i, w / i.w, true).scale
     const c = canvas(r.w, r.h)
-    draw(c, !graphicsCard()).drawImage(ctx.canvas, -r.x, -r.y)
+    draw(c, !graphicsCard()).drawImage(ctx.canvas, -x, -y)
     applyGrade(c, i.grade!, z, { x: r.x, y: r.y, width: w, height: h })
     if (masked(i, split(i.strokes).mask)) applyMask(c, this.adjustMask(i, w, h, z), i, z, r)
     if (ownBlend(i.blend)) {
@@ -752,14 +754,14 @@ export class Painter {
         to = draw(faint)
       to.globalAlpha = i.opacity
       to.drawImage(c, 0, 0)
-      putBlended(ctx, faint, i.blend, r.x, r.y)
+      putBlended(ctx, faint, i.blend, x, y)
       return
     }
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = i.opacity
     ctx.globalCompositeOperation = i.blend as GlobalCompositeOperation
-    ctx.drawImage(c, r.x, r.y)
+    ctx.drawImage(c, x, y)
     ctx.restore()
   }
   single(ctx: Ctx, i: Item, options: RenderOptions = {}, force = false) {
@@ -800,7 +802,10 @@ export class Painter {
     else raw(ctx, i, src, options.special, options.time)
     ctx.restore()
   }
-  render(d: Pick<Doc, 'width' | 'height' | 'items' | 'background'>, options: RenderOptions = {}) {
+  render(
+    d: Pick<Doc, 'width' | 'height' | 'items' | 'background'> & { kind?: Doc['kind'] },
+    options: RenderOptions = {},
+  ) {
     const w = Math.round(options.width || d.width),
       h = Math.round(options.height || d.height)
     this.settle()
@@ -848,26 +853,43 @@ export class Painter {
         if (q.type !== 'adjust' || hasGrade(q.grade)) this.single(to, q, below ? { ...options, below } : options)
       })
     const alone = (ctx: Ctx, i: Item) => composed(ctx, i) || this.single(ctx, i, below ? { ...options, below } : options)
+    // Nested smart objects have their own Photo stack without a document kind.
+    const photo = !d.kind || d.kind === 'photo'
+    const transparentPhoto = bg === 'transparent' && photo
     let base: Item | undefined
-    for (const i of items) {
+    for (let n = 0; n < items.length; n++) {
+      const i = items[n]
       if (!i.clipBelow) base = i
       if (!i.hidden && !i.clipBelow && composed(ctx, i)) continue
-      if (i.hidden || (i.type === 'adjust' && (options.plain || !hasGrade(i.grade)))) continue
+      if (i.hidden || (photo && i.opacity <= 0)) continue
+      if (i.type === 'adjust' && (options.plain || !hasGrade(i.grade))) continue
+      if (photo && !i.clipBelow && items[n + 1]?.clipBelow) {
+        const end = clipStack(ctx, items, n, () => layerApart().ctx, alone, area)
+        if (end > n) {
+          n = end
+          continue
+        }
+      }
+      let to = ctx
       if (i.clipBelow && base && base.type !== 'adjust') {
         const mask = layerApart()
         alone(mask.ctx, { ...base, blend: 'source-over', shadow: 0, effects: undefined })
+        if (transparentPhoto) to = layerColors(ctx, area, mask.ctx)
         const content = layerApart()
         // An adjustment changes the picture so far, but only where the layer below it is.
-        below = i.type === 'adjust' ? ctx.canvas : undefined
+        below = i.type === 'adjust' ? to.canvas : undefined
         alone(content.ctx, { ...i, blend: 'source-over' })
         below = undefined
         content.ctx.setTransform(1, 0, 0, 1, 0, 0)
         content.ctx.globalCompositeOperation = 'destination-in'
         content.ctx.drawImage(mask.c, 0, 0)
-        putBlended(ctx, content.c, i.blend, box.x, box.y)
-      } else if (area && i.type === 'adjust') {
-        if (i.opacity > 0) this.adjustArea(ctx, i, area)
-      } else this.single(ctx, i, options)
+        putBlended(to, content.c, i.blend, to === ctx ? box.x : 0, to === ctx ? box.y : 0)
+      } else {
+        if (transparentPhoto && i.type === 'adjust') to = layerColors(ctx, area)
+        if (area && i.type === 'adjust') this.adjustArea(to, i, area, ctx)
+        else this.single(to, i, options)
+      }
+      if (to !== ctx) putColors(ctx, to, area)
     }
     ctx.restore()
     if (options.target && ordinary(options)) this.shown.set(out, shown)

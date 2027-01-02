@@ -70,7 +70,11 @@ export function ImageOutput({
   const [format, choose] = useState('PNG'),
     [quality, adjust] = useState(94),
     [scale, zoom] = useState(1),
-    [matte, color] = useState('#ffffff')
+    [matte, color] = useState('#ffffff'),
+    [omitCanvas, setOmitCanvas] = useState(false)
+  const canOmitCanvas =
+    d.kind === 'photo' && !render && !send && d.background !== 'transparent' && (format === 'PNG' || format === 'WebP')
+  const withoutCanvas = canOmitCanvas && omitCanvas
   const [preview, display] = useState(''),
     [error, warn] = useState('')
   const [bytes, size] = useState(0)
@@ -106,7 +110,11 @@ export function ImageOutput({
   const output = async (k: number) => {
     if (render) return render(k, format === 'JPEG' ? matte : undefined)
     await w.media.ready(d)
-    const c = w.paint.render(d, { width: Math.max(1, d.width * k), height: Math.max(1, d.height * k) })
+    const c = w.paint.render(d, {
+      width: Math.max(1, d.width * k),
+      height: Math.max(1, d.height * k),
+      background: withoutCanvas ? 'transparent' : undefined,
+    })
     if (format === 'JPEG') {
       const ctx = draw(c)
       ctx.save()
@@ -146,7 +154,7 @@ export function ImageOutput({
     return () => {
       alive = false
     }
-  }, [format, matte, safe, print && press])
+  }, [format, matte, withoutCanvas, fine, safe, print && press])
   async function save(target: 'download' | 'shelf' | 'copy' | Workspace) {
     await w.s.task('Rendering ' + (print ? sheet : format) + '…', async () => {
       if (print) {
@@ -277,6 +285,15 @@ export function ImageOutput({
                 {targetW} × {targetH} px
               </span>
             </div>
+          )}
+          {canOmitCanvas && (
+            <>
+              <label className="s-strip">
+                <input type="checkbox" checked={omitCanvas} onChange={(e) => setOmitCanvas(e.target.checked)} />
+                Transparent background
+              </label>
+              <Help>Leave out the canvas color for this file. All visible layers stay in place.</Help>
+            </>
           )}
           {print && (
             <>

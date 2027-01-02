@@ -1,5 +1,10 @@
+.p-selection-bounds {
+  color: var(--lighter);
+  font: 11px var(--mono);
+}
 .p-quick {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   position: absolute;
@@ -13,6 +18,7 @@
   gap: 3px;
   z-index: 6;
   box-shadow: 0 6px 20px #0006;
+  width: max-content;
   max-width: calc(100% - 12px);
 }
 .p-quick > .s-btn,
@@ -34,9 +40,19 @@
   .p-quick > span {
     display: none;
   }
-}
-@media (max-width: 650px) {
   .p-quick .s-optional {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .p-quick > .s-tabs {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 360px) {
+  /* Adjust remains available in Selection actions. Keep every touch target full size. */
+  .p-quick .p-quick-adjust,
+  .p-quick i {
     display: none;
   }
 }
