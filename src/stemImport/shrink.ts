@@ -5,7 +5,7 @@ const rate = 48000
 const best = 256000,
   least = 72000
 
-async function opus(buffer: AudioBuffer, bitrate: number) {
+export async function opusFile(buffer: AudioBuffer, bitrate: number) {
   const { AudioBufferSource, BufferTarget, OggOutputFormat, Output, canEncodeAudio } = await import('mediabunny')
   if (!(await canEncodeAudio('opus', { sampleRate: rate, numberOfChannels: 2, bitrate })))
     throw Error('This browser can’t make smaller copies. Use Chrome or Edge, or choose fewer stems.')
@@ -44,7 +44,7 @@ export async function shrink(parts: Part[], room: number, progress: (text: strin
         out.push(part)
         continue
       }
-      const file = await opus(await decode(part.file), bitrate)
+      const file = await opusFile(await decode(part.file), bitrate)
       out.push({ ...part, file: new File([file], part.file.name.replace(/\.[^.]+$/, '') + '.ogg', { type: 'audio/ogg' }) })
     }
     if (fits(out, room)) return out

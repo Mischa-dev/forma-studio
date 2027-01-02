@@ -13,7 +13,8 @@ const click = (name: string) => page.getByRole('button', { name, exact: true }).
 const preview = page.getByRole('img', { name: 'Recording MIDI take' })
 const notes = preview.locator('.pattern b')
 async function record(count: string) {
-  await click('Record (R)')
+  // An armed track records at once, so ask for the settings.
+  await page.getByRole('button', { name: 'Record (R)', exact: true }).first().click({ button: 'right' })
   await page.getByLabel('Count-in').selectOption(count)
   await page.getByLabel('Record range').selectOption('0')
   await page.locator('.dialog .option').filter({ hasText: 'MIDI or computer' }).click()
