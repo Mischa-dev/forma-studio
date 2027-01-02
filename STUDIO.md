@@ -1,6 +1,6 @@
 # Making a song in Forma
 
-**Choose Music on the home page.** Start blank, pick **Write a song**, **Make a beat** or **Sing something**, or open one of 37 editable arrangements. In a song, **File → New project** offers the same choices. **Explore an example** opens **Neon Drift**, the demo. **Open demo** in the File menu does the same. Download a copy of important work before changing projects.
+**Choose Music on the home page.** Start blank, pick **Write a song**, **Make a beat** or **Sing something**, or open one of 37 editable arrangements. In a song, **File → New project** offers the same choices. **See an example** opens **Neon Drift**, the demo. **Open demo** in the File menu does the same. Download a copy of important work before changing projects.
 
 ## A first session together
 
@@ -19,7 +19,7 @@ Forma shows every file before it adds anything. Change a name, or untick a part 
 - Every stem starts at bar 1, so the parts line up as they did before. Each plays at the level it had, through the **Clean** master, so the untouched song sounds like the one you exported.
 - The speed is taken from a MIDI file or the file names, or found by listening. **Hear it with a click** checks it. If your other studio showed a different number, type that one.
 - A finished mix among the files comes in muted, so you can compare your own mix with it. Silent files start unticked.
-- WAV stems are kept without loss. A song on a shared server has less room for sound, so a long song may be kept there as high-quality smaller copies. Forma says so first.
+- WAV stems are kept without loss while they fit. A song can hold 200 MB of sound on your device and 32 MB on a server. Beyond that Forma keeps high-quality smaller copies, which sound very close but are no longer exact. On your device that starts at about nine 16-bit stems of three and a half minutes. Forma says so before it adds them.
 
 Effects, and notes that were not downloaded as MIDI, stay behind in the other studio: a stem is a recording of the track.
 

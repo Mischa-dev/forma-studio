@@ -58,14 +58,14 @@ const song = {
   markers: [{ id: 'cue', name: 'Verse', color: '#ffaadd', beat: 5 }],
 }
 try {
-  await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?photo')
+  await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:3000') + '/?photo&demo')
   await page.locator('.s-hist').waitFor()
   await click('Send to workspace')
   await click('Add PNG to media shelf')
   await page.locator('dialog[open]').waitFor({ state: 'detached' })
   await click('Switch workspace')
   await page.locator('.switch-row').filter({ hasText: 'Music' }).click()
-  await click('Explore an example')
+  await click('See an example')
   await region(page, 'Glass Hook').waitFor()
   await page
     .locator('input[type=file][accept*=".forma"]')

@@ -22,7 +22,7 @@ try {
     ['video', 'Time slip'],
     ['board', 'Song map'],
   ]) {
-    await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:34678') + '/?' + kind)
+    await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:34678') + '/?' + kind + (kind === 'photo' ? '&demo' : ''))
     await menu('Creative library')
     await page.getByLabel('Find creative assets').fill(asset)
     await page.getByLabel('Asset title').fill('Blue Hour')

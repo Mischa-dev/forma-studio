@@ -35,7 +35,15 @@ export function roomLeft(p: Project | undefined, shared: boolean) {
   return Math.max(0, limit - [...used].reduce((n, a) => n + a.length, 0))
 }
 
-async function stemTrack(part: Part, index: number, p: Timing): Promise<Track> {
+/** A part with its sound ready to store. Everything after this happens at once, so a song
+ *  that someone else is editing can't change in between. */
+export type Packed = Part & { audio: string }
+export async function pack(parts: Part[]): Promise<Packed[]> {
+  const out: Packed[] = []
+  for (const part of parts) out.push({ ...part, audio: await asDataUrl(part.file) })
+  return out
+}
+function stemTrack(part: Packed, index: number, p: Timing): Track {
   const clip: Clip = {
     id: uid(),
     name: part.name,
@@ -44,7 +52,7 @@ async function stemTrack(part: Part, index: number, p: Timing): Promise<Track> {
     notes: [],
     peaks: part.peaks,
     gain: clamp(part.gain / (fader * clipLevel), 0, 4),
-    audio: await asDataUrl(part.file),
+    audio: part.audio,
   }
   return {
     ...makeTrack('audio', index),
@@ -57,9 +65,9 @@ async function stemTrack(part: Part, index: number, p: Timing): Promise<Track> {
 }
 
 /** A song whose tracks add up to exactly what was downloaded. */
-export async function stemSong(name: string, parts: Part[], midi: Track[], time: Timing): Promise<Project> {
+export function stemSong(name: string, parts: Packed[], midi: Track[], time: Timing): Project {
   const tracks: Track[] = []
-  for (const part of parts) tracks.push(await stemTrack(part, tracks.length, time))
+  for (const part of parts) tracks.push(stemTrack(part, tracks.length, time))
   const song: Project = {
     ...time,
     name,
@@ -83,9 +91,9 @@ const notes = (midi: Track[], stems: Track[]) =>
   }))
 
 /** The same tracks beside what a song already has, at the song's own speed. */
-export async function addStems(p: Project, parts: Part[], midi: Track[]): Promise<Project> {
+export function addStems(p: Project, parts: Packed[], midi: Track[]): Project {
   const tracks: Track[] = []
-  for (const part of parts) tracks.push(await stemTrack(part, p.tracks.length + tracks.length, p))
+  for (const part of parts) tracks.push(stemTrack(part, p.tracks.length + tracks.length, p))
   const all = [...p.tracks, ...tracks, ...notes(midi, tracks)]
   if (all.length > songLimits.tracks) throw Error('A song can have up to 128 tracks. Choose fewer stems.')
   return { ...p, tracks: all }

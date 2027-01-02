@@ -5,7 +5,7 @@ import { zipSync } from 'fflate'
 import { encodeFlac } from '../src/parts/flac'
 import { earRate, findMix, sum, toEar } from '../src/stemImport/compare'
 import { bare, looksLikeStems, nameStems } from '../src/stemImport/names'
-import { roomLeft, roundSpeed, stemSong, addStems } from '../src/stemImport/song'
+import { pack, roomLeft, roundSpeed, stemSong, addStems } from '../src/stemImport/song'
 import { canShrink, fits } from '../src/stemImport/shrink'
 import { sortFile } from '../src/fileKinds'
 import { unpackSounds } from '../src/stemImport/unpack'
@@ -46,6 +46,9 @@ test('Names lose the song, the numbers and the file ending', () => {
   assert.deepEqual(named(['808 Bass.wav', '909 Hats.wav', 'Keys.wav']).names, ['808 Bass', '909 Hats', 'Keys'])
   assert.deepEqual(named(['Song.wav']).names, ['Song'])
   assert.deepEqual(named(['Guitar.wav', 'guitar.wav']).names, ['Guitar', 'Guitar 2'])
+  // What a part is stays in its name, though every file says it.
+  assert.deepEqual(named(['Moon - Lead Vocal.wav', 'Moon - Backing Vocal.wav']).names, ['Lead Vocal', 'Backing Vocal'])
+  assert.deepEqual(named(['Guitar Left.wav', 'Guitar Right.wav']).names, ['Guitar Left', 'Guitar Right'])
   assert.equal(bare('..wav'), '')
 })
 test('Long sounds together are stems, and a handful of hits are not', () => {
@@ -141,7 +144,7 @@ const part = (name: string, seconds: number, reference = false, size = 300) => (
   file: new File([new Uint8Array(size)], name + '.flac', { type: 'audio/flac' }),
 })
 test('Stems become a song at their own level and length', async () => {
-  const song = await stemSong('Night Bus', [part('Drums', 10), part('Mix', 12, true)], [], { bpm: 140, key: 'F minor' })
+  const song = stemSong('Night Bus', await pack([part('Drums', 10), part('Mix', 12, true)]), [], { bpm: 140, key: 'F minor' })
   validateProject(song)
   assert.equal(song.masterMode, 'clean')
   const [drums, mix] = song.tracks
@@ -151,11 +154,12 @@ test('Stems become a song at their own level and length', async () => {
   assert.ok(Math.abs(timing(song).seconds(drums.clips[0].duration) - 10) < 1e-6)
   assert.equal(song.loopEnd, 28)
   const old = { ...blank(), tracks: [makeTrack('piano')] }
-  const added = await addStems(old, [part('Drums', 10)], [makeTrack('bass')])
+  const added = addStems(old, await pack([part('Drums', 10)]), [makeTrack('bass')])
   assert.deepEqual(added.tracks.map((t) => t.mute), [false, false, true])
   assert.equal(added.tracks[0], old.tracks[0])
   assert.equal(added.masterMode, undefined)
-  await assert.rejects(addStems({ ...old, tracks: Array.from({ length: 128 }, () => makeTrack('piano')) }, [part('a', 1)], []), /128/)
+  const one = await pack([part('a', 1)])
+  assert.throws(() => addStems({ ...old, tracks: Array.from({ length: 128 }, () => makeTrack('piano')) }, one, []), /128/)
 })
 test('What fits depends on where the song lives', () => {
   const long = Array.from({ length: 8 }, (_, i) => part('S' + i, 200, false, 6e6))

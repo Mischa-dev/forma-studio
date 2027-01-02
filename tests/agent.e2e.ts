@@ -15,7 +15,7 @@ async function pair() {
 }
 try {
   for (const kind of ['photo', 'studio', 'video', 'board']) {
-    await page.goto(url + '/?' + kind)
+    await page.goto(url + '/?' + kind + (kind === 'photo' ? '&demo' : ''))
     await click(kind === 'studio' ? 'Assistant' : 'Ask Forma')
     await click('Connect an agent')
     if (kind === 'photo') {

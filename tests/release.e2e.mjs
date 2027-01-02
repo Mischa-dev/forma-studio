@@ -76,7 +76,7 @@ await runHosted(
     assert.equal((await library(b)).songs.length, 0)
     await home(a)
     await click(a, 'Open Music')
-    await click(a, 'Explore an example')
+    await click(a, 'See an example')
     await text(a, '1 live').waitFor()
     const song = (await library(a)).songs.find((x) => x.kind === 'studio')
     await click(a, 'File menu')

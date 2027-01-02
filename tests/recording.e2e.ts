@@ -24,7 +24,7 @@ async function file(title: string) {
 try {
   await page.goto(process.env.STUDIO_URL || 'http://localhost:3001')
   await page.getByRole('button', { name: 'Open Music' }).click()
-  await page.getByRole('button', { name: 'Explore an example' }).click()
+  await page.getByRole('button', { name: 'See an example' }).click()
   await click('Stop and rewind')
   await page.getByTitle('Tempo', { exact: true }).click()
   await page.locator('[name=bpm]').fill('160')

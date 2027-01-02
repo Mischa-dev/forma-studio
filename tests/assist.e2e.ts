@@ -38,7 +38,7 @@ async function read() {
   return JSON.parse(strFromU8(zip['project.json'])) as Doc
 }
 try {
-  await page.goto(url + '/?photo')
+  await page.goto(url + '/?photo&demo')
   await page.locator('.s-hist').waitFor()
   await click('Ask Forma')
   await prompt.waitFor()
