@@ -93,9 +93,9 @@ export function ImageOutput({
   useEffect(() => {
     let alive = true
     if (psd)
-      void import('../photo/psd')
-        .then((m) => {
-          if (alive) inspect(m.psdSummary(d))
+      void Promise.all([import('../photo/psd'), w.media.ready(d)])
+        .then(([m]) => {
+          if (alive) inspect(m.psdSummary(d, w.paint))
         })
         .catch(() => {})
     return () => {
@@ -196,15 +196,20 @@ export function ImageOutput({
         w.close()
         return
       }
-      const c = psd ? undefined : await output(scale)
+      const c = psd ? undefined : await output(scale),
+        notes: string[] = []
       const blob = c
         ? await encode(c, mime, quality / 100)
-        : await (await import('../photo/psd')).writeLayers(d, w.paint, editable)
+        : await (await import('../photo/psd')).writeLayers(d, w.paint, editable, notes)
       if (!psd && blob.type !== mime) throw Error('This browser does not support that format. Choose PNG.')
       const filename = safeFilename(name) + '.' + ext
       size(blob.size)
-      if (target === 'download') download(blob, filename)
-      else if (target === 'copy') {
+      if (target === 'download') {
+        download(blob, filename)
+        if (psd && editable && summary?.merged.length && !notes.length)
+          notes.push('Merged for Photoshop: ' + summary.merged.join(', ') + '. The separate layers are in a hidden group.')
+        if (notes.length) w.s.tell('PSD saved · ' + [...new Set(notes)].join(' '))
+      } else if (target === 'copy') {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
         w.s.tell('Image copied')
       } else if (c)
@@ -361,12 +366,15 @@ export function ImageOutput({
             <>
               <label className="s-strip">
                 <input type="checkbox" checked={editable} onChange={(e) => keep(e.target.checked)} />
-                Keep type, masks, effects and smart objects editable
+                Keep adjustments, type, masks, effects and smart objects editable
               </label>
               {editable && summary && (
                 <div className="s-meta">
                   {summary.type} text {summary.type === 1 ? 'layer' : 'layers'} · {summary.masks}{' '}
                   {summary.masks === 1 ? 'mask' : 'masks'}
+                  {summary.adjusts
+                    ? ' · ' + summary.adjusts + (summary.adjusts === 1 ? ' adjustment' : ' adjustments')
+                    : ''}
                   {summary.effects
                     ? ' · ' + summary.effects + (summary.effects === 1 ? ' layer' : ' layers') + ' with effects'
                     : ''}
@@ -375,10 +383,25 @@ export function ImageOutput({
                     : ''}
                 </div>
               )}
+              {editable && summary && !!summary.merged.length && (
+                <p role="status" className="s-help">
+                  <b>Photoshop has no match for {summary.merged.join(', ')}.</b> The file gets a merged picture of
+                  that and everything below it. Your separate layers stay in the file too, in a hidden group.
+                </p>
+              )}
+              {editable && summary && !!summary.omitted.length && (
+                <p className="s-help">Left out, because they are hidden and Photoshop has no match: {summary.omitted.join(', ')}.</p>
+              )}
+              {editable && summary && !!summary.baked && (
+                <p className="s-help">
+                  {summary.baked === 1 ? 'One layer has' : summary.baked + ' layers have'} color settings that become part
+                  of {summary.baked === 1 ? 'its' : 'their'} pixels.
+                </p>
+              )}
               <Help>
-                {summary && summary.through >= 0 ? 'Visible adjustments merge with the artwork below. ' : ''}
+                {!editable ? 'Visible adjustments merge with the layers below them. ' : ''}
                 {editable
-                  ? 'Shapes, complex type and smart objects with color or warp changes use rendered pixels. Photoshop draws effects its own way, so they can look slightly different there. The same fonts are needed for text editing.'
+                  ? 'Simple color settings become Curves or a Channel Mixer, which you can change in Photoshop. Others become a Color Lookup, which you can mask, fade or turn off. Shapes, complex type and warped smart objects become pixels. Photoshop draws effects its own way, so they can look slightly different there. The same fonts are needed for text editing.'
                   : 'Each layer exports as pixels, including its type and mask.'}{' '}
                 Save a Forma project to keep all controls.
               </Help>
