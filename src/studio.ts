@@ -228,17 +228,14 @@ export function useStudio() {
     return slot.open(id)
   }
   // A song made on the start screen opens straight away. Nothing else is loaded or saved first.
-  const [fresh] = useState(() => {
-    const song = pending.song
-    pending.song = undefined
-    return song
-  })
+  // React may draw this screen twice before showing it, so drawing only looks at
+  // what is waiting. It is cleared once the screen is up.
+  const [fresh] = useState(() => pending.song)
   const [project, setProject] = useState(() => fresh?.project || demo())
-  const [sent] = useState(() => {
-    const files = pending.stems
-    pending.stems = undefined
-    return files
-  })
+  const [sent] = useState(() => pending.stems)
+  useEffect(() => {
+    pending.song = pending.stems = undefined
+  }, [])
   const current = useRef(project)
   const [sel, setSel] = useState<Selection>(() => ({
     trackId: project.tracks[0].id,
