@@ -82,7 +82,7 @@ try {
   await click('Export')
   await page.getByLabel('WAV depth').selectOption('32')
   await page.getByLabel('Sample rate').selectOption('48000')
-  await page.getByLabel('Range').selectOption('1')
+  await page.getByLabel('Range', { exact: true }).selectOption('1')
   await page.getByRole('button', { name: /WAV stems/ }).click()
   await page.getByLabel('Stem type').selectOption('groups')
   await page.getByLabel('Stem type').selectOption('tracks')
