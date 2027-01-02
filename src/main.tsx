@@ -81,6 +81,7 @@ const root = createRoot(document.getElementById('root')!)
     const direct = params.has('studio') || hash.has('room')
     const active = !home.hosted || home.user
     const editing = !!active && (direct || !!workspace)
+    if (demo && direct) await import('./demo/arrive').then((m) => m.arrive())
     if (editing) {
       await holdOpen('', editorLock)
       const project = hash.get('song') || (workspace && hash.get(workspace))

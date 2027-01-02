@@ -1,4 +1,4 @@
-import { demo } from '../demo/flag'
+import { noteDownload } from '../demo/flag'
 import { creditOf } from './credit'
 import { ObjectMatte, matteMime } from './objectMatte'
 import type { Files } from './storage'
@@ -43,7 +43,7 @@ export function download(blob: Blob, name: string) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
-  if (demo && name.endsWith('.forma')) void import('../demo/kept').then((m) => m.copySaved())
+  noteDownload(name)
 }
 export function mini(c: CanvasImageSource, w: number, h: number, max = 240) {
   const size = fit(w, h, max, max)

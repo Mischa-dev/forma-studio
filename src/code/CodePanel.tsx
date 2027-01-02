@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ArrowUp, Check, Copy, LoaderCircle, Play, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { Color, Help, Select, Slider } from '../suite/widgets'
@@ -250,7 +251,7 @@ export default function CodePanel({
           ) : (
             <Help>
               Use any AI you like: press “Copy for any AI”, paste it there with your idea, and paste the answer into the
-              editor. Connect Claude on your server to do it right here.
+              editor.{demo ? '' : ' Connect Claude on your server to do it right here.'}
             </Help>
           )}
           {!!models.length && !chat.lines.length && !locked && !draft && (

@@ -137,7 +137,7 @@
   font-weight: 600;
 }
 .demo.landing .demo-keep p {
-  max-width: 74ch;
+  max-width: none;
   color: #ffdfb8;
   font-size: 14px;
   letter-spacing: 0;
@@ -221,5 +221,11 @@
 @media (pointer: coarse) {
   .demo-notice button {
     min-height: 44px;
+  }
+}
+@media (max-width: 420px) {
+  /* The accent is in the Appearance window too. */
+  .demo .front nav .welcome-swatches {
+    display: none;
   }
 }

@@ -4,8 +4,10 @@ import { Palette } from '../Landing'
 import { errorText } from '../explain'
 import { openLook } from '../look/look'
 import { download } from '../suite/media'
-import { localList, transferURL } from '../suite/storage'
+import { localList } from '../suite/storage'
 import { Credits, LocalProjects, Tiles } from '../suite/Workspaces'
+import { dropped } from '../dropped'
+import { mixURL } from './arrive'
 import { exampleStems } from './stems'
 import './demo.css'
 
@@ -46,16 +48,24 @@ export default function DemoHome() {
       wait('')
     }
   }
-  const mix = (files: File[], name = '') =>
-    act('Opening your song…', async () => {
+  const toMusic = async (files: File[]) => location.assign(await mixURL(files))
+  const mix = (pick: File[] | Promise<File[]>) =>
+    act('Opening your files…', async () => {
+      const files = await pick
       if (!files.length) return
-      location.assign(await transferURL('studio', { files: [], loose: files, name: name || 'My song' }))
+      const { importProject, planFiles, sortFiles } = await import('../openFiles')
+      const { project, use, away, fonts, problems } = planFiles('studio', await sortFiles(files, wait))
+      if (project) {
+        const url = await importProject(project, wait)
+        location.assign(url)
+        // A folder opens on this same page, which only reads it while loading.
+        if (url.startsWith('/#')) location.reload()
+      } else if (use.length) await toMusic(use.map((s) => s.file))
+      else if (away.length || fonts.length)
+        throw Error('Those aren’t sounds. Choose the stems of a song, or open Photo, Video or Boards below.')
+      else throw Error(problems.join(' '))
     })
-  const example = () =>
-    act('Getting the example…', async () => {
-      const files = await exampleStems()
-      location.assign(await transferURL('studio', { files: [], loose: files, name: 'Front Porch' }))
-    })
+  const example = () => act('Getting the example…', async () => toMusic(await exampleStems()))
   const keepAll = () =>
     act('Packing your projects…', async () => {
       const [{ overview }, { packFolder }] = await Promise.all([
@@ -80,7 +90,7 @@ export default function DemoHome() {
       onDrop={(e) => {
         e.preventDefault()
         drag(false)
-        void mix([...e.dataTransfer.files])
+        void mix(dropped(e.dataTransfer))
       }}
     >
       <div className="front">
@@ -115,14 +125,14 @@ export default function DemoHome() {
             <button type="button" disabled={!!busy} onClick={() => void example()}>
               No stems? Mix an example song <ArrowRight size={15} />
             </button>
-            <small>Your files stay on this computer. Nothing is uploaded.</small>
+            <small>Your files stay on this device. Nothing is uploaded.</small>
             <input
               ref={picker}
               hidden
               type="file"
               multiple
               aria-label="Stems"
-              accept="audio/*,.wav,.m4a,.mp3,.flac,.aif,.aiff,.zip,.forma"
+              accept="audio/*,.mid,.midi,.zip,.caf,.aif,.aiff,.forma"
               onChange={(e) => {
                 void mix([...(e.target.files || [])])
                 e.target.value = ''
