@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { home } from './home'
+import { demo } from './demo/flag'
 
 // Browser storage is "best effort" until a site asks to keep it: when a disk
 // fills up, the browser may clear every project here at once.
@@ -24,7 +25,7 @@ export const useSpace = () => useSyncExternalStore(subscribe, () => state)
 // studio running on this computer knows better. Elsewhere, a refused write is
 // the only real sign in Chrome. See spaceError.
 async function diskSpace() {
-  if (home.hosted || !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) return Infinity
+  if (demo || home.hosted || !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) return Infinity
   try {
     const response = await fetch('/api/space', { cache: 'no-store' })
     const { free } = await response.json()

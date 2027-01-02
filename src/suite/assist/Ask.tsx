@@ -1,3 +1,4 @@
+import { demo } from '../../demo/flag'
 import { Pair, Inputs, useAlternatives } from '../../sdk/Controls'
 import { snapshot, capture } from '../../sdk/capture'
 import type { Channels, Attachment } from '../../sdk/media'
@@ -189,7 +190,7 @@ export default function Ask({ w }: WorkProps) {
   const stale = proposal && proposal.original !== d
   useEffect(() => {
     const check = new AbortController()
-    fetch('/api/assistant', { signal: check.signal })
+    if (!demo) fetch('/api/assistant', { signal: check.signal })
       .then((r) => r.json())
       .then((data) => available(!!data.enabled))
       .catch(() => {})
