@@ -32,6 +32,7 @@ try {
   d.name = 'Sticker test'
   const id = nano()
   await page.goto(url + '/?photo&new')
+  await click('Transparent')
   await click('Create project')
   await button('Image actions').waitFor()
   await page.keyboard.press('c')

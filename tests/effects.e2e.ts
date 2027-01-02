@@ -60,6 +60,7 @@ const saved = () => page.locator('.s-title small').filter({ hasText: 'Saved' }).
 const create = async () => {
   await page.goto(url + '/?photo&new')
   await label('Project name').fill('Effects')
+  await click('Transparent')
   await click('Create project')
   await page.locator('.s-stage').waitFor()
 }

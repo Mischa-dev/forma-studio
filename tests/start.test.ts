@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { readProject } from '../src/media'
-import { docSchema, getTime } from '../src/suite/model'
+import { blank, canvasFor, docSchema, getTime, unshaped } from '../src/suite/model'
 import { songTemplates, styleTemplates } from '../src/start/songs'
 import { templates } from '../src/start/visual'
 
@@ -40,4 +40,14 @@ test('Every song template opens, and vocal templates are ready to sing on', () =
   const sing = songTemplates.find((t) => t.id === 'sing')!.make()
   assert.equal(sing.tracks[0].instrument, 'audio')
   assert.equal(new Set(styleTemplates.map((t) => t.id)).size, styleTemplates.length)
+})
+test('A blank page takes its first picture’s shape only while nobody has chosen one', () => {
+  const page = blank('photo')
+  assert.ok(unshaped(page))
+  assert.ok(unshaped({ ...page, background: '#ffffff' }))
+  assert.ok(!unshaped({ ...page, width: 1080 }))
+  assert.ok(!unshaped({ ...page, artboards: [{ id: 'a', name: 'Square', x: 0, y: 0, w: 1600, h: 1600 }] }))
+  assert.deepEqual(canvasFor(900, 600), { width: 900, height: 600 })
+  const big = canvasFor(20000, 5000)
+  assert.ok(big.width <= 16384 && big.width * big.height <= 64 * 1024 * 1024)
 })
