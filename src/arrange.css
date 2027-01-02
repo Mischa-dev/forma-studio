@@ -216,6 +216,18 @@
   padding: 0 4px;
   white-space: nowrap;
 }
+/* Too close together for every name, so the strip names as many as fit. */
+.chord-strip .marker.shares {
+  overflow: visible;
+  border-left-width: 1px;
+  padding: 0 0 0 2px;
+  font-size: 10px;
+  letter-spacing: 0;
+  background: none;
+}
+.chord-strip .marker.under {
+  border-color: transparent;
+}
 .chord-strip .marker:hover {
   background: #48445f;
   color: white;
@@ -296,7 +308,7 @@
   background: #151618;
 }
 .lines.var-meter .lane,
-.lines.var-meter .filler {
+.lines.var-meter .filler::before {
   background: transparent;
 }
 .lines.var-meter .ruler > div {

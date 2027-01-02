@@ -134,6 +134,7 @@ const skip = new Set(
 const stem = (w: string) => w.replace(/(?:ies)$/, 'y').replace(/(?:ing|ed|es|s)$/, '')
 // What people call a tool, and words from the name it has here.
 const alike: [RegExp, string][] = [
+  [/\bmemes?\b/, 'add meme text'],
   [/\b(?:swap|replace)\b.*\b(?:photo|picture|image|video|clip|footage)\b/, 'replace media'],
   [/\b(?:old|older|earlier|previous|yesterday\S*) version\b|\bbackup\b/, 'version history'],
   [

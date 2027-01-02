@@ -50,7 +50,7 @@ try {
     await p.setViewportSize({ width, height: 640 })
     await button('Show assistant').tap()
     await button('Sounds').tap({ position: { x: 3, y: 20 } })
-    await p.locator('.assistant.library').waitFor()
+    await p.locator('.assistant.sounds-panel').waitFor()
     await button('Sounds').tap({ position: { x: 3, y: 20 } })
     await button('Assistant').tap()
     await button('Hide assistant').tap()

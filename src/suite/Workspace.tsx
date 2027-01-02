@@ -61,7 +61,7 @@ import { demo } from '../demo/flag'
 import { openLook, themed } from '../look/look'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
-import { names, accents, nano, validID, blank, canvasFor, type Kind, type Doc, errorText } from './model'
+import { projectURL, names, accents, nano, validID, blank, canvasFor, type Kind, type Doc, errorText } from './model'
 import { Files, finishTransfer, receive } from './storage'
 import { Session, useDoc } from './session'
 import { Contents } from './contents'
@@ -112,7 +112,8 @@ const StylePanel = lazy(() => import('./Styles'))
 const FolderPanel = lazy(() => import('./FolderPanel'))
 const LinksPanel = lazy(() => import('./LinksPanel'))
 export type Module = { editor: ComponentType<WorkProps>; demo: () => Doc }
-type Boot = { session: Session; transfer?: string }
+/** `joins` means the sent files go into a project that already exists. */
+type Boot = { session: Session; transfer?: string; joins?: boolean }
 export function Loader({ message = 'Loading workspace…' }: { message?: string }) {
   return (
     <div className="s-load">
@@ -137,7 +138,7 @@ async function read(kind: Kind, m: Module): Promise<Boot> {
   const id = new URLSearchParams(location.hash.slice(1)).get(kind)
   if (id) {
     if (!validID(id)) throw Error('This project link is incomplete.')
-    return { session: await Session.open(id, kind) }
+    return { session: await Session.open(id, kind), transfer: query.get('transfer') || undefined, joins: true }
   }
   const transfer = query.get('transfer') || undefined
   const d = transfer ? blank(kind) : m.demo()
@@ -238,6 +239,7 @@ function Nest({ boot, Component }: { boot: Boot; Component: ComponentType<WorkPr
       key={stack.length}
       w={w}
       transfer={stack.length === 1 && !opened.has(boot) ? boot.transfer : undefined}
+      joins={boot.joins}
       Component={Component}
       bar={
         w.outer && (
@@ -264,11 +266,13 @@ const wholeProject = new Set<DialogName>(['artboards', 'versions', 'share', 'not
 function Editor({
   w,
   transfer,
+  joins,
   Component,
   bar,
 }: {
   w: Workbench
   transfer?: string
+  joins?: boolean
   Component: ComponentType<WorkProps>
   bar?: ReactNode
 }) {
@@ -350,6 +354,14 @@ function Editor({
       for (const [n, ref] of Object.entries(data.links || {}))
         if (data.files[+n]) w.media.links.set(data.files[+n], ref)
       if (!w.tools) throw Error('Open the media shelf to finish the transfer.')
+      if (joins) {
+        // A reload must not add them again.
+        history.replaceState(null, '', projectURL(kind, s.id))
+        await w.tools.bring(data.files, undefined, data.seconds)
+        s.tell('Added “' + data.name + '” to ' + s.doc.name)
+        await s.flush()
+        return finishTransfer(id, data)
+      }
       let next = { ...s.doc, name: data.name.slice(0, 200) || s.doc.name, bpm: data.bpm || s.doc.bpm }
       // RAW, Photoshop and vector files set the size when they are placed.
       const img =

@@ -382,7 +382,7 @@ function SoundBrowser({ s }: S) {
   const activeFilters = !!cat || !!key || !!bpm
   const hide = () => s.setSounds(null)
   return (
-    <aside className="assistant library">
+    <aside className="assistant sounds-panel">
       <div className="assist-head">
         <button
           className="side-tab active"

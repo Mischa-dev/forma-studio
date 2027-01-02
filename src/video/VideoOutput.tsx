@@ -1,3 +1,4 @@
+import { AddTo } from '../suite/AddTo'
 import { useEffect, useState } from 'react'
 import { useFramePack } from '../suite/FramePack'
 import { frameScale } from '../suite/framing'
@@ -100,7 +101,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
   const at = monitorTime(desk.time, getTime(d))
   const isEmpty = getTime(d) <= 0
   useEffect(() => void clearExports().catch(() => {}), [])
-  async function process(out: 'download' | 'shelf' | 'sound' | 'photo' | 'board' | 'score') {
+  async function process(out: 'download' | 'shelf' | 'sound' | 'photo' | 'board' | 'score', into?: string) {
     const target: Workspace | undefined =
       out === 'photo' || out === 'board' ? out : out === 'score' || out === 'sound' ? 'studio' : undefined
     const type =
@@ -224,6 +225,8 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
                   seconds: b - a,
                 }
               : undefined,
+            false,
+            into,
           )
         }
         return true
@@ -294,6 +297,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
             Scoring uses a 540p MP4 reference at the sequence tempo. Sending an entire saved movie also links
             the original for later updates. Still frames use the playhead position at full resolution.
           </Help>
+          <AddTo apps={['photo', 'board']} add={(app, id) => process(app as 'photo' | 'board', id)} />
         </>
       ) : (
         <>
