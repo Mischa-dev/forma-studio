@@ -32,7 +32,8 @@ function Music({ fresh }: { fresh: boolean }) {
   return (
     <Start
       app="studio"
-      create={(project, folder) => {
+      create={(project, folder, stems) => {
+        pending.stems = stems
         pending.song = { project, folder }
         history.replaceState(null, '', '/?studio')
         form(false)

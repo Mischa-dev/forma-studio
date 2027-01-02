@@ -100,7 +100,8 @@ import { applyDelta, projectDelta } from './delta'
 import { checkpoint, saveVersion } from './library'
 import { errorText, readingTime } from './explain'
 import { anyFile, type Sorted } from './fileKinds'
-import { importProject, planFiles, prepareFile, sortFiles } from './openFiles'
+import { awayText, importProject, planFiles, prepareFile, sortFiles } from './openFiles'
+import { looksLikeStems } from './stemImport/names'
 import { safeFilename } from './suite/media'
 import { openDraft, saveDraft } from './songDraft'
 import { makeSampler } from './samplerVoice'
@@ -172,6 +173,7 @@ export type Dialog =
   | 'repair'
   | 'drumHits'
   | 'split'
+  | 'stems'
   | 'chords'
   | 'release'
   | 'linkVideo'
@@ -232,6 +234,11 @@ export function useStudio() {
     return song
   })
   const [project, setProject] = useState(() => fresh?.project || demo())
+  const [sent] = useState(() => {
+    const files = pending.stems
+    pending.stems = undefined
+    return files
+  })
   const current = useRef(project)
   const [sel, setSel] = useState<Selection>(() => ({
     trackId: project.tracks[0].id,
@@ -1757,14 +1764,27 @@ export function useStudio() {
   }
   /** Files that belong in another workspace, waiting for a choice. */
   const [away, setAway] = useState<Sorted[]>([])
-  function pickFile(what: 'project' | 'any' = 'any') {
+  /** Stems that were dropped or picked, waiting for a look before they become a song. */
+  const [stems, setStems] = useState<{
+    files: Sorted[]
+    problems: string[]
+    fresh: boolean
+    done: (added: boolean) => void
+  }>()
+  const pickingStems = useRef(false)
+  function pickFile(what: 'project' | 'stems' | 'any' = 'any') {
     const input = fileInput.current
     if (!input) return
-    input.accept = what === 'project' ? '.forma,.json,.zip' : anyFile
+    pickingStems.current = what === 'stems'
+    input.accept =
+      what === 'project' ? '.forma,.json,.zip' : what === 'stems' ? 'audio/*,.mid,.midi,.zip,.caf,.aif,.aiff' : anyFile
     input.click()
   }
   // Every drop and picker comes through here, whatever the files are.
-  async function importFiles(files: File[], place: { at?: number; track?: Track; fresh?: boolean } = {}) {
+  async function importFiles(
+    files: File[],
+    place: { at?: number; track?: Track; fresh?: boolean; stems?: boolean } = {},
+  ) {
     if (!files.length) return
     if (busy) return tell('Wait for the current operation before importing another file.')
     if (recordingRef.current || preparing.current || finishing.current || unplaced)
@@ -1783,6 +1803,20 @@ export function useStudio() {
         stop()
         location.assign(url)
         return true
+      }
+      if (!plan.fonts.length && (place.stems ? plan.use.length : looksLikeStems(plan.use))) {
+        const { use, away } = plan
+        const wanted = use.filter((f) => f.kind === 'audio' || f.kind === 'midi')
+        const problems = [
+          ...plan.problems,
+          ...(away.length ? [awayText('studio', away)] : []),
+          ...use.filter((f) => !wanted.includes(f)).map((f) => '“' + f.file.name + '” wasn’t added. Import it on its own.'),
+        ]
+        setBusy('')
+        return await new Promise<boolean>((done) => {
+          setStems({ files: wanted, problems, fresh: !!place.fresh, done })
+          show('stems')
+        })
       }
       if (place.fresh && plan.use.length && !(await load(blank(), sentTo()))) return false
       const at = place.at ?? clock.value
@@ -1809,6 +1843,26 @@ export function useStudio() {
     } finally {
       setBusy('')
     }
+  }
+  /** Put imported stems in front of the person, ready to mix. */
+  async function takeStems(next: Project, before: Project, where: 'here' | 'new', notes: boolean) {
+    if (current.current !== before || recordingRef.current) return false
+    if (running.current) stop()
+    const had = new Set(before.tracks.map((t) => t.id))
+    if (where === 'new' ? !(await load(next, sentTo())) : !edit(next)) return false
+    const first = current.current.tracks.find((t) => !had.has(t.id)) ?? current.current.tracks[0]
+    if (where === 'here') clock.change(0)
+    setZoom(1)
+    setGrid(false)
+    choose(first, first.clips[0])
+    scrollTrack(first.id)
+    openPanel('Mixer')
+    const added = next.tracks.filter((t) => !had.has(t.id)).length
+    tell(
+      'Added ' + added + (added === 1 ? ' track' : ' tracks') + ', all lined up at bar 1.' +
+        (notes ? ' The notes are muted, because the stems already play them.' : ''),
+    )
+    return true
   }
   async function importOne(file: File, kind: Sorted['kind'], at: number, target = now.current.track) {
     const song = history.current
@@ -2748,6 +2802,14 @@ export function useStudio() {
       window.removeEventListener('blur', blur)
     }
   }, [])
+  // On a server, the song has to exist there before anything joins it.
+  const waiting = useRef(sent)
+  useEffect(() => {
+    if (!ready || !waiting.current || (home.hosted && status !== 'Live')) return
+    const files = waiting.current
+    waiting.current = undefined
+    void importFiles(files, { stems: true })
+  }, [ready, status])
   useEffect(() => {
     if (!ready || loadError) return
     if (room) {
@@ -2919,6 +2981,9 @@ export function useStudio() {
       setRetry((n) => n + 1)
     },
     importFiles,
+    stems,
+    pickingStems,
+    takeStems,
     pickFile,
     away,
     saveNow,
