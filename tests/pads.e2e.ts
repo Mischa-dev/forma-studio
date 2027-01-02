@@ -109,7 +109,6 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360))
   await page.setViewportSize({ width: 1280, height: 800 })
   await click('Edit beat')
-  await click('New MIDI clip')
   await click('Replace bar with beat')
   await page.locator('.menu button').filter({ hasText: 'Trap' }).click()
   await click('Play (Space)')

@@ -764,6 +764,7 @@ export default function Dialogs({ s }: S) {
             <label>
               Loudness
               <select
+                aria-label="Loudness"
                 value={target ?? 0}
                 onChange={(e) => loudness((+e.target.value as -10 | -14 | -16) || null)}
               >
@@ -777,7 +778,7 @@ export default function Dialogs({ s }: S) {
             </label>
             <label>
               Range
-              <select value={fixed ? 1 : 0} onChange={(e) => range(e.target.value === '1')}>
+              <select aria-label="Range" value={fixed ? 1 : 0} onChange={(e) => range(e.target.value === '1')}>
                 <option value={0}>Song + tails</option>
                 <option value={1}>Loop only</option>
               </select>

@@ -62,8 +62,8 @@ async function dump(name: string, rate = 48000, fixed = false, target = '0') {
   const panel = page.getByRole('dialog')
   await page.getByLabel('WAV depth').selectOption('32')
   await page.getByLabel('Sample rate').selectOption(String(rate))
-  await page.getByLabel('WAV range').selectOption(fixed ? '1' : '0')
-  await page.getByLabel('WAV loudness').selectOption(target)
+  await page.getByLabel('Range', { exact: true }).selectOption(fixed ? '1' : '0')
+  await page.getByLabel('Loudness', { exact: true }).selectOption(target)
   let save = panel.locator('button', { hasText: name }).first()
   if (name === 'WAV stems') {
     await save.click()

@@ -34,8 +34,8 @@ await runHosted(37822, async ({ client, btn, click, library, url }) => {
   await click(p, 'Save or share')
   await p.getByLabel('WAV depth').selectOption('32')
   await p.getByLabel('Sample rate').selectOption('44100')
-  await p.getByLabel('WAV range').selectOption('0')
-  await p.getByLabel('WAV loudness').selectOption('0')
+  await p.getByLabel('Range', { exact: true }).selectOption('0')
+  await p.getByLabel('Loudness', { exact: true }).selectOption('0')
   const [file] = await Promise.all([
     p.waitForEvent('download', { timeout: 90000 }),
     p.getByRole('dialog').locator('button', { hasText: 'Stereo WAV' }).first().click(),
