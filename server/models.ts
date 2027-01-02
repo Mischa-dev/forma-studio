@@ -145,7 +145,8 @@ export async function generate(
       r = claude ? await askClaude(send, claude) : await send()
     } catch (e) {
       if (!neverSent(e)) throw e
-      options.meter?.(release(user, budget, options.db))
+      const left = release(user, budget, options.db)
+      options.meter?.(left)
       return { error: 'This server couldn’t reach ' + p.provider + '. Check its connection, then try again.', free: true }
     }
     if (!r.ok) {
@@ -154,7 +155,8 @@ export async function generate(
       logRefusal(refusal, p.id)
       const error = plainReason(refusal, p.provider, p.model)
       if (!unused(r.status)) return { error }
-      options.meter?.(release(user, budget, options.db))
+      const left = release(user, budget, options.db)
+      options.meter?.(left)
       return { error, free: true }
     }
     const result = (await r.json()) as any
