@@ -58,6 +58,7 @@ function setup(t: any, answers: (() => Response | Promise<Response>)[]) {
     meters,
     left: () => remaining('me', db).remaining,
     ask: (extra = {}) => generate('me', { model, prompt: 'Louder', song: {}, ...extra }, { db, meter: (m) => meters.push(m) }) as Promise<any>,
+    quiet: () => generate('me', { model, prompt: 'Louder', song: {} }, { db }),
     async code() {
       const res = Object.assign(new PassThrough(), { writeHead() {} })
       let out = ''
@@ -101,6 +102,12 @@ test('Each known reason gets its own plain words, and an unknown one is quoted',
   assert.equal(await invalid('max_tokens: Field required'), 'Claude turned this request down (error 400). It said: “max_tokens: Field required”')
   for (const secret of [key, 'sk-ant-other-123456', 'Bearer abc.def.ghi'])
     assert.ok(!(await invalid('Bad header ' + secret + '\n\u0000now')).includes(secret))
+  assert.match(
+    await invalid('No access for org-abcdef123 at http://10.0.0.4:8080/v1 or 10.0.0.5 or https://claude.com.evil.example/x, see https://platform.claude.com/docs.'),
+    /for \[account\] at \[address\] or \[address\] or \[address\] see https:\/\/platform\.claude\.com\/docs\./,
+  )
+  assert.match(await invalid('Organization 0b0c0d0e-1111-2222-3333-444455556666 is off'), /Organization \[account\] is off/)
+  assert.equal((await readRefusal(refusal(400, 'a\nb', 'x'))).type, 'a b')
   assert.ok((await invalid('a'.repeat(5000))).length < 400)
   assert.match(await say(new Response('<html>Bad gateway</html>', { status: 400 })), /It gave no reason/)
   assert.match(await say(new Response('x'.repeat(200000), { status: 400 })), /It gave no reason/)
@@ -108,6 +115,28 @@ test('Each known reason gets its own plain words, and an unknown one is quoted',
     plainReason(await readRefusal(Response.json({ error: { code: 'insufficient_quota', message: 'x' } }, { status: 429 })), 'OpenAI', 'gpt'),
     'The OpenAI account for this server is out of credit or has a billing problem. Its owner can check the billing page.',
   )
+})
+test('A refused request goes back even when nobody reads the meter', async (t) => {
+  const s = setup(t, [credit])
+  await s.quiet()
+  assert.equal(s.left(), 5)
+})
+test('A huge refusal is still read at once, and a 520 still counts', { timeout: 5000 }, async (t) => {
+  const huge = () =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          for (let i = 0; i < 20; i++) c.enqueue(new TextEncoder().encode('x'.repeat(16384)))
+          c.close()
+        },
+      }),
+      { status: 400 },
+    )
+  const s = setup(t, [huge, () => new Response('', { status: 520 })])
+  assert.match((await s.ask()).error, /gave no reason/)
+  assert.equal(s.left(), 5)
+  assert.equal((await s.ask()).free, undefined)
+  assert.equal(s.left(), 4)
 })
 test('A reply that may have been paid for still counts', async (t) => {
   const s = setup(t, [
