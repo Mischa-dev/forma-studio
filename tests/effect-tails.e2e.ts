@@ -2,14 +2,17 @@
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
+import { worklets } from './worklet-plugin'
 
 const bundle = await build({
   stdin: {
     contents: `export { InsertChain } from './src/fxGraph'
+      export { prepareDynamics } from './src/dynamics'
       export { fxCatalog, fxTypes, makeFx } from './src/fx'`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
+  plugins: [worklets],
   bundle: true,
   write: false,
   format: 'iife',
@@ -23,7 +26,7 @@ try {
   await page.goto(process.env.STUDIO_URL || 'http://127.0.0.1:34678')
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
   const results = await page.evaluate(async () => {
-    const { InsertChain, fxCatalog, fxTypes, makeFx } = (globalThis as any).forma ?? (0, eval)('forma')
+    const { InsertChain, prepareDynamics, fxCatalog, fxTypes, makeFx } = (globalThis as any).forma ?? (0, eval)('forma')
     const rate = 44100,
       seconds = 12
     const out: { name: string; start: number; end: number; ok: boolean }[] = []
@@ -33,6 +36,7 @@ try {
         if (most) for (const k of ['decay', 'feedback', 'resonance']) if (fxCatalog[type].params[k]) params[k] = fxCatalog[type].params[k].max
         if (most && !Object.keys(params).length) continue
         const ctx = new OfflineAudioContext(2, rate * seconds, rate)
+        await prepareDynamics(ctx)
         const chain = new InsertChain(ctx, 'test')
         chain.set([makeFx(type, params, 1)])
         const burst = ctx.createBuffer(2, rate * 0.3, rate)

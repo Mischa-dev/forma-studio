@@ -31,6 +31,7 @@ import {
   fxCatalog,
   fxColors,
   fxTypes,
+  hasExact,
   makeFx,
   makeFxPreset,
   fxPresets,
@@ -696,7 +697,7 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
                 icon={RotateCcw}
                 size={14}
                 label="Reset effect"
-                onClick={() => patch(fx, { ...makeFx(fx.type), id: fx.id })}
+                onClick={() => patch(fx, { ...makeFx(fx.type), id: fx.id, exact: fx.exact })}
               />
               <Btn
                 icon={Trash2}
@@ -725,6 +726,13 @@ export default function FxRack({ s, onChannel }: S & { onChannel?: () => void })
               </div>
             </div>
             <p>{fx.bypass ? 'Bypassed · Use the power button to enable this effect.' : active.description}</p>
+            {hasExact(fx.type) && !fx.exact && (
+              <p className="fx-earlier">
+                This keeps the sound your song was mixed with. The corrected version follows its settings
+                exactly, so the level will change.{' '}
+                <button onClick={() => patch(fx, { exact: true })}>Use the corrected version</button>
+              </p>
+            )}
           </div>
           <Macro key={owner + fx.id} list={list} fx={fx} change={change} />
         </div>

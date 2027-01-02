@@ -1,5 +1,6 @@
 import { cycleRate, echoTime, type FxWindow } from './effectTiming'
-import { beatLengths, insertDelay, type Fx } from './fx'
+import { dynamicsNode, dynamicsReady, prepareDynamics } from './dynamics'
+import { beatLengths, hasExact, insertDelay, type Fx } from './fx'
 
 type Control = number | (() => number)
 const linear = (db: number) => 10 ** (db / 20)
@@ -45,6 +46,7 @@ function graph(
   const cleanups: (() => void)[] = []
   let syncs: (() => void)[] = []
   let timed: ((w: FxWindow) => void)[] = []
+  let endings: (() => void)[] = []
   const inserts: { active(): Built | undefined }[] = []
   // Recent scheduling windows, for an effect that wakes up between them.
   let windows: FxWindow[] = []
@@ -58,6 +60,8 @@ function graph(
       p = insert.params,
       bpm = initialBpm
     let setters: (() => void)[] = []
+    // Until its processor has loaded, the browser's own compressor stands in.
+    const exact = insert.exact && hasExact(insert.type) && dynamicsReady(ctx) ? true : undefined
     function bind(param: AudioParam, value: Control, ramp = 0.009) {
       if (typeof value === 'number') {
         param.value = value
@@ -369,6 +373,24 @@ function graph(
         case 'compressor':
         case 'parallel':
         case 'limiter': {
+          if (exact) {
+            const limit = type === 'limiter'
+            const unit = dynamicsNode(ctx, limit ? 'limiter' : 'compressor')
+            own(unit.node)
+            endings.push(unit.stop)
+            bind(unit.param('release'), () => p.release / 1000)
+            if (limit) {
+              bind(unit.param('ceiling'), () => p.ceiling)
+              effect = src.connect(amp(() => linear(p.input))).connect(unit.node)
+            } else {
+              bind(unit.param('threshold'), () => p.threshold)
+              bind(unit.param('attack'), () => p.attack / 1000)
+              bind(unit.param('ratio'), type === 'parallel' ? 12 : () => p.ratio)
+              effect = src.connect(unit.node).connect(amp(() => linear(p.makeup)))
+            }
+            break
+          }
+          // The sound of songs made before these effects matched their settings.
           const c = own(ctx.createDynamicsCompressor())
           const limit = type === 'limiter'
           bind(c.threshold, limit ? () => p.ceiling - 2 : () => p.threshold)
@@ -861,16 +883,17 @@ function graph(
     // A bypassed effect has no nodes at all. Build it afresh when it's turned
     // on, so no stale echo is left in its delay lines.
     function build() {
-      const outer = { nodes, startable, syncs, timed }
+      const outer = { nodes, startable, syncs, timed, endings }
       built = {
         nodes: (nodes = []),
         startable: (startable = new Set()),
         syncs: (syncs = []),
         timed: (timed = []),
+        endings: (endings = []),
         setters: (setters = []),
       }
       process().connect(wet)
-      ;({ nodes, startable, syncs, timed } = outer)
+      ;({ nodes, startable, syncs, timed, endings } = outer)
       setters = base
       const now = ctx.currentTime
       windows.forEach((w, i) => {
@@ -882,6 +905,7 @@ function graph(
     }
     function rest() {
       built?.startable.forEach((source) => source.stop())
+      built?.endings.forEach((end) => end())
       built?.nodes.forEach((node) => node.disconnect())
       built = undefined
     }
@@ -889,7 +913,7 @@ function graph(
     inserts.push({ active: () => built })
     // Some effects hold their sound back a little. Hold the dry sound back as
     // much when blending the two, to avoid comb filtering.
-    const latency = insertDelay(type, ctx.sampleRate) / ctx.sampleRate
+    const latency = insertDelay({ type, exact }, ctx.sampleRate) / ctx.sampleRate
     const aligned = latency ? src.connect(delay(latency, 0.1)) : src
     const dry = amp(() => (current.bypass || !current.mix ? (latency ? 0 : 1) : 1 - current.mix))
     if (latency) {
@@ -976,6 +1000,7 @@ type Built = {
   startable: Set<AudioScheduledSourceNode>
   syncs: (() => void)[]
   timed: ((w: FxWindow) => void)[]
+  endings: (() => void)[]
   setters: (() => void)[]
 }
 
@@ -988,6 +1013,7 @@ export class InsertChain {
   private late = 0
   private bpm = 120
   private entries?: Fx[]
+  private closed = false
   constructor(
     private ctx: BaseAudioContext,
     private owner: string,
@@ -999,7 +1025,17 @@ export class InsertChain {
     if (this.active && this.entries === fx && this.bpm === bpm) return
     this.entries = fx
     this.bpm = bpm
-    const order = fx.map((f) => f.id + ':' + f.type).join('/')
+    const ready = dynamicsReady(this.ctx)
+    if (!ready && fx.some((f) => f.exact) && !('startRendering' in this.ctx))
+      prepareDynamics(this.ctx).then(
+        () => {
+          const { entries } = this
+          this.entries = undefined
+          if (!this.closed) this.set(entries)
+        },
+        () => {},
+      )
+    const order = fx.map((f) => f.id + ':' + f.type + (f.exact && ready ? '!' : '')).join('/')
     if (this.active && order === this.order) {
       this.active.set(fx, bpm)
       return
@@ -1042,6 +1078,7 @@ export class InsertChain {
     return this.active?.still ?? true
   }
   dispose() {
+    this.closed = true
     if (this.active) this.input.disconnect(this.active.input)
     this.active?.dispose()
     this.active = undefined

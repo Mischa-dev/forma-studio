@@ -2,28 +2,21 @@
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
+import { worklets } from './worklet-plugin'
 
 const bundle = await build({
   stdin: {
     contents: `export { Mixer } from './src/mixer'
       export { mixLatency } from './src/latency'
       export { makeFx } from './src/fx'
+      export { prepareDynamics } from './src/dynamics'
       export { timing } from './src/conductor'
       export { createBus } from './src/routing'
       export { blank, makeTrack } from './src/music'`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
-  plugins: [
-    {
-      // Instruments aren't played here, so their audio thread files aren't needed.
-      name: 'no-worklets',
-      setup(b) {
-        b.onResolve({ filter: /\?/ }, (a) => ({ path: a.path, namespace: 'none' }))
-        b.onLoad({ filter: /.*/, namespace: 'none' }, () => ({ contents: 'export default ""' }))
-      },
-    },
-  ],
+  plugins: [worklets],
   bundle: true,
   write: false,
   format: 'iife',
@@ -37,7 +30,7 @@ try {
   await page.goto(process.env.STUDIO_URL || 'http://127.0.0.1:34678')
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
   const measured = await page.evaluate(async () => {
-    const { Mixer, mixLatency, makeFx, createBus, blank, makeTrack, timing } =
+    const { Mixer, mixLatency, prepareDynamics, makeFx, createBus, blank, makeTrack, timing } =
       (globalThis as any).forma ?? (0, eval)('forma')
     const rate = 44100
     const burst = new Float32Array(rate / 2)
@@ -73,6 +66,7 @@ try {
       p.tracks = [left, right]
       change(p, left, right)
       const ctx = new OfflineAudioContext(2, rate, rate)
+      await prepareDynamics(ctx)
       const mixer = new Mixer(ctx)
       mixer.set(p)
       const buffer = ctx.createBuffer(1, burst.length, rate)
@@ -92,6 +86,7 @@ try {
         promised: tracks + buses + master,
       }
     }
+    const older = ({ exact: _, ...fx }: any) => fx
     const limiter = () => [makeFx('limiter', {}, 1)]
     const group = (p: any, t: any) => {
       const bus = { ...createBus(p, 'group'), fx: limiter() }
@@ -104,6 +99,7 @@ try {
       const plain = { ...makeTrack('piano'), id: 'hand', volume: 1, reverb: 0, delay: 0, drive: 0, cutoff: 20000 }
       p.tracks = [plain, { ...makeTrack('piano'), id: 'slow', fx: [makeFx('pitch', {}, 1)] }]
       const ctx = new OfflineAudioContext(2, rate, rate)
+      await prepareDynamics(ctx)
       const mixer = new Mixer(ctx)
       mixer.set(p)
       const buffer = ctx.createBuffer(1, burst.length, rate)
@@ -135,6 +131,7 @@ try {
       }
       p.tracks = [plain, { ...makeTrack('piano'), id: 'slow', fx: slow ? [makeFx('pitch', {}, 1)] : [] }]
       const ctx = new OfflineAudioContext(2, rate, rate)
+      await prepareDynamics(ctx)
       const mixer = new Mixer(ctx)
       mixer.set(p)
       const map = timing(p)
@@ -161,7 +158,12 @@ try {
       }
     const rows: any = [
       await run('no effects', () => {}),
-      await run('compressor', (_, __, right) => (right.fx = [makeFx('compressor', {}, 1)])),
+      await run('older compressor', (_, __, right) => (right.fx = [older(makeFx('compressor', {}, 1))])),
+      await run('compressor', (_, __, right) => (right.fx = [makeFx('compressor', {}, 0.5)])),
+      await run('older and newer', (_, left, right) => {
+        left.fx = [older(limiter()[0]), makeFx('compressor', {}, 1)]
+        right.fx = [makeFx('parallel')]
+      }),
       await run('two limiters', (_, __, right) => (right.fx = [...limiter(), ...limiter()])),
       await run('overdrive', (_, __, right) => (right.fx = [makeFx('overdrive', {}, 1)])),
       await run('switched off', (_, __, right) => (right.fx = [{ ...limiter()[0], bypass: true }])),
@@ -181,7 +183,8 @@ try {
     assert.ok(Math.abs(r.left - r.promised) <= 1, r.name + ' missed its stated delay: ' + JSON.stringify(r))
   }
   assert.equal(results[0].promised, 0)
-  assert.equal(results[4].promised, 0)
+  assert.equal(results.find((r) => r.name === 'switched off')!.promised, 0)
+  assert.equal(results[2].promised, 0)
   assert.ok(results[1].promised > 200)
   assert.ok(Math.abs(hand.lag) <= 1 && hand.wait > 1600, 'A note played by hand had to wait: ' + JSON.stringify(hand))
   assert.equal(hand.own, 0)
