@@ -443,3 +443,14 @@
     display: none;
   }
 }
+.st-own {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.st-own p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}

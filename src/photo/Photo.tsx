@@ -112,6 +112,7 @@ import { feel, SpeedPressure, Steady } from '../suite/pen'
 import { beyond, extendPicture, findSubject, patiently, refineHair, hairReach } from './assist'
 import { applySelection, selectedArea } from './pixels'
 import { startCrop, CropOptions, cropOverlay, changeCrop, type Ratio } from './Crop'
+import { memeWords } from './meme'
 import { addPictures, paintLayer, titleLayer, flatten, flood, cropDoc, rotateDoc } from './operations'
 
 import { isRaw, rawExtensions } from './develop/profile'
@@ -362,6 +363,14 @@ export default function Photo({ w }: WorkProps) {
     w.add([titleLayer(w.d, p)], 'Add text')
     select('move')
     show('Properties')
+    editText()
+  }
+  /** Words for the top and bottom, with the first ready to type over. */
+  function addMeme() {
+    const words = memeWords(w.d)
+    w.add(words, 'Add meme text')
+    s.select(words[0].id)
+    select('move')
     editText()
   }
   function editText() {
@@ -783,6 +792,12 @@ export default function Photo({ w }: WorkProps) {
       hint: 'Puts the subject on its own layer. The original stays underneath, hidden.',
       run: removeBackground,
     },
+    {
+      name: 'Add meme text',
+      icon: Type,
+      hint: 'Big outlined words at the top and bottom',
+      run: addMeme,
+    },
     { name: 'Develop photo', icon: Camera, keys: 'Shift D', run: develop },
     {
       name: 'Cut out subject',
@@ -917,6 +932,9 @@ export default function Photo({ w }: WorkProps) {
         sourceSize(false)
       }
       select('move')
+    },
+    transferred: (data) => {
+      if (data.design === 'meme' && w.d.items.length) addMeme()
     },
     export: () => <ImageOutput w={w} />,
     send: () => <ImageOutput w={w} send />,

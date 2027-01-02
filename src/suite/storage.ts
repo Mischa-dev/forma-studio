@@ -416,7 +416,7 @@ export type Handoff = {
   bpm?: number
   fps?: number
   cues?: { name: string; color: string; at: number }[]
-  design?: 'release' | 'cover' | 'score' | 'plain'
+  design?: 'release' | 'cover' | 'score' | 'plain' | 'meme'
   videoOffset?: number
   /** The project folder this work comes from. What is made from it belongs there too. */
   folder?: number

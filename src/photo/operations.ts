@@ -3,6 +3,7 @@ import { type Item, type Point, type Doc, type Source, nano, item, clamp, fit, c
 import { encode, canvas, draw, sourceItem } from '../suite/media'
 import { pathOf, withPath } from '../suite/groups'
 import { type Workbench } from '../suite/workbench'
+import { replaceMedia } from '../suite/replace'
 import { isPale } from '../suite/effectModel'
 import { type Box, move, enclose, drawnBounds, toLocal, contains } from '../suite/geometry'
 
@@ -343,9 +344,21 @@ export async function addPictures(w: Workbench, files: File[], at?: Point, flatt
     )
     return
   }
+  // In a template, the first picture takes the place of the stand-in.
+  const stand = files.length === 1 && d.items.find((i) => i.type === 'image' && !i.locked && /\(replace me\)$/.test(i.name))
+  const old = stand && d.sources.find((q) => q.id === stand.source && q.builtin)
   for (const file of files) {
     const src = await w.media.add(file)
     if (!src.mime.startsWith('image/')) throw Error('Use a photo or a PSD. For movies and sound, open Video.')
+    if (old && w.d.items.some((i) => i.id === stand.id)) {
+      const next = replaceMedia(w.d, old, src, false, [stand.id])
+      w.s.edit(
+        { ...next, items: next.items.map((i) => (i.id === stand.id ? { ...i, name: src.name } : i)) },
+        'Replace the stand-in picture',
+      )
+      w.s.select(stand.id)
+      return
+    }
     sources.push(src)
     // An empty picture takes the shape of the first photo, so no bands show around it.
     if (sources.length === 1 && open) d = { ...d, ...canvasFor(src.width, src.height) }
