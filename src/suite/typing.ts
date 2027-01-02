@@ -88,8 +88,8 @@ export function step(list: Row[], at: number, key: string) {
 export function fitText(
   i: Item,
   page: { width: number; height: number },
-  /** Set while typing: how the layer was before this change. */
-  before?: Item,
+  /** Set while typing: the height before it began, which the box goes back to when words are taken out again. */
+  least?: number,
   ctx = measuring(),
 ): Partial<Item> {
   if (i.type !== 'text' || i.inside || i.lettering || i.warp) return {}
@@ -97,10 +97,8 @@ export function fitText(
   const needed = (q: Item) => layoutText(ctx, q).reduce((n, l) => n + l.size * (q.leading || 1.14), 0) + (q.textBox ? (q.size || 48) * 0.64 : 0)
   let next = i,
     h = needed(i)
-  // A box that already hugs its lines keeps doing so when there are fewer of them.
-  const hugs = !!before && before.h > i.size! * 1.5 && Math.abs(before.h - needed(before)) < 1
   const room = (page.height * 0.96) / i.scale
-  if (before && h > room && !i.styles) {
+  if (least !== undefined && h > room && !i.styles) {
     let lo = 1,
       hi = i.size || 48
     while (hi - lo > 0.25) {
@@ -113,7 +111,8 @@ export function fitText(
   }
   ctx.restore()
   const out: Partial<Item> = next.size !== i.size ? { size: next.size } : {}
-  if (h <= i.h + 0.5 && !(hugs && h < i.h - 0.5)) return out
+  h = Math.max(h, least ?? i.h)
+  if (Math.abs(h - i.h) < 0.5) return out
   // Keep the top edge where it is, whichever way the layer is turned.
   const down = ((h - i.h) / 2) * i.scale * (i.flipY ? -1 : 1),
     turn = (i.rotation * Math.PI) / 180

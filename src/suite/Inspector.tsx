@@ -452,7 +452,7 @@ type Letters = { id: string; from: number; to: number }
 export type OnPicture = {
   moved: (field?: HTMLTextAreaElement) => void
   key: (field: HTMLTextAreaElement, e: KeyboardEvent<HTMLTextAreaElement>) => void
-  fit: (next: Item, before?: Item) => Partial<Item>
+  fit: (next: Item, typed: boolean) => Partial<Item>
 }
 export function TypeTools({
   i,
@@ -461,7 +461,7 @@ export function TypeTools({
   picture,
 }: InspectorProps & { range?: (letters?: Letters) => void; picture?: OnPicture }) {
   const set: typeof change = (p, label, key) =>
-    change(picture ? { ...p, ...picture.fit({ ...i, ...p }, 'text' in p ? i : undefined) } : p, label, key)
+    change(picture ? { ...p, ...picture.fit({ ...i, ...p }, 'text' in p) } : p, label, key)
   const [picked, pickLetters] = useState<Letters>()
   const field = useRef<HTMLTextAreaElement>(null)
   const text = i.text || ''

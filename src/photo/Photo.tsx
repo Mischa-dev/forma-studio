@@ -193,13 +193,17 @@ export default function Photo({ w }: WorkProps) {
   const isText = i?.type === 'text'
   /** The caret in the text field, shown on the picture too. */
   const [typing, type] = useState<Typing>()
+  const began = useRef<{ id: string; h: number }>(undefined)
   const onPicture: OnPicture = {
-    moved: (t) =>
+    moved: (t) => {
+      if (!t || !i) began.current = undefined
+      else if (began.current?.id !== i.id) began.current = { id: i.id, h: i.h }
       type(
         t && i
           ? { id: i.id, from: t.selectionStart, to: t.selectionEnd, back: t.selectionDirection === 'backward' }
           : undefined,
-      ),
+      )
+    },
     key: (t, e) => {
       if (!i || !typesInPlace(i) || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return
       if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
@@ -210,7 +214,7 @@ export default function Photo({ w }: WorkProps) {
         at = step(rows(i), back ? t.selectionStart : t.selectionEnd, e.key)
       pickLetters(t, e.shiftKey ? fixed : at, at)
     },
-    fit: (next, before) => fitText(next, w.d, before),
+    fit: (next, typed) => fitText(next, w.d, typed ? began.current?.h : undefined),
   }
   function pickLetters(t: HTMLTextAreaElement, fixed: number, at: number) {
     t.setSelectionRange(Math.min(fixed, at), Math.max(fixed, at), at < fixed ? 'backward' : 'forward')
