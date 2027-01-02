@@ -2,6 +2,7 @@ import { prepareOrbit } from './orbit/output'
 import { timing } from './conductor'
 import { loadInstruments } from './instruments'
 import { loadSamplers } from './samplerVoice'
+import { prepareDynamics, usesDynamics } from './dynamics'
 import { Mixer } from './mixer'
 import { voice } from './synthesis'
 import type { Clip, Project, Track, Note } from './model'
@@ -48,7 +49,7 @@ export function audition(
     }, 30)
   }
   const run = async () => {
-    await Promise.all([ctx.resume(), loadInstruments(ctx, p), loadSamplers(ctx, p), prepareOrbit(ctx, p)])
+    await Promise.all([ctx.resume(), loadInstruments(ctx, p), loadSamplers(ctx, p), prepareOrbit(ctx, p), usesDynamics(p) && prepareDynamics(ctx).catch(() => {})])
     if (cancelled) return
     const mix = (mixer = new Mixer(ctx))
     mix.set(p)

@@ -123,6 +123,7 @@ Lists of notes can be nested or joined with [...a, ...b].
 bus('Hall', { kind: 'aux', fx: [fx('reverb')] }), then track('Keys', { sends: [send('Hall', 0.3)] })
 bus('Drums') is a group. Use it with output: 'Drums'. folder('Rhythm') tidies tracks: folder: 'Rhythm'.
 fx('compressor', { threshold: -20 }, { mix: 0.8 }). Settings you leave out keep their usual value.
+An older song's compressor, limiter or parallel says exact: false, which keeps the sound it was mixed with. Leave that as it is unless someone asks for the corrected sound, and never write it for a new effect.
 eq: [{ type: 'highpass', freq: 90 }, { type: 'peaking', freq: 2500, gain: -3, q: 1.2 }]
 duck: { source: 'Kick', depth: 0.7 } dips a track whenever another one plays.
 scene('Drop', { bars: 8, slots: { Keys: 'Verse', Drums: 'Beat', Bass: 'hold' } }) for the live view.
