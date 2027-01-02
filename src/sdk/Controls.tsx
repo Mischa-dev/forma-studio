@@ -1,3 +1,4 @@
+import { demo } from '../demo/flag'
 import { useState, useEffect, useRef } from 'react'
 import { SavedPair } from './SavedPair'
 import { Plug, AudioLines, FileCode2, Image } from 'lucide-react'
@@ -70,6 +71,10 @@ const runRequest = (msg: any): import('../code/remote').RunRequest => ({
   script: typeof msg.script === 'string' && msg.script.trim() ? msg.script.trim().slice(0, 120) : undefined,
 })
 export function Pair<T>(props: Recipe<T>) {
+  // Outside agents connect through the server.
+  return demo ? null : <Pairing {...props} />
+}
+function Pairing<T>(props: Recipe<T>) {
   const [open, toggle] = useState(false)
   const [choice, set] = useState<Channels>({})
   const [byCode, allow] = useState(false)

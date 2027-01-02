@@ -1,0 +1,225 @@
+.demo-badge {
+  margin-right: auto;
+  padding: 5px 11px;
+  border: 1px solid #ffffff2e;
+  border-radius: 99px;
+  color: #c9ccd1;
+  font-size: 13px;
+}
+.demo button.demo-main,
+.demo-drop button,
+.demo-keep button,
+.demo-notice button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 18px;
+  border-radius: 9px;
+  background: #ffffff14;
+  color: #f1f2f3;
+  font-size: 15px;
+  cursor: pointer;
+}
+.demo button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.demo button.demo-main {
+  background: var(--lime);
+  color: #121315;
+  font-weight: 600;
+}
+.demo-lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 76px);
+  padding: clamp(36px, 7vh, 80px) 0 clamp(28px, 4vh, 44px);
+}
+.demo.landing .demo-lead h1 {
+  margin: 0 0 20px;
+  font-size: clamp(40px, 5.2vw, 72px);
+  text-wrap: balance;
+}
+.demo.landing .demo-lead p {
+  max-width: 470px;
+}
+.demo-lead ol {
+  display: grid;
+  gap: 10px;
+  max-width: 470px;
+  margin: 24px 0 0;
+  padding: 0 0 0 20px;
+  color: #c9ccd1;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.demo-lead li::marker {
+  color: var(--lime);
+  font-weight: 600;
+}
+.demo-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 330px;
+  padding: 30px 22px;
+  border: 2px dashed #ffffff33;
+  border-radius: 18px;
+  background: #ffffff09;
+  text-align: center;
+}
+.demo-drop.is-over {
+  border-color: var(--lime);
+  background: #ffffff14;
+}
+.demo-drop > svg {
+  color: var(--lime);
+}
+.demo-drop > b {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.demo.landing .demo-drop small {
+  color: #b9bcc2;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.demo.landing .demo-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: none;
+  margin: 0 0 20px;
+  color: #f1f2f3;
+  font-size: 15px;
+}
+.demo-status svg {
+  animation: demo-turn 1s linear infinite;
+}
+@keyframes demo-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-status svg {
+    animation: none;
+  }
+}
+.demo-keep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  margin: 0 0 clamp(34px, 6vh, 60px);
+  padding: 18px 20px;
+  border-radius: 13px;
+  background: #382b22;
+  color: #ffdfb8;
+}
+.demo-keep > svg {
+  flex: none;
+}
+.demo-keep > div {
+  flex: 1 1 320px;
+}
+.demo-keep h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.demo.landing .demo-keep p {
+  max-width: 74ch;
+  color: #ffdfb8;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.demo-missing {
+  margin: 38px 0 22px;
+}
+.demo-missing h2 {
+  margin: 0 0 15px;
+  font-size: 21px;
+  font-weight: 570;
+}
+.demo-missing ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 18px 30px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.demo-missing li > * {
+  display: block;
+}
+.demo-missing b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.demo-missing span {
+  margin-top: 3px;
+  color: #b9bcc2;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.demo.landing .demo-fine {
+  max-width: none;
+  margin: 20px 0 0;
+  color: #b9bcc2;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.demo-notice {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 12px;
+  background: #382b22;
+  color: #ffdfb8;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.demo-notice > svg {
+  flex: none;
+}
+.demo-notice > span {
+  flex: 1 1 260px;
+}
+.demo-notice b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.demo-notice button {
+  min-height: 34px;
+  padding-inline: 12px;
+  color: inherit;
+  font-size: 13px;
+}
+.demo-notice button.demo-main {
+  background: #ffdfb8;
+  color: #2a1e15;
+}
+@media (max-width: 820px) {
+  .demo-lead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .demo-drop {
+    min-height: 260px;
+  }
+}
+@media (pointer: coarse) {
+  .demo-notice button {
+    min-height: 44px;
+  }
+}

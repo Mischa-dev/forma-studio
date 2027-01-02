@@ -1,3 +1,4 @@
+import { demo } from './demo/flag'
 import { freshNotes, mapPitches, passLength } from './regionLoops'
 import { bundledKit } from './percussion'
 import { plainly, respell, wanted } from './suite/assist/words'
@@ -1558,7 +1559,7 @@ export async function ask(
   const local = forceModel.test(prompt) ? undefined : localCommand(prompt, project, selection, beat)
   if (local) return { ...local, source: 'Local' }
   const fallback = { message: 'I couldn’t match that request. ' + guide, source: 'Local', unmatched: true }
-  if (typeof window === 'undefined') return fallback
+  if (demo || typeof window === 'undefined') return fallback
   // Discover whether the host opted in before sending any contents to the server.
   try {
     const status = await fetch('/api/assistant', { signal: AbortSignal.timeout(2500), cache: 'no-store' })

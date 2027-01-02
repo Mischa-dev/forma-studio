@@ -1,9 +1,11 @@
+import './demo/start'
 import './look/look'
 import './look/announce'
 import { offlineHome, hostedOnline } from './offline'
 import Library from './StudioLibrary'
 import { home, request } from './home'
 import { Landing } from './Landing'
+import { demo } from './demo/flag'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { pending } from './start/pending'
 import { CrashScreen, ReportHost } from './report/Host'
@@ -22,6 +24,7 @@ import { kinds } from './suite/model'
 const Studio = lazy(() => import('./MusicStudio'))
 const BackupHost = lazy(() => import('./backup/BackupHost'))
 const Start = lazy(() => import('./start/Start'))
+const DemoHome = demo ? lazy(() => import('./demo/DemoHome')) : Landing
 function Music({ fresh }: { fresh: boolean }) {
   const [creating, form] = useState(fresh)
   useEffect(() => {
@@ -56,8 +59,7 @@ const Visual = lazy(async () => {
 })
 watchErrors()
 const root = createRoot(document.getElementById('root')!)
-request('home')
-  .catch(offlineHome)
+;(demo ? Promise.resolve({ hosted: false }) : request('home').catch(offlineHome))
   .then(async (value) => {
     if(value.hosted)hostedOnline()
     Object.assign(home, value)
@@ -101,12 +103,12 @@ request('home')
             ) : home.hosted && home.user ? (
               <Library />
             ) : (
-              <Landing />
+              <DemoHome />
             )}
           </Suspense>
         </CrashScreen>
         <LookHost />
-        <ReportHost />
+        {!demo && <ReportHost />}
         {editing && (backupOn() || home.hosted) && (
           <Suspense fallback={null}>
             <BackupHost />

@@ -1,6 +1,7 @@
 import { themed } from './look/look'
 import { active as selectedOrbit } from './orbit/schema'
 import { singing } from './monk/schema'
+import { demo } from './demo/flag'
 import { hosted } from './plugins/schema'
 import { usePlugin } from './plugins/hooks'
 import { pluginStatus } from './plugins/status'
@@ -264,10 +265,12 @@ function Oscillator({ s }: S) {
                 ? 'Add MonkSynth track'
                 : 'Switch to MonkSynth'}
           </button>
-          <button onClick={() => s.plugin()}>
-            <Plug />
-            {plugin ? 'Change plugin' : 'Plugin on this computer'}
-          </button>
+          {!demo && (
+            <button onClick={() => s.plugin()}>
+              <Plug />
+              {plugin ? 'Change plugin' : 'Plugin on this computer'}
+            </button>
+          )}
           {Object.entries(instruments)
             .slice(0, -1)
             .map(([value, [label, Icon]]) => (

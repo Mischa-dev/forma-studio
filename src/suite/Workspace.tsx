@@ -57,6 +57,7 @@ import { colorSelection, fontSelection } from './applyTo'
 import { home } from '../home'
 import SpaceNotice from '../SpaceNotice'
 import { describeProject, openReport } from '../report/report'
+import { demo } from '../demo/flag'
 import { openLook, themed } from '../look/look'
 import { useDock, DockContext, DockSettings } from './Dock'
 const Review = lazy(() => import('../review/Visual'))
@@ -244,6 +245,7 @@ function Nest({ boot, Component }: { boot: Boot; Component: ComponentType<WorkPr
 const opened = new WeakSet<Boot>()
 // These act on a complete project, not on the contents of a smart object.
 export const insideOnly = 'Choose Done to leave this smart object first.'
+const DemoNotice = demo ? lazy(() => import('../demo/DemoNotice')) : undefined
 const wholeProject = new Set<DialogName>(['artboards', 'versions', 'share', 'notes', 'send', 'rename'])
 function Editor({
   w,
@@ -437,7 +439,7 @@ function Editor({
         : []),
     ],
     Share: [
-      { name: 'Share…', icon: Users, run: () => show('share') },
+      ...(demo ? [] : [{ name: 'Share…', icon: Users, run: () => show('share') }]),
       { name: 'Project notes', icon: MessageSquare, keys: '⌘ ⌥ M', run: () => show('notes') },
       { name: 'Send to workspace…', icon: ArrowRightLeft, run: () => show('send') },
       { name: 'Export…', icon: Download, run: () => show('export'), keys: '⌘ E' },
@@ -525,7 +527,9 @@ function Editor({
       { name: 'Find a command', icon: Search, run: () => show('find'), keys: '⌘ K' },
       { name: 'Workspace guide', icon: BookOpen, run: () => show('help'), keys: '?' },
       { name: 'Appearance and size', icon: SunMoon, run: openLook, hint: 'Light or dark, larger or smaller' },
-      { name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' },
+      ...(demo
+        ? []
+        : [{ name: 'Report a problem', icon: Bug, run: openReport, hint: 'Type it, say it or record the sound' }]),
     ],
   })
   // Inside a smart object, leave out what acts on a complete project.
@@ -681,10 +685,14 @@ function Editor({
           <IconButton cls="s-optional" icon={Link2} label="Project links" run={() => show('links')} />
           <IconButton cls="s-optional" icon={History} label="Version history" run={() => show('versions')} />
           <IconButton cls="s-optional" icon={MessageSquare} label="Project notes" run={() => show('notes')} />
-          <IconButton cls="s-optional" icon={Bug} label="Report a problem" run={openReport} />
-          <IconButton icon={Users} label="Share project" run={() => show('share')}>
-            {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
-          </IconButton>
+          {!demo && (
+            <>
+              <IconButton cls="s-optional" icon={Bug} label="Report a problem" run={openReport} />
+              <IconButton icon={Users} label="Share project" run={() => show('share')}>
+                {people.length ? <span>{people.length + 1} live</span> : <span className="s-label">Share</span>}
+              </IconButton>
+            </>
+          )}
           <IconButton icon={ArrowRightLeft} label="Send to workspace" run={() => show('send')} />
           <button className="s-action" aria-label="Export" onClick={() => show('export')}>
             Export <ArrowUpRight size={15} />
@@ -701,6 +709,11 @@ function Editor({
       )}
       {bar}
       <SpaceNotice />
+      {DemoNotice && !outer && (
+        <Suspense fallback={null}>
+          <DemoNotice name={d.name} download={download} />
+        </Suspense>
+      )}
       <MoodColors />
       {touring && (
         <Suspense fallback={null}>

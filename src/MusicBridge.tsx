@@ -53,6 +53,7 @@ import { sortFile } from './fileKinds'
 import './suite/workspace.css'
 import './musicBridge.css'
 import { openReport } from './report/report'
+import { demo } from './demo/flag'
 import { openLook } from './look/look'
 
 async function movieLength(file: File) {
@@ -96,7 +97,7 @@ export function commands(s: S['s']): Command[] {
     dialog('Tempo map and time signatures', 'tempoMap'),
     dialog('Chord track · progression, detection and accompaniment', 'harmony'),
     dialog('Rename project', 'project'),
-    dialog('Share project', 'share'),
+    ...(demo ? [] : [dialog('Share project', 'share')]),
     dialog('Version history', 'versions'),
     dialog('Project folder', 'folder'),
     dialog('Library · sounds, pictures, fonts, colors and presets', 'library'),
@@ -107,7 +108,7 @@ export function commands(s: S['s']): Command[] {
     action('Save', s.saveNow, s.keyFor('save'), 'Project'),
     action('Download project', () => void s.saveFile('forma'), s.keyFor('download'), 'Project'),
     action('Appearance and size', openLook, undefined, 'Project'),
-    action('Report a problem', openReport, undefined, 'Project'),
+    ...(demo ? [] : [action('Report a problem', openReport, undefined, 'Project')]),
     action(
       'Release kit',
       () => {
@@ -160,7 +161,7 @@ export function commands(s: S['s']): Command[] {
     action(s.grid ? 'Show arrangement' : 'Live grid', () => s.setGrid(!s.grid), undefined, 'Studio'),
     action('Add Orbit wavetable synth track', () => s.orbit(true), undefined, 'Studio'),
     action('Add MonkSynth singing voice track', () => s.monk(true), undefined, 'Studio'),
-    action('Add a plugin from this computer (VST or Audio Unit)', () => s.plugin(true), undefined, 'Studio'),
+    ...(demo ? [] : [action('Add a plugin from this computer (VST or Audio Unit)', () => s.plugin(true), undefined, 'Studio')]),
     ...(!audio && s.track.instrument !== 'drums'
       ? [
           action(
