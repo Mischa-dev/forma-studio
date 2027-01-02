@@ -1,3 +1,4 @@
+import { masterWav } from '../mastering'
 import { startMic } from '../microphone'
 import captureUrl from './capture.worklet.ts?worker&url'
 import { estimatedDelay, inputSettings, longest, setInput } from './input'
@@ -89,6 +90,12 @@ function flac({ left, right, rate }: Sound) {
     worker.postMessage({ left, right, rate, mono: left === right })
   })
 }
+/** Larger, but it needs no help from anything else. */
+const wav = ({ left, right, rate }: Sound) =>
+  masterWav(
+    { length: left.length, sampleRate: rate, numberOfChannels: 2, getChannelData: (n) => (n ? right : left) as Float32Array<ArrayBuffer> },
+    { bits: 32 },
+  )
 
 export type MicTake = Awaited<ReturnType<typeof recordMic>>
 /** Record the chosen input on the song's own clock, so a take lands where it was heard. */
@@ -125,7 +132,7 @@ export async function recordMic(ctx: AudioContext, lost: () => void) {
       close()
     },
     /** What was sung to the song between two moments, `late` seconds behind its clock. */
-    async stop(from: number, to: number, late: number, small: boolean) {
+    async stop(from: number, to: number, late: number, compact: boolean) {
       const delay = late + Math.min(longest, round())
       try {
         await input.until(to + delay)
@@ -138,7 +145,9 @@ export async function recordMic(ctx: AudioContext, lost: () => void) {
       const kept = choose(all.left, all.right, settings.channels)
       if (!kept.left.length) throw Error('No audio captured. Try another take.')
       const sound = { ...kept, rate }
-      const file = small ? await (await import('./small')).opus(sound).catch(() => flac(sound)) : await flac(sound)
+      const ready = compact ? import('./small').then((m) => m.opus(sound)) : flac(sound)
+      // Whatever goes wrong here, the take itself must not be lost.
+      const file = await ready.catch(() => flac(sound)).catch(() => wav(sound))
       return { file, skip: 0, clipped: loudest(kept.left, kept.right) >= 0.999 }
     },
   }
