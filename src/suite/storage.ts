@@ -411,6 +411,8 @@ export type Handoff = {
   files: string[]
   /** Files the shelf cannot hold, such as MIDI or a Photoshop file. */
   loose?: File[]
+  /** The folders that loose files were dropped in, by position in `loose`. */
+  folders?: Record<number, string>
   name: string
   seconds?: number
   bpm?: number
