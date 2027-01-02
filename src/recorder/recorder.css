@@ -1,0 +1,61 @@
+.mic-setup {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 14px 0;
+  padding: 12px 14px 14px;
+  border: 1px solid #ffffff1c;
+  border-radius: 10px;
+}
+.mic-setup legend {
+  padding: 0 6px;
+  font-size: 12px;
+}
+.mic-setup p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.mic-setup .secondary {
+  margin: 0;
+}
+.mic-setup .hbox select {
+  width: 100%;
+  min-width: 0;
+}
+.mic-level {
+  display: grid;
+  gap: 3px;
+}
+.mic-level span {
+  overflow: hidden;
+  background: #ffffff14;
+  border-radius: 3px;
+}
+.mic-level i {
+  display: block;
+  height: 5px;
+  background: linear-gradient(90deg, var(--lime) 75%, #ffc857 88%, #ff5f57 100%);
+  border-radius: 3px;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 60ms linear;
+}
+.mic-delay {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.dialog .mic-delay label {
+  display: block;
+  width: auto;
+  margin: 0;
+}
+.dialog .mic-delay input {
+  width: 84px;
+  margin: 0;
+}
+.mic-delay .secondary {
+  margin-left: auto;
+}

@@ -1,5 +1,6 @@
 import { blank, item, lane, nano, type Doc, type Item, type Kind, type Source } from '../suite/model'
 import { afterglow } from '../photo/demo'
+import { memeWords } from '../photo/meme'
 import { build } from '../board/Templates'
 
 // Editable starting points. Every picture, clip and song in them is a
@@ -12,6 +13,8 @@ export type Template = {
   make: () => Doc
   /** The moment to draw in a video's thumbnail. */
   at?: number
+  /** It can be built around someone's own picture from the start. */
+  design?: 'meme'
 }
 const mono = { font: 'IBM Plex Mono', weight: 500 } as const
 const grotesk = { font: 'Space Grotesk Variable', weight: 640 } as const
@@ -96,6 +99,16 @@ function gigPoster() {
     text('When', 'FRIDAY 12 JUNE\nDOORS 7 PM', 450, 1862, 700, 130, info),
     text('Where', 'THE VENUE\n12 STREET, CITY', 1150, 1862, 700, 130, { ...info, align: 'right' }),
     text('Presents', 'LIVE  /  ONE NIGHT ONLY', 800, 130, 1400, 70, info),
+  ]
+  return d
+}
+function meme() {
+  const d = start('photo', 'Meme', 1200, 1000, '#15121c')
+  const src = afterglow()
+  d.sources = [src]
+  d.items = [
+    item('image', 'Photo (replace me)', { source: src.id, x: 600, y: 500, w: 1200, h: 1000, fit: 'cover' }),
+    ...memeWords(d),
   ]
   return d
 }
@@ -614,6 +627,7 @@ function brainstorm() {
 
 export const templates: Record<Kind, Template[]> = {
   photo: [
+    { id: 'meme', name: 'Meme', info: 'Your picture, big words on it', make: meme, design: 'meme' },
     { id: 'album-cover', name: 'Album cover', info: 'Square, ready for streaming', make: albumCover },
     { id: 'gig-poster', name: 'Gig poster', info: 'Bold type, date and venue', make: gigPoster },
     { id: 'story', name: 'Story', info: 'A tall post with your photo', make: story },

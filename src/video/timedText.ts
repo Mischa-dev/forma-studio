@@ -24,22 +24,25 @@ export function stamp(t: number, format: 'SRT' | 'VTT' | 'LRC' = 'VTT') {
 }
 export function caption(d: Doc, track: string, text: string, start: number, duration = 2) {
   const w = d.width * 0.84,
-    h = d.height * 0.154
+    h = d.height * 0.154,
+    // A tall movie is narrow, and phone apps put their own words and buttons along its bottom.
+    tall = d.width / d.height < 0.7,
+    line = Math.min(d.height, d.width * 1.35)
   return item('caption', text.slice(0, 100) || 'Subtitle', {
     text,
     lane: track,
     start,
     duration,
     x: d.width / 2,
-    y: d.height * 0.855,
+    y: d.height * (tall ? 0.74 : 0.855),
     w,
     h,
     color: '#ffffff',
-    size: d.height * 0.05,
+    size: line * 0.05,
     weight: 650,
     shadow: 8,
     shadowY: 3,
-    outline: d.height * 0.004,
+    outline: line * 0.004,
     strokeColor: '#000000',
   })
 }

@@ -14,7 +14,7 @@ import {
 } from '../suite/model'
 import { trimLyrics } from '../suite/karaoke'
 import { trimWindows } from '../suite/windows'
-import { latestOffset, sourceTime, speedAt, timeOf } from './speed'
+import { keepPitch, latestOffset, sourceTime, speedAt, timeOf } from './speed'
 export { sourceTime } from './speed'
 // A last shot may be shorter than a frame. Use the monitor's tiny
 // end margin, not a whole frame, for both display and still exports.
@@ -194,6 +194,7 @@ export function changeSpeed(i: Item, speed: number) {
   const ratio = i.speed / speed
   return {
     ...i,
+    ...keepPitch(i),
     speed,
     duration: clamp(i.duration * ratio, 0.001, 86400),
     audioIn: (i.audioIn || 0) * ratio,

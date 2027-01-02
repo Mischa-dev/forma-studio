@@ -172,6 +172,7 @@ export function assemble(d: Doc, times: number[], bpm: number, cfg: Montage) {
         duration,
         offset,
         speed,
+        ...(speed === 1 ? {} : { holdPitch: true }),
         transitionIn: transition,
         fadeIn,
         keys,

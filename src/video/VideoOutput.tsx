@@ -55,7 +55,10 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
     p.snapshot().to || p.snapshot().from ? 'In to out' : 'Entire movie',
   )
   const [error, warn] = useState('')
-  const [place, aim] = useState<Place | 'Custom'>('Custom'),
+  const [place, aim] = useState<Place | 'Custom'>(() =>
+      // A phone-shaped movie is almost always for a phone app.
+      Math.abs(d.width / d.height / (9 / 16) - 1) < 0.01 ? 'TikTok' : 'Custom',
+    ),
     [frame, reframe] = useState<Framing>({ fit: 'Blurred edges', focus: 0.5 })
   const [gifSize, resizeGif] = useState<(typeof gifSizes)[number]>('480'),
     [gifRate, paceGif] = useState<(typeof gifRates)[number]>('10')
@@ -295,7 +298,7 @@ export default function VideoOutput({ desk, send = false }: { send?: boolean } &
       ) : (
         <>
           <div className="vo-places" role="group" aria-label="Where it is going">
-            {(['Custom', ...places] as const).map((v) => (
+            {([...places, 'Custom'] as const).map((v) => (
               <button key={v} className="s-chip" aria-pressed={v === place} onClick={() => aim(v)}>
                 {v}
               </button>

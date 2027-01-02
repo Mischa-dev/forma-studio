@@ -1,6 +1,8 @@
 import { layouts } from './keymap'
 import { describeHistory, trackChoices } from './historyMerge'
 import type { Project } from './model'
+import MicSetup from './recorder/MicSetup'
+import { inputSettings, setInput } from './recorder/input'
 import PreferencesPanel, { ToolChooser } from './Preferences'
 import PrintStems from './StemOptions'
 import { Access, Destination } from './Access'
@@ -559,7 +561,7 @@ export default function Dialogs({ s }: S) {
   const [starter, selectStarter] = useState('')
   const [pattern, setPattern] = useState(false)
   const [count, countBars] = useState(s.prefs.count)
-  const [punch, punchMode] = useState(false)
+  const [punch, punchMode] = useState(() => inputSettings().punch)
   const tapped = useRef<number[]>([])
   const [tempo, setTempo] = useState(String(p.bpm))
   const tap = () => {
@@ -842,7 +844,10 @@ export default function Dialogs({ s }: S) {
           <div className="hbox">
             <label>
               Count-in
-              <select value={count} onChange={(e) => countBars(+e.target.value)}>
+              <select value={count} onChange={(e) => {
+                  countBars(+e.target.value)
+                  s.updatePrefs({ ...s.prefs, count: +e.target.value })
+                }}>
                 <option value="0">Off</option>
                 <option value="1">1 bar</option>
                 <option value="2">2 bars</option>
@@ -850,7 +855,10 @@ export default function Dialogs({ s }: S) {
             </label>
             <label>
               Record range
-              <select value={punch ? 1 : 0} onChange={(e) => punchMode(e.target.value === '1')}>
+              <select value={punch ? 1 : 0} onChange={(e) => {
+                  punchMode(e.target.value === '1')
+                  setInput({ punch: e.target.value === '1' })
+                }}>
                 <option value="0">From playhead</option>
                 <option value="1">Punch into loop</option>
               </select>
@@ -882,7 +890,11 @@ export default function Dialogs({ s }: S) {
               run={() => s.record(true, count, punch)}
             />
           </div>
+          <MicSetup s={s} />
           <div className="hint">
+            {recTrack.id === s.arm
+              ? 'This track is armed, so R and the red button start right away. Right-click the button to come back here. '
+              : 'Arm a track with the circle beside its name to skip this window next time. '}
             Use headphones to keep the backing track out of your microphone.{' '}
             {s.room && 'Completed takes are shared with everyone in the session.'}
           </div>
@@ -1290,7 +1302,7 @@ export default function Dialogs({ s }: S) {
             </button>
             {advanced && (
               <p>
-                {s.keyFor('record')} starts recording setup and {s.keyFor('rewind')} rewinds.{' '}
+                {s.keyFor('record')} records on an armed track, or asks what to record, and {s.keyFor('rewind')} rewinds.{' '}
                 {s.keyFor('undo')} undoes, {s.keyFor('redo')} redoes, {s.keyFor('split')} splits and{' '}
                 {s.keyFor('duplicate')} duplicates. Choose Automation to draw volume, pan, filter, EQ and send changes. Right-click a point to
                 remove it. Shift-click regions or drag an empty lane for group edits. Open Arrange to edit

@@ -101,8 +101,12 @@ import { checkpoint, saveVersion } from './library'
 import { errorText, readingTime } from './explain'
 import { anyFile, type Sorted } from './fileKinds'
 import { awayText, importProject, planFiles, prepareFile, sortFiles } from './openFiles'
-import { untouched } from './stemImport/song'
+import { untouched, wholeTakes } from './stemImport/song'
+import { setInput } from './recorder/input'
 import { looksLikeStems } from './stemImport/names'
+import { recordMic, type MicTake } from './recorder/mic'
+import { inputSettings } from './recorder/input'
+import { takeName } from './recorder/take'
 import { safeFilename } from './suite/media'
 import { openDraft, saveDraft } from './songDraft'
 import { makeSampler } from './samplerVoice'
@@ -115,7 +119,6 @@ import {
   importAudio,
   importMidi,
   readProject,
-  startMic,
   exportMidi,
   exportMidiParts,
   writeProject,
@@ -548,7 +551,9 @@ export function useStudio() {
     started: boolean
     /** Seconds between the song and what the player hears of it. */
     late: number
-    mic?: Awaited<ReturnType<typeof startMic>>
+    /** When the take began, on the engine's clock. */
+    began: number
+    mic?: MicTake
   }>(null)
   const track = project.tracks.find((t) => t.id === sel.trackId) || project.tracks[0]
   const clip = track.clips.find((c) => c.id === sel.clipId)
@@ -1251,6 +1256,7 @@ export function useStudio() {
           try {
             session.mic?.start()
             session.late = engine.delay()
+            session.began = engine.began
             session.started = true
             if (!session.mic) {
               setMidiPreview(session.take.preview())
@@ -1355,6 +1361,22 @@ export function useStudio() {
     engine.control(t, key, value)
     if (r?.started && !r.mic && lane) captureControl(lane.moves, key, engine.heard(t.id), value)
   }
+  /** Record straight away on an armed track. Without one, ask what to record. */
+  function startRecording() {
+    const armed = current.current.tracks.find((t) => t.id === arm)
+    if (!armed) return show('record')
+    void record(armed.instrument === 'audio', prefs.count, inputSettings().punch)
+  }
+  function micLost() {
+    if (!recordingRef.current?.mic) return
+    const { started } = recordingRef.current
+    ref.current.stop()
+    tell(
+      started
+        ? 'The microphone was disconnected. Forma kept what it had recorded.'
+        : 'The microphone was disconnected during the count-in, so nothing was recorded.',
+    )
+  }
   async function record(mic: boolean, bars = 0, punch = false) {
     if (inGrid.current) setGrid(false)
     if (recordingRef.current || preparing.current || finishing.current || unplaced || busy) return
@@ -1365,10 +1387,10 @@ export function useStudio() {
     const source = p.tracks.find((t) => t.id === arm) || track
     let t = source
     if (mic ? t.instrument !== 'audio' : t.instrument === 'audio')
-      t = makeTrack(mic ? 'audio' : 'piano', p.tracks.length)
+      t = { ...makeTrack(mic ? 'audio' : 'piano', p.tracks.length), ...(mic ? { name: 'Voice' } : {}) }
     try {
       await engine.ready(p)
-      const stream = mic ? await startMic() : undefined
+      const stream = mic ? await recordMic(engine.clock!, () => micLost()) : undefined
       if (current.current !== p) {
         stream?.cancel()
         tell('The project changed while preparing. Start the take again.')
@@ -1383,12 +1405,14 @@ export function useStudio() {
         preRoll,
         started: false,
         late: 0,
+        began: 0,
         mic: stream,
       }
       setCountIn(preRoll)
       setRecording(true)
       setArm(t.id)
       await play(from)
+      if (stream?.instead) tell('The input you chose isn’t connected. Recording from “' + stream.instead + '”.')
     } catch (e) {
       tell('Recording unavailable. ' + errorText(e))
     } finally {
@@ -1451,14 +1475,18 @@ export function useStudio() {
         return
       }
       const t = p.tracks.find((x) => x.id === source.id) || source
-      captured = await r.mic.stop()
-      let c = await importAudio(captured, 'Mic take ' + (t.clips.length + 1), p, r.from)
-      // The singer followed what they heard, which is behind the song by the wait for slow effects.
-      const late = timing(p).advance(r.from, r.late) - r.from
+      // The singer followed what they heard, which is behind the song by the wait for
+      // slow effects, and the sound took time to leave the computer and come back in.
+      const end = r.began + timing(p).span(r.from, r.from + Math.max(0, duration))
+      const done = await r.mic.stop(r.began, end, r.late, home.hosted || !!room, wholeTakes(p))
+      captured = done.file
+      let c = await importAudio(captured, takeName(t, p.tracks), p, r.from)
+      const late = timing(p).advance(r.from, done.skip) - r.from
       if (late > 0 && c.duration > late * 2) c = { ...sliceClip(c, late, c.duration - late, p.bpm), start: r.from }
       if (r.to !== undefined && c.duration > r.to - r.from) c = sliceClip(c, 0, r.to - r.from, p.bpm)
       if (history.current !== song) throw Error('The song changed while finishing this take.')
       if (!placeAudio(source, c, 'record')) throw Error('The take no longer fits in this song.')
+      if (done.clipped) tell('That take was too loud and distorted. Turn your microphone or interface down a little.')
     } catch (e) {
       const reason = errorText(e)
       if (captured) setUnplaced({ reason, audio: captured })
@@ -1682,6 +1710,27 @@ export function useStudio() {
       { folder },
     )
   }
+  /** A session holds less sound than a device, so a long song goes in with smaller copies. */
+  async function share() {
+    if (recordingRef.current || finishing.current || busy) return
+    const song = current.current
+    const { fitsServer, lighten } = await import('./stemImport/lighten')
+    if (fitsServer(song)) return session(roomId(), song)
+    setBusy('Getting the song ready to share…')
+    try {
+      const light = await lighten(song, setBusy)
+      if (current.current !== song) throw Error('The song changed while it was getting ready. Start the session again.')
+      // The recordings as they were stay in Version history.
+      await saveVersion(song, 'Before sharing · ' + song.name)
+      if (current.current !== song) throw Error('The song changed while it was getting ready. Start the session again.')
+      session(roomId(), light)
+      tell('Long recordings were shared as smaller copies. The originals are in Version history.')
+    } catch (e) {
+      tell(errorText(e))
+    } finally {
+      setBusy('')
+    }
+  }
   function leave(returnHome = true) {
     const restore = guest.current && returnHome
     guest.current = false
@@ -1726,6 +1775,22 @@ export function useStudio() {
       if (current.current !== before || recordingRef.current)
         throw Error('The project changed during import. Try again.')
     }
+    let lighter = false
+    if (home.hosted) {
+      const { fitsServer, lighten } = await import('./stemImport/lighten')
+      if (!fitsServer(p))
+        try {
+          p = await lighten(p, setBusy)
+          lighter = true
+        } catch (e) {
+          tell(errorText(e))
+          return false
+        } finally {
+          setBusy('')
+        }
+    }
+    // Recording into the loop belongs to the song it was chosen for.
+    setInput({ punch: false })
     if (room) leave(false)
     else if (!prepare && current.current.tracks.some((t) => t.clips.length))
       saveVersion(current.current, 'Autosave').catch(() =>
@@ -1757,6 +1822,7 @@ export function useStudio() {
     choose(p.tracks[0], p.tracks[0].clips[0])
     show('')
     openPanel('Instrument')
+    if (lighter) tell('This server holds less sound than a file, so long recordings were opened as smaller copies. Keep your file for the originals.')
     return true
   }
   /** The project folder that work sent here belongs in. */
@@ -1808,7 +1874,7 @@ export function useStudio() {
       }
       // In a song that has something in it, loose recordings land where they were dropped.
       const together = untouched(current.current) || plan.use.some((f) => f.from)
-      if (!plan.fonts.length && (place.stems ? plan.use.length : together && looksLikeStems(plan.use))) {
+      if (place.stems ? plan.use.length : !plan.fonts.length && together && looksLikeStems(plan.use)) {
         const { use, away } = plan
         const wanted = use.filter((f) => f.kind === 'audio' || f.kind === 'midi')
         const problems = [
@@ -2103,7 +2169,7 @@ export function useStudio() {
         break
       case 'record':
         if (recording) stop()
-        else show('record')
+        else startRecording()
         break
       case 'stop':
       case 'panic':
@@ -3018,6 +3084,8 @@ export function useStudio() {
     countIn,
     arm,
     setArm,
+    startRecording,
+    soundClock: () => engine.wakeUp(),
     note,
     held,
     octave,
@@ -3086,7 +3154,7 @@ export function useStudio() {
       guest.current = true
       session(id, null)
     },
-    share: () => session(roomId(), project),
+    share,
     leave,
     status,
     peers,

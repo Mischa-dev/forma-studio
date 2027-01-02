@@ -1,6 +1,7 @@
 import { recorded, type Performance } from './controller'
 import { uid, type Clip, type Note, type Project, type Track } from './model'
 import { lastBeat } from './regions'
+import { takeName } from './recorder/take'
 import { takeSizeError } from './songLimits'
 import { takeDestination } from './takePlacement'
 import { sliceClip } from './utils'
@@ -66,7 +67,7 @@ export class MidiTake {
       const live = p.tracks.find((t) => t.id === track.id) ?? track
       let clip: Clip = {
         id: uid(),
-        name: notes.length ? 'Take ' + (live.clips.length + 1) : 'Controller pass',
+        name: notes.length ? takeName(live, p.tracks) : 'Controller pass',
         start: this.from,
         duration: notes.length ? Math.ceil(Math.max(0.25, duration) * 4) / 4 : duration,
         notes,

@@ -29,7 +29,7 @@ Playback, editing and export run on each person's device. The host stores shared
 
 ## Start here
 
-The home page offers **Music**, **Photo**, **Video** and **Boards**. Each one opens a start screen with a blank project, templates and your recent work. Choose a template and select **Create project**, or double-click it. **Show me around** adds a short guide along the top that moves on as you try each thing. Turn it on again from the workspace guide (Shift+?). **See an example** opens a finished project instead. A bookmark to `/?photo` opens the Photo start screen too.
+The home page offers **Music**, **Photo**, **Video** and **Boards**. Each one opens a start screen with a blank project, templates and your recent work. Choose a template and select **Create project**, or double-click it. To start from your own work, choose **Open a picture** (or clips, a sound or MIDI), or drop files anywhere on the home page or a start screen. A new picture takes the shape of the first photo you put in it. For a meme, choose **Meme**, then **Choose your picture**, and type. **Show me around** adds a short guide along the top that moves on as you try each thing. Turn it on again from the workspace guide (Shift+?). **See an example** opens a finished project instead. A bookmark to `/?photo` opens the Photo start screen too.
 
 In hosted mode, sign in or create an account with your private studio code. Choose an accent color on the homepage or in the project menu. The choice stays on this browser.
 
@@ -54,7 +54,7 @@ The [offline library](SOUNDS.md) contains 2,059 CC0 audio files, nine layered dr
 | Mark the current bar | M |
 | Play or pause | Space |
 | Rewind | Home or the bar counter |
-| Record setup | R |
+| Record on the armed track, or open Record setup | R |
 | Play notes | A S D F G H J K for white keys and W E T Y U for sharps |
 | Shift keyboard octave | Z or X |
 | Add a MIDI clip | Double-click empty instrument lane |

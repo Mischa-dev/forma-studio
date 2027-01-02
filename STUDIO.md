@@ -19,7 +19,7 @@ Forma shows every file before it adds anything. Change a name, or untick a part 
 - Every stem starts at bar 1, so the parts line up as they did before. Each plays at the level it had, through the **Clean** master, so the untouched song sounds like the one you exported.
 - The speed is taken from a MIDI file or the file names, or found by listening. **Hear it with a click** checks it. If your other studio showed a different number, type that one.
 - A finished mix among the files comes in muted, so you can compare your own mix with it. Silent files start unticked.
-- WAV stems are kept without loss while they fit. A song can hold 200 MB of sound on your device and 32 MB on a server. Beyond that Forma keeps high-quality smaller copies, which sound very close but are no longer exact. On your device that starts at about nine 16-bit stems of three and a half minutes. Forma says so before it adds them.
+- WAV stems are kept without loss while they fit. A song can hold about 144 MB of sound on your device and 23 MB on a server. Beyond that Forma keeps high-quality smaller copies, which sound very close but are no longer exact. On your device that starts at about nine 16-bit stems of three and a half minutes. Forma says so before it adds them.
 
 Effects, and notes that were not downloaded as MIDI, stay behind in the other studio: a stem is a recording of the track.
 
@@ -110,11 +110,15 @@ To turn your cuts into a playable phrase, stop in an empty part of the sampler t
 ## Record and edit
 
 1. Click the tempo readout and tap along to set the pace. Shift-drag on the ruler for a recording range. Arm the starting track, or leave all tracks unarmed to start on the selected track.
-2. Press **R**. Choose a one- or two-bar count-in for a cue. **From playhead** continues until you press Space. **Punch into loop** records one pass between the loop boundaries and stops. Stop during count-in to cancel. A take that overlaps existing material gets its own track. During MIDI recording, click an instrument track to send new notes there. Held notes finish on the track where they began. Stop commits the parts together and one Undo removes the whole pass. Selecting another track leaves a microphone take on its original input.
-3. Record one voice at a time with headphones. Choose **Pitch** for key-aware correction, hard tune, manual note targets and optional [headphone monitoring](TUNING.md). The original performance remains available.
-4. Use [Flex](FLEX.md) to detect tempo, fit an audio region to bars, align transients or normalize it. Use [Takes](TAKES.md) to assemble a performance from the best phrases of multiple recordings.
-5. For keyboard parts, try the [MIDI FX](MIDI-TOOLS.md) preview before changing the notes. The piano roll and drum sequencer provide individual note editing.
-6. In [Effects](FX.md), choose the current track or Master and add up to 16 inserts per rack. Drag to reorder, bypass individual units or save a chain. **Channel** opens the EQ, sends and basic mix controls.
+2. Press **R**. An armed track starts recording right away with your last settings. Otherwise, or after a right-click on the red button, the settings open. Choose a one- or two-bar count-in for a cue. **From playhead** continues until you press Space. **Punch into loop** records one pass between the loop boundaries and stops. Stop during count-in to cancel. A take that overlaps existing material gets its own track. During MIDI recording, click an instrument track to send new notes there. Held notes finish on the track where they began. Stop commits the parts together and one Undo removes the whole pass. Selecting another track leaves a microphone take on its original input.
+3. In the settings, **Choose and test an input** picks your microphone or audio interface and shows its level. **Automatic** keeps the side that has something plugged in; choose an input or stereo yourself if you prefer. Takes are named after their track, such as *Lead Vocal take 2*.
+   - Sound needs a moment to leave the computer and come back in. Forma moves each take earlier by that **Delay**, so it lands on the beat you heard. The browser's estimate is used until you click **Measure** and let the microphone hear the speakers. It is remembered for each input.
+   - Takes are kept without loss on your computer until the song holds about 60 MB of recordings. After that, new takes are high-quality compressed copies, so there is room for many more. In a song on a server they are high-quality compressed copies, to save room.
+   - A shared session holds less sound than your computer. If a song is too big for one, Forma shares smaller copies of its long recordings and keeps the originals in **Version history**.
+4. Record one voice at a time with headphones. Choose **Pitch** for key-aware correction, hard tune, manual note targets and optional [headphone monitoring](TUNING.md). The original performance remains available.
+5. Use [Flex](FLEX.md) to detect tempo, fit an audio region to bars, align transients or normalize it. Use [Takes](TAKES.md) to assemble a performance from the best phrases of multiple recordings.
+6. For keyboard parts, try the [MIDI FX](MIDI-TOOLS.md) preview before changing the notes. The piano roll and drum sequencer provide individual note editing.
+7. In [Effects](FX.md), choose the current track or Master and add up to 16 inserts per rack. Drag to reorder, bypass individual units or save a chain. **Channel** opens the EQ, sends and basic mix controls.
 
 ## Try a different arrangement
 

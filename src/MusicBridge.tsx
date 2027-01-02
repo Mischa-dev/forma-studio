@@ -1,3 +1,4 @@
+import { resumeTour } from './start/tour'
 import { commands as keyCommands } from './keymap'
 import { timing } from './conductor'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
@@ -50,6 +51,7 @@ import SaveRecovery from './SaveRecovery'
 import { Shelf } from './suite/Shelf'
 import Elsewhere from './suite/Elsewhere'
 import { sortFile } from './fileKinds'
+import { folderOf } from './dropped'
 import './suite/workspace.css'
 import './musicBridge.css'
 import { openReport } from './report/report'
@@ -183,7 +185,8 @@ export function commands(s: S['s']): Command[] {
     action('Add track', () => s.show('add'), undefined, 'Studio'),
     action('Hum a tune · sing or whistle it into notes', () => s.show('hum'), undefined, 'Studio'),
     action('Add session players', () => s.show('players'), undefined, 'Studio'),
-    action('Record a take', () => s.show('record'), s.keyFor('record'), 'Studio'),
+    action('Record a take', () => s.startRecording(), s.keyFor('record'), 'Studio'),
+    action('Recording settings', () => s.show('record'), '', 'Studio'),
     action('Connect MIDI keyboard', () => s.show('midi'), undefined, 'Studio'),
     action('Add marker', () => s.marker(), s.keyFor('marker'), 'Studio'),
     ...(audio
@@ -334,8 +337,10 @@ function TransferPrompt({ s, close }: S & Done) {
     [error, warn] = useState(''),
     [name, title] = useState(''),
     [busy, working] = useState(false)
+  // The address changes as soon as the new song loads.
+  const [id] = useState(() => new URLSearchParams(location.search).get('transfer'))
+  const [together] = useState(() => new URLSearchParams(location.search).has('stems'))
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get('transfer')
     if (!id) {
       warn('Open the media shelf to choose a file.')
       return
@@ -344,10 +349,14 @@ function TransferPrompt({ s, close }: S & Done) {
       .then(async (x) => {
         // Songs, MIDI and scores open directly. There is nothing to choose.
         const kind = x.files[0] && (await sortFile(x.files[0])).kind
-        const stems = kind === 'sounds' || (x.files.length > 1 && (kind === 'audio' || kind === 'midi'))
+        for (const [i, folder] of Object.entries(x.folders || {})) folderOf.set(x.files[x.ids.length + +i], folder)
+        const stems = together || kind === 'sounds' || (x.files.length > 1 && (kind === 'audio' || kind === 'midi'))
         if (stems || kind === 'song' || kind === 'midi' || kind === 'score') {
           close()
-          if (await s.importFiles(x.files, { fresh: true, stems })) await finishTransfer(id, x)
+          const added = await s.importFiles(x.files, { fresh: true, stems })
+          if (added) await finishTransfer(id, x)
+          if (added && x.notice) s.tell(x.notice)
+          resumeTour('studio')
           return
         }
         show(x)
@@ -364,7 +373,11 @@ function TransferPrompt({ s, close }: S & Done) {
     working(true)
     warn('')
     try {
-      if (await attach(s, data, kind, name)) close()
+      if (await attach(s, data, kind, name)) {
+        if (id) await finishTransfer(id, data)
+        close()
+        resumeTour('studio')
+      }
     } catch (e) {
       warn(errorText(e))
     } finally {
@@ -397,6 +410,7 @@ function TransferPrompt({ s, close }: S & Done) {
               </small>
             </span>
           </div>
+          {data.notice && <Help>{data.notice}</Help>}
           <Help>
             {video
               ? 'The movie will follow your playhead. Only timing information and cue markers are saved with the song. The reference stays on this device.'

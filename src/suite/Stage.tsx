@@ -196,6 +196,8 @@ export type StageProps = {
   paint?: (ctx: Ctx, v: View, dpr: number) => void
   overlay?: (ctx: Ctx, v: View, p?: StagePoint) => void
   start?: (p: StagePoint) => Gesture | true | void
+  /** While text is being typed, a press inside it moves the caret and leaves the keyboard where it is. */
+  typing?: (p: StagePoint) => Gesture | undefined
   dbl?: (p: StagePoint, item?: Item) => void
   change?: (items: Item[], label: string, group: string) => void
   hit?: (p: Point, z: number) => Item | undefined
@@ -375,6 +377,7 @@ export function Stage(o: StageProps) {
   const touches = useRef(new Map<number, Point>())
   const tap = useRef<{ time: number; most: number; still: boolean; from: Map<number, Point> } | undefined>(undefined)
   const pen = useRef(false)
+  const inText = useRef(false)
   const cancel = useRef<(() => void) | undefined>(undefined)
   const redraw = useRef<() => void>(() => {})
   const frame = useRef(0)
@@ -551,6 +554,13 @@ export function Stage(o: StageProps) {
     if (isPen) penSeen = true
     // The hand resting beside a pen is not a gesture.
     else if (pen.current) return
+    inText.current = false
+    const caret = e.button === 0 && !space && !touches.current.size ? o.typing?.(point(e.nativeEvent)) : undefined
+    if (caret) {
+      inText.current = true
+      trackPointer(e, (ev) => caret.move?.(point(ev)))
+      return
+    }
     // Working on the canvas ends typing in a panel, so the next key is a shortcut again.
     const field = document.activeElement
     if (
@@ -696,6 +706,9 @@ export function Stage(o: StageProps) {
       aria-label={o.label}
       role="application"
       onPointerDown={start}
+      onMouseDown={(e) => {
+        if (inText.current) e.preventDefault()
+      }}
       onPointerMove={(e) => {
         const p = point(e.nativeEvent)
         pointer.current = p
