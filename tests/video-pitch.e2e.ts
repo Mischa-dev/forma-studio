@@ -107,9 +107,11 @@ try {
   await page.getByText('Clip', { exact: true }).first().click()
   await keep.waitFor()
   assert.equal(await keep.getAttribute('aria-pressed'), 'true')
+  await keep.scrollIntoViewIfNeeded()
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '.png' })
   await on('Older').click()
-  await page.waitForFunction(() => document.querySelector('.s-chip[aria-pressed=false]')?.textContent === 'Keep pitch' || [...document.querySelectorAll('button')].some((b) => b.textContent === 'Keep pitch' && b.getAttribute('aria-pressed') === 'false'))
+  await page.getByText('Clip', { exact: true }).first().click()
+  await page.locator('button[aria-pressed=false]', { hasText: /^Keep pitch$/ }).waitFor()
 
   await click('Export')
   await click('WebM')
