@@ -79,6 +79,34 @@ async function photo() {
   await guide(p, 'That’s the idea.')
   console.log('PASS · Photo → template by double-click, then every guide step by hand.')
 }
+async function photoLink() {
+  // A bookmark that names no project used to open the Afterglow demo.
+  const p = await visit()
+  await p.goto(url + '/?photo')
+  await p.getByRole('heading', { name: 'Start a new picture' }).waitFor()
+  assert.equal(await p.locator('.s-title').count(), 0)
+  await btn(p, 'See an example').click()
+  await p.locator('.s-title', { hasText: 'Afterglow · Cover' }).waitFor()
+  // A link to one project still opens that project.
+  await p.goto(url + '/?photo&new')
+  await p.getByLabel('Project name').fill('Kept')
+  await btn(p, 'Create project').click()
+  await p.waitForURL(/\?photo#photo=/)
+  const link = p.url()
+  await p.reload()
+  await p.locator('.s-title', { hasText: 'Kept' }).waitFor()
+  await p.locator('.s-title small', { hasText: 'Saved' }).waitFor()
+  // So does picking it from the plain link, where only the end of the address changes.
+  await p.goto(url + '/?photo')
+  await p.getByRole('link', { name: 'Continue Kept' }).click()
+  await p.locator('.s-title', { hasText: 'Kept' }).waitFor()
+  assert.equal(p.url(), link)
+  await p.goto(url + '/?photo')
+  await p.getByRole('heading', { name: 'Start a new picture' }).waitFor()
+  await p.evaluate((to) => (location.href = to), link)
+  await p.locator('.s-title', { hasText: 'Kept' }).waitFor()
+  console.log('PASS · Photo → a plain link opens the start screen, and the example is one button away.')
+}
 async function video() {
   const p = await visit()
   await btn(p, 'Open Video').click()
@@ -112,7 +140,7 @@ async function boards() {
   await btn(p, 'Switch workspace').click()
   await p.locator('.switch-row').filter({ hasText: 'Video' }).click()
   await p.getByRole('heading', { name: 'Start a new video' }).waitFor()
-  await btn(p, 'Explore an example').click()
+  await btn(p, 'See an example').click()
   await p.locator('.s-title', { hasText: 'Neon Drift · Visualizer' }).waitFor()
   await btn(p, 'Switch workspace').click()
   await p.locator('.switch-row').filter({ hasText: 'Boards' }).click()
@@ -136,7 +164,7 @@ async function phone() {
   console.log('PASS · Phone → every start screen fits, and choosing brings up the button.')
 }
 try {
-  const runs = await Promise.allSettled([music(), photo(), video(), boards(), phone()])
+  const runs = await Promise.allSettled([music(), photo(), photoLink(), video(), boards(), phone()])
   for (const run of runs) if (run.status === 'rejected') console.error(run.reason)
   assert.ok(runs.every((run) => run.status === 'fulfilled'))
   assert.deepEqual(errors, [])

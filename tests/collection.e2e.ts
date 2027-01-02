@@ -8,7 +8,7 @@ page.on('pageerror', (e) => errors.push(e.message))
 const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
 try {
   for (const kind of ['photo', 'video', 'board']) {
-    await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:37646') + '/?' + kind)
+    await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:37646') + '/?' + kind + (kind === 'photo' ? '&demo' : ''))
     if (kind === 'photo') {
       await click('Media shelf')
       await click('Discover')
